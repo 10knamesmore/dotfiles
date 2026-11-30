@@ -15,7 +15,7 @@ export interface AgentControlRow {
 export interface AgentsToolSnapshot {
   action: "list" | "peek" | "stop" | "wait" | "send_message";
   target?: string;
-  /** Actual terminal run status returned by stop or wait. */
+  /** Run status when stop or wait returned. */
   status?: SubagentStatus;
   rows: AgentControlRow[];
   activity?: string;

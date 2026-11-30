@@ -29,7 +29,7 @@ const Action = Type.Union(
         "Read run progress and child IDs, or a child's recent transcript and result. Previews are bounded; full records are under artifacts.",
     }),
     Type.Literal("stop", { description: "Cancel the selected run or child." }),
-    Type.Literal("wait", { description: "Wait until the selected run reaches a terminal status." }),
+    Type.Literal("wait", { description: "Wait until the selected run ends or the user sends a steering message." }),
     Type.Literal("send_message", { description: "Send instructions to a pending or running child." }),
   ],
   {
@@ -148,6 +148,7 @@ const Output = Type.Union([
   }),
   Type.Object({
     action: Type.Literal("wait"),
+    reason: Type.Union([Type.Literal("run_finished"), Type.Literal("user_input")]),
     run: RunOverview,
     children: Type.Array(ChildOverview),
     total: Type.Number(),
@@ -169,6 +170,7 @@ const Output = Type.Union([
   }),
 ]);
 type Output = Static<typeof Output>;
+type WaitReason = Extract<Output, { action: "wait" }>["reason"];
 
 /** Only the current parent's orchestrated runs belong in its model context. */
 function sessionRuns(runner: SubagentRunner): RunSummary[] {
@@ -278,25 +280,38 @@ function runArtifacts(run: RunSummary): string[] {
   ];
 }
 
-async function waitForRun(runner: SubagentRunner, runId: string, signal?: AbortSignal): Promise<void> {
+async function waitForRun(
+  pi: ExtensionAPI,
+  runner: SubagentRunner,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<WaitReason> {
+  if (signal?.aborted) throw new Error("Wait aborted");
   const completion = runner.waitRun(runId);
-  if (!signal) {
-    await completion;
-    return;
-  }
-  if (signal.aborted) throw new Error("Wait aborted");
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = (): void => signal.removeEventListener("abort", abort);
+  return new Promise<WaitReason>((resolve, reject) => {
+    let resumeOnInput: NodeJS.Immediate | undefined;
+    const cleanup = (): void => {
+      unsubscribe();
+      signal?.removeEventListener("abort", abort);
+      if (resumeOnInput) clearImmediate(resumeOnInput);
+    };
+    const finish = (reason: WaitReason): void => {
+      cleanup();
+      resolve(reason);
+    };
     const abort = (): void => {
       cleanup();
       reject(new Error("Wait aborted"));
     };
-    signal.addEventListener("abort", abort, { once: true });
+    const unsubscribe = pi.on("input", (event) => {
+      if (event.source !== "extension" && event.streamingBehavior === "steer") {
+        // Pi queues the message after input hooks; give that work a turn to run.
+        resumeOnInput ??= setImmediate(finish, "user_input");
+      }
+    });
+    signal?.addEventListener("abort", abort, { once: true });
     void completion.then(
-      () => {
-        cleanup();
-        resolve();
-      },
+      () => finish("run_finished"),
       (error: unknown) => {
         cleanup();
         reject(error);
@@ -345,6 +360,7 @@ function resultSnapshot(input: Input, output: Output, target?: string): AgentsTo
     ];
   } else if (output.action === "wait") {
     snapshot.status = output.run.status;
+    if (output.reason === "user_input") snapshot.activity = "Wait ended on user input";
     snapshot.rows = output.children.map((child) => ({
       name: child.label,
       status: child.status,
@@ -369,6 +385,7 @@ function resultSnapshot(input: Input, output: Output, target?: string): AgentsTo
 }
 
 async function executeAction(
+  pi: ExtensionAPI,
   runner: SubagentRunner,
   input: Input,
   onUpdate: AgentToolUpdateCallback<AgentsToolSnapshot | undefined> | undefined,
@@ -414,18 +431,19 @@ async function executeAction(
   };
 
   if (input.action === "wait") {
-    await waitForRun(runner, run.runId, signal);
+    const reason = await waitForRun(pi, runner, run.runId, signal);
     const detail = runner.runDetail(run.runId);
-    if (isLiveStatus(detail.status)) {
+    if (reason === "run_finished" && isLiveStatus(detail.status)) {
       throw new Error(`Run ${run.runId} is still active in another process; wait requires its owning Pi process`);
     }
-    const finalRun = sessionRuns(runner).find((candidate) => candidate.runId === run.runId);
-    if (!finalRun) throw new Error(`Run ${run.runId} disappeared before wait completed`);
-    const artifacts = runArtifacts(finalRun).filter(existsSync);
+    const currentRun = sessionRuns(runner).find((candidate) => candidate.runId === run.runId);
+    if (!currentRun) throw new Error(`Run ${run.runId} disappeared while waiting`);
+    const artifacts = runArtifacts(currentRun).filter(existsSync);
     return finish({
       action: "wait",
-      run: runOverview(runner, finalRun),
-      children: detail.children.map((row) => childOverview(runner, finalRun.runId, row)),
+      reason,
+      run: runOverview(runner, currentRun),
+      children: detail.children.map((row) => childOverview(runner, currentRun.runId, row)),
       total: detail.children.length,
       phases: detail.phases.map((phase) => preview(phase.title)),
       recentProgress: detail.narrator.slice(-10).map((line) => preview(line.text)),
@@ -513,7 +531,7 @@ export function registerAgentsTool(pi: ExtensionAPI, runner: SubagentRunner): vo
     outputSchema: Output,
     executionMode: "sequential",
     async execute(_toolCallId, input, signal, onUpdate): Promise<AgentToolResult<AgentsToolSnapshot | undefined>> {
-      const { output, snapshot } = await executeAction(runner, input, onUpdate, signal);
+      const { output, snapshot } = await executeAction(pi, runner, input, onUpdate, signal);
       const text = JSON.stringify(output, null, 2);
       const clipped = truncateHead(text, { maxBytes: 48_000, maxLines: 1_500 });
       return {

@@ -168,8 +168,9 @@ another session cannot inspect, resume, or follow up its runs through these tool
 `list` and run-level `peek` accept `offset` and `limit` for pagination.
 Child-level `peek` includes bounded transcript and result previews plus full
 artifact paths. Completion is pushed to the parent; use these views for
-inspection, not polling. `wait` is the only blocking control: it waits for the
-entire run, whether it is a subagent or workflow, and never accepts `childId`.
+inspection, not polling. `wait` targets an entire run and rejects `childId`.
+It returns when the run ends or the user sends a steering message. On
+`reason: "user_input"`, the run continues in the background.
 
 `send_message` queues steering for a pending or running child; acceptance
 does not confirm consumption. Stopping one child makes its `agent()` call

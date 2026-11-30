@@ -30,6 +30,14 @@ dots.hook.before_sync({
   program = "pnpm",
   args = { "run", "build:design" },
 })
+if dots.os == "macos" then
+  dots.hook.before_sync({
+    name = "install Pi Rex file link handler",
+    cwd = dots.repo .. "/cli/programs/pi-rex-links",
+    program = "sh",
+    args = { "./install.sh", dots.repo .. "/.gen/pi/Pi Rex Links.app" },
+  })
+end
 -- 安装 Python SDK 与本地原生扩展。
 dots.hook.before_sync({
   name = "prepare Pi Python environment",

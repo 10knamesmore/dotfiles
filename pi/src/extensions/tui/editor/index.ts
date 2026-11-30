@@ -16,6 +16,7 @@ import { registerDraftStash } from "./draft-stash.js";
 import { chainInputNavigation } from "./navigation.js";
 import { createReplyMarkdown } from "./reply-markdown.js";
 import { createReplyBody, createReplyBodies } from "./reply-body.js";
+import { installRexFileLinks } from "./rex-file-links.js";
 
 type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
 
@@ -24,6 +25,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   const installDraftStashShortcut = registerDraftStash(pi);
   let currentContext: ExtensionContext | undefined;
   let installedFactory: EditorFactory | undefined;
+  let removeRexFileLinks: (() => void) | undefined;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
 
@@ -82,7 +84,11 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx);
-    ctx.ui.setWidget("reply-bodies", (tui) => createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, pointer));
+    ctx.ui.setWidget("reply-bodies", (tui) => {
+      removeRexFileLinks?.();
+      removeRexFileLinks = installRexFileLinks(tui.terminal, () => currentContext?.cwd ?? ctx.cwd);
+      return createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, pointer);
+    });
   });
 
   pi.on("model_select", (_event, ctx) => {
@@ -92,6 +98,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     currentContext = ctx;
   });
   pi.on("session_shutdown", (_event, ctx) => {
+    removeRexFileLinks?.();
+    removeRexFileLinks = undefined;
     ctx.ui.setWidget("reply-bodies", undefined);
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
     installedFactory = undefined;
