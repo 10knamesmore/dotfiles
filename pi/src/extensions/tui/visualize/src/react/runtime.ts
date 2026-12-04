@@ -1,0 +1,120 @@
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { JSException, QuickJS } from "quickjs-wasi";
+import { compile } from "./compile.ts";
+import { LIMITS, SPECS, type El } from "../lang/library.ts";
+import { validateTree } from "../lang/validate.ts";
+import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
+
+const require = createRequire(import.meta.url);
+const fromRenderer = createRequire(require.resolve("react-reconciler/package.json"));
+function productionModule(name: string, file = name) {
+  const dir = dirname(fromRenderer.resolve(`${name}/package.json`));
+  const source = readFileSync(join(dir, `cjs/${file}.production.min.js`), "utf8");
+  return `((module) => { const exports = module.exports; ${source}\nreturn module.exports; })({exports:{}})`;
+}
+const bootstrap = `
+  const scheduled = [];
+  globalThis.setImmediate = fn => scheduled.push(fn);
+  const React = ${productionModule("react")};
+  const scheduler = ${productionModule("scheduler")};
+  const modules = new Map([["react", React], ["scheduler", scheduler]]);
+  const require = name => {
+    if (!modules.has(name)) throw Error("Module unavailable in a reply: " + name);
+    return modules.get(name);
+  };
+  const Reconciler = ((console) => ${productionModule("react-reconciler")})({error() {}});
+  const {LegacyRoot, DefaultEventPriority} = ${productionModule("react-reconciler", "react-reconciler-constants")};
+  const ERROR_ELEMENT = ${JSON.stringify(ERROR_ELEMENT)};
+  ${readFileSync(new URL("./renderer.js", import.meta.url), "utf8")}
+  const components = Object.fromEntries(${JSON.stringify(SPECS)}.map(s => [s.name, component(s)]));
+  const hosts = new Set(Object.values(components));
+  const { ${SPECS.map((s) => s.name).join(", ")} } = components;
+  modules.set("react/jsx-dev-runtime", {
+    Fragment: React.Fragment,
+    guard(line, build) {
+      try { return build(); } catch (error) { return expressionFailure(error, line); }
+    },
+    jsxDEV(type, props, key, _, source) {
+      if (type == null) return expressionFailure(TypeError("Undefined JSX component"), source?.lineNumber);
+      if (type === React.Fragment) return React.createElement(type, { key }, slotChildren(props.children, source?.lineNumber));
+      return React.createElement(protectedType(type), { ...props, key: key === undefined ? props.key : key, __line: source?.lineNumber });
+    }
+  });
+  const replyReact = { ...React, createElement(type, props, ...children) {
+    return React.createElement(protectedType(type), props, ...children);
+  }};
+  modules.set("react", replyReact);
+  function useJson(path) { return React.useMemo(() => JSON.parse(readJson(path)), [path]); }
+`;
+let wasm: Promise<WebAssembly.Module> | undefined;
+
+function readJson(cwd: string, name: string): string {
+  const path = resolve(cwd, name);
+  try {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) throw Error("expected a regular JSON file");
+      if (stat.size > 4 * 1024 * 1024) throw Error("file exceeds the 4 MiB reply limit");
+      const bytes = Buffer.alloc(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const n = readSync(fd, bytes, offset, bytes.length - offset, null);
+        if (!n) break;
+        offset += n;
+      }
+      const json = bytes.toString("utf8", 0, offset);
+      JSON.parse(json);
+      return json;
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    throw Error(`useJson(${path}): ${(error as Error).message}`);
+  }
+}
+
+export async function mount(source: string, cwd: string, imageError?: (src: string) => string | undefined) {
+  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
+  const outputText = compile(source);
+  wasm ??= WebAssembly.compile(readFileSync(require.resolve("quickjs-wasi/quickjs.wasm")));
+  let until = Infinity;
+  const vm = await QuickJS.create({
+    wasm: await wasm,
+    memoryLimit: 32 * 1024 * 1024,
+    interruptHandler: () => Date.now() > until,
+  });
+  function evaluate(code: string) {
+    until = Date.now() + 250;
+    try {
+      return vm.evalCode(code, "reply.js").consume((value) => value.toString());
+    } catch (error) {
+      if (!(error instanceof JSException)) throw error;
+      const failure = new Error(error.message);
+      failure.name = error.name;
+      error.dispose();
+      throw failure;
+    }
+  }
+  try {
+    vm.newFunction("readJson", (path) => {
+      if (!path?.isString) throw Error("useJson expects a path string");
+      return vm.newString(readJson(cwd, path.toString()));
+    }).consume((fn) => vm.global.setProp("readJson", fn));
+    evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
+      return exports.default ?? App; })(replyReact));`);
+    return {
+      render(width: number, action?: number): El {
+        const root = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)})`));
+        return validateTree(root, imageError);
+      },
+      dispose: () => vm.dispose(),
+    };
+  } catch (error) {
+    vm.dispose();
+    throw error;
+  }
+}
+export type ReplyApp = Awaited<ReturnType<typeof mount>>;

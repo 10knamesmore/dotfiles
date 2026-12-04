@@ -115,6 +115,7 @@ interface FrameOptions<T extends CodeBlockTarget> {
   theme: Theme;
   source(): string;
   renderBody(width: number): CodeBlockBody<T>;
+  renderFailure?(error: unknown, width: number): { line: string; target: T };
   requestRender(): void;
   pointer: CodeBlockPointer;
   copy?: typeof copyToClipboard;
@@ -251,6 +252,13 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     } catch (error) {
       this.controls = [];
       this.bodyTargets = [];
+      if (this.options.renderFailure) {
+        const inset = bodyInset(width);
+        const { line, target } = this.options.renderFailure(error, codeBlockBodyWidth(width));
+        this.bodyTop = 0;
+        this.bodyTargets = [target];
+        return [" ".repeat(inset) + line];
+      }
       const message = String(error instanceof Error ? error.message : error)
         .replace(/\s+/g, " ")
         .slice(0, 120);
@@ -261,9 +269,15 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   }
 
   private draw(width: number): string[] {
-    const { theme, title } = this.options;
+    const { theme } = this.options;
     const available = codeBlockBodyWidth(width);
     const view = this.view;
+    const body =
+      view === "hidden"
+        ? undefined
+        : view === "source"
+          ? { lines: this.sourceLines(available) }
+          : this.renderedBody(available);
     const feedback = this.copyFeedback?.view === view ? this.copyFeedback : undefined;
     const borderColor = mixColors(theme.colors.muted, rgbColor(0, 0, 0), 0.4, "srgb");
     const border = (text: string) => theme.style(text, { fg: borderColor });
@@ -301,10 +315,9 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       const active = control.id === this.hovered;
       return theme.style(text, ACTION_STYLES[active ? "active" : "idle"]);
     };
-    const lines = renderHeader(width, theme.fg("borderMuted", title), header, border, style);
+    const lines = renderHeader(width, theme.fg("borderMuted", this.options.title), header, border, style);
     this.bodyTargets = [];
-    if (view !== "hidden") {
-      const body = view === "source" ? { lines: this.sourceLines(available) } : this.renderedBody(available);
+    if (body) {
       let drawing: BodyLines;
       if ("draw" in body) {
         this.bodyTargets = body.targets;

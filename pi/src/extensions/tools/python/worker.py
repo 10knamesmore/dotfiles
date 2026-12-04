@@ -10,7 +10,7 @@ import sys
 import threading
 import types
 from collections.abc import Callable
-from contextlib import chdir
+from contextlib import ExitStack, chdir
 from dataclasses import dataclass
 from typing import Literal, cast, override
 
@@ -66,11 +66,15 @@ class SessionInterpreter(code.InteractiveInterpreter):
             self.showtraceback()
 
 
+event_write_lock = threading.Lock()
+
+
 def send_event(event: dict[str, object]) -> None:
     """Write a complete JSON event to the dedicated event descriptor."""
     frame = (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
-    while frame:
-        frame = frame[os.write(WORKER_EVENT_FD, frame) :]
+    with event_write_lock:
+        while frame:
+            frame = frame[os.write(WORKER_EVENT_FD, frame) :]
 
 
 def handle_browser_ownership(event: dict[str, object]) -> None:
@@ -312,13 +316,35 @@ def main() -> None:
     install_browser_ownership_hook()
     interpreter = SessionInterpreter()
     runtime = CellRuntime(interpreter)
+    import pi_mcp
+
     # An empty import path follows each call's cwd instead of pinning the startup directory.
     sys.path.insert(0, "")
     send_event({"type": "ready", "pid": os.getpid()})
-    with os.fdopen(WORKER_REQUEST_FD, "rb") as requests:
+    with ExitStack() as stack:
+        requests = stack.enter_context(os.fdopen(WORKER_REQUEST_FD, "rb"))
         for number, frame in enumerate(requests, start=1):
             request = cast(dict[str, object], json.loads(frame.decode("utf-8")))
-            if request["type"] == "model":
+            if request["type"] == "mcp":
+                try:
+                    pi_mcp._configure(
+                        request["servers"],
+                        os.environ["PI_PYTHON_SESSION_CWD"],
+                        request["stateDir"],
+                        send_event,
+                    )
+                    stack.callback(pi_mcp._close)
+                except Exception as error:
+                    for server in request["servers"]:
+                        send_event(
+                            dict(
+                                type="mcp_status",
+                                server=server,
+                                phase="failed",
+                                error=str(error)[:500],
+                            )
+                        )
+            elif request["type"] == "model":
                 runtime.set_model(cast(dict[str, str] | None, request["model"]))
             else:
                 execute_cell(interpreter, request, number, runtime)

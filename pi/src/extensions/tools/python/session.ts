@@ -6,7 +6,8 @@ import { dirname, isAbsolute, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateTail } from "@earendil-works/pi-coding-agent";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, getAgentDir, truncateTail } from "@earendil-works/pi-coding-agent";
+import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
 import { logPythonEvent } from "./diagnostics.js";
 import { pythonWorkerArguments, STARTUP_TIMEOUT_MS } from "./environment.js";
 
@@ -57,9 +58,9 @@ interface WorkerInfo {
   pid: number;
 }
 
-/** One SDK-owned browser process group, which survives a worker SIGINT. */
+/** SDK-owned child processes in groups separate from the interrupted worker. */
 interface OwnedProcessGroup {
-  kind: "browser";
+  kind: "browser" | "mcp";
   id: string;
   pid: number;
 }
@@ -67,12 +68,13 @@ interface OwnedProcessGroup {
 type ProcessOwnershipMessage = Extract<WorkerMessage, { type: "process_ownership" }>;
 
 type WorkerMessage =
+  | McpStatus
   | (WorkerInfo & { type: "ready" })
   | { type: "started"; callId: string }
   | { type: "completed"; callId: string; outcome: "completed" | "python_error" | "interrupted" }
   | (ImageFile & { type: "image"; callId: string })
   | { type: "input_cleanup_failed"; callId: string; errorType: string }
-  | { type: "process_ownership"; kind: "browser"; action: "opened" | "closed"; id: string; pid: number }
+  | (OwnedProcessGroup & { type: "process_ownership"; action: "opened" | "closed" })
   | { type: "startup_error"; reason: string };
 
 interface PendingExecution {
@@ -130,7 +132,18 @@ export class PythonSession {
     private readonly sessionId: string,
     private readonly sessionCwd: string,
     private readonly onStateLost: () => void,
+    private readonly mcp: McpDiscovery,
   ) {}
+
+  /** A cell arriving during eager startup waits for the same worker. */
+  public start(): void {
+    this.executionQueue = this.ensureWorker().then(
+      () => {},
+      (error) => {
+        if (!this.disposed) this.mcp.reset(errorMessage(error));
+      },
+    );
+  }
 
   public get available(): boolean {
     return !this.disposed && this.worker?.info !== undefined && !this.worker.stopping && !this.worker.ended;
@@ -234,6 +247,7 @@ export class PythonSession {
       }
     } catch (error) {
       outcome = signal?.aborted || this.disposed ? "interrupted" : worker ? "output_error" : "startup_error";
+      if (!worker && !this.disposed) this.mcp.reset(errorMessage(error));
       this.log({ phase: "execution_failure", callId, outcome, reason: errorMessage(error) });
     } finally {
       if (directory) {
@@ -265,6 +279,7 @@ export class PythonSession {
   /** Let the worker release virtual input and browsers before enforcing a bounded shutdown. */
   public async close(): Promise<void> {
     this.disposed = true;
+    this.mcp.close();
     const worker = this.worker;
     if (!worker || worker.ended) return;
     this.log({ phase: "shutdown", pid: worker.info?.pid });
@@ -284,6 +299,7 @@ export class PythonSession {
 
   private async ensureWorker(signal?: AbortSignal): Promise<WorkerProcess> {
     if (this.available) return this.worker!;
+    this.mcp.reset();
     if (this.worker && !this.worker.ended) await this.worker.exited;
     const directory = await mkdtemp(join(tmpdir(), "pi-python-startup-"));
     if (this.disposed || signal?.aborted) {
@@ -377,6 +393,11 @@ export class PythonSession {
     try {
       await ready;
       if (worker.stopping || worker.ended) throw new Error("Python exited during startup.");
+      if (this.mcp.configured) {
+        worker.requests.write(
+          `${JSON.stringify({ type: "mcp", servers: this.mcp.servers, stateDir: join(getAgentDir(), "mcp-oauth") })}\n`,
+        );
+      }
       this.sendModel(worker);
       return worker;
     } catch (error) {
@@ -448,6 +469,10 @@ export class PythonSession {
     }
     // A terminated worker only still reports process ownership; later control events are stale.
     if (worker.stopping || worker.ended) return;
+    if (message.type === "mcp_status") {
+      if (!this.disposed) this.mcp.update(message);
+      return;
+    }
     if (message.type === "startup_error") {
       if (!worker.info) {
         worker.rejectReady(new Error(`Python worker startup failed: ${message.reason}`));
@@ -491,9 +516,9 @@ export class PythonSession {
     }
   }
 
-  /** Track browser process groups that must be terminated even after the worker exits. */
+  /** Track SDK-owned process groups until their worker or transport closes. */
   private recordProcessOwnership(worker: WorkerProcess, message: ProcessOwnershipMessage): void {
-    const key = message.id;
+    const key = `${message.kind}:${message.id}`;
     if (message.action === "closed") {
       worker.ownedProcessGroups.delete(key);
     } else if (worker.stopping || worker.ended) {
@@ -566,6 +591,7 @@ export class PythonSession {
     if (worker.info) {
       this.signalGroup(worker.info.pid, "SIGKILL");
       if (!this.disposed) this.onStateLost();
+      if (!this.disposed) this.mcp.reset("Python worker 已退出");
     }
     worker.rejectReady(new Error(`Python did not become ready. Diagnostics: ${worker.logPath}`));
     worker.pending?.finish("process_exited");
@@ -595,6 +621,7 @@ function parseMessage(line: string): WorkerMessage {
   const value: unknown = JSON.parse(line);
   if (!value || typeof value !== "object") throw new Error("Invalid Python control message.");
   const message = value as Record<string, unknown>;
+  if (isMcpStatus(message)) return message as unknown as McpStatus;
   if (message.type === "ready" && Number.isSafeInteger(message.pid) && (message.pid as number) > 0)
     return message as unknown as WorkerMessage;
   if (
@@ -624,7 +651,7 @@ function parseMessage(line: string): WorkerMessage {
   }
   if (
     message.type === "process_ownership" &&
-    message.kind === "browser" &&
+    (message.kind === "browser" || message.kind === "mcp") &&
     (message.action === "opened" || message.action === "closed") &&
     typeof message.id === "string" &&
     message.id.length > 0 &&

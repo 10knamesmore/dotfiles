@@ -22,24 +22,14 @@ interface MainRequest {
 const SIDE_INSTRUCTIONS = [
   "Answer the current side question in Markdown. Use the main conversation above as context; previousSideExchanges belong to this separate thread.",
   "Tools are unavailable. If you need information that the conversation does not provide, say what is missing.",
-  "When a visual helps, use a top-level fenced `openui` block. Start with `root = Stack([...])`. Write one `name = Expression` per line, with double-quoted strings, bracketed arrays, and positional component arguments. Use `null` to skip an optional argument. Every named expression other than root must be referenced; forward references are allowed.",
+  "When a visual helps, use a top-level `visualize` fence. Define function App({ width }) returning JSX. React, useJson(path) and terminal components are available. Button onClick updates local state; Button send and submitted Choices send follow-ups to the side conversation.",
   `For example:
-\`\`\`openui
-root = Stack([flow])
-flow = Dag([DagNode("in", "Input"), DagNode("out", "Output")], [["in", "out"]], "LR", "Data flow")
-\`\`\`
-Each Dag edge is exactly [fromId, toId]. For labeled arrows, use a SequenceDiagram with SeqMessage(fromId, toId, label).`,
-  `Other component forms (square-bracketed parameters are optional):
-Text(text [, variant])
-Table(columnNames, rows)
-BarChart(labels, values [, title, unit])
-LineChart(labels, [Series(name, values)])
-Erd([Entity(name, fieldDescriptions)], [Relation(fromName, toName, "1:N")])
-SequenceDiagram([SeqParticipant(id, label)], [SeqMessage(fromId, toId, label)])
-InfraMap([InfraZone(name, [InfraNode(id, label)])], [InfraLink(fromId, toId, label)] [, title, direction])
-Button(label, @ToAssistant(followUpText))
-Choice(question, options)
-Actions inside a side reply send their follow-up to the side conversation.`,
+\`\`\`visualize
+function App() {
+  return <Dag nodes={[<DagNode id="in" label="Input" />, <DagNode id="out" label="Output" />]}
+              edges={[["in", "out"]]} direction="LR" title="Data flow" />;
+}
+\`\`\``,
 ].join("\n\n");
 
 function readMainMessages(ctx: ExtensionContext, main: MainRequest | undefined): MainRequest["messages"] {

@@ -119,6 +119,12 @@ return {
                 closureCaptureHints = {
                   enable = true,
                 },
+                closureReturnTypeHints = {
+                  enable = "always",
+                },
+                expressionAdjustmentHints = {
+                  enable = "always",
+                },
                 -- 无字段枚举显示判别值（= 0/1/…）
                 discriminantHints = {
                   enable = "fieldless",

@@ -32,9 +32,43 @@ const ModelReferenceSchema = Type.String({ pattern: "^[^/\]+/\\S+$" });
 const FastModeSchema = Type.Union([Type.Literal("fast"), Type.Literal("ultrafast")]);
 export type FastMode = Static<typeof FastModeSchema>;
 
+const text = Type.String({ minLength: 1 });
+const strings = Type.Record(Type.String(), Type.String());
+const serverFields = { description: text, enabled: Type.Optional(Type.Boolean()) };
+const oauth = Type.Object(
+  {
+    scopes: Type.Optional(Type.Array(text)),
+    clientId: Type.Optional(text),
+    clientSecret: Type.Optional(text),
+    issuer: Type.Optional(text),
+    callbackPort: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
+  },
+  { additionalProperties: false },
+);
+const McpServersSchema = Type.Record(
+  Type.String(),
+  Type.Union([
+    Type.Object(
+      { ...serverFields, command: text, args: Type.Optional(Type.Array(Type.String())), env: Type.Optional(strings) },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        ...serverFields,
+        url: Type.String({ pattern: "^https?://" }),
+        headers: Type.Optional(strings),
+        oauth: Type.Optional(oauth),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+export type McpServers = Static<typeof McpServersSchema>;
+
 const PersonalConfigSchema = Type.Object(
   {
     language: Type.Optional(Type.String({ minLength: 1 })),
+    mcpServers: Type.Optional(McpServersSchema),
     "subagent-workflow": Type.Optional(WorkflowSettingsSchema),
     "apply-patch": Type.Optional(
       Type.Object({ replaceEditAndWrite: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
@@ -56,6 +90,7 @@ const PersonalConfigSchema = Type.Object(
 
 /** Personal extension settings with defaults applied; other fields survive updates. */
 export interface PersonalConfig {
+  mcpServers: McpServers;
   /** Language requested by the todo and user-question tool descriptions. */
   language: string;
   /** User-selected provider/model-id bindings. Unconfigured tiers remain absent. */
@@ -76,6 +111,7 @@ export function parsePersonalConfig(value: unknown, path: string): PersonalConfi
   const config = value as Static<typeof PersonalConfigSchema>;
   return {
     ...config,
+    mcpServers: config.mcpServers ?? {},
     language: config.language ?? "中文",
     "model-tier": config["model-tier"] ?? {},
     "subagent-workflow": { ...DEFAULT_WORKFLOW_SETTINGS, ...config["subagent-workflow"] },

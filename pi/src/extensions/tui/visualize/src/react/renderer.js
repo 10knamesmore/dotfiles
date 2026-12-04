@@ -1,0 +1,198 @@
+// Runs inside QuickJS. Named JSX slots participate in the same React tree as ordinary children.
+function failure(message, line = 0) {
+  return React.createElement(ERROR_ELEMENT, { values: { message }, line });
+}
+
+function JsxExpression({ error }) {
+  throw error;
+}
+
+function expressionFailure(error, line) {
+  return React.createElement(protectedType(JsxExpression), { error, __line: line });
+}
+
+function slotChildren(value, line) {
+  if (!value || typeof value !== "object" || React.isValidElement(value)) return value;
+  if (Array.isArray(value)) return value.map((child) => slotChildren(child, line));
+  if (value[Symbol.iterator]) return value;
+  return expressionFailure(TypeError("Expected a React child, received an object"), line);
+}
+
+class ComponentBoundary extends React.Component {
+  state = { children: null, message: null };
+  static getDerivedStateFromProps({ children }, state) {
+    return children === state.children ? null : { children, message: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { message: String(error) };
+  }
+  render() {
+    const { children, origin, line } = this.props;
+    return this.state.message === null ? children : failure(`${origin}: ${this.state.message}`, line);
+  }
+}
+
+const explicitBoundary = React.createContext(false);
+const protectedTypes = new WeakMap();
+function protectedType(type) {
+  if (type == null || (typeof type !== "function" && typeof type !== "object")) return type;
+  if (protectedTypes.has(type)) return protectedTypes.get(type);
+  const name = type.displayName || type.name || "Component";
+  const handlesErrors = type.getDerivedStateFromError || type.prototype?.componentDidCatch;
+  const wrapper = React.forwardRef(({ __line, ...props }, ref) => {
+    const explicit = React.useContext(explicitBoundary);
+    if (ref !== null) props.ref = ref;
+    if (hosts.has(type)) props.__line = __line;
+    let child = React.createElement(type, props);
+    if (handlesErrors) child = React.createElement(explicitBoundary.Provider, { value: true }, child);
+    if (explicit) return child;
+    const location = __line ? `JSX line ${__line}` : "";
+    const origin = type === JsxExpression ? location || "JSX" : [name, location].filter(Boolean).join(" at ");
+    return React.createElement(ComponentBoundary, { origin, line: __line }, child);
+  });
+  wrapper.displayName = name;
+  protectedTypes.set(type, wrapper);
+  return wrapper;
+}
+
+function component(spec) {
+  function TerminalComponent(props) {
+    const values = {};
+    const slots = [];
+    for (const { name, t } of spec.params) {
+      const value = props[name === spec.children ? "children" : name];
+      if (value == null) continue;
+      if (t?.arr === "child" || t?.arr?.comp || name === spec.children) {
+        slots.push(React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)));
+      } else {
+        if (t === "callback" && typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
+        values[name] = value;
+      }
+    }
+    return React.createElement(spec.name, { values, line: props.__line }, slots);
+  }
+  TerminalComponent.displayName = spec.name;
+  return TerminalComponent;
+}
+
+function mountTerminal(App) {
+  let instance = 0;
+  function remove(parent, child) {
+    const at = parent.children.indexOf(child);
+    if (at !== -1) parent.children.splice(at, 1);
+  }
+  function insert(parent, child, before) {
+    remove(parent, child);
+    parent.children.splice(before ? parent.children.indexOf(before) : parent.children.length, 0, child);
+  }
+  const renderer = Reconciler({
+    supportsMutation: true,
+    isPrimaryRenderer: true,
+    getRootHostContext: () => null,
+    getChildHostContext: () => null,
+    getCurrentEventPriority: () => DefaultEventPriority,
+    getPublicInstance: (node) => node,
+    prepareForCommit: () => null,
+    resetAfterCommit() {},
+    shouldSetTextContent: () => false,
+    finalizeInitialChildren: () => false,
+    createInstance: (type, props) => ({ type, props, instance: ++instance, children: [] }),
+    createTextInstance: (text) => ({ text }),
+    appendInitialChild: insert,
+    appendChild: insert,
+    appendChildToContainer: insert,
+    insertBefore: insert,
+    insertInContainerBefore: insert,
+    removeChild: remove,
+    removeChildFromContainer: remove,
+    detachDeletedInstance() {},
+    clearContainer: (node) => {
+      node.children.length = 0;
+    },
+    prepareUpdate: (_node, _type, _old, props) => props,
+    commitUpdate: (node, props) => {
+      node.props = props;
+    },
+    commitTextUpdate: (node, _old, text) => {
+      node.text = text;
+    },
+  });
+  const container = { children: [] };
+  const root = renderer.createContainer(
+    container,
+    LegacyRoot,
+    null,
+    false,
+    null,
+    "",
+    (e) => {
+      throw e;
+    },
+    null,
+  );
+  let actions = [];
+  function snapshot(node, checkSerialization) {
+    if ("text" in node) return { type: "Text", line: 0, props: { text: node.text } };
+    const { line = 0 } = node.props;
+    const origin = `${node.type}${line ? ` at JSX line ${line}` : ""}`;
+    const diagnostic = (error) => ({
+      type: ERROR_ELEMENT,
+      props: { message: `${origin}: ${String(error)}` },
+      line,
+      instance: node.instance,
+    });
+    try {
+      if (!node.props.values) throw Error(`Unknown terminal element <${node.type}>`);
+      const props = { ...node.props.values };
+      if (checkSerialization) JSON.stringify(props);
+      if (typeof props.onClick === "function") {
+        const callback = props.onClick;
+        props.onClick = actions.push(() => {
+          try {
+            callback();
+            node.clickError = undefined;
+          } catch (error) {
+            node.clickError = `${origin}: ${String(error)}`;
+          }
+        }) - 1;
+      }
+      for (const slot of node.children) {
+        if (slot.props.text) {
+          const failed = slot.children.find((child) => child.type === ERROR_ELEMENT);
+          if (failed) return snapshot(failed, checkSerialization);
+          props[slot.props.name] = slot.children
+            .map((child) => {
+              if (!("text" in child)) throw Error(`${node.type} takes text children`);
+              return child.text;
+            })
+            .join("");
+        } else props[slot.props.name] = slot.children.map((child) => snapshot(child, checkSerialization));
+      }
+      return {
+        type: node.type, props, line, instance: node.instance,
+        diagnostics: props.onClick !== undefined && node.clickError ? [node.clickError] : undefined,
+      };
+    } catch (error) {
+      return diagnostic(error);
+    }
+  }
+  return (width, action) => {
+    renderer.flushSync(() => {
+      if (action !== undefined) actions[action]();
+      else renderer.updateContainer(React.createElement(protectedType(App), { width }), root, null);
+    });
+    while (scheduled.length) scheduled.shift()();
+    function serialize(checkSerialization) {
+      actions = [];
+      const children = container.children.map((child) => snapshot(child, checkSerialization));
+      return JSON.stringify(
+        children.length === 1 ? children[0] : { type: "Stack", props: { children, gap: "none" }, line: 0 },
+      );
+    }
+    try {
+      return serialize(false);
+    } catch {
+      return serialize(true);
+    }
+  };
+}

@@ -17,5 +17,5 @@
     "noEmit": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/extensions/tools/design/web", "src/extensions/tools/design/react", "src/extensions/tui/openui"]
+  "exclude": ["src/extensions/tools/design/web", "src/extensions/tools/design/react", "src/extensions/tui/visualize"]
 }

@@ -13,7 +13,7 @@ interface PythonEvent {
   reason?: string;
   logPath?: string;
   action?: string;
-  resourceKind?: "terminal" | "browser";
+  resourceKind?: "terminal" | "browser" | "mcp";
   resourceId?: string;
 }
 

@@ -1,0 +1,13 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "pi-mcp-sdk"
+version = "0.1.0"
+description = "MCP discovery and calls from Pi Python cells"
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.3,<3", "fastmcp-slim[client]>=4.2.6,<5", "uvicorn>=0.35", "regex"]
+
+[tool.uv.build-backend]
+module-name = "pi_mcp"

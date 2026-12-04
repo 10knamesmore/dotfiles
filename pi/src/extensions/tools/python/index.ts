@@ -5,6 +5,8 @@ import { Type } from "typebox";
 import { PythonSession, type PythonToolDetails } from "./session.js";
 import { executionText, renderPythonCall, renderPythonResult } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
+import { readPersonalConfig } from "@dotfiles/pi-config";
+import { McpDiscovery } from "./mcp.js";
 import { describePythonEnvironment } from "./environment.js";
 import { registerNeovimCommand } from "./nvim-command.js";
 
@@ -52,6 +54,10 @@ const TOOL_DESCRIPTION =
 /** Register one persistent Python environment per live Pi session, including independent subagent sessions. */
 export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const environment = await readPythonEnvironment();
+  const servers = Object.fromEntries(
+    Object.entries(readPersonalConfig().mcpServers).filter(([, config]) => config.enabled !== false),
+  );
+  const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
   pi.on("resources_discover", () => ({
     skillPaths: [
       TERMINAL_USE_SKILL,
@@ -64,8 +70,10 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   let session: PythonSession | undefined;
 
   const createSession = (ctx: ExtensionContext): PythonSession => {
-    const runtime = new PythonSession(ctx.sessionManager.getSessionId(), ctx.cwd, notifyEnvironmentCleared);
+    const mcp = new McpDiscovery(servers, ctx);
+    const runtime = new PythonSession(ctx.sessionManager.getSessionId(), ctx.cwd, notifyEnvironmentCleared, mcp);
     runtime.setModel(ctx.model);
+    if (mcp.configured) runtime.start();
     return runtime;
   };
 
@@ -108,6 +116,11 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     promptGuidelines: [
       "Use python_repl for Python calculations and structured data analysis. Reuse variables from earlier python_repl calls",
       "Prefer python_repl over running Python through bash, including heredoc scripts and python -c. ",
+      ...(serverPurposes.length
+        ? [
+            `In python_repl, import pi_mcp as mcp. mcp.server_info(server) returns server metadata and instructions. mcp.search(query, server=alias, limit=5) returns {matches, errors}; omit server to search all. mcp.describe(server, tool) returns the tool definition; mcp.call(server, tool, args) returns its result. The same methods on mcp.aio are awaitable. Configured servers: ${JSON.stringify(serverPurposes)}`,
+          ]
+        : []),
     ],
     parameters: Parameters,
     executionMode: "sequential",

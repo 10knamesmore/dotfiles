@@ -1,0 +1,572 @@
+import { SAMPLE_PNG_DATA_URI } from "../data/sample-image.ts";
+
+export const samples = [
+  {
+    key: "counter",
+    title: "Local state and terminal width",
+    source: `function Counter() {
+  const [count, setCount] = React.useState(0);
+  return <Button onClick={() => setCount(n => n + 1)}>Count: {count}</Button>;
+}
+function App({ width }) {
+  return <Stack><Row>Width: {width}</Row><Counter /></Stack>;
+}`,
+  },
+  {
+    key: "dashboard",
+    title: "Stack, Text, Metric, Card, BarChart, Button",
+    source: `function App() {
+  return (
+    <Stack>
+      <Text variant="title">Cluster status</Text>
+      <Stack direction="row">
+        <Metric label="GPU util" value="87%" delta="+4% vs 1h ago" tone="warn" />
+        <Metric label="Nodes up" value="4 / 4" delta="all healthy" tone="good" />
+        <Metric label="Queue" value="12" delta="-3" tone="good" />
+      </Stack>
+      <Card title="Load by node">
+        <BarChart labels={["spark-1", "spark-2", "spark-3", "spark-4"]} values={[91, 84, 77, 62]} unit="%" />
+      </Card>
+      <Button send="Show the 10 slowest vLLM requests from the last hour">Show slowest requests</Button>
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "text",
+    title: "Text variants and Callout tones",
+    source: `function App() {
+  return (
+    <Stack direction="column" gap="s">
+      <Text variant="title">Title text</Text>
+      <Text variant="heading">Heading text</Text>
+      <Text>
+        Body text is the default and wraps to the available width, so a long sentence flows onto the next line
+        instead of running off the edge.
+      </Text>
+      <Text variant="muted">Muted text for secondary notes</Text>
+      <Text variant="code">code_variant(42)</Text>
+      <Callout text="Heads up: this is an info callout." tone="info" />
+      <Callout text="Deploy finished without errors." tone="success" />
+      <Callout text="Disk usage is above 80% on spark-3." tone="warn" />
+      <Callout text="Health check failed twice in a row." tone="error" />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "table",
+    title: "Table (numbers right-aligned) with tooltips",
+    source: `function App() {
+  return (
+    <Stack>
+      <Table
+        columns={["Node", "State", "GPU %", "Uptime"]}
+        rows={[
+          ["spark-1", "serving", 91, "12 d"],
+          ["spark-2", "serving", 84, "12 d"],
+          ["spark-3", "draining", 77, "3 d"],
+          ["spark-4", "serving", 62, "12 d"],
+        ]}
+        tooltips={[
+          <Tooltip
+            target="row:3"
+            hint="Rebooted 21 Oct after a driver update"
+            detail={"The node was drained first, then rebooted.\\n\\n- queue paused\\n- 3 requests migrated"}
+            code="sudo systemctl restart vllm"
+            language="bash"
+            tone="warn"
+          />,
+          <Tooltip target="col:GPU %" hint="Average over the last 5 minutes" />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "tabs",
+    title: "Tabs",
+    source: `function App() {
+  return (
+    <Stack>
+      <Tabs>
+        <TabItem label="Overview">
+          <Stack direction="row">
+            <Metric label="Nodes up" value="4 / 4" delta="all healthy" tone="good" />
+            <Metric label="Queue" value="12" delta="-3" tone="good" />
+          </Stack>
+        </TabItem>
+        <TabItem label="Nodes">
+          <Table
+            columns={["Node", "State"]}
+            rows={[
+              ["spark-1", "serving"],
+              ["spark-2", "serving"],
+            ]}
+          />
+        </TabItem>
+        <TabItem label="Notes">
+          <Callout text="spark-3 was rebooted on 21 Oct." tone="info" />
+        </TabItem>
+      </Tabs>
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "interactive",
+    title: "Button, Choice, Faq",
+    source: `function App() {
+  return (
+    <Stack>
+      <Stack direction="row">
+        <Button send="Restart the vllm service on dgx-spark-1">Restart vllm</Button>
+        <Button>Drain node</Button>
+      </Stack>
+      <Choice
+        question="Which model should serve chat?"
+        options={["qwen3-32b", "llama-3.3-70b", "gemma-3-27b"]}
+        hint="I will use it for the next request"
+      />
+      <Faq firstOpen>
+        <FaqItem
+          question="What does draining do?"
+          answer={
+            "It stops **new** requests and lets running ones finish.\\n\\n1. queue pauses\\n2. in-flight requests complete\\n3. node is marked *drained*"
+          }
+        />
+        <FaqItem
+          question="How do I undo it?"
+          answer="Run \`uncordon\` on the node: it rejoins the pool immediately."
+        />
+        <FaqItem
+          question="Why did spark-3 reboot?"
+          answer="A driver update needed it. See the [runbook](https://example.com/runbook)."
+        />
+      </Faq>
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "choice-card",
+    title: "Choice: several questions, one Send",
+    source: `function App() {
+  return (
+    <Stack>
+      <Card title="Before I restart">
+        <Choice question="Which node should I restart first?" options={["web-1", "web-2"]} />
+        <Choice question="Which checks should I run?" options={["Disk", "Memory", "Network"]} multiple />
+        <Choice question="Clear the cache on db?" options={["Yes", "No"]} other={false} />
+      </Card>
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "markdown",
+    title: "Markdown and CodeBlock",
+    source: `function App() {
+  return (
+    <Stack>
+      <Markdown
+        text={
+          "# Release notes\\n\\nThis release adds **streaming**, *better* retries and \`--fast\` mode.\\n\\n- faster cold start\\n- fewer 5xx errors\\n  - nested item\\n\\n> Upgrade during a quiet window.\\n\\n| Model | Tokens/s |\\n|---|---|\\n| qwen3 | 82 |\\n| llama | 41 |\\n\\n---\\nSee [docs](https://example.com)."
+        }
+      />
+      <CodeBlock
+        code={
+          'def serve(model, port=8000):\\n    # start the server\\n    cfg = {"model": model, "port": port}\\n    for i in range(3):\\n        print(f"attempt {i}", cfg)\\n    return True'
+        }
+        language="python"
+        title="serve.py"
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "code-langs",
+    title: "CodeBlock: js, sql, yaml, json, bash, go, rust",
+    source: `function App() {
+  return (
+    <Stack direction="column" gap="s">
+      <CodeBlock
+        code={'const res = await fetch(url, { method: "POST" });\\nconsole.log(res.status); // 200'}
+        language="js"
+      />
+      <CodeBlock
+        code={"SELECT id, count(*) AS n\\nFROM jobs WHERE status = 'done' -- finished\\nGROUP BY id LIMIT 10;"}
+        language="sql"
+      />
+      <CodeBlock code={"server:\\n  port: 8080\\n  tls: true # enabled"} language="yaml" />
+      <CodeBlock code={'{"name": "vllm", "gpus": 8, "ok": true}'} language="json" />
+      <CodeBlock code={"for f in *.log; do\\n  echo $f | grep -c ERROR\\ndone"} language="bash" />
+      <CodeBlock code={'func main() {\\n\\tfmt.Println("hi", 42)\\n}'} language="go" />
+      <CodeBlock
+        code={'fn main() {\\n    let x: i32 = 42; // answer\\n    println!("{}", x);\\n}'}
+        language="rust"
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "line",
+    title: "LineChart (natural, linear, step)",
+    source: `function App() {
+  return (
+    <Stack>
+      <LineChart
+        labels={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}
+        series={[
+          <Series category="api" values={[12, 19, 15, 25, 32, 28, 35]} />,
+          <Series category="worker" values={[8, 11, 14, 12, 18, 22, 20]} />,
+        ]}
+        variant="natural"
+        xLabel="day"
+        yLabel="requests (k)"
+        tooltips={[
+          <Tooltip
+            target="Thu"
+            hint="Release v2.3 went out at 14:00"
+            detail={
+              "Traffic jumped 60% after the release. The worker queue grew too, but drained by Friday.\\n\\n- cache warm-up took 20 minutes\\n- two retries logged"
+            }
+            code="kubectl rollout history deploy/api"
+            language="bash"
+            tone="warn"
+          />,
+          <Tooltip target="Sun" hint="Weekend peak: a batch import" />,
+          <Tooltip target="series:worker" hint="Background jobs: indexing and emails" />,
+        ]}
+      />
+      <LineChart
+        labels={["Mon", "Tue", "Wed", "Thu", "Fri"]}
+        series={[<Series category="errors" values={[3, 7, 4, 9, 5]} />]}
+        variant="linear"
+      />
+      <LineChart
+        labels={["Mon", "Tue", "Wed", "Thu", "Fri"]}
+        series={[<Series category="errors" values={[3, 7, 4, 9, 5]} />]}
+        variant="step"
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "area",
+    title: "AreaChart (stacked)",
+    source: `function App() {
+  return (
+    <Stack>
+      <AreaChart
+        labels={["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]}
+        series={[
+          <Series category="qwen3" values={[10, 14, 30, 42, 38, 20]} />,
+          <Series category="llama" values={[5, 8, 15, 22, 18, 9]} />,
+          <Series category="gemma" values={[2, 3, 8, 10, 9, 4]} />,
+        ]}
+        variant="natural"
+        yLabel="tokens/min"
+        tooltips={[
+          <Tooltip
+            target="12:00"
+            hint="Lunch peak"
+            detail="All three models peak together at midday. qwen3 alone is over half of the tokens."
+            tone="info"
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "pie",
+    title: "PieChart (pie, donut, semi-circular)",
+    source: `function App() {
+  return (
+    <Stack>
+      <PieChart
+        labels={["qwen3-32b", "llama-3.3-70b", "gemma-3-27b", "embeddings", "free"]}
+        values={[38, 52, 18, 6, 14]}
+        tooltips={[
+          <Tooltip
+            target="llama-3.3-70b"
+            hint="Biggest tenant: the support bot"
+            detail="Serves 41% of the cluster's memory. Pinned to spark-2 and spark-3 with tensor parallelism."
+            code="vllm serve llama-3.3-70b --tensor-parallel-size 2"
+            language="bash"
+            tone="info"
+          />,
+          <Tooltip target="free" hint="About one more 14 GB model fits" tone="good" />,
+          <Tooltip target="embeddings" hint="Small but always loaded" />,
+        ]}
+      />
+      <Stack direction="row">
+        <PieChart labels={["a", "b", "c"]} values={[5, 3, 2]} variant="donut" />
+        <PieChart labels={["x", "y", "z"]} values={[4, 3, 1]} variant="pie" appearance="semiCircular" />
+      </Stack>
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "radar",
+    title: "RadarChart",
+    source: `function App() {
+  return (
+    <Stack>
+      <RadarChart
+        labels={["Speed", "Cost", "Quality", "Context", "Tools"]}
+        series={[
+          <Series category="qwen3" values={[80, 90, 70, 60, 85]} />,
+          <Series category="llama" values={[55, 60, 88, 90, 70]} />,
+        ]}
+        tooltips={[
+          <Tooltip target="Cost" hint="Higher is cheaper per million tokens" />,
+          <Tooltip
+            target="series:llama"
+            hint="llama-3.3-70b, 4-bit"
+            detail="Best quality and context of the two, at the price of speed."
+            tone="warn"
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "geo",
+    title: "GeoMap with a link and tooltips",
+    source: `function App() {
+  return (
+    <Stack>
+      <GeoMap
+        points={[
+          <GeoPoint label="Tokyo" lat={35.68} lon={139.69} tone="good" />,
+          <GeoPoint label="San Francisco" lat={37.77} lon={-122.42} tone="info" />,
+          <GeoPoint label="Frankfurt" lat={50.11} lon={8.68} tone="warn" />,
+          <GeoPoint label="Sydney" lat={-33.87} lon={151.21} />,
+        ]}
+        links={[["Tokyo", "Frankfurt"]]}
+        title="Regions"
+        tooltips={[
+          <Tooltip target="Tokyo" hint="Primary region" detail="Serves APAC traffic. Failover is Sydney." />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "dag",
+    title: "Dag with statuses and a tooltip",
+    source: `function App() {
+  return (
+    <Stack>
+      <Dag
+        nodes={[
+          <DagNode id="build" label="Build image" status="done" />,
+          <DagNode id="unit" label="Unit tests" status="done" />,
+          <DagNode id="lint" label="Lint" status="failed" />,
+          <DagNode id="bench" label="Benchmark" status="running" />,
+          <DagNode id="package" label="Package" status="skipped" />,
+          <DagNode id="deploy" label="Deploy" status="pending" />,
+        ]}
+        edges={[
+          ["build", "unit"],
+          ["build", "lint"],
+          ["build", "bench"],
+          ["unit", "package"],
+          ["lint", "package"],
+          ["bench", "deploy"],
+        ]}
+        title="CI run"
+        tooltips={[
+          <Tooltip
+            target="lint"
+            hint="2 rules failed"
+            detail="ruff reported two violations in src/api."
+            code="ruff check src/"
+            language="bash"
+            tone="bad"
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "erd",
+    title: "Erd with a column tooltip",
+    source: `function App() {
+  return (
+    <Stack>
+      <Erd
+        entities={[
+          <Entity name="users" fields={["id uuid PK", "email text UNIQUE", "created_at timestamptz"]} />,
+          <Entity name="projects" fields={["id uuid PK", "owner_id uuid FK", "name text"]} />,
+          <Entity name="jobs" fields={["id uuid PK", "project_id uuid FK", "status text"]} />,
+        ]}
+        relations={[
+          <Relation from="users" to="projects" kind="1:N" label="owns" />,
+          <Relation from="projects" to="jobs" kind="1:N" label="runs" />,
+        ]}
+        title="Job queue schema"
+        tooltips={[<Tooltip target="jobs.status" hint="queued | running | done | failed" />]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "infra",
+    title: "InfraMap",
+    source: `function App() {
+  return (
+    <Stack>
+      <InfraMap
+        zones={[
+          <InfraZone
+            name="Edge"
+            nodes={[
+              <InfraNode id="lb" label="Load balancer" kind="gateway" status="up" detail="HTTPS :443" />,
+              <InfraNode id="cdn" label="CDN" kind="cloud" status="up" />,
+            ]}
+            tone="info"
+          />,
+          <InfraZone
+            name="Application"
+            nodes={[
+              <InfraNode id="api" label="API" kind="service" status="up" detail="REST" />,
+              <InfraNode
+                id="worker"
+                label="Worker"
+                kind="service"
+                status="degraded"
+                detail="2 of 3 running"
+              />,
+            ]}
+          />,
+          <InfraZone
+            name="Data"
+            nodes={[
+              <InfraNode id="db" label="Postgres" kind="database" status="up" />,
+              <InfraNode id="cache" label="Redis" kind="database" status="up" />,
+            ]}
+            tone="good"
+          />,
+        ]}
+        links={[
+          <InfraLink from="cdn" to="lb" label="cache miss" />,
+          <InfraLink from="lb" to="api" label="HTTP" />,
+          <InfraLink from="api" to="db" label="SQL" />,
+          <InfraLink from="api" to="cache" label="get / set" style="dashed" />,
+        ]}
+        title="Web platform"
+        tooltips={[
+          <Tooltip
+            target="worker"
+            hint="One replica is down"
+            detail="2 of 3 workers are running."
+            code="kubectl get pods -l app=worker"
+            language="bash"
+            tone="warn"
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "sequence",
+    title: "SequenceDiagram with alt/else, note, self-call",
+    source: `function App() {
+  return (
+    <Stack>
+      <SequenceDiagram
+        participants={[
+          <SeqParticipant id="user" label="User" kind="actor" />,
+          <SeqParticipant id="api" label="API" kind="service" />,
+          <SeqParticipant id="cache" label="Cache" kind="database" />,
+          <SeqParticipant id="db" label="Postgres" kind="database" />,
+        ]}
+        steps={[
+          <SeqMessage from="user" to="api" label="GET /item/42" style="sync" id="req" />,
+          <SeqGroup
+            kind="alt"
+            label="cache hit?"
+            steps={[
+              <SeqMessage from="api" to="cache" label="get item:42" />,
+              <SeqMessage from="cache" to="api" label="item" style="return" />,
+            ]}
+            elseSteps={[
+              <SeqMessage from="api" to="db" label="SELECT * FROM items" />,
+              <SeqNote over="db" text="slow path: about 40 ms" />,
+              <SeqMessage from="db" to="api" label="row" style="return" />,
+            ]}
+            elseLabel="miss"
+          />,
+          <SeqMessage from="api" to="api" label="serialize" />,
+          <SeqMessage from="api" to="user" label="200 OK" style="return" />,
+        ]}
+        title="Cache lookup"
+        numbered
+        tooltips={[
+          <Tooltip
+            target="req"
+            hint="The entry point"
+            detail="Authenticated by the gateway before it reaches the API."
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "markdown-image",
+    title: "Markdown with a picture on a line of its own",
+    source: `function App() {
+  return (
+    <Stack>
+      <Markdown
+        text={
+          '## A picture in the text\\n\\nThe line below is only an image: it is drawn by the terminal, between the paragraphs.\\n\\n![Sunset over the ridge](${SAMPLE_PNG_DATA_URI} "Generated test picture")\\n\\nText continues underneath, and a path with spaces goes in angle brackets.'
+        }
+      />
+    </Stack>
+  );
+}`,
+  },
+  {
+    key: "image",
+    title: "Image (a real picture where the terminal can show one) with a tooltip",
+    source: `function App() {
+  return (
+    <Stack>
+      <Image
+        src="${SAMPLE_PNG_DATA_URI}"
+        alt="Sunset over the ridge"
+        caption="Generated test picture, 192x108"
+        tooltips={[
+          <Tooltip
+            target="image"
+            hint="Test picture, drawn by the extension"
+            detail="Pictures use the terminal's image protocol (Kitty, Ghostty, WezTerm, Warp, herdr). Other terminals get a labelled frame with the file details."
+            tone="info"
+          />,
+        ]}
+      />
+    </Stack>
+  );
+}`,
+  },
+];

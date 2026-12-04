@@ -50,9 +50,10 @@ export const SESSION_ACTIVITY_CHANGED = "dotfiles:session-activity:changed";
 
 export interface ReplyBodyOptions {
   requestRender(): void;
+  pasteToEditor(text: string): void;
   /** Return true when the side conversation accepts the follow-up; false keeps the action retryable. */
   sendFollowUp(text: string): boolean;
-  /** Override the nested editor. The signal aborts when its OpenUI block is removed. */
+  /** Override the nested editor. The signal aborts when its reply block is removed. */
   prompt?(title: string, initial: string, signal: AbortSignal): Promise<string | undefined>;
 }
 

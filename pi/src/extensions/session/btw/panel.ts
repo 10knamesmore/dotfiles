@@ -68,7 +68,11 @@ export function createPanel(
         if (!view) {
           view = {
             question: new UserMessageComponent(displayText(turn.question), undefined, conversation.outputPad),
-            reply: createReplyBody({ requestRender: redraw, sendFollowUp: send }),
+            reply: createReplyBody({
+              requestRender: redraw,
+              sendFollowUp: send,
+              pasteToEditor: (text) => editor.insertTextAtCursor(text),
+            }),
             notice: new Text("", conversation.outputPad, 0),
           };
           views.set(turn, view);

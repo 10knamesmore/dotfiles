@@ -25,6 +25,12 @@ dots.hook.before_sync({
   args = { "run", "update:pi" },
 })
 dots.hook.before_sync({
+  name = "generate Pi visualize props and skill reference",
+  cwd = dots.repo .. "/pi",
+  program = "pnpm",
+  args = { "run", "generate:visualize" },
+})
+dots.hook.before_sync({
   name = "build Pi Design editor",
   cwd = dots.repo .. "/pi",
   program = "pnpm",

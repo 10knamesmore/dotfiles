@@ -13,6 +13,7 @@ dependencies = [
     "openai>=3.19.2",
     "pillow>=12.3.0",
     "pi-design-sdk",
+    "pi-mcp-sdk",
     "pi-repl-tools",
     "psutil>=7.2.2",
     "rapidfuzz>=3.14.6",
@@ -32,4 +33,5 @@ computer-use-sdk = { path = "packages/computer-use" }
 nvim-use-sdk = { path = "packages/nvim-use", editable = true }
 pi-repl-tools = { path = "packages/pi-repl-tools" }
 pi-design-sdk = { path = "../design/native" }
+pi-mcp-sdk = { path = "packages/pi-mcp", editable = true }
 terminal-use-sdk = { path = "packages/terminal-use", editable = true }

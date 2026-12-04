@@ -373,6 +373,7 @@ export function createReplyBody(
       if (!disposed) options.requestRender();
     },
     sendFollowUp: (text) => !disposed && options.sendFollowUp(text),
+    pasteToEditor: (text) => { if (!disposed) options.pasteToEditor(text); },
     prompt: (title, initial, cancelled) =>
       options.prompt ? options.prompt(title, initial, cancelled) : promptInOverlay(ui, title, initial, cancelled),
   };

@@ -8,6 +8,7 @@ export {
   isModelTier,
   type FastMode,
   type ModelTier,
+  type McpServers,
   type ModelTiers,
   type PersonalConfig,
   type WorkflowSettings,

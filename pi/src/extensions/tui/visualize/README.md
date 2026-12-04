@@ -1,0 +1,54 @@
+# Visualize
+
+在 Pi 回复的顶层 `visualize` 围栏里定义 `function App({ width })` 并返回 JSX。每个回复块在独立的 QuickJS 实例中运行 React；组件能读取可用列数，组合[终端组件]，并通过 `React.useState`、`Button onClick` 在本地更新。交互用法见 [visualize skill]。
+
+`useJson(path)` 返回本地文件解析后的 JS 值。相对路径从会话工作目录解析。首次挂载或路径变化时读取，调整宽度、排序和其他重绘复用同一快照；恢复会话时重新挂载。单文件上限为 4 MiB，读取或解析失败时在块内显示路径和错误。
+
+标题栏的 `source` / `rendered` 切换 JSX 与渲染结果。`copy` 复制当前视图；`/copy` 选择此块时复制渲染文本。`hide` 收起内容；收起时，`show` 恢复先前视图，`source` 直接打开源码。React 状态、排序、选项和批注随视图切换保留。
+
+复制按钮与正文代码框共享[反馈样式]：悬停时使用 accent 色、加粗和下划线；剪贴板写入成功后显示绿色 `-[✓ ok]-`，1.5 秒后恢复。发送按钮显示发送中、排队、已发送或失败；已发送表示 Pi 已接收消息。失败可重试。
+
+Table 支持列头升序／降序排序、点击单元格查看并复制完整原文，以及按当前显示顺序复制含列头的 CSV。CSV 保留单元格空白和换行，使用逗号分隔、双引号转义及 CRLF 行分隔。排序不改变 tooltip 与批注使用的原始行编号。代码和单元格原文在查看时折行，复制不包含视觉折行。
+
+## 使用
+
+通过仓库的 `dots sync` 分发。[入口] 向 [editor] 注册回复块，向 Pi 注册 [visualize skill]。
+
+组件渲染、数据校验或按钮回调失败时，出错处显示 `[! 错误摘要]`，同级组件仍可操作。JSX 无法编译或运行时中断时，占位符覆盖整个回复块。点击占位符会把错误插入当前对话的编辑框，可编辑后手动发送；`source` 可查看 JSX 原文。
+
+| 命令                  | 用途                                                         |
+| --------------------- | ------------------------------------------------------------ |
+| `/visualize-gallery`     | 展示全部组件示例                                             |
+| `/visualize-gallery dag` | 按前缀选择示例，如 `dag`、`table`、`tabs`、`choice`、`image` |
+
+在 Pi 的 fullscreen 模式中使用鼠标操作 widget。正文 widget 的按钮发送后续用户消息；Gallery 中的按钮只在本地回显。宽表格和图表可点击底部的 `‹` / `›` 横向移动。图片需要支持 Kitty graphics protocol 的终端。
+
+点击 `[ notes ]` 进入批注模式，再点击要批注的元素；Shift+点击可选中上一级元素。再次点击 `[ notes ]` 离开批注模式。点击批注行可编辑，保存空文本可删除该条批注。主会话的批注先汇入消息框供用户审阅和发送；侧边对话的批注可直接发送为后续消息。
+
+组件源保存在 Pi 会话中；恢复会话时重新绘制，交互状态重置，批注不持久化。
+
+## 维护
+
+终端图表布局和批注代码来自 [pi-openui] 0.2.0，导入基准为 [67aa779]，保留 [MIT 许可证]。
+
+在[组件 spec] 修改 props、子组件或说明。运行时从 spec 创建 React 组件，并校验提交给布局的树。在 `pi/` 下生成 [JSX 类型]和 [skill 的组件参考][终端组件]：
+
+```bash
+pnpm run generate:visualize
+pnpm run typecheck:visualize
+```
+
+[类型配置] 继承 workspace 的严格检查，仅关闭 `noUncheckedIndexedAccess`，以匹配导入代码的数组索引写法。workspace 的 `pnpm run typecheck` 包含这项检查。
+
+[visualize skill]: skills/visualize/SKILL.md
+[终端组件]: skills/visualize/references/jsx.md
+[组件 spec]: src/lang/library.ts
+[JSX 类型]: reply.d.ts
+[editor]: ../editor/README.md
+[入口]: index.ts
+[类型配置]: tsconfig.json
+[反馈样式]: ../../../ui/action-feedback.ts
+[代码块边框]: ../../../ui/code-block.ts
+[MIT 许可证]: LICENSE
+[pi-openui]: https://github.com/newtonapple/pi-openui
+[67aa779]: https://github.com/newtonapple/pi-openui/tree/67aa779b0574a9e4c35684e69effa1394c317070
