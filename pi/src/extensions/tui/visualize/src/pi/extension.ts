@@ -1,4 +1,3 @@
-import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PaddedCodeBlock, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -47,10 +46,7 @@ export default function (pi: ExtensionAPI) {
       'Use <Button onClick={...}> for local state and <Button send="..."> for a conversation follow-up.',
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");
-    if (skill) {
-      const reference = join(dirname(skill.filePath), "references", "jsx.md");
-      guidance.push(`Read \`${reference}\` only if you need syntax or component signatures.`);
-    }
+    if (skill) guidance.push(`See \`${skill.filePath}\` for scenarios and links to individual component references.`);
     systemPromptOptions.sections.visualize = guidance.join(" ");
   });
 

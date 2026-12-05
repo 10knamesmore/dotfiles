@@ -1,6 +1,6 @@
 # Visualize
 
-在 Pi 回复的顶层 `visualize` 围栏里定义 `function App({ width })` 并返回 JSX。每个回复块在独立的 QuickJS 实例中运行 React；组件能读取可用列数，组合[终端组件]，并通过 `React.useState`、`Button onClick` 在本地更新。交互用法见 [visualize skill]。
+在 Pi 回复的顶层 `visualize` 围栏里定义 `function App({ width })` 并返回 JSX。每个回复块在独立的 QuickJS 实例中运行 React；组件能读取可用列数，并通过 `React.useState`、`Button onClick` 在本地更新。场景示例与组件索引见 [visualize skill]。
 
 `useJson(path)` 返回本地文件解析后的 JS 值。相对路径从会话工作目录解析。首次挂载或路径变化时读取，调整宽度、排序和其他重绘复用同一快照；恢复会话时重新挂载。单文件上限为 4 MiB，读取或解析失败时在块内显示路径和错误。
 
@@ -31,7 +31,7 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 
 终端图表布局和批注代码来自 [pi-openui] 0.2.0，导入基准为 [67aa779]，保留 [MIT 许可证]。
 
-在[组件 spec] 修改 props、子组件或说明。运行时从 spec 创建 React 组件，并校验提交给布局的树。在 `pi/` 下生成 [JSX 类型]和 [skill 的组件参考][终端组件]：
+在[组件 spec] 修改 props、子组件或说明。运行时从 spec 创建 React 组件，并校验提交给布局的树。每个组件有一页参考，父子组件可以共用一个[用法示例]。新增组件时，在 [visualize skill] 的场景表中加入链接。在 `pi/` 下生成 [JSX 类型]和[组件参考页]：
 
 ```bash
 pnpm run generate:visualize
@@ -41,7 +41,8 @@ pnpm run typecheck:visualize
 [类型配置] 继承 workspace 的严格检查，仅关闭 `noUncheckedIndexedAccess`，以匹配导入代码的数组索引写法。workspace 的 `pnpm run typecheck` 包含这项检查。
 
 [visualize skill]: skills/visualize/SKILL.md
-[终端组件]: skills/visualize/references/jsx.md
+[组件参考页]: skills/visualize/references/
+[用法示例]: component-examples.ts
 [组件 spec]: src/lang/library.ts
 [JSX 类型]: reply.d.ts
 [editor]: ../editor/README.md

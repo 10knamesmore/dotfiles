@@ -1,36 +1,122 @@
 ---
 name: visualize
-description: 在 Pi 回复里用 React JSX 绘制终端图表、编写本地交互组件或用 useJson 读取数据时查阅。需要查看网页实际布局时使用 HTML。
+description: 在 Pi 回复中解释调用流程、比较数据或让读者调整参数观察结果时使用。按场景选择终端组件，用 React JSX 组合图表、读取本地 JSON、处理块内交互。
 ---
 
-在 Pi 回复的顶层 `visualize` 围栏中定义 `App`。`React` 和[终端组件](references/jsx.md)可直接使用。自定义函数组件可以组合这些组件；用 `React.useState` 保存块内交互状态，用 `App({ width })` 的可用列数调整布局。
+# 在 Pi 回复中做可视化
+
+把 `function App({ width })` 写在回复的顶层 `visualize` 围栏中。每块独立运行 React，`React`、终端组件和 `useJson` 可直接使用；也可以定义函数组件来组合它们。多个视图要共享选择时，把状态放在它们共同的父组件里。`width` 是可用列数：并排的内容放不下时，可切换 `Stack` 的方向或让按钮换行。
+
+用任务里的名称和数据，中文标注含义与单位，颜色沿用 Pi 主题。默认视图就应能回答读者的问题；交互用来改变条件、核对数值或查看某处的细节。图旁的说明指出一个值得看的差异或原因。
+
+## 场景示例
+
+**哪个接口的慢请求最值得看？** 下例用同一组示例数据切换 P50 和 P95。搜索接口的中位延迟最低，P95 却最高。点击按钮只改变这张图。
 
 ```visualize
 function App() {
-  const [count, setCount] = React.useState(0);
-  return <Stack>
-    <Text>已选 {count} 项</Text>
-    <Button onClick={() => setCount(n => n + 1)}>增加</Button>
+  const [stat, setStat] = React.useState("P95");
+  const next = stat === "P95" ? "P50" : "P95";
+  const samples = [
+    { name: "搜索", P50: 18, P95: 210 },
+    { name: "详情", P50: 32, P95: 76 },
+    { name: "列表", P50: 24, P95: 91 },
+  ];
+  return <Stack gap="s">
+    <BarChart title={`接口延迟 · ${stat}`} unit="ms"
+      labels={samples.map(s => s.name)} values={samples.map(s => s[stat])} />
+    <Button onClick={() => setStat(next)}>查看 {next}</Button>
   </Stack>;
 }
 ```
 
-`useJson(path)` 在组件挂载或路径变化时读取本地 JSON，直接返回解析值。相对路径从 Pi 会话工作目录解析。点击、排序和调整宽度复用快照，恢复会话时重新读取。比如文件内容为 `[{"name":"api","ms":28}]`：
+**缓存未命中时，多了哪一次调用？** 把两条路径共有的查询放在分支外，只把额外的数据库访问放进 `opt`。参与者的 `id` 供消息引用，`label` 显示给读者。
 
 ```visualize
 function App() {
-  const rows = useJson("timings.json");
-  return <Table columns={["服务", "耗时 (ms)"]} rows={rows.map(r => [r.name, r.ms])} />;
+  return <SequenceDiagram
+    participants={[
+      <SeqParticipant id="api" label="API" />,
+      <SeqParticipant id="cache" label="缓存" />,
+      <SeqParticipant id="db" label="数据库" />,
+    ]}
+    steps={[
+      <SeqMessage from="api" to="cache" label="查商品" />,
+      <SeqGroup kind="opt" label="缓存未命中" steps={[
+        <SeqMessage from="api" to="db" label="读商品" />,
+        <SeqMessage from="db" to="api" label="商品记录" style="return" />,
+      ]} />,
+    ]} />;
 }
 ```
 
-按用户要看清的内容选择组件：
+**数据已经在文件里，怎样核对原值？** 先确认文件结构。例如会话工作目录的 `timings.json` 内容为 `[{"service":"搜索","ms":210},{"service":"详情","ms":76}]`，可直接生成可排序、可复制的表：
 
-- **顺序与结构**：谁在什么时候调用谁，用 `SequenceDiagram`；步骤怎样分支、模块如何依赖，用 `Dag`。服务部署与连接用 `InfraMap`，数据实体与字段关系用 `Erd`。
-- **比较与数据**：逐项比较方案或查具体值，用 `Table`；比较数量用 `BarChart`，观察随时间的变化用 `LineChart`。
+```visualize
+function App() {
+  const samples = useJson("timings.json");
+  return <Table columns={["服务", "耗时 (ms)"]} rows={samples.map(s => [s.service, s.ms])} />;
+}
+```
 
-沿用 Pi 主题，用中文标注，只保留回答当前问题需要的节点、连线和数据。图旁用一两句话指出值得看的位置或结论。需要补充局部细节时用 `Tooltip`；需要用户指出具体节点或单元格时，提示点击 `[ notes ]` 批注。`Button` 可发起后续请求；选项需要结合图表判断时用 `Choice`，由用户点击 `Send answers` 提交，单独收集决定用 `ask_user_questions`。
+`useJson(path)` 在挂载或路径变化时返回解析后的 JSON 值，单文件上限 4 MiB。点击、排序和调整宽度复用快照；恢复会话会重读文件，块内交互状态重置。
 
-## HTML
+## 按问题查组件
 
-需要查看真实网页的颜色、间距、布局或视觉状态时，用实际名称和数据制作桌面端 dark theme HTML。macOS 用 `open`、Linux 用 `xdg-open` 打开；需要检查页面或继续交互时，先读取 `browser-use` skill。
+每个链接打开一个组件的参数和完整示例。参数标 `?` 表示可选；`children` 写在标签内，`nodes`、`series`、`tooltips` 等具名参数按各自的类型传入。
+
+| 读者要看什么或做什么 | 组件与写法 |
+|---|---|
+| 查具体值、比较数量、看单项指标 | [Table] 可以排序、查看单元格和复制 CSV；[BarChart] 比较同单位的数量；[Metric] 显示一个数值及其变化。 |
+| 趋势、构成、多维差异 | [LineChart] 比较各条趋势；[AreaChart] 堆叠可相加的量；[PieChart] 表示同一个整体的构成；[RadarChart] 对照同尺度的多个指标。折线、面积和雷达图用 [Series] 传入每组数据。 |
+| 步骤依赖、并行、汇合 | [Dag] 的边连接 [DagNode] 的 ID；节点状态可标出失败或等待的位置。 |
+| 一次调用里谁先做什么 | [SequenceDiagram] 用 [SeqParticipant] 排列参与者、[SeqMessage] 表示调用与返回、[SeqGroup] 表示条件或循环、[SeqNote] 解释某一步。 |
+| 部署在哪里、服务如何连接 | [InfraMap] 用 [InfraZone] 分区、[InfraNode] 表示服务、[InfraLink] 连接两端；需要真实经纬度时用 [GeoMap] 和 [GeoPoint]。 |
+| 哪些记录相关，一条对应几条 | [Erd] 用 [Entity] 列字段、[Relation] 标明关系的方向与基数。 |
+| 同一份内容如何组织与展开 | [Stack] 横排或纵排；[Row] 在一行内混排文字和按钮；[Card] 将相关内容放在同一标题下。[Tabs] 和 [TabItem] 切换视图；[Faq] 和 [FaqItem] 按问题展开说明。 |
+| 看文字、代码、图片或局部证据 | [Text] 显示文字；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
+| 试一个条件、提出后续请求、提交选择 | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。 |
+
+在 Pi 中输入 `/visualize-gallery` 可预览组件，点 `source` 查看对应 JSX。需要读者指出图上的具体位置时，请他们点 `[ notes ]`，再点相应元素批注。
+
+需要查看真实网页的颜色、间距或布局时，用实际名称和数据制作桌面端 dark theme HTML；macOS 用 `open`、Linux 用 `xdg-open` 打开。需要检查或操作页面时读取 `browser-use` skill。
+
+[AreaChart]: references/AreaChart.md
+[BarChart]: references/BarChart.md
+[Button]: references/Button.md
+[Callout]: references/Callout.md
+[Card]: references/Card.md
+[Choice]: references/Choice.md
+[CodeBlock]: references/CodeBlock.md
+[Dag]: references/Dag.md
+[DagNode]: references/DagNode.md
+[Entity]: references/Entity.md
+[Erd]: references/Erd.md
+[Faq]: references/Faq.md
+[FaqItem]: references/FaqItem.md
+[GeoMap]: references/GeoMap.md
+[GeoPoint]: references/GeoPoint.md
+[Image]: references/Image.md
+[InfraLink]: references/InfraLink.md
+[InfraMap]: references/InfraMap.md
+[InfraNode]: references/InfraNode.md
+[InfraZone]: references/InfraZone.md
+[LineChart]: references/LineChart.md
+[Markdown]: references/Markdown.md
+[Metric]: references/Metric.md
+[PieChart]: references/PieChart.md
+[RadarChart]: references/RadarChart.md
+[Relation]: references/Relation.md
+[Row]: references/Row.md
+[SeqGroup]: references/SeqGroup.md
+[SeqMessage]: references/SeqMessage.md
+[SeqNote]: references/SeqNote.md
+[SeqParticipant]: references/SeqParticipant.md
+[SequenceDiagram]: references/SequenceDiagram.md
+[Series]: references/Series.md
+[Stack]: references/Stack.md
+[TabItem]: references/TabItem.md
+[Table]: references/Table.md
+[Tabs]: references/Tabs.md
+[Text]: references/Text.md
+[Tooltip]: references/Tooltip.md
