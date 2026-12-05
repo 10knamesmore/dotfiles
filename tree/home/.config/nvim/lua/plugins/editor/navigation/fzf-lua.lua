@@ -40,17 +40,30 @@ return {
       ---@type fzf-lua.Config
       return {
         "telescope",
-        -- highlight-line 会在长列表滚动时造成终端列表重绘缺行；禁用后不影响 fuzzy 匹配高亮。
-        fzf_opts = { ["--highlight-line"] = false },
+        fzf_opts = { ["--highlight-line"] = true },
         winopts = {
-          height = 0.85,
-          width = 0.85,
-          -- treesitter 异步高亮会与 fzf 终端重绘竞争并导致列表缺行；关闭后仍保留 fuzzy 高亮和图标。
-          treesitter = { enabled = false },
+          height = 0.98,
+          width = 0.98,
+          treesitter = { enabled = true },
           preview = {
             layout = "flex",
-            scrollbar = "float",
+            scrollbar = "border",
             delay = 50,
+          },
+        },
+        ---@diagnostic disable-next-line: missing-fields
+        previewers = {
+          builtin = {
+            title_fnamemodify = function(title, width)
+              title = vim.fn.fnamemodify(title, ":.")
+              if not width or vim.fn.strdisplaywidth(title) <= width - 2 then
+                return title
+              end
+              while title ~= "" and vim.fn.strdisplaywidth("…" .. title) > width - 2 do
+                title = vim.fn.strcharpart(title, 1)
+              end
+              return "…" .. title
+            end,
           },
         },
         keymap = {
@@ -72,6 +85,8 @@ return {
           fd_opts = "--color=never --type f --hidden --follow " .. fd_excludes(),
         },
         grep = {
+          rg_glob = false,
+          file_icons = false,
           rg_opts = "--column --line-number --no-heading --color=always --smart-case --hidden "
             .. "--max-columns=4096 "
             .. rg_excludes(),
