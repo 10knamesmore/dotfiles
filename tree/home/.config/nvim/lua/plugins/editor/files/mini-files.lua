@@ -289,7 +289,8 @@ return {
   },
   config = function(_, opts)
     require("mini.files").setup(opts)
-    require("utils.mini-files.git").setup()
+    local mini_files_git = require("utils.mini-files.git")
+    mini_files_git.setup()
     require("utils.mini-files.image").setup()
 
     --- 切换 mini.files 中隐藏文件的显示状态。
@@ -377,6 +378,7 @@ return {
       end
 
       vim.keymap.set("n", ".", toggle_dotfiles, { buffer = buf_id, desc = "Toggle hidden files" })
+      vim.keymap.set("n", "<C-a>", mini_files_git.toggle_stage, { buffer = buf_id, desc = "Toggle Git Stage" })
       vim.keymap.set("n", "gy", yank_filename, { buffer = buf_id, desc = "Yank Filename" })
       vim.keymap.set("n", "gY", yank_filepath, { buffer = buf_id, desc = "Yank Absolute Path" })
       vim.keymap.set("x", "gy", function()

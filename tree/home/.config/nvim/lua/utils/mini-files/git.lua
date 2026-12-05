@@ -244,6 +244,53 @@ local function refresh_all()
   end
 end
 
+function M.toggle_stage()
+  local buffer = buffers[vim.api.nvim_get_current_buf()]
+  if not buffer then
+    return
+  end
+  local entry = mini_files.get_fs_entry()
+  if not entry then
+    return
+  end
+  local path = vim.fs.joinpath(buffer.directory, entry.name)
+  local stat = vim.uv.fs_lstat(path)
+  if not stat or stat.type == "directory" then
+    return
+  end
+
+  local opts = { cwd = buffer.repository.root }
+  local status_command = {
+    "git",
+    "--no-optional-locks",
+    "--literal-pathspecs",
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=all",
+    "--",
+    path,
+  }
+  local status = vim.system(status_command, opts):wait()
+  if status.code ~= 0 then
+    vim.notify("mini.files: " .. vim.trim(status.stderr or ""), vim.log.levels.ERROR)
+    return
+  end
+  local xy = (status.stdout or ""):sub(1, 2)
+  if xy == "" then
+    return
+  end
+
+  local command = git_status.git_status(xy).staged and { "git", "--literal-pathspecs", "reset", "--quiet", "--", path }
+    or { "git", "--literal-pathspecs", "add", "--", path }
+  local result = vim.system(command, opts):wait()
+  if result.code ~= 0 then
+    vim.notify("mini.files: " .. vim.trim(result.stderr or ""), vim.log.levels.ERROR)
+    return
+  end
+  request_refresh(buffer.repository)
+end
+
 --- 在 mini.files.setup 后调用；关闭最后一个目录缓冲区时释放对应仓库缓存。
 function M.setup()
   local group = vim.api.nvim_create_augroup("MiniFilesGitStatus", { clear = true })
