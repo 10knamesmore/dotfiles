@@ -539,12 +539,12 @@ hl.on("hyprland.start", function()
   hl.exec_cmd('systemd-cat --identifier=rime-wayland "' .. HOME .. '/.cargo/bin/rime-wayland" serve') -- 数据目录锁保证单实例
   hl.exec_cmd("clash-verge") -- tauri 单实例
   if os.getenv("WIN_HYPRLAND") == "1" then
-    exec_once("hypridle")
     -- 内置麦克风通过 SPICE 转发，独显外屏工作时仍需保持控制台连接。
     hl.exec_cmd(
       "systemctl --user start hyprpolkitagent.service && virt-manager --connect qemu:///system --show-domain-console win11"
     )
   else
+    exec_once("hypridle")
     exec_once("systemctl --user start hyprpolkitagent", "hyprpolkitagent")
   end
 end)
