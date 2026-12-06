@@ -66,39 +66,6 @@ return {
               info = " ",
             },
           },
-          {
-            function()
-              local parts = {}
-              local names = {}
-              for _, c in ipairs(vim.lsp.get_clients({ bufnr = 0 })) do
-                names[#names + 1] = c.name
-              end
-              if #names > 0 then
-                parts[#parts + 1] = " " .. table.concat(names, ",")
-              end
-              local ok, conform = pcall(require, "conform")
-              if ok then
-                local fs = {}
-                for _, f in ipairs(conform.list_formatters_to_run(0)) do
-                  fs[#fs + 1] = f.name
-                end
-                if #fs > 0 then
-                  parts[#parts + 1] = " " .. table.concat(fs, ",")
-                end
-              end
-              local ok2, lint = pcall(require, "lint")
-              if ok2 then
-                local ls = lint.linters_by_ft[vim.bo.filetype]
-                if ls and #ls > 0 then
-                  parts[#parts + 1] = "󱉶 " .. table.concat(ls, ",")
-                end
-              end
-              return table.concat(parts, "  ")
-            end,
-            color = function()
-              return { fg = Snacks.util.color("Comment") }
-            end,
-          },
         },
 
         lualine_x = {
@@ -180,7 +147,7 @@ return {
           },
           {
             "location",
-            padding = { left = 0, right = 1 },
+            padding = { left = 0, right = 0 },
             color = { gui = "italic,bold" },
           },
         },

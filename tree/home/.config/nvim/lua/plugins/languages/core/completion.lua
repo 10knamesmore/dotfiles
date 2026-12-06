@@ -1,7 +1,8 @@
 return {
   "saghen/blink.cmp", -- 插件名称，blink.cmp 是一个补全框架，支持 LSP/snippet 等多种来源
 
-  event = "InsertEnter",
+  -- LSP 初始化前注册补全 capabilities，包含 rustaceanvim 启动的 rust-analyzer。
+  lazy = false,
   version = "1.*",
   dependencies = { "xzbdmw/colorful-menu.nvim", opts = {} },
 
@@ -87,7 +88,7 @@ return {
 
       documentation = {
         auto_show = true, -- 自动显示补全项的文档说明
-        auto_show_delay_ms = 0,
+        auto_show_delay_ms = 20,
         draw = function(opts)
           if opts.item and opts.item.documentation and opts.item.documentation.value then
             local out = require("pretty_hover.parser").parse(opts.item.documentation.value)

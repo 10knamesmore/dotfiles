@@ -99,7 +99,7 @@ return {
     local opts = {
       -- fps 只压低步进下限、不缩短动画时长，调高只是在同样时长里多画帧和
       -- extmark；终端跟不上 180Hz，纯白烧（indent 的 scope/chunk 跟光标跑，受影响最大）。
-      animate = { enabled = true, fps = 120 },
+      animate = { enabled = true, fps = 60 },
       -- 大文件降级：关 matchparen/fold/statuscolumn/conceal、停 completion 与 mini.animate，
       -- 并把 treesitter 换成正则 syntax。该能力必须由已进入 setup 的 snacks.bigfile 提供。
       bigfile = { enabled = true, size = 5 * 1024 * 1024 },

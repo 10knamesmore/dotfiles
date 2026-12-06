@@ -9,6 +9,27 @@ return {
     numhl = true, -- Toggle with `:Gitsigns toggle_numhl`
     linehl = false, -- Toggle with `:Gitsigns toggle_linehl`
     word_diff = false, -- Toggle with `:Gitsigns toggle_word_diff`
+    current_line_blame = true,
+    current_line_blame_opts = {
+      delay = 0,
+      ignore_whitespace = true,
+    },
+    current_line_blame_formatter = function(username, blame)
+      return {
+        {
+          (" %s • %s • %s • <%s>"):format(
+            blame.summary,
+            os.date("%m-%d-%Y %H:%M:%S", blame.author_time),
+            blame.author == username and "You" or blame.author,
+            blame.abbrev_sha:sub(1, 7)
+          ),
+          "Comment",
+        },
+      }
+    end,
+    current_line_blame_formatter_nc = function()
+      return { { "  Not Committed Yet", "Comment" } }
+    end,
     watch_gitdir = {
       follow_files = true,
     },

@@ -57,7 +57,7 @@ function M.detectors.lsp(buf)
   local roots = {} ---@type string[]
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
     if not vim.tbl_contains(vim.g.root_lsp_ignore or {}, client.name) then
-      for _, ws in ipairs(client.config.workspace_folders or {}) do
+      for _, ws in ipairs(client.workspace_folders or {}) do
         roots[#roots + 1] = vim.uri_to_fname(ws.uri)
       end
       if client.root_dir then
@@ -68,7 +68,7 @@ function M.detectors.lsp(buf)
 
   return vim.tbl_filter(function(path)
     path = M.realpath(path)
-    return path ~= nil and bufpath:find(path, 1, true) == 1
+    return path ~= nil and vim.fs.relpath(path, bufpath) ~= nil
   end, roots)
 end
 
@@ -142,23 +142,11 @@ function M.detect(opts)
   return ret
 end
 
---- 缓存 buffer 到根目录的映射
----@type table<number, string>
-M.cache = {} -- bunr -> dir
-
---- 获取指定 buffer 的根目录（优先级：LSP workspace > LSP root_dir > 文件名模式 > cwd）
+--- 获取当前 buffer 的根目录（优先级：LSP 根目录 > 文件名模式 > cwd）。
 ---@return string
 function M.get_root()
-  local buf = vim.api.nvim_get_current_buf()
-  local ret = M.cache[buf]
-
-  if not ret then
-    local roots = M.detect({ all = false, buf = buf })
-    ret = roots[1] and roots[1].paths[1] or vim.uv.cwd()
-    M.cache[buf] = ret
-  end
-
-  return ret
+  local roots = M.detect({ all = false })
+  return roots[1] and roots[1].paths[1] or vim.uv.cwd()
 end
 
 return M
