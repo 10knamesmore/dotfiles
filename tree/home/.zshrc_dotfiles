@@ -20,6 +20,7 @@ export PATH="$HOME/.local/bin:$PATH"
 # zsh 模块（历史/目录/补全/键绑定 + 内联函数 + 历史建议）。compinit 在 10-options 跑，须在 uv 补全前。
 source "$HOME/.config/zsh/10-options.zsh"
 source "$HOME/.config/zsh/20-functions.zsh"
+proxy on
 source "$HOME/.config/zsh/25-fzf-tab.zsh"
 source "$HOME/.config/zsh/30-autosuggestions.zsh"
 source "$HOME/.config/zsh/40-aliases.zsh"
@@ -38,7 +39,6 @@ command -v uv >/dev/null && {
     [[ -s "$_uvcomp" ]] || uv generate-shell-completion zsh > "$_uvcomp" 2>/dev/null
     [[ -s "$_uvcomp" ]] && source "$_uvcomp"
 }
-proxy
 # z 继续使用 zoxide 的跳转逻辑；cd 保留 Zsh 原生路径补全。
 command -v zoxide >/dev/null && {
     eval "$(zoxide init zsh)"

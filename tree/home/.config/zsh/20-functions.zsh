@@ -1,6 +1,23 @@
-# 交互辅助函数：目录 hook、剪贴板、代理和临时 scratch。
+# 交互辅助函数：目录 hook、剪贴板和临时 scratch。
 
 autoload -Uz add-zsh-hook
+
+proxy() {
+    case "${1:-on}" in
+        on)
+            local config="$HOME/.config/dots-local/proxy.zsh"
+            if [[ -r "$config" ]]; then
+                source "$config"
+            fi
+            ;;
+        off)
+            unset http_proxy https_proxy all_proxy ftp_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY FTP_PROXY
+            unset DOTS_PROXY_DISPLAY
+            ;;
+        status) print -r -- "${http_proxy:-proxy off}" ;;
+        *) print -u2 "用法: proxy [on|off|status]"; return 1 ;;
+    esac
+}
 
 # chpwd hook：切换目录后自动 ls。
 _dots_cdls() { [[ -o interactive ]] && eval "${CD_LS_COMMAND:-ls}" }
@@ -28,35 +45,6 @@ copypath() {
 # 复制文件内容到剪贴板。
 copyfile() {
     [[ -f "$1" ]] && _dots_clipcopy < "$1"
-}
-
-# 代理开关：proxy [on|off|status]，裸调等于 on（.zshrc 启动时调）。
-# URL 可被 DOTS_PROXY_URL 覆盖。
-# 大小写都设：CLI 工具多读小写，requests/httpx 等会读大写。
-proxy() {
-    local url="${DOTS_PROXY_URL:-http://127.0.0.1:7897}"
-    case "${1:-on}" in
-        on)
-            export http_proxy="$url" https_proxy="$url" all_proxy="$url"
-            export HTTP_PROXY="$url" HTTPS_PROXY="$url" ALL_PROXY="$url"
-            export no_proxy="127.0.0.1,localhost,::1,xz07,non-convex.tech,.non-convex.tech" NO_PROXY="127.0.0.1,localhost,::1,xz07,non-convex.tech,.non-convex.tech"
-            # starship 的 env_var.proxy 直接读它显示，省掉每行提示符 fork 一次 shell 的开销。
-            export DOTS_PROXY_DISPLAY="${url#http://}"
-            ;;
-        off)
-            unset http_proxy https_proxy all_proxy ftp_proxy
-            unset HTTP_PROXY HTTPS_PROXY ALL_PROXY FTP_PROXY
-            unset DOTS_PROXY_DISPLAY
-            print "proxy off"
-            ;;
-        status)
-            print -- "${http_proxy:-proxy off}"
-            ;;
-        *)
-            print -u2 "用法: proxy [on|off|status]"
-            return 1
-            ;;
-    esac
 }
 
 # 即用即丢临时文件：/tmp（tmpfs）重启即清，不保存则连文件都不留。

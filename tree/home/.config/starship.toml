@@ -203,7 +203,7 @@ disabled              = false
 variable              = "DOTS_PROXY_DISPLAY"
 style                 = "italic bold fg:crust bg:lavender"
 format                = "[](fg:lavender bg:blue)[ $env_value  ]($style)"
-description           = "当前代理（来自 proxy() 导出的 DOTS_PROXY_DISPLAY）"
+description           = "当前代理地址"
 
 [palettes.catppuccin_mocha]
 rosewater             = "#f5e0dc"
