@@ -63,21 +63,19 @@ static NSArray<NSDictionary *> *rexList(NSURL *executable, NSArray<NSString *> *
     return [entries isKindOfClass:NSArray.class] ? entries : nil;
 }
 
-static BOOL hasSession(NSURL *executable, NSArray<NSString *> *server, NSString *sessionID) {
-    NSArray *sessions = rexList(executable, [server arrayByAddingObjectsFromArray:@[@"ls", @"--json"]], @"sessions");
-    for (NSDictionary *session in sessions) {
-        if ([session[@"session_id"] isEqualToString:sessionID]) return YES;
-    }
-    return NO;
+static BOOL hasBlock(NSURL *executable, NSArray<NSString *> *server, NSString *blockID) {
+    NSArray *arguments = [server arrayByAddingObjectsFromArray:
+        @[@"block", @"inspect", @"-s", blockID, blockID, @"--json"]];
+    return runRex(executable, arguments, NULL) != nil;
 }
 
-static NSArray<NSString *> *serverArguments(NSURL *executable, NSString *sessionID) {
-    if (hasSession(executable, @[], sessionID)) return @[];
+static NSArray<NSString *> *serverArguments(NSURL *executable, NSString *blockID) {
+    if (hasBlock(executable, @[], blockID)) return @[];
 
     NSArray *hosts = rexList(executable, @[@"hosts", @"list", @"--json"], @"hosts");
     for (NSDictionary *entry in hosts) {
         NSArray<NSString *> *server = @[@"-S", entry[@"host"][@"label"]];
-        if (hasSession(executable, server, sessionID)) return server;
+        if (hasBlock(executable, server, blockID)) return server;
     }
     return nil;
 }
@@ -85,13 +83,12 @@ static NSArray<NSString *> *serverArguments(NSURL *executable, NSString *session
 static NSString *openFileLink(NSURL *url) {
     NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
     NSArray<NSURLQueryItem *> *items = parts.queryItems;
-    NSString *session = queryValue(items, @"session");
     NSString *block = queryValue(items, @"block");
     NSString *directory = queryValue(items, @"cwd");
     NSString *path = queryValue(items, @"path");
     NSString *line = queryValue(items, @"line");
     if (![parts.scheme isEqualToString:@"pi-rex-file"] || ![parts.host isEqualToString:@"open"] ||
-        !validID(session, @"session:") || !validID(block, @"block:") ||
+        !validID(block, @"block:") ||
         !absolutePath(directory) || !absolutePath(path)) {
         return @"Invalid Pi file link.";
     }
@@ -102,16 +99,18 @@ static NSString *openFileLink(NSURL *url) {
 
     NSURL *executable = rexExecutable();
     if (!executable) return @"The Rex command-line tool could not be found.";
-    NSArray<NSString *> *server = serverArguments(executable, session);
-    if (!server) return @"The Rex session could not be found on this Mac or its configured hosts.";
+    NSArray<NSString *> *server = serverArguments(executable, block);
+    if (!server) return @"The source Rex pane could not be found on this Mac or its configured hosts.";
 
-    NSMutableArray<NSString *> *command = [server mutableCopy];
-    [command addObjectsFromArray:@[@"split", @"-s", session, @"-b", block, @"-c", directory, @"--", @"nvim"]];
-    if (line) [command addObject:[@"+" stringByAppendingString:line]];
-    [command addObjectsFromArray:@[@"--", path]];
+    NSMutableDictionary *target = [@{@"cwd": directory, @"path": path} mutableCopy];
+    if (line) target[@"line"] = @(line.intValue);
+    NSData *data = [NSJSONSerialization dataWithJSONObject:target options:0 error:NULL];
+    NSString *args = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSArray<NSString *> *command = [server arrayByAddingObjectsFromArray:
+        @[@"do", @"-s", block, @"-b", block, @"pi_open_file", @"--args", args]];
     NSString *failure;
     if (!runRex(executable, command, &failure)) {
-        return failure.length ? failure : @"Rex could not create the Neovim pane.";
+        return failure.length ? failure : @"Rex could not open the file in Neovim.";
     }
     return nil;
 }

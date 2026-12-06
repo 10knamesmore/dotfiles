@@ -93,7 +93,10 @@ alt - v : yabai -m window --toggle float
 cmd - f : yabai -m window --toggle windowed-fullscreen
 
 # toggle split mode
-cmd - s : yabai -m window --toggle split
+cmd - s [
+    "Rex" ~
+    * : yabai -m window --toggle split
+]
 
 # stack the focused window's BSP sibling on the current window
 cmd + ctrl - s : yabai -m window --stack sibling

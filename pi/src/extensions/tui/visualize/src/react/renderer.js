@@ -76,7 +76,7 @@ function component(spec) {
   return TerminalComponent;
 }
 
-function mountTerminal(App) {
+function mountTerminal(App, cwd) {
   let instance = 0;
   function remove(parent, child) {
     const at = parent.children.indexOf(child);
@@ -185,7 +185,7 @@ function mountTerminal(App) {
   return (width, action, ...args) => {
     renderer.flushSync(() => {
       if (action !== undefined) actions[action](...args);
-      else renderer.updateContainer(React.createElement(protectedType(App), { width }), root, null);
+      else renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
     });
     while (scheduled.length) scheduled.shift()();
     function serialize(checkSerialization) {

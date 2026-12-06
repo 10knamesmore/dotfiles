@@ -9,6 +9,8 @@ rex.bind("ctrl+shift+]", "pane.focus_next")
 rex.bind("ctrl+shift+n", "client.window.new")
 rex.bind("alt+backspace", "pane.send_key", { key = "delete" })
 
+require("pi-open-file")
+
 local function active_window(view)
   for _, window in ipairs(view.windows or {}) do
     if window.window_id == view.active_window_id then
@@ -98,6 +100,52 @@ local function pane_at_after_removal(node, point, parent, sibling)
     end
   end
 end
+
+local function first_block(node)
+  while node.split do node = node.split.before end
+  return node.block_id
+end
+
+-- move_block takes a pane as its anchor. Reattach each branch to its first pane.
+local function restore_branches(node)
+  local split = node.split
+  if not split then return end
+  assert(rex.session.move_block{
+    block_id = first_block(split.after),
+    anchor_block_id = first_block(split.before),
+    direction = split.direction,
+    side = "after",
+    ratio = split.ratio,
+  })
+  restore_branches(split.before)
+  restore_branches(split.after)
+end
+
+rex.action{
+  name = "toggle_split_direction",
+  title = "Toggle Split Direction",
+  run = function(ctx)
+    local view = assert(rex.session.view{})
+    local window = active_window(view)
+    local layout = window and window.layers[1].layout
+    if not layout then return end
+    local pane, parent, sibling = find_pane(layout, ctx.block_id)
+    if not parent then return end
+    local split = parent.split
+    assert(rex.session.move_block{
+      block_id = first_block(sibling),
+      anchor_block_id = pane.block_id,
+      direction = split.direction == "horizontal" and "vertical" or "horizontal",
+      side = split.before.block_id == pane.block_id and "after" or "before",
+      ratio = split.ratio,
+    })
+    restore_branches(sibling)
+    assert(rex.session.focus_block{ block_id = pane.block_id })
+  end,
+}
+
+rex.bind("cmd+s", "toggle_split_direction")
+rex.bind("cmd+0", "pane.balance")
 
 local function viewport_aspect(tiled, pane, zoomed_block_id)
   for _, block in ipairs(tiled.blocks) do

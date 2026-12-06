@@ -42,7 +42,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
     if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
     const guidance = [
-      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width }) returning JSX; React, terminal components and useJson(path) are in scope.",
+      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React, terminal components and useJson(path) are in scope.",
       'Use <Button onClick={...}> for local state and <Button send="..."> for a conversation follow-up.',
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");

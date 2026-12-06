@@ -27,8 +27,8 @@ function fileTarget(href: string, cwd: string): { path: string; line?: string } 
 }
 
 export function installRexFileLinks(terminal: Terminal, cwd: () => string): (() => void) | undefined {
-  const { TERM_PROGRAM: term, REX_SESSION: session, REX_BLOCK: block } = process.env;
-  if (term !== "rex" || !session || !block) return;
+  const { TERM_PROGRAM: term, REX_BLOCK: block } = process.env;
+  if (term !== "rex" || !block) return;
 
   const write = terminal.write;
   const writeWithRexLinks: Terminal["write"] = (data) => {
@@ -38,7 +38,7 @@ export function installRexFileLinks(terminal: Terminal, cwd: () => string): (() 
         const directory = cwd();
         const target = fileTarget(href, directory);
         if (!target) return sequence;
-        const params = new URLSearchParams({ session, block, cwd: directory, path: target.path });
+        const params = new URLSearchParams({ block, cwd: directory, path: target.path });
         if (target.line) params.set("line", target.line);
         return `${prefix}pi-rex-file://open?${params.toString().replaceAll("+", "%20")}${end}`;
       }),

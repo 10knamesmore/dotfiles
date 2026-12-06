@@ -1,6 +1,6 @@
 # Visualize
 
-在 Pi 回复的顶层 `visualize` 围栏里定义 `function App({ width })` 并返回 JSX。每个回复块在独立的 QuickJS 实例中运行 React；组件能读取可用列数，并通过 `React.useState`、`Button onClick` 在本地更新。场景示例与组件索引见 [visualize skill]。
+在 Pi 回复的顶层 `visualize` 围栏里定义 `function App({ width, cwd })` 并返回 JSX。`width` 是可用列数，`cwd` 是会话工作目录。每个回复块在独立的 QuickJS 实例中运行 React，通过 `React.useState`、`Button onClick` 在本地更新。场景示例与组件索引见 [visualize skill]。
 
 `useJson(path)` 返回本地文件解析后的 JS 值。相对路径从会话工作目录解析。首次挂载或路径变化时读取，调整宽度、排序和其他重绘复用同一快照；恢复会话时重新挂载。单文件上限为 4 MiB，读取或解析失败时在块内显示路径和错误。
 

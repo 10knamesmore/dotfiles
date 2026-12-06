@@ -104,7 +104,7 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
       return vm.newString(readJson(cwd, path.toString()));
     }).consume((fn) => vm.global.setProp("readJson", fn));
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
-      return exports.default ?? App; })(replyReact));`);
+      return exports.default ?? App; })(replyReact), ${JSON.stringify(cwd)});`);
     return {
       render(width: number, action?: number, value?: boolean | string | number): El {
         const args = value === undefined ? "" : `, ${JSON.stringify(value)}`;
