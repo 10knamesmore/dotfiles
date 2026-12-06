@@ -7,7 +7,9 @@ description: 在 Pi 回复中解释调用流程、比较数据或让读者调整
 
 把 `function App({ width })` 写在回复的顶层 `visualize` 围栏中。每块独立运行 React，`React`、终端组件和 `useJson` 可直接使用；也可以定义函数组件来组合它们。多个视图要共享选择时，把状态放在它们共同的父组件里。`width` 是可用列数：并排的内容放不下时，可切换 `Stack` 的方向或让按钮换行。
 
-用任务里的名称和数据，中文标注含义与单位，颜色沿用 Pi 主题。默认视图就应能回答读者的问题；交互用来改变条件、核对数值或查看某处的细节。图旁的说明指出一个值得看的差异或原因。
+用任务里的名称和数据，中文标注含义与单位。默认视图就应能回答读者的问题；交互用来改变条件、核对数值或查看某处的细节。图旁的说明指出一个值得看的差异或原因。
+
+默认配色跟随 Pi。需要读者跨图追踪同一个对象时，用 [Theme] 给它的颜色命名，在节点、连线、数据系列和文字里复用 `color`。用 [Span] 给句中的词或数值着色；用 `Theme.palette` 为图表指定循环色板。
 
 ## 场景示例
 
@@ -84,6 +86,8 @@ function App() {
 需要查看真实网页的颜色、间距或布局时，用实际名称和数据制作桌面端 dark theme HTML；macOS 用 `open`、Linux 用 `xdg-open` 打开。需要检查或操作页面时读取 `browser-use` skill。
 
 [AreaChart]: references/AreaChart.md
+[Theme]: references/Theme.md
+[Span]: references/Span.md
 [BarChart]: references/BarChart.md
 [Button]: references/Button.md
 [Callout]: references/Callout.md

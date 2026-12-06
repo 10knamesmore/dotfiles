@@ -2,9 +2,11 @@
 
 按可用列数折行显示文字，默认 `body`。文字和插入的数字共同组成一段；标题、次要说明和代码样式由 `variant` 指定。
 
-- `children: text`（最多 8000 字符）
+- `children: text | Span`（最多 8000 字符）
 - `variant?: "title" | "heading" | "body" | "muted" | "code"`
-- `color?: "accent" | "muted" | "dim" | "success" | "warning" | "error"`
+- `color?: string`
+
+可搭配：[Span]。
 
 ```visualize
 function App({ width }) {
@@ -16,3 +18,5 @@ function App({ width }) {
   );
 }
 ```
+
+[Span]: Span.md

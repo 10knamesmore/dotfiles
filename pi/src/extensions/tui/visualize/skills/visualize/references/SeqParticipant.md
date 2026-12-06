@@ -7,6 +7,7 @@
 - `id: string`
 - `label: string`
 - `kind?: "actor" | "service" | "database" | "queue" | "external"`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

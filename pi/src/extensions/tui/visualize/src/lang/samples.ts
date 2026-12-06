@@ -1,6 +1,12 @@
 import { SAMPLE_PNG_DATA_URI } from "../data/sample-image.ts";
+import { componentExamples } from "../../component-examples.ts";
 
 export const samples = [
+  {
+    key: "theme",
+    title: "图表和文字共享颜色",
+    source: `function App() { return (${componentExamples.find(e => e.components.includes("Theme"))!.jsx}); }`,
+  },
   {
     key: "counter",
     title: "Local state and terminal width",

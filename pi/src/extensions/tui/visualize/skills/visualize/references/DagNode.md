@@ -7,6 +7,7 @@
 - `id: string`
 - `label: string`
 - `status?: "done" | "running" | "failed" | "pending" | "skipped"`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

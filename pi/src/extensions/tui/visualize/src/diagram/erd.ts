@@ -32,7 +32,7 @@ interface Field {
 }
 interface NormErd {
   entities: Array<{ name: string; fields: Field[] }>;
-  rels: Array<{ a: number; b: number; kind: RelKind; label?: string }>;
+  rels: Array<{ a: number; b: number; kind: RelKind; label?: string; inputIndex: number }>;
   selfRefs: Set<number>;
   warnings: string[];
 }
@@ -79,7 +79,7 @@ export function normalizeErd(entitiesIn: unknown, relationsIn: unknown): NormErd
   const rels: NormErd["rels"] = [];
   const seen = new Set<string>();
   const selfRefs = new Set<number>();
-  for (const raw of Array.isArray(relationsIn) ? relationsIn : []) {
+  for (const [inputIndex, raw] of (Array.isArray(relationsIn) ? relationsIn : []).entries()) {
     const r = (raw ?? {}) as RelationIn;
     const a = ids.get(String(r.from));
     const b = ids.get(String(r.to));
@@ -101,7 +101,7 @@ export function normalizeErd(entitiesIn: unknown, relationsIn: unknown): NormErd
     const key = `${a}>${b}>${kind}>${label ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    rels.push({ a, b, kind, label });
+    rels.push({ a, b, kind, label, inputIndex });
   }
   return { entities, rels, selfRefs, warnings };
 }
@@ -177,7 +177,7 @@ function erdLayout(entitiesIn: unknown, relationsIn: unknown, opts: ErdOptions):
   }
   const edges: LEdgeSpec[] = norm.rels.map((r) => {
     const m = endMarks(r.kind);
-    return { a: r.a, b: r.b, label: r.label, fromMark: m.from, toMark: m.to };
+    return { ...r, fromMark: m.from, toMark: m.to };
   });
   const dirs: Array<"LR" | "TB"> = opts.direction === "LR" || opts.direction === "TB" ? [opts.direction] : ["LR", "TB"];
   let best: DiagramResult | null = null;

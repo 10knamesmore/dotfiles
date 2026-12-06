@@ -69,10 +69,26 @@ function resultBlock(
   res: DiagramResult,
   title: string | undefined,
   path: string,
-  extra?: (res: DiagramResult) => Cell[][],
+  nodes: El[],
+  edges: (string | undefined)[],
 ): Block {
   const w = Math.max(res.width, 1);
   const rows: Cell[][] = res.rows.map((r) => r.slice()); // the cells are shared and frozen
+  const paint = (x: number, y: number, color: string) => {
+    const c = rows[y]?.[x];
+    if (c && c.ch !== " ") rows[y][x] = cell(c.ch, `color.${color}`);
+  };
+  for (const edge of res.edges) {
+    const color = edges[edge.index];
+    if (color) for (const [x, y] of [...edge.cells, ...edge.labelCells]) paint(x, y, color);
+  }
+  const byId = new Map(nodes.map(n => [n.props.id ?? n.props.name, n.props.color]));
+  for (const { id, rect } of res.nodes) {
+    const color = byId.get(id);
+    if (color) for (let y = rect.y; y < rect.y + rect.h; y++)
+      for (let x = rect.x; x < rect.x + rect.w; x++)
+        if (!rows[y]?.[x]?.role.startsWith("status")) paint(x, y, color);
+  }
   const targets: Target[] = res.nodes.map((n) => ({
     id: `node:${path}:${n.id}`,
     kind: "node",
@@ -92,7 +108,6 @@ function resultBlock(
   }
   for (const f of res.footnotes) tail.push(textCells(f, "legend"));
   for (const wn of res.warnings) tail.push(textCells(`! ${wn}`, "text.warn"));
-  if (extra) tail.push(...extra(res));
   const out = vstack([...top, body, ...(tail.length ? [fromRows(w, tail)] : [])], 0, w);
   const off = top.length;
   void off;
@@ -117,7 +132,7 @@ export function dagBlock(
       { direction: p.direction ?? null, maxWidth: width },
     ),
   );
-  const inner = resultBlock(res, p.title, path);
+  const inner = resultBlock(res, p.title, path, p.nodes, p.edgeColors ?? []);
   const anchors = new Map<string, Anchor>();
   const dy = p.title ? 1 : 0;
   for (const n of res.nodes)
@@ -146,7 +161,7 @@ export function erdBlock(
       { maxWidth: width },
     ),
   );
-  const inner = resultBlock(res, p.title, path);
+  const inner = resultBlock(res, p.title, path, p.entities, p.relations.map((r: El) => r.props.color));
   const anchors = new Map<string, Anchor>();
   const dy = p.title ? 1 : 0;
   for (const ent of (p.entities ?? []) as El[]) {
@@ -195,7 +210,7 @@ export function infraBlock(
     style: l.props.style,
   }));
   const res = layoutOnce(el, width, () => infra(zones, links, { direction: p.direction ?? null, maxWidth: width }));
-  const inner = resultBlock(res, p.title, path);
+  const inner = resultBlock(res, p.title, path, p.zones.flatMap((z: El) => z.props.nodes), p.links.map((l: El) => l.props.color));
   const anchors = new Map<string, Anchor>();
   const dy = p.title ? 1 : 0;
   for (const n of res.nodes)

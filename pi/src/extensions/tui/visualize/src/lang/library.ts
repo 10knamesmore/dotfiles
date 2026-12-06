@@ -1,3 +1,5 @@
+import { foregroundColors } from "./colors.ts";
+
 export type T =
   | "string"
   | "number"
@@ -5,6 +7,9 @@ export type T =
   | { callback: "void" | "boolean" | "string" | "number" }
   | "cell"
   | "child"
+  | "color"
+  | "colors"
+  | "inline"
   | { enum: readonly string[] }
   | { arr: T; min?: number; max?: number }
   | { comp: readonly string[] };
@@ -88,13 +93,24 @@ const kids: T = { arr: "child", max: LIMITS.children };
 const tips: T = { arr: { comp: ["Tooltip"] } };
 const p = (name: string, t: T, opt = false, max?: number): Param => ({ name, t, opt, ...(max ? { max } : {}) });
 const e = (...v: string[]): T => ({ enum: v });
-const color = p("color", e("accent", "muted", "dim", "success", "warning", "error"), true);
+const color = p("color", "color", true);
+const itemColors = p("colors", { arr: "color", max: LIMITS.bars }, true);
 const numberControl = [
   p("label", S), p("value", "number"), p("onChange", { callback: "number" }),
   p("min", "number", true), p("max", "number", true), p("step", "number", true),
 ];
 
 export const SPECS: CompSpec[] = [
+  {
+    name: "Theme", children: "children",
+    params: [p("colors", "colors", true), p("palette", { arr: "color", min: 1, max: LIMITS.bars }, true), p("children", kids)],
+    desc: `给子树中的颜色命名，或用 \`palette\` 指定图表循环使用的分类色。内层继承外层命名和色板，可单独覆盖。显式配色优先于色板。颜色值支持 \`#RGB\`、\`#RRGGBB\` 和 Pi 主题色：${[...foregroundColors].map(c => `\`${c}\``).join("、")}。`,
+  },
+  {
+    name: "Span", helper: true, children: "text",
+    params: [p("text", S, false, LIMITS.text), color],
+    desc: "在 Text 的句子里给一段文字或数值着色，与周围文字一起折行。",
+  },
   {
     name: "Stack",
     children: "children",
@@ -116,7 +132,7 @@ export const SPECS: CompSpec[] = [
     name: "Text",
     children: "text",
     params: [
-      p("text", S, false, LIMITS.text),
+      p("text", "inline", false, LIMITS.text),
       p("variant", e("title", "heading", "body", "muted", "code"), true),
       color,
     ],
@@ -153,11 +169,12 @@ export const SPECS: CompSpec[] = [
     params: [
       p("labels", { arr: S, max: LIMITS.bars }),
       p("values", { arr: "number", max: LIMITS.bars }),
+      itemColors,
       p("title", S, true),
       p("unit", S, true),
       p("tooltips", tips, true),
     ],
-    desc: "比较一组数量。`labels[i]` 与 `values[i]` 一一对应，两个数组等长；`unit` 附在数值后，例如 `%` 或 `ms`。",
+    desc: "比较一组数量。`labels[i]` 与 `values[i]` 一一对应，两个数组等长；`colors[i]` 指定该柱的颜色；`unit` 附在数值后，例如 `%` 或 `ms`。",
   },
   {
     name: "Callout",
@@ -227,7 +244,7 @@ export const SPECS: CompSpec[] = [
   {
     name: "DagNode",
     helper: true,
-    params: [p("id", S), p("label", S), p("status", e("done", "running", "failed", "pending", "skipped"), true)],
+    params: [p("id", S), p("label", S), p("status", e("done", "running", "failed", "pending", "skipped"), true), color],
     desc: "`id` 在图内唯一，供边和 Tooltip 引用；`label` 是显示名称。需要看执行进度时可加 `status`。",
   },
   {
@@ -235,6 +252,7 @@ export const SPECS: CompSpec[] = [
     params: [
       p("nodes", { arr: { comp: ["DagNode"] }, min: 1, max: LIMITS.dagNodes }),
       p("edges", { arr: { arr: S }, max: LIMITS.dagEdges }),
+      p("edgeColors", { arr: "color", max: LIMITS.dagEdges }, true),
       p("direction", e("LR", "TB"), true),
       p("title", S, true),
       p("tooltips", tips, true),
@@ -244,13 +262,13 @@ export const SPECS: CompSpec[] = [
   {
     name: "Entity",
     helper: true,
-    params: [p("name", S), p("fields", { arr: S, max: LIMITS.fields })],
+    params: [p("name", S), p("fields", { arr: S, max: LIMITS.fields }), color],
     desc: "用 `name` 标识实体，`fields` 每项写作“字段名 类型 标记”，例如 `id uuid PK`、`user_id uuid FK`、`email text UNIQUE`。",
   },
   {
     name: "Relation",
     helper: true,
-    params: [p("from", S), p("to", S), p("kind", e("1:1", "1:N", "N:1", "N:M"), true), p("label", S, true)],
+    params: [p("from", S), p("to", S), p("kind", e("1:1", "1:N", "N:1", "N:M"), true), p("label", S, true), color],
     desc: "`from` 和 `to` 填实体名称。默认 `1:N`，即一个 `from` 实体对应多个 `to` 实体。",
   },
   {
@@ -269,6 +287,7 @@ export const SPECS: CompSpec[] = [
     params: [
       p("label", S),
       p("lat", "number"),
+      color,
       p("lon", "number"),
       p("tone", e("good", "warn", "bad", "info", "neutral"), true),
     ],
@@ -310,7 +329,7 @@ export const SPECS: CompSpec[] = [
   {
     name: "Series",
     helper: true,
-    params: [p("category", S), p("values", { arr: "number", max: LIMITS.points })],
+    params: [p("category", S), p("values", { arr: "number", max: LIMITS.points }), color],
     desc: "`category` 是图例里的系列名称。`values[i]` 对应图上的 `labels[i]`，数值个数要与标签数一致。",
   },
   {
@@ -345,10 +364,11 @@ export const SPECS: CompSpec[] = [
       p("labels", strs),
       p("values", { arr: "number" }),
       p("variant", e("pie", "donut"), true),
+      itemColors,
       p("appearance", e("circular", "semiCircular"), true),
       p("tooltips", tips, true),
     ],
-    desc: "展示同一个整体的构成，最多 8 项。传入原始非负数值，每个值对应一个标签，图表根据总和计算占比。",
+    desc: "展示同一个整体的构成，最多 8 项。传入原始非负数值，每个值对应一个标签，图表根据总和计算占比。`colors[i]` 对应输入顺序中的第 i 项，扇区和图例使用同色。",
   },
   {
     name: "RadarChart",
@@ -368,6 +388,7 @@ export const SPECS: CompSpec[] = [
       p("kind", e("client", "gateway", "service", "gpu", "database", "storage", "queue", "cloud"), true),
       p("status", e("up", "degraded", "down", "unknown"), true),
       p("detail", S, true),
+      color,
     ],
     desc: "表示分区里的一个节点。`id` 在整张图中唯一；`kind` 表示职责，`status` 表示服务状态，`detail` 可标端口或副本数。",
   },
@@ -384,7 +405,7 @@ export const SPECS: CompSpec[] = [
   {
     name: "InfraLink",
     helper: true,
-    params: [p("from", S), p("to", S), p("label", S, true), p("style", e("solid", "dashed"), true)],
+    params: [p("from", S), p("to", S), p("label", S, true), p("style", e("solid", "dashed"), true), color],
     desc: "用 `from`、`to` 指定起点和终点的节点 ID。`label` 可标协议或数据，`style=\"dashed\"` 将箭头画成虚线。",
   },
   {
@@ -401,13 +422,13 @@ export const SPECS: CompSpec[] = [
   {
     name: "SeqParticipant",
     helper: true,
-    params: [p("id", S), p("label", S), p("kind", e("actor", "service", "database", "queue", "external"), true)],
+    params: [p("id", S), p("label", S), p("kind", e("actor", "service", "database", "queue", "external"), true), color],
     desc: "表示时序图的一列。`id` 在图内唯一，供消息和注释引用；`label` 是读者看到的名称。",
   },
   {
     name: "SeqMessage",
     helper: true,
-    params: [p("from", S), p("to", S), p("label", S), p("style", e("sync", "async", "return"), true), p("id", S, true)],
+    params: [p("from", S), p("to", S), p("label", S), p("style", e("sync", "async", "return"), true), p("id", S, true), color],
     desc: "从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。需要给消息附 Tooltip 时，为它指定 `id`。",
   },
   {
@@ -536,6 +557,8 @@ export function tipTargets(el: El): string[] {
 }
 
 export interface El {
+  palette?: string[];
+  spans?: El[];
   type: string;
   instance?: number;
   diagnostics?: string[];

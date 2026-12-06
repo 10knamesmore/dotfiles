@@ -8,6 +8,7 @@
 - `to: string`
 - `kind?: "1:1" | "1:N" | "N:1" | "N:M"`
 - `label?: string`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

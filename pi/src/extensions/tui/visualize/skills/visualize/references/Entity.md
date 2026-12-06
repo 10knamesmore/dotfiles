@@ -6,6 +6,7 @@
 
 - `name: string`
 - `fields: Array<string>`（0–30 项）
+- `color?: string`
 
 ```visualize
 function App({ width }) {

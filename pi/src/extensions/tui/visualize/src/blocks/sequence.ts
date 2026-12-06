@@ -8,7 +8,7 @@ import { cell, fromRows, textCells, wrapText } from "./util.ts";
 const ICON: Record<string, string> = { actor: "⚇", service: "◇", database: "◎", queue: "≡", external: "◌" };
 
 type Ev =
-  | { t: "msg"; from: number; to: number; label: string; style: string; id?: string; n: number; depth: number }
+  | { t: "msg"; from: number; to: number; label: string; style: string; color?: string; id?: string; n: number; depth: number }
   | { t: "note"; over: number; to?: number; text: string; depth: number }
   | { t: "open"; kind: string; label: string; depth: number }
   | { t: "else"; label: string; depth: number }
@@ -35,6 +35,7 @@ export function sequence(
           to: idx.get(s.props.to) ?? 0,
           label: String(s.props.label ?? ""),
           style: s.props.style ?? "sync",
+          color: s.props.color,
           id: s.props.id,
           n: ++n,
           depth,
@@ -188,8 +189,9 @@ export function sequence(
     put(x0, 1, "│", "seq.head");
     put(x0 + h.w - 1, 1, "│", "seq.head");
     put(x[i], 2, "┬", "seq.head");
-    put(x0 + 2, 1, h.icon, "seq.icon");
-    text(x0 + 4, 1, h.label, "seq.title");
+    const color = p.props.color && `color.${p.props.color}`;
+    put(x0 + 2, 1, h.icon, color ?? "seq.icon");
+    text(x0 + 4, 1, h.label, color ?? "seq.title");
     const rect = { x: x0, y: 0, w: h.w, h: 3 };
     const id = `seq:${path}:${p.props.id}`;
     targets.push({ id, kind: "node", rect, label: `${p.props.label} (${p.props.kind ?? "service"})` });
@@ -201,17 +203,19 @@ export function sequence(
   evs.forEach((e, i) => {
     const r = rowOf[i];
     if (e.t === "msg") {
+      const arrow = e.color ? `color.${e.color}` : "seq.arrow";
+      const labelRole = e.color ? arrow : "seq.label";
       const label = (numbered ? `${e.n}. ` : "") + truncateText(e.label, msgCap);
       if (e.from === e.to) {
         const xx = x[e.from];
-        put(xx, r, "├", "seq.arrow");
-        put(xx + 1, r, "─", "seq.arrow");
-        put(xx + 2, r, "─", "seq.arrow");
-        put(xx + 3, r, "╮", "seq.arrow");
-        put(xx + 3, r + 1, "╯", "seq.arrow");
-        put(xx + 2, r + 1, "─", "seq.arrow");
-        put(xx + 1, r + 1, e.style === "async" ? "◁" : "◀", "seq.arrow");
-        text(xx + 5, r, label, "seq.label");
+        put(xx, r, "├", arrow);
+        put(xx + 1, r, "─", arrow);
+        put(xx + 2, r, "─", arrow);
+        put(xx + 3, r, "╮", arrow);
+        put(xx + 3, r + 1, "╯", arrow);
+        put(xx + 2, r + 1, "─", arrow);
+        put(xx + 1, r + 1, e.style === "async" ? "◁" : "◀", arrow);
+        text(xx + 5, r, label, labelRole);
         if (e.id) anchors.set(e.id, { rect: { x: xx, y: r, w: Math.min(total - xx, textWidth(label) + 6), h: 2 } });
         return;
       }
@@ -221,15 +225,15 @@ export function sequence(
       const hi = Math.max(a, b);
       const dashed = e.style === "return";
       const ay = r + 1;
-      for (let xx = lo + 1; xx < hi; xx++) put(xx, ay, dashed ? "┄" : "─", "seq.arrow");
-      put(a, ay, a < b ? "├" : "┤", "seq.arrow");
+      for (let xx = lo + 1; xx < hi; xx++) put(xx, ay, dashed ? "┄" : "─", arrow);
+      put(a, ay, a < b ? "├" : "┤", arrow);
       const open = e.style !== "sync";
-      put(a < b ? hi - 1 : lo + 1, ay, a < b ? (open ? "▷" : "▶") : open ? "◁" : "◀", "seq.arrow");
+      put(a < b ? hi - 1 : lo + 1, ay, a < b ? (open ? "▷" : "▶") : open ? "◁" : "◀", arrow);
       const span = hi - lo - 1;
       const lt = truncateText(label, Math.max(1, span - 2));
       const lx = lo + 1 + Math.max(0, Math.floor((span - textWidth(lt)) / 2));
-      text(lx, r, lt, "seq.label");
-      if (numbered) {
+      text(lx, r, lt, labelRole);
+      if (numbered && !e.color) {
         const nlen = String(e.n).length + 1;
         for (let k = 0; k < nlen; k++) if (rows[r][lx + k]) rows[r][lx + k] = cell(rows[r][lx + k].ch, "seq.num");
       }

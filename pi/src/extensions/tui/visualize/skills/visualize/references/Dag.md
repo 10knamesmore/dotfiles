@@ -4,6 +4,7 @@
 
 - `nodes: Array<DagNode>`（1–60 项）
 - `edges: Array<Array<string>>`（0–150 项）
+- `edgeColors?: Array<string>`（0–150 项）
 - `direction?: "LR" | "TB"`
 - `title?: string`
 - `tooltips?: Array<Tooltip>`

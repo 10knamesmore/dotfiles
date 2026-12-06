@@ -89,6 +89,8 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
       return row(el, width, ctx, path);
     case "Stack":
       return stack(el, width, ctx, path);
+    case "Theme":
+      return vstack(p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)), 0, width);
     case "Text":
       return text(el, width);
     case "Card":

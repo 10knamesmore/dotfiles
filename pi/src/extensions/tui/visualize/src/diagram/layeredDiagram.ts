@@ -14,7 +14,7 @@ export interface PlacedNode {
 }
 
 export interface PlacedEdge {
-  /** index in the normalised input edge list */
+  /** index in the original input edge list */
   index: number;
   from: string;
   to: string;
@@ -66,6 +66,7 @@ export interface LNodeSpec {
 }
 
 export interface LEdgeSpec {
+  inputIndex: number;
   a: number;
   b: number;
   label?: string;
@@ -318,7 +319,7 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
     const e = L.edges[ei];
     const o = spec.edges[e.src];
     edges.push({
-      index: e.src,
+      index: o.inputIndex,
       from: spec.nodes[o.a].id,
       to: spec.nodes[o.b].id,
       reversed: e.rev,

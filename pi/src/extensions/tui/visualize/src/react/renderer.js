@@ -166,6 +166,12 @@ function mountTerminal(App) {
               return child.text;
             })
             .join("");
+        } else if (node.type === "Text" && slot.children.every(child => "text" in child)) {
+          props[slot.props.name] = slot.children.map(child => child.text).join("");
+        } else if (node.type === "Text") {
+          props[slot.props.name] = slot.children.map((child) => "text" in child
+            ? { type: "Span", props: { text: child.text }, line }
+            : snapshot(child, checkSerialization));
         } else props[slot.props.name] = slot.children.map((child) => snapshot(child, checkSerialization));
       }
       return {

@@ -1,22 +1,26 @@
 // BarChart, LineChart, AreaChart, PieChart, RadarChart.
 import { textWidth, truncateText, type Cell, type Rect } from "../diagram/canvas.ts";
 import type { El } from "../lang/library.ts";
+import { seriesColors } from "../lang/colors.ts";
 import { Dots, fmtNum, monotone, niceNum } from "./braille.ts";
 import type { Anchor } from "./core.ts";
 import type { Block } from "./types.ts";
 import { cell, fromRows, padRow, textCells, vstack } from "./util.ts";
 
-const SER = (i: number) => `series.${((i % 8) + 8) % 8}`;
+function chartColor(el: El, i: number): string {
+  return el.props.series?.[i]?.props.color ?? el.props.colors?.[i] ??
+    (el.palette ? el.palette[i % el.palette.length] : seriesColors[(el.type === "BarChart" ? 0 : i) % seriesColors.length]);
+}
 const EIGHTHS = ["", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 /** One legend line. `rects[i]` is where entry i sits on that line (for tooltips on a series). */
-function legendRow(names: string[], width: number): { block: Block; rects: Rect[] } {
+function legendRow(names: string[], width: number, el: El): { block: Block; rects: Rect[] } {
   const cells: Cell[] = [];
   const rects: Rect[] = [];
   names.forEach((n, i) => {
     if (i) cells.push(cell(" "), cell(" "));
     const x0 = cells.length;
-    cells.push(cell("■", SER(i)), cell(" "), ...textCells(truncateText(n, 24), "chart.legend"));
+    cells.push(cell("■", `color.${chartColor(el, i)}`), cell(" "), ...textCells(truncateText(n, 24), "chart.legend"));
     rects.push({ x: x0, y: 0, w: cells.length - x0, h: 1 });
   });
   return { block: fromRows(width, [cells]), rects };
@@ -51,7 +55,7 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
         const inner = heights[i] - r * 8;
         const ch = inner >= 8 ? "█" : inner > 0 ? EIGHTHS[inner] : " ";
         row.push(cell(" "));
-        for (let k = 0; k < bw; k++) row.push(cell(ch, ch === " " ? "" : SER(0)));
+        for (let k = 0; k < bw; k++) row.push(cell(ch, ch === " " ? "" : `color.${chartColor(el, i)}`));
         row.push(cell(" "));
       });
       rows.push(row);
@@ -98,7 +102,7 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
       ...Array.from({ length: lab - textWidth(t) + 1 }, () => cell(" ")),
     ];
     for (let x = 0; x < bwid; x++)
-      row.push(x >= from && x < to ? cell("█", SER(0)) : x === zero ? cell("│", "chart.axis") : cell(" "));
+      row.push(x >= from && x < to ? cell("█", `color.${chartColor(el, i)}`) : x === zero ? cell("│", "chart.axis") : cell(" "));
     row.push(cell(" "), ...textCells(fmtNum(v) + unit, "chart.value"));
     rows.push(row);
     anchors.set(labels[i], { rect: { x: 0, y: head.length + i, w: width, h: 1 } });
@@ -176,7 +180,7 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     }
     if (variant === "step" || n <= 12) for (let i = 0; i < n; i++) d.set(xs[i], fns[s](xs[i]), s);
   }
-  const body = d.rows2cells((o) => (o >= 0 ? SER(o) : ""));
+  const body = d.rows2cells((o) => (o >= 0 ? `color.${chartColor(el, o)}` : ""));
   const out: Cell[][] = [];
   const tickRows = new Map<number, number>([
     [0, hi],
@@ -219,7 +223,7 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     .filter(Boolean)
     .join("   ");
   if (axisNames) meta.push(fromRows(width, [textCells(axisNames, "text.muted")]));
-  const legend = legendRow(names, width);
+  const legend = legendRow(names, width, el);
   const top = meta.length;
   // a tooltip on a category: hover anywhere in its column of the plot; the badge sits on the curve at that point
   const perPoint = n > 1 ? plotW / (n - 1) : plotW;
@@ -298,17 +302,16 @@ export function pieChart(el: El, width: number): { block: Block; anchors: Map<st
       const b = r * 2 + 1 < pxH ? sliceAt(x, r * 2 + 1) : "x";
       if (a !== "x") wedge[a].push([x, r]);
       if (b !== "x" && b !== a) wedge[b].push([x, r]);
-      if (a === "x" && b === "x") row.push(cell(" "));
-      else if (b === "x") row.push(cell("▀", `pie.${a}.x`));
-      else if (a === "x") row.push(cell("▄", `pie.x.${b}`));
-      else row.push(cell("▀", `pie.${a}.${b}`));
+      if (a === "x") row.push(b === "x" ? cell(" ") : cell("▄", `color.${chartColor(el, order[b])}`));
+      else if (b === "x") row.push(cell("▀", `color.${chartColor(el, order[a])}`));
+      else row.push(cell("▀", `color.${chartColor(el, order[a])}.${chartColor(el, order[b])}`));
     }
     disc.push(row);
   }
-  const leg: Cell[][] = order.map((i, k) => {
+  const leg: Cell[][] = order.map((i) => {
     const pct = `${Math.round((vals[i] / total) * 100)}%`;
     const left = [
-      cell("■", `pie.${k}.x`.replace(/^pie\.(\d+)\.x$/, "series.$1")),
+      cell("■", `color.${chartColor(el, i)}`),
       cell(" "),
       ...textCells(truncateText(labels[i], legendW - textWidth(pct) - 8), "chart.label"),
     ];
@@ -383,7 +386,7 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
       d.line(x0, y0, x1, y1, s);
     }
   });
-  const grid = d.rows2cells((o) => (o === 99 ? "chart.grid" : o >= 0 ? SER(o) : ""));
+  const grid = d.rows2cells((o) => (o === 99 ? "chart.grid" : o >= 0 ? `color.${chartColor(el, o)}` : ""));
   const totalW = plotCols + 2 * (labW + 2);
   const rows: Cell[][] = grid.map((r) => [
     ...Array.from({ length: labW + 2 }, () => cell(" ")),
@@ -409,7 +412,7 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
       });
   });
   const meta = fromRows(width, [textCells(`scale 0–${fmtNum(max)}`, "text.muted")]);
-  const legend = legendRow(names, width);
+  const legend = legendRow(names, width, el);
   names.forEach((nm, i) => {
     const r = legend.rects[i];
     anchors.set(`series:${nm}`, { rect: { x: r.x, y: rows.length + 1, w: r.w, h: 1 } });

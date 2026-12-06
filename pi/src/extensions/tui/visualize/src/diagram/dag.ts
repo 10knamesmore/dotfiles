@@ -25,7 +25,7 @@ export interface DagOptions {
 
 interface Norm {
   nodes: Array<{ id: string; label: string; status: DagStatus | null }>;
-  edges: Array<{ a: number; b: number }>;
+  edges: Array<{ a: number; b: number; inputIndex: number }>;
   warnings: string[];
   selfLoops: Set<number>;
 }
@@ -56,7 +56,7 @@ export function normalizeDag(nodesIn: unknown, edgesIn: unknown): Norm {
   const edges: Norm["edges"] = [];
   const seen = new Set<string>();
   const selfLoops = new Set<number>();
-  for (const raw of Array.isArray(edgesIn) ? edgesIn : []) {
+  for (const [inputIndex, raw] of (Array.isArray(edgesIn) ? edgesIn : []).entries()) {
     if (!Array.isArray(raw) || raw.length < 2) {
       warnings.push("an edge that is not a [from, to] pair was skipped");
       continue;
@@ -75,7 +75,7 @@ export function normalizeDag(nodesIn: unknown, edgesIn: unknown): Norm {
     const key = `${a}>${b}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    edges.push({ a, b });
+    edges.push({ a, b, inputIndex });
   }
   return { nodes, edges, warnings, selfLoops };
 }
@@ -125,7 +125,7 @@ function nodeSpec(n: Norm["nodes"][number], cap: number, loop: boolean): LNodeSp
 
 function attempt(norm: Norm, dir: "LR" | "TB", cap: number): DiagramResult {
   const nodes = norm.nodes.map((n, i) => nodeSpec(n, cap, norm.selfLoops.has(i)));
-  const edges: LEdgeSpec[] = norm.edges.map((e) => ({ a: e.a, b: e.b, fromMark: "none", toMark: "arrow" }));
+  const edges: LEdgeSpec[] = norm.edges.map((e) => ({ ...e, fromMark: "none", toMark: "arrow" }));
   return layeredDiagram("dag", { nodes, edges, dashReversed: true }, dir);
 }
 

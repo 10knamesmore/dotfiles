@@ -27,12 +27,9 @@ export interface PaletteTokens {
   fn: Style;
   type: Style;
   link: Style;
-  /** categorical series colors 0..7 */
-  series: Style[];
+  color: (foreground: string, background?: string) => Style;
   /** the hover bubble background (and its text) */
   bubble: Style;
-  /** two-colour pixel for the pie: top and bottom slice (null = empty) */
-  pie: (top: number | null, bottom: number | null) => Style;
 }
 
 const reverse: Style = (s) => `\x1b[7m${s}\x1b[27m`;
@@ -67,7 +64,6 @@ export function createPalette(t: PaletteTokens): Palette {
     success: t.good,
     error: t.bad,
   };
-  const ser = (i: number) => t.series[((i % 8) + 8) % 8];
   return (role) => {
     if (!role) return undefined;
     const parts = role.split(".");
@@ -77,7 +73,7 @@ export function createPalette(t: PaletteTokens): Palette {
     let f: Style | undefined;
     switch (base) {
       case "color":
-        f = tone[a];
+        f = t.color(a, b);
         break;
       // diagrams (existing)
       case "box":
@@ -277,15 +273,6 @@ export function createPalette(t: PaletteTokens): Palette {
                 ? t.dim
                 : undefined;
         break;
-      case "series":
-        f = ser(Number(a ?? 0));
-        break;
-      case "pie": {
-        const top = a === "x" || a === undefined ? null : Number(a);
-        const bot = b === "x" || b === undefined ? null : Number(b);
-        f = top === null && bot === null ? undefined : t.pie(top, bot);
-        break;
-      }
       // map
       case "map":
         f =
@@ -332,51 +319,3 @@ export function createPalette(t: PaletteTokens): Palette {
     return f;
   };
 }
-
-const sgr =
-  (open: string, close: string): Style =>
-  (s) =>
-    `\x1b[${open}m${s}\x1b[${close}m`;
-const C256 = [36, 32, 33, 31, 35, 34, 96, 93];
-export const ansiPalette: Palette = createPalette({
-  action: (appearance) =>
-    sgr(
-      appearance === "success"
-        ? "32;1"
-        : appearance === "error"
-          ? "31;1"
-          : appearance === "pending"
-            ? "90"
-            : appearance === "active"
-              ? "36;1;4"
-              : "34",
-      "0",
-    ),
-  good: sgr("32", "39"),
-  bad: sgr("31", "39"),
-  warn: sgr("33", "39"),
-  accent: sgr("36", "39"),
-  info: sgr("34", "39"),
-  muted: sgr("90", "39"),
-  dim: sgr("2", "22"),
-  bold: sgr("1", "22"),
-  italic: sgr("3", "23"),
-  underline: sgr("4", "24"),
-  strike: sgr("9", "29"),
-  code: sgr("33", "39"),
-  codeBorder: sgr("90", "39"),
-  keyword: sgr("35", "39"),
-  string: sgr("32", "39"),
-  number: sgr("33", "39"),
-  comment: sgr("90", "39"),
-  fn: sgr("34", "39"),
-  type: sgr("36", "39"),
-  link: sgr("34", "39"),
-  series: C256.map((c) => sgr(String(c), "39")),
-  bubble: (s) => `\x1b[30;47m${s}\x1b[0m`,
-  pie: (a, b) => (s) => {
-    const fg = a !== null ? C256[a % 8] : C256[(b ?? 0) % 8];
-    const bg = a !== null && b !== null ? C256[b % 8] + 10 : null;
-    return `\x1b[${fg}${bg ? `;${bg}` : ""}m${s}\x1b[0m`;
-  },
-});

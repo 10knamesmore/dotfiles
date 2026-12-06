@@ -3,6 +3,19 @@
 type Children<T> = T | boolean | null | undefined | readonly Children<T>[];
 declare function useJson<T = unknown>(path: string): T;
 
+interface ThemeProps {
+  colors?: Record<string, string>;
+  palette?: Array<string>;
+  children: Children<React.ReactElement | string | number>;
+}
+declare function Theme(props: ThemeProps): React.ReactElement;
+
+interface SpanProps {
+  children: Children<string | number>;
+  color?: string;
+}
+declare function Span(props: SpanProps): React.ReactElement;
+
 interface StackProps {
   children: Children<React.ReactElement | string | number>;
   direction?: "row" | "column";
@@ -17,9 +30,9 @@ interface RowProps {
 declare function Row(props: RowProps): React.ReactElement;
 
 interface TextProps {
-  children: Children<string | number>;
+  children: Children<string | number | React.ReactElement<SpanProps, typeof Span>>;
   variant?: "title" | "heading" | "body" | "muted" | "code";
-  color?: "accent" | "muted" | "dim" | "success" | "warning" | "error";
+  color?: string;
 }
 declare function Text(props: TextProps): React.ReactElement;
 
@@ -48,6 +61,7 @@ declare function Table(props: TableProps): React.ReactElement;
 interface BarChartProps {
   labels: Array<string>;
   values: Array<number>;
+  colors?: Array<string>;
   title?: string;
   unit?: string;
   tooltips?: Array<React.ReactElement<TooltipProps, typeof Tooltip>>;
@@ -65,7 +79,7 @@ interface ButtonProps {
   onClick?: () => void;
   send?: string;
   copyUrl?: string;
-  color?: "accent" | "muted" | "dim" | "success" | "warning" | "error";
+  color?: string;
 }
 declare function Button(props: ButtonProps): React.ReactElement;
 
@@ -146,12 +160,14 @@ interface DagNodeProps {
   id: string;
   label: string;
   status?: "done" | "running" | "failed" | "pending" | "skipped";
+  color?: string;
 }
 declare function DagNode(props: DagNodeProps): React.ReactElement;
 
 interface DagProps {
   nodes: Array<React.ReactElement<DagNodeProps, typeof DagNode>>;
   edges: Array<Array<string>>;
+  edgeColors?: Array<string>;
   direction?: "LR" | "TB";
   title?: string;
   tooltips?: Array<React.ReactElement<TooltipProps, typeof Tooltip>>;
@@ -161,6 +177,7 @@ declare function Dag(props: DagProps): React.ReactElement;
 interface EntityProps {
   name: string;
   fields: Array<string>;
+  color?: string;
 }
 declare function Entity(props: EntityProps): React.ReactElement;
 
@@ -169,6 +186,7 @@ interface RelationProps {
   to: string;
   kind?: "1:1" | "1:N" | "N:1" | "N:M";
   label?: string;
+  color?: string;
 }
 declare function Relation(props: RelationProps): React.ReactElement;
 
@@ -183,6 +201,7 @@ declare function Erd(props: ErdProps): React.ReactElement;
 interface GeoPointProps {
   label: string;
   lat: number;
+  color?: string;
   lon: number;
   tone?: "good" | "warn" | "bad" | "info" | "neutral";
 }
@@ -220,6 +239,7 @@ declare function Choice(props: ChoiceProps): React.ReactElement;
 interface SeriesProps {
   category: string;
   values: Array<number>;
+  color?: string;
 }
 declare function Series(props: SeriesProps): React.ReactElement;
 
@@ -249,6 +269,7 @@ interface PieChartProps {
   labels: Array<string>;
   values: Array<number>;
   variant?: "pie" | "donut";
+  colors?: Array<string>;
   appearance?: "circular" | "semiCircular";
   tooltips?: Array<React.ReactElement<TooltipProps, typeof Tooltip>>;
 }
@@ -267,6 +288,7 @@ interface InfraNodeProps {
   kind?: "client" | "gateway" | "service" | "gpu" | "database" | "storage" | "queue" | "cloud";
   status?: "up" | "degraded" | "down" | "unknown";
   detail?: string;
+  color?: string;
 }
 declare function InfraNode(props: InfraNodeProps): React.ReactElement;
 
@@ -282,6 +304,7 @@ interface InfraLinkProps {
   to: string;
   label?: string;
   style?: "solid" | "dashed";
+  color?: string;
 }
 declare function InfraLink(props: InfraLinkProps): React.ReactElement;
 
@@ -298,6 +321,7 @@ interface SeqParticipantProps {
   id: string;
   label: string;
   kind?: "actor" | "service" | "database" | "queue" | "external";
+  color?: string;
 }
 declare function SeqParticipant(props: SeqParticipantProps): React.ReactElement;
 
@@ -307,6 +331,7 @@ interface SeqMessageProps {
   label: string;
   style?: "sync" | "async" | "return";
   id?: string;
+  color?: string;
 }
 declare function SeqMessage(props: SeqMessageProps): React.ReactElement;
 

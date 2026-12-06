@@ -6,6 +6,7 @@
 
 - `category: string`
 - `values: Array<number>`（0–200 项）
+- `color?: string`
 
 ```visualize
 function App({ width }) {

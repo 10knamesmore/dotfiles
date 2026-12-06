@@ -6,6 +6,7 @@
 
 - `label: string`
 - `lat: number`
+- `color?: string`
 - `lon: number`
 - `tone?: "good" | "warn" | "bad" | "info" | "neutral"`
 

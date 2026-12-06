@@ -31,6 +31,8 @@ const COL_GAP: Record<string, number> = { none: 0, xs: 1, s: 1, m: 2, l: 3, xl: 
 export function natural(el: El): number | null {
   const p = el.props;
   switch (el.type) {
+    case "Theme":
+      return p.children.length === 1 ? natural(p.children[0]) : null;
     case "Button":
       return textWidth(String(p.label ?? "")) + 4;
     case "Metric":
@@ -105,7 +107,13 @@ function textRole(el: El): string {
 }
 
 export function text(el: El, width: number): Block {
-  return fromRows(width, wrapText(String(el.props.text ?? ""), width, textRole(el)));
+  return fromRows(width, wrapRuns(textRuns(el), width));
+}
+
+function textRuns(el: El) {
+  const role = textRole(el);
+  return el.spans?.map(s => ({ t: String(s.props.text), role: s.props.color ? `color.${s.props.color}` : role }))
+    ?? [{ t: String(el.props.text ?? ""), role }];
 }
 
 export function row(el: El, width: number, ctx: Ctx, path: string): Block {
@@ -121,7 +129,7 @@ export function row(el: El, width: number, ctx: Ctx, path: string): Block {
         : button(child, width - x, id, ctx, true);
       cells.push(...part.rows[0]);
       targets.push(...shiftTargets(part.targets, x, 0));
-    } else cells.push(...textCells(String(child.props.text), textRole(child)));
+    } else for (const run of textRuns(child)) cells.push(...textCells(run.t, run.role));
   }
   return fromRows(width, [cells], targets);
 }

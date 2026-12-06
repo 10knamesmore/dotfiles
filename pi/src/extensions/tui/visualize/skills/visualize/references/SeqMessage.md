@@ -9,6 +9,7 @@
 - `label: string`
 - `style?: "sync" | "async" | "return"`
 - `id?: string`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

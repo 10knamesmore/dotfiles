@@ -1,5 +1,6 @@
 import { LIMITS, LIB, TARGET_HELP, tipTargets, type T, type El } from "./library.ts";
 import { markdownImages } from "./md.ts";
+import { isColor } from "./colors.ts";
 import { ERROR_ELEMENT, errorElement } from "./diagnostic.ts";
 
 export function validateTree(root: El, imageError?: (src: string) => string | undefined): El {
@@ -8,11 +9,12 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     choices = 0;
   let elements = 0;
   type Expected = "child" | { comp: readonly string[] };
-  function drawable(el: El, expected: Expected, depth: number): El {
+  type Colors = { names: Map<string, string>; palette?: string[] };
+  function drawable(el: El, expected: Expected, depth: number, colors: Colors): El {
     const previousPictures = pictures;
     const previousChoices = choices;
     try {
-      visit(el, expected, depth);
+      visit(el, expected, depth, colors);
       return el;
     } catch (error) {
       pictures = previousPictures;
@@ -20,7 +22,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       return errorElement([...(el.diagnostics ?? []), String(error)].join("\n"), el);
     }
   }
-  function visit(el: El, expected: Expected, depth: number) {
+  function visit(el: El, expected: Expected, depth: number, colors: Colors) {
     if (++elements > LIMITS.elements) throw Error(`The widget exceeds ${LIMITS.elements} elements.`);
     if (depth > LIMITS.depth) throw Error("Component tree exceeds the nesting limit.");
     if (el.type === ERROR_ELEMENT) return;
@@ -33,13 +35,30 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       const bad = (want: string): never => {
         throw Error(`${where(el.line)}${el.type}.${prop}: expected ${want}`);
       };
-      if (t === "child") return drawable(value, t, depth + 1);
+      if (t === "colors") {
+        if (!value || typeof value !== "object" || Array.isArray(value)) bad("a color dictionary");
+        const names = new Map(colors.names);
+        for (const [name, val] of Object.entries(value)) names.set(name, check("color", val, prop));
+        colors = { ...colors, names };
+        return value;
+      }
+      if (t === "color") {
+        const resolved = colors.names.get(value) ?? value;
+        if (!isColor(resolved)) bad(`a Theme color, supported Pi color or hex color; got ${JSON.stringify(value)}`);
+        return resolved;
+      }
+      if (t === "inline") {
+        if (!Array.isArray(value)) return check("string", value, prop, max);
+        el.spans = check({ arr: { comp: ["Span"] } }, value, prop);
+        return check("string", el.spans!.map(s => s.props.text).join(""), prop, max);
+      }
+      if (t === "child") return drawable(value, t, depth + 1, colors);
       if (typeof t === "object") {
         if ("callback" in t) {
           if (!Number.isSafeInteger(value) || value < 0) bad("a function");
           return value;
         }
-        if ("comp" in t) return drawable(value, t, depth + 1);
+        if ("comp" in t) return drawable(value, t, depth + 1, colors);
         if ("enum" in t) {
           if (!t.enum.includes(value)) bad(t.enum.join(" | "));
           return value;
@@ -72,8 +91,11 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       const prop = spec.children === param.name ? "children" : param.name;
       if (value != null) el.props[param.name] = check(param.t, value, prop, param.max);
       else if (!param.opt) throw Error(`${where(el.line)}${el.type} requires ${prop}.`);
+      if (el.type === "Theme" && param.name === "palette" && value != null)
+        colors = { ...colors, palette: el.props.palette };
     }
     const errors: string[] = [];
+    if (colors.palette && el.type.endsWith("Chart")) el.palette = colors.palette;
     crossCheck(el, errors);
     if (errors.length) throw Error(errors.slice(0, LIMITS.errors).join("\n"));
   }
@@ -270,5 +292,5 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       }
     }
   };
-  return drawable(root, "child", 0);
+  return drawable(root, "child", 0, { names: new Map() });
 }

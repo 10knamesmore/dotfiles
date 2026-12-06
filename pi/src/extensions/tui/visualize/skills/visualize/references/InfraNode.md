@@ -9,6 +9,7 @@
 - `kind?: "client" | "gateway" | "service" | "gpu" | "database" | "storage" | "queue" | "cloud"`
 - `status?: "up" | "degraded" | "down" | "unknown"`
 - `detail?: string`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

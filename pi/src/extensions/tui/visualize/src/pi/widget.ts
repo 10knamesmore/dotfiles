@@ -1,4 +1,5 @@
 import {
+  parseColor,
   truncateToWidth,
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
@@ -24,12 +25,11 @@ import type { ReplyApp } from "../react/runtime.ts";
 import { imageService, loadImage } from "./images.ts";
 
 const CHIP = "notes:chip";
-const SERIES = ["accent", "success", "warning", "error", "syntaxKeyword", "syntaxString", "syntaxType", "syntaxNumber"];
 const sgr = (open: string, close: string) => (s: string) => `\x1b[${open}m${s}\x1b[${close}m`;
 
 export function themePalette(theme: any) {
   const f = (token: string) => (s: string) => theme.fg(token, s);
-  const colors = theme.colors ?? {};
+  const concrete = (value: string) => value.startsWith("#") ? parseColor(value) : theme.colors[value];
   return createPalette({
     action: (appearance) => (text) => theme.style(text, ACTION_STYLES[appearance]),
     good: f("success"),
@@ -52,13 +52,11 @@ export function themePalette(theme: any) {
     fn: f("syntaxFunction"),
     type: f("syntaxType"),
     link: f("mdLink"),
-    series: SERIES.map(f),
+    color: (fg, bg) => (s) => theme.style(s, {
+      fg: fg.startsWith("#") ? concrete(fg) : fg,
+      bg: bg ? concrete(bg) : undefined,
+    }),
     bubble: (s) => theme.bg("selectedBg", theme.fg("text", s)),
-    pie: (a, b) => (s) => {
-      if (a !== null && b !== null && typeof theme.style === "function" && colors[SERIES[b % 8]])
-        return theme.style(s, { fg: SERIES[a % 8], bg: colors[SERIES[b % 8]] });
-      return theme.fg(SERIES[((a ?? b) as number) % 8], s);
-    },
   });
 }
 

@@ -181,7 +181,8 @@ export function geoMap(el: El, width: number): { block: Block; anchors: Map<stri
     const [dx, dy] = proj(p.props.lat, p.props.lon);
     const cx = Math.max(0, Math.min(cols - 1, Math.floor(dx / 2)));
     const cy = Math.max(0, Math.min(rowsN - 1, Math.floor(dy / 4)));
-    const role = `map.pin.${TONE[p.props.tone ?? "info"] ?? "info"}`;
+    const color = p.props.color && `color.${p.props.color}`;
+    const role = color ?? `map.pin.${TONE[p.props.tone ?? "info"] ?? "info"}`;
     rows[cy][cx] = cell("●", role);
     taken.add(`${cx},${cy}`);
     const label = truncateText(String(p.props.label), 18);
@@ -203,7 +204,7 @@ export function geoMap(el: El, width: number): { block: Block; anchors: Map<stri
     let rect = { x: cx, y: cy, w: 1, h: 1 };
     if (placed) {
       const [lx, ly] = placed;
-      textCells(label, "map.label").forEach((c, k) => {
+      textCells(label, color ?? "map.label").forEach((c, k) => {
         rows[ly][lx + k] = c;
         taken.add(`${lx + k},${ly}`);
       });

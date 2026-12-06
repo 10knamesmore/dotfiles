@@ -105,7 +105,10 @@ let pooled = 0;
 const POOL_MAX = 50_000;
 export function cell(ch: string, role = ""): Cell {
   let byCh = pool.get(role);
-  if (!byCh) pool.set(role, (byCh = new Map()));
+  if (!byCh) {
+    if (pooled >= POOL_MAX) return Object.freeze({ ch, role });
+    pool.set(role, (byCh = new Map()));
+  }
   let c = byCh.get(ch);
   if (!c) {
     c = Object.freeze({ ch, role });

@@ -6,7 +6,7 @@
 - `onClick?: () => void`
 - `send?: string`（最多 500 字符）
 - `copyUrl?: string`
-- `color?: "accent" | "muted" | "dim" | "success" | "warning" | "error"`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

@@ -63,7 +63,7 @@ interface IZone {
 interface NormInfra {
   zones: IZone[];
   nodes: INode[];
-  links: Array<{ a: number; b: number; label?: string; dashed: boolean }>;
+  links: Array<{ a: number; b: number; label?: string; dashed: boolean; inputIndex: number }>;
   warnings: string[];
 }
 
@@ -124,7 +124,7 @@ export function normalizeInfra(zonesIn: unknown, linksIn: unknown): NormInfra {
   zones.forEach((z, zi) => z.nodes.forEach((ni) => (nodes[ni].zone = zi)));
   const links: NormInfra["links"] = [];
   const seen = new Set<string>();
-  for (const raw of Array.isArray(linksIn) ? linksIn : []) {
+  for (const [inputIndex, raw] of (Array.isArray(linksIn) ? linksIn : []).entries()) {
     const l = (raw ?? {}) as InfraLinkIn;
     const a = ids.get(String(l.from));
     const b = ids.get(String(l.to));
@@ -141,7 +141,7 @@ export function normalizeInfra(zonesIn: unknown, linksIn: unknown): NormInfra {
     const key = `${a}>${b}>${label ?? ""}>${dashed}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    links.push({ a, b, label, dashed });
+    links.push({ a, b, label, dashed, inputIndex });
   }
   return { zones, nodes, links, warnings };
 }
@@ -410,7 +410,7 @@ function layout(
   const edges: PlacedEdge[] = [...routed.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([li, r]) => ({
-      index: li,
+      index: norm.links[li].inputIndex,
       from: norm.nodes[norm.links[li].a].id,
       to: norm.nodes[norm.links[li].b].id,
       reversed: false,

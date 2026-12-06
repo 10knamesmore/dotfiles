@@ -8,6 +8,7 @@
 - `to: string`
 - `label?: string`
 - `style?: "solid" | "dashed"`
+- `color?: string`
 
 ```visualize
 function App({ width }) {

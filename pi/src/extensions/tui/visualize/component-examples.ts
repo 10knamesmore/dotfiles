@@ -1,6 +1,13 @@
 /** JSX expressions for component reference pages. Helpers share the example that places them in their parent's prop. */
 export const componentExamples = [
   {
+    components: ["Theme", "Span"],
+    jsx: `<Theme colors={{ cache: "#56b6c2", origin: "#c678dd" }} palette={["cache", "origin"]}>
+  <BarChart labels={["缓存读取", "回源查询"]} values={[18, 240]} unit="ms" />
+  <Text>只有<Span color="origin">回源查询</Span>超过了 200 ms。</Text>
+</Theme>`,
+  },
+  {
     components: ["Stack", "Metric"],
     jsx: `<Stack direction={width >= 50 ? "row" : "column"} gap="s">
   <Metric label="等待队列" value="12 项" delta="比上一分钟少 3 项" tone="good" />
