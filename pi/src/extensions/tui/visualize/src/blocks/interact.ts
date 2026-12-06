@@ -16,6 +16,7 @@ export function isLive(t: Target, notes: boolean): boolean {
     t.kind === "error" ||
     t.kind === "item" ||
     t.kind === "tab" ||
+    (t.kind === "disclosure" && t.id.startsWith("collapsible:")) ||
     t.kind === "pan" ||
     t.kind === "note" ||
     t.kind === "noteadd" ||
@@ -23,6 +24,15 @@ export function isLive(t: Target, notes: boolean): boolean {
     t.kind === "notes"
   );
 }
+
+export function isClickable(t: Target, state: WState): boolean {
+  if (revealOffset(t, state) !== undefined) return true;
+  if (t.kind === "node" || t.kind === "image" || t.kind === "tip") return hasDetails(t);
+  if (t.kind === "button") return state.delivery[t.id] !== "sending" && state.delivery[t.id] !== "queued";
+  return true;
+}
+
+const hasDetails = (t: Target) => !!(t.tip?.detail || t.tip?.code || t.tip?.link);
 
 const lastColon = (id: string) => id.lastIndexOf(":");
 
@@ -55,8 +65,8 @@ export function activate(t: Target, state: WState, env: Env): boolean {
       state.pan[key] = offset;
       return true;
     }
-    case "faq":
-      state.faq[t.id] = !state.faq[t.id];
+    case "disclosure":
+      state.expanded[t.id] = !state.expanded[t.id];
       return true;
     case "choice": {
       // a click only stages the answer. The Other row opens pi's editor, which the widget handles (it is asynchronous).
@@ -90,8 +100,7 @@ export function activate(t: Target, state: WState, env: Env): boolean {
     case "node":
     case "image":
     case "tip": {
-      const tip = t.tip;
-      if (!tip || !(tip.detail || tip.code || tip.link)) return false;
+      if (!hasDetails(t)) return false;
       state.tip = state.tip === t.id ? null : t.id;
       return true;
     }
@@ -99,16 +108,20 @@ export function activate(t: Target, state: WState, env: Env): boolean {
   return false;
 }
 
-/** Pan a wide component to reveal the clicked target. */
-export function reveal(t: Target, state: WState): boolean {
+function revealOffset(t: Target, state: WState): number | undefined {
   const p = t.pan;
-  if (!p) return false;
+  if (!p) return;
   const cur = state.pan[p.key] ?? 0;
   let next = cur;
   if (p.x < cur) next = Math.max(0, p.x - 2);
   else if (p.x + p.w > cur + p.view) next = Math.min(p.total - p.view, p.x + p.w - p.view + 2);
-  if (next === cur) return false;
-  state.pan[p.key] = next;
+  return next === cur ? undefined : next;
+}
+
+export function reveal(t: Target, state: WState): boolean {
+  const offset = revealOffset(t, state);
+  if (offset === undefined) return false;
+  state.pan[t.pan!.key] = offset;
   return true;
 }
 
@@ -152,8 +165,11 @@ export function describe(t: Target, sendNotes: boolean, noteMode: boolean): stri
     case "tab":
       bits.push(`tab ${t.label}`);
       break;
-    case "faq":
+    case "disclosure":
       bits.push(t.label, "click to open or close");
+      break;
+    case "slider":
+      bits.push(t.label, "click or drag to adjust");
       break;
     case "copy":
       bits.push(t.label);
@@ -182,6 +198,6 @@ export function describe(t: Target, sendNotes: boolean, noteMode: boolean): stri
       bits.push(t.label);
   }
   if (t.tip?.hint) bits.push(t.tip.hint);
-  if (t.kind !== "sort" && t.tip && (t.tip.detail || t.tip.code || t.tip.link)) bits.push("click to toggle details");
+  if (t.kind !== "sort" && hasDetails(t)) bits.push("click to toggle details");
   return bits.filter(Boolean).join("  ·  ");
 }

@@ -1,0 +1,53 @@
+import type { TUI, TuiInputListener } from "@earendil-works/pi-tui";
+
+export class CodeBlockPointer {
+  private owner?: () => void;
+  private claimed = false;
+  private pointing = false;
+  private write?: (sequence: string) => void;
+
+  hover(owner: () => void, clickable: boolean): void {
+    this.claimed = true;
+    if (owner !== this.owner) this.owner?.();
+    this.owner = owner;
+    this.shape(clickable);
+  }
+
+  leave(owner?: () => void): void {
+    if (owner && owner !== this.owner) return;
+    this.owner?.();
+    this.owner = undefined;
+    this.shape(false);
+  }
+
+  private shape(pointing: boolean): void {
+    if (this.pointing === pointing) return;
+    this.pointing = pointing;
+    this.write?.(pointing ? "\x1b]22;pointer\x1b\\" : "\x1b]22;\x1b\\");
+  }
+
+  attach(tui: TUI): () => void {
+    if (tui.mode !== "fullscreen") return () => {};
+    // Fullscreen consumes mouse reports before extension input listeners. Observe the
+    // complete dispatch so moving directly onto an unhandled cell also releases hover.
+    const viewport = tui as TUI & { handleViewportInput: TuiInputListener };
+    const dispatch = viewport.handleViewportInput;
+    const observe: TuiInputListener = (data) => {
+      if (data === "\x1b[O") this.leave();
+      if (!data.startsWith("\x1b[<") && !data.startsWith("\x1b[M")) return dispatch.call(tui, data);
+      this.claimed = false;
+      try {
+        return dispatch.call(tui, data);
+      } finally {
+        if (!this.claimed) this.leave();
+      }
+    };
+    this.write = (sequence) => tui.terminal.write(sequence);
+    viewport.handleViewportInput = observe;
+    return () => {
+      this.leave();
+      this.write = undefined;
+      viewport.handleViewportInput = dispatch;
+    };
+  }
+}

@@ -15,6 +15,33 @@ export const componentExamples = [
 </Row>`,
   },
   {
+    components: ["Checkbox"],
+    state: `const [failed, setFailed] = React.useState(false);`,
+    jsx: `<Checkbox label="只看失败" checked={failed} onChange={setFailed} />`,
+  },
+  {
+    components: ["RadioGroup"],
+    state: `const [service, setService] = React.useState("全部");`,
+    jsx: `<RadioGroup label="服务" options={["全部", "API", "Worker"]}
+  value={service} onChange={setService} />`,
+  },
+  {
+    components: ["NumberStepper", "Slider"],
+    state: `const [threshold, setThreshold] = React.useState(0.5);`,
+    jsx: `<Stack gap="s">
+  <NumberStepper label="阈值" min={0} max={1} step={0.05}
+    value={threshold} onChange={setThreshold} />
+  <Slider label="阈值" min={0} max={1} step={0.05}
+    value={threshold} onChange={setThreshold} />
+</Stack>`,
+  },
+  {
+    components: ["Collapsible"],
+    jsx: `<Collapsible title="失败的请求">
+  <Table columns={["路径", "HTTP"]} rows={[["/search", 503], ["/upload", 504]]} />
+</Collapsible>`,
+  },
+  {
     components: ["Card", "Callout"],
     jsx: `<Card title="磁盘空间">
   <Metric label="可用空间" value="2 GiB" />

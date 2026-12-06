@@ -1,5 +1,5 @@
 import type { FastMode } from "@dotfiles/pi-config";
-import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   PROMPT_EDITOR_CONFIGURE,
@@ -43,7 +43,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     };
     pi.events.emit(REPLY_BLOCKS_CONFIGURE, registerReplyBlock);
     let editor!: PromptEditor;
-    const pointer: CodeBlockPointer = {};
+    const pointer = new CodeBlockPointer();
     const api: PromptEditorApi = {
       blockPointer: pointer,
       useAgentNavigation: (contribution) => {
@@ -74,7 +74,6 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         tui,
         theme,
         keybindings,
-        pointer,
         () => chainedNavigation,
         () => readStatus?.(),
         () => currentContext,

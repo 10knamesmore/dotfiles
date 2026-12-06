@@ -35,6 +35,10 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       };
       if (t === "child") return drawable(value, t, depth + 1);
       if (typeof t === "object") {
+        if ("callback" in t) {
+          if (!Number.isSafeInteger(value) || value < 0) bad("a function");
+          return value;
+        }
         if ("comp" in t) return drawable(value, t, depth + 1);
         if ("enum" in t) {
           if (!t.enum.includes(value)) bad(t.enum.join(" | "));
@@ -55,9 +59,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         if (helpers.length < (t.min ?? 0)) bad(`at least ${t.min} valid item(s)`);
         return helpers;
       }
-      if (t === "callback") {
-        if (!Number.isSafeInteger(value) || value < 0) bad("an onClick function");
-      } else if (t === "cell" ? !["string", "number"].includes(typeof value) : typeof value !== t) bad(t);
+      if (t === "cell" ? !["string", "number"].includes(typeof value) : typeof value !== t) bad(t);
       if (
         typeof value === "string" &&
         (value.length > (t === "cell" ? LIMITS.cell : max) || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(value))
@@ -133,6 +135,17 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     }
     const dupes = (xs: string[]) => xs.filter((x, i) => xs.indexOf(x) !== i);
     switch (el.type) {
+      case "RadioGroup":
+        if (new Set(pr.options).size !== pr.options.length) err("options must be unique");
+        if (!pr.options.includes(pr.value)) err("value must be one of the options");
+        break;
+      case "NumberStepper":
+      case "Slider": {
+        const { min = 0, max = 100, step = 1, value } = pr;
+        if (!(min < max && step > 0)) err("expected min < max and a positive step");
+        if (value < min || value > max) err("value must be between min and max");
+        break;
+      }
       case "Button":
         if ([pr.onClick, pr.send, pr.copyUrl].filter((v) => v != null).length > 1)
           err("choose one of onClick, send or copyUrl");

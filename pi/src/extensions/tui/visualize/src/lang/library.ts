@@ -2,7 +2,7 @@ export type T =
   | "string"
   | "number"
   | "boolean"
-  | "callback"
+  | { callback: "void" | "boolean" | "string" | "number" }
   | "cell"
   | "child"
   | { enum: readonly string[] }
@@ -89,6 +89,10 @@ const tips: T = { arr: { comp: ["Tooltip"] } };
 const p = (name: string, t: T, opt = false, max?: number): Param => ({ name, t, opt, ...(max ? { max } : {}) });
 const e = (...v: string[]): T => ({ enum: v });
 const color = p("color", e("accent", "muted", "dim", "success", "warning", "error"), true);
+const numberControl = [
+  p("label", S), p("value", "number"), p("onChange", { callback: "number" }),
+  p("min", "number", true), p("max", "number", true), p("step", "number", true),
+];
 
 export const SPECS: CompSpec[] = [
   {
@@ -163,8 +167,34 @@ export const SPECS: CompSpec[] = [
   {
     name: "Button",
     children: "label",
-    params: [p("label", S), p("onClick", "callback", true), p("send", S, true, 500), p("copyUrl", S, true), color],
+    params: [p("label", S), p("onClick", { callback: "void" }, true), p("send", S, true, 500), p("copyUrl", S, true), color],
     desc: "`onClick` 执行本地 React 回调，`send` 向当前对话发送后续请求，`copyUrl` 复制链接。三种动作选一种；全部省略时，点击会发送按钮文字。",
+  },
+  {
+    name: "Checkbox",
+    params: [p("label", S), p("checked", "boolean"), p("onChange", { callback: "boolean" })],
+    desc: "点击标记或文字切换勾选。`checked` 决定显示状态，`onChange` 将新的布尔值传给回复块。",
+  },
+  {
+    name: "RadioGroup",
+    params: [p("label", S), p("options", { arr: S, min: 1 }), p("value", S), p("onChange", { callback: "string" })],
+    desc: "在一组选项中单选；`value` 对应一个选项，点击其他选项时 `onChange` 收到选中的字符串。选项随可用宽度换行。",
+  },
+  {
+    name: "NumberStepper",
+    params: numberControl,
+    desc: "点击 `−` 或 `+` 调整数值，`onChange` 收到新值。`min`、`max`、`step` 默认分别为 0、100、1；支持小数步长，到达端点后该方向停用。",
+  },
+  {
+    name: "Slider",
+    params: numberControl,
+    desc: "单击轨道或按住左键拖动滑块，`onChange` 随数值变化触发。`min`、`max`、`step` 默认分别为 0、100、1；两个端点均可选。",
+  },
+  {
+    name: "Collapsible",
+    children: "children",
+    params: [p("title", S), p("children", kids), p("defaultOpen", "boolean", true)],
+    desc: "点击标题展开或折叠任意子组件。默认折叠，`defaultOpen` 在首次显示时展开；折叠保留子组件状态。",
   },
   {
     name: "TabItem",

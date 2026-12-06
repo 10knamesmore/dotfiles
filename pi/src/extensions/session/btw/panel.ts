@@ -41,7 +41,7 @@ export function createPanel(
   tui: TUI,
   theme: Theme,
   keys: KeybindingsManager,
-  { createReplyBody, blockPointer }: Pick<PromptEditorApi, "createReplyBody" | "blockPointer">,
+  { createReplyBody }: Pick<PromptEditorApi, "createReplyBody">,
   conversation: Conversation,
 ): BottomPanel {
   const redraw = () => tui.requestRender();
@@ -126,10 +126,10 @@ export function createPanel(
         const region = replyRegions.find(({ top, height }) => y >= top && y < top + height);
         if (region) {
           const result = region.body.handleMouse({ ...event, x, width, y: y - region.top, height: region.height });
+          if (result?.capture) return result;
           if (result?.handled) return { handled: true, render: result.render };
         }
       }
-      if (event.type === "move" || event.type === "press") blockPointer.leave?.();
       if (event.type === "wheel" && event.wheelDelta) {
         scroll.scrollBy(event.wheelDelta);
         return { handled: true };

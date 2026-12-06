@@ -26,7 +26,9 @@ export type TargetKind =
   | "send"
   /** the Clear button next to it */
   | "clear"
-  | "faq"
+  | "disclosure"
+  | "change"
+  | "slider"
   | "node"
   | "copy"
   | "tip"
@@ -76,6 +78,8 @@ export interface Target {
   openUrl?: string;
   error?: string;
   onClick?: number;
+  change?: { action: number; value: boolean | string | number };
+  slider?: { action: number; value: number; min: number; max: number; step: number };
   copy?: string;
   sort?: { table: string; column: number };
   /** for kind "send": what it sends. The message is built from the answers as they are when it is pressed, never from a picture that may be a frame old. */
@@ -106,7 +110,7 @@ export interface WState {
   tableSort: Record<string, TableSort>;
   delivery: Record<string, "sending" | "queued" | "sent" | "failed">;
   tab: Record<string, number>;
-  faq: Record<string, boolean>;
+  expanded: Record<string, boolean>;
   /** what the user has staged for each Choice, by question key. Nothing is sent until Send answers. */
   answers: Answers;
   /** the answers have been sent: every Choice is locked */
@@ -127,7 +131,7 @@ export const newState = (): WState => ({
   tableSort: {},
   delivery: {},
   tab: {},
-  faq: {},
+  expanded: {},
   answers: {},
   sent: false,
   sending: false,

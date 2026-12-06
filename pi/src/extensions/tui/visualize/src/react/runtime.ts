@@ -106,8 +106,9 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
       return exports.default ?? App; })(replyReact));`);
     return {
-      render(width: number, action?: number): El {
-        const root = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)})`));
+      render(width: number, action?: number, value?: boolean | string | number): El {
+        const args = value === undefined ? "" : `, ${JSON.stringify(value)}`;
+        const root = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)}${args})`));
         return validateTree(root, imageError);
       },
       dispose: () => vm.dispose(),

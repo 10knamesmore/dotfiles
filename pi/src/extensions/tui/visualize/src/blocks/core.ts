@@ -353,33 +353,30 @@ export function tabs(el: El, width: number, ctx: Ctx, path: string): Block {
   return vstack([strip, vstack([blank(width, 0), content], 0, width)], 0, width);
 }
 
+function disclosure(id: string, title: string, width: number, open: boolean, body: (innerWidth: number) => Block): Block {
+  const rows = wrapText(title, width - 2, "faq.q");
+  const head = fromRows(width,
+    rows.map((r, i) => [cell(i === 0 ? (open ? "▾" : "▸") : " ", "faq.mark"), cell(" "), ...r]),
+    [{ id, kind: "disclosure", rect: { x: 0, y: 0, w: width, h: rows.length }, label: title }],
+  );
+  if (!open) return head;
+  const content = body(Math.max(1, width - 2));
+  return vstack([head, hstack([blank(2, 0), content], 0)], 0, width);
+}
+
 export function faq(el: El, width: number, ctx: Ctx, path: string): Block {
-  const items: El[] = el.props.items ?? [];
-  const out: Block[] = [];
-  items.forEach((it, i) => {
+  return vstack((el.props.items as El[]).map((item, i) => {
     const id = `faq:${path}:${i}`;
-    if (ctx.state.faq[id] === undefined) ctx.state.faq[id] = !!el.props.firstOpen && i === 0;
-    const open = ctx.state.faq[id];
-    const qRows = wrapRuns([{ t: String(it.props.question ?? ""), role: "faq.q" }], width - 2);
-    const head = fromRows(
-      width,
-      qRows.map((r, k) => [cell(k === 0 ? (open ? "▾" : "▸") : " ", "faq.mark"), cell(" "), ...r]),
-      [{ id, kind: "faq", rect: { x: 0, y: 0, w: width, h: qRows.length }, label: String(it.props.question ?? "") }],
-    );
-    if (!open) {
-      out.push(head);
-      return;
-    }
-    const ans = markdownBlock(String(it.props.answer ?? ""), Math.max(4, width - 2), ctx, `${path}.a${i}`, it.imageErrors);
-    // the answer sits two columns in; its targets (a picture) move with it
-    const body = fromRows(
-      width,
-      ans.rows.map((r) => [cell(" "), cell(" "), ...r]),
-      shiftTargets(ans.targets, 2, 0),
-    );
-    out.push(vstack([head, body], 0, width));
-  });
-  return vstack(out, 0, width);
+    const open = ctx.state.expanded[id] ??= !!el.props.firstOpen && i === 0;
+    return disclosure(id, item.props.question, width, open, w =>
+      markdownBlock(item.props.answer, w, ctx, `${path}.a${i}`, item.imageErrors));
+  }), 0, width);
+}
+
+export function collapsible(el: El, width: number, ctx: Ctx, path: string): Block {
+  const id = `collapsible:${path}`;
+  const open = ctx.state.expanded[id] ??= !!el.props.defaultOpen;
+  return disclosure(id, el.props.title, width, open, w => stack(el, w, ctx, path));
 }
 
 export function image(el: El, width: number, path: string, ctx: Ctx): { block: Block; anchors: Map<string, Anchor> } {

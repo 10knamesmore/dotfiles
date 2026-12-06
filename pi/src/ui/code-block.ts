@@ -13,6 +13,8 @@ import {
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "./action-feedback.ts";
+import type { CodeBlockPointer } from "./code-block-pointer.ts";
+export { CodeBlockPointer } from "./code-block-pointer.ts";
 
 /** Apply Pi's Markdown margin without measuring or padding over Kitty image placements. */
 export class PaddedCodeBlock extends Container {
@@ -50,11 +52,6 @@ const bodyInset = (width: number) => (width >= 5 ? 2 : width >= 3 ? 1 : 0);
 
 export function codeBlockBodyWidth(width: number): number {
   return Math.max(1, width - 2 * bodyInset(width));
-}
-
-/** Clears the previous frame's hover when the pointer moves directly between blocks. */
-export interface CodeBlockPointer {
-  leave?: () => void;
 }
 
 export interface CodeBlockTarget {
@@ -121,7 +118,10 @@ interface FrameOptions<T extends CodeBlockTarget> {
   copy?: typeof copyToClipboard;
   interaction?: {
     enabled(target: T): boolean;
+    clickable(target: T): boolean;
     activate(target: T, shift: boolean): void;
+    /** Called on press and captured horizontal motion. Return true to capture this track. */
+    drag?(target: T, fraction: number): boolean;
     viewChanged(): void;
     viewNotice?(): string | undefined;
   };
@@ -195,6 +195,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyAttempt = 0;
   private hovered: string | null = null;
+  private hoverCell?: { x: number; y: number };
+  private dragTarget?: { id: string; x: number };
   private width: number | undefined;
   private body: CodeBlockBody<T> | undefined;
   private bodyTop = 0;
@@ -206,10 +208,14 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   constructor(private readonly options: FrameOptions<T>) {}
 
   private readonly leave = () => {
-    this.options.pointer.leave = undefined;
+    this.hoverCell = undefined;
     this.hovered = null;
     this.redraw();
   };
+
+  clearHover(): void {
+    this.options.pointer.leave(this.leave);
+  }
 
   invalidate(): void {
     this.body = undefined;
@@ -310,17 +316,17 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     const header = headerLayout(width, labels);
     this.bodyTop = header.height;
     this.controls = header.targets;
+    this.bodyTargets = body && "targets" in body ? body.targets : [];
+    if (this.hoverCell) this.updateHover(this.hoverCell);
     const style = (control: CodeBlockControl, text: string) => {
       if (control.kind === "copy" && feedback?.copied) return theme.style(text, ACTION_STYLES.success);
       const active = control.id === this.hovered;
       return theme.style(text, ACTION_STYLES[active ? "active" : "idle"]);
     };
     const lines = renderHeader(width, theme.fg("borderMuted", this.options.title), header, border, style);
-    this.bodyTargets = [];
     if (body) {
       let drawing: BodyLines;
       if ("draw" in body) {
-        this.bodyTargets = body.targets;
         drawing = body.draw({
           hovered: body.targets.find((target) => target.id === this.hovered),
           control: this.controls.find((target) => target.id === this.hovered),
@@ -359,24 +365,56 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     return targetAt(this.bodyTargets, x, y - this.bodyTop, this.options.interaction?.enabled);
   }
 
+  private clickable(target: T | CodeBlockControl): boolean {
+    return isControl(target) || !!this.options.interaction?.clickable(target);
+  }
+
+  private updateHover(cell: { x: number; y: number }, target = this.hit(cell.x, cell.y)): void {
+    if (!target) return this.clearHover();
+    this.options.pointer.hover(this.leave, this.clickable(target));
+    this.hoverCell = { x: cell.x, y: cell.y };
+    this.hovered = target.id;
+  }
+
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     if (this.disposed || this.width === undefined) return undefined;
     try {
-      const target = this.hit(event.x, event.y);
-      if (event.type === "move" || event.type === "press") {
-        const pointer = this.options.pointer;
-        if (pointer.leave !== this.leave) pointer.leave?.();
-        pointer.leave = target ? this.leave : undefined;
-        const id = target?.id ?? null;
-        if (id !== this.hovered) {
-          this.hovered = id;
-          this.redraw();
+      // Several input reports can arrive before Pi paints the callbacks' new layout.
+      if (!this.body && this.view === "rendered") this.render(this.width);
+      const drag = (t: T) => {
+        const offset = event.x - bodyInset(this.width!) - t.rect.x;
+        const fraction = Math.max(0, Math.min(1, offset / Math.max(1, t.rect.w - 1)));
+        return this.options.interaction?.drag?.(t, fraction);
+      };
+      if (event.type === "press" || event.type === "move") this.dragTarget = undefined;
+      if (this.dragTarget && (event.type === "drag" || event.type === "release" || event.type === "click")) {
+        const captured = this.bodyTargets.find(t => t.id === this.dragTarget!.id);
+        if (captured && event.x !== this.dragTarget.x && event.type !== "click") {
+          this.dragTarget.x = event.x;
+          drag(captured);
         }
+        const previous = this.hovered;
+        this.updateHover(event);
+        if (previous !== this.hovered) this.redraw();
+        if (event.type === "click") this.dragTarget = undefined;
+        return { handled: true, render: true };
+      }
+      const target = this.hit(event.x, event.y);
+      if (event.type !== "wheel" && event.type !== "click") {
+        const previous = this.hovered;
+        this.updateHover(event, target);
+        if (target && this.hovered !== previous) this.redraw();
       }
       if (!target) return undefined;
       if (event.type === "move") return { handled: true, render: false };
-      if (event.button !== "left") return undefined;
-      if (event.type === "press") return { handled: true, render: false };
+      if (event.button !== "left" || !this.clickable(target)) return undefined;
+      if (event.type === "press") {
+        if (!isControl(target) && drag(target)) {
+          this.dragTarget = { id: target.id, x: event.x };
+          return { handled: true, capture: true, render: true };
+        }
+        return { handled: true, render: false };
+      }
       if (event.type === "click") {
         this.activate(target, event.shift ?? false);
         this.redraw();
@@ -441,7 +479,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     if (this.disposed) return;
     this.disposed = true;
     clearTimeout(this.copyTimer);
-    if (this.options.pointer.leave === this.leave) this.options.pointer.leave = undefined;
+    this.options.pointer.leave(this.leave);
     this.invalidate();
     this.bodyTargets = [];
     this.controls = [];

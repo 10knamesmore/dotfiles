@@ -8,8 +8,9 @@ import { CodeBlockFrame, type CodeBlockBody, type CodeBlockBodyAppearance } from
 import type { ReplyBlockHost, ReplyBlockScope } from "@dotfiles/pi-ui/prompt-editor";
 import { drawBubble } from "../blocks/bubble.ts";
 import { BADGE } from "../blocks/core.ts";
+import { sliderValue } from "../blocks/controls.ts";
 import { errorBlock } from "../blocks/error.ts";
-import { activate, describe, isLive, reveal, type Env } from "../blocks/interact.ts";
+import { activate, describe, isClickable, isLive, reveal, type Env } from "../blocks/interact.ts";
 import { otherLength, setOther } from "../blocks/choice.ts";
 import { buildMessage, cleanNote, NOTE_LIMITS, widgetTitle } from "../blocks/notes.ts";
 import { renderTree } from "../blocks/render.ts";
@@ -156,6 +157,17 @@ function getEntry(
       requestRender: () => redraw(e),
       interaction: {
         enabled: (target) => isLive(target, e.state.noteMode),
+        clickable: (target) => isClickable(target, e.state),
+        drag: (target, fraction) => {
+          const slider = target.slider;
+          if (!slider || !e.app || e.width === undefined) return false;
+          const value = sliderValue(slider, fraction);
+          if (value !== slider.value) {
+            update(e, e.width, slider.action, value);
+            e.frame.invalidate();
+          }
+          return true;
+        },
         activate: (target, shift) => {
           if (e.notice) setNotice(id, null);
           if (reveal(target, e.state)) e.version++;
@@ -218,9 +230,9 @@ function fail(e: Entry, error: unknown) {
   e.app = undefined;
 }
 
-function update(e: Entry, width: number, action?: number) {
+function update(e: Entry, width: number, action?: number, value?: boolean | string | number) {
   try {
-    e.root = e.app!.render(width, action);
+    e.root = e.app!.render(width, action, value);
     e.width = width;
     e.version++;
   } catch (error) {
@@ -397,6 +409,7 @@ const chipLabel = (s: WState) =>
 
 async function prompt(id: string, e: Entry, title: string, initial: string): Promise<string | undefined> {
   const dialog = new AbortController();
+  e.frame.clearHover();
   e.dialog = dialog;
   try {
     const overlay = overlayOf(e);
@@ -509,6 +522,9 @@ async function editOther(id: string, e: Entry, t: Target): Promise<void> {
 
 function perform(id: string, e: Entry, t: Target, shift: boolean): void {
   switch (t.kind) {
+    case "change":
+      if (t.change && e.app && e.width !== undefined) update(e, e.width, t.change.action, t.change.value);
+      return;
     case "error": {
       const overlay = overlayOf(e);
       if (overlay) overlay.pasteToEditor(t.error!);

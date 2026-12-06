@@ -100,7 +100,7 @@ class CodeButtons implements Component {
       (target) => event.y === target.row && event.x >= target.column && event.x < target.column + target.width,
     );
     const button = index === -1 ? undefined : { owner: this, index };
-    if (event.type === "move" || event.type === "press") this.feedback.hover(button);
+    if (event.type !== "wheel" && event.type !== "click") this.feedback.hover(button);
     if (button) {
       if (event.type === "click" && event.button === "left") {
         void this.feedback.copy(button, this.buttons[index]!.code);
@@ -247,15 +247,6 @@ export class ReplyBody extends Container {
     this.paint = paint;
   }
 
-  override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
-    const result = super.handleMouse(event);
-    if (event.type === "move" || event.type === "press") {
-      if (!(result?.target?.component instanceof CodeButtons)) this.feedback.hover(undefined);
-      if (!result || result.target.component instanceof CodeButtons) this.host.pointer.leave?.();
-    }
-    return result;
-  }
-
   copyRenderedBlock({ key, occurrence }: BlockIdentity): string | undefined {
     return this.inlineBlocks
       .find(({ identity }) => identity.key === key && identity.occurrence === occurrence)
@@ -290,13 +281,19 @@ export class ReplyBody extends Container {
   }
 }
 
-function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["ui"]) {
+function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["ui"], pointer: CodeBlockPointer) {
   let disposed = false;
   let resetCopied: ReturnType<typeof setTimeout> | undefined;
+  const leave = () => {
+    feedback.hovered = undefined;
+    if (!disposed) requestRender();
+  };
   const feedback: ButtonFeedback = {
     hovered: undefined,
     copied: undefined,
     hover(button) {
+      if (!button) return pointer.leave(leave);
+      pointer.hover(leave, true);
       if (feedback.hovered?.owner === button?.owner && feedback.hovered?.index === button?.index) return;
       feedback.hovered = button;
       requestRender();
@@ -323,6 +320,7 @@ function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["u
     feedback,
     dispose() {
       disposed = true;
+      pointer.leave(leave);
       if (resetCopied) clearTimeout(resetCopied);
       feedback.hovered = undefined;
       feedback.copied = undefined;
@@ -377,7 +375,7 @@ export function createReplyBody(
     prompt: (title, initial, cancelled) =>
       options.prompt ? options.prompt(title, initial, cancelled) : promptInOverlay(ui, title, initial, cancelled),
   };
-  const buttons = createButtonFeedback(scope.requestRender, ui);
+  const buttons = createButtonFeedback(scope.requestRender, ui, pointer);
   let streaming = false;
   let text = "";
   const markdown = new Markdown("", outputPad, 0, getMarkdownTheme(), undefined, {
@@ -426,7 +424,8 @@ export function createReplyBodies(
 ) {
   const requestRender = () => tui.requestRender();
   const host: ReplyBlockHost = { theme: ctx.ui.theme, requestRender, pointer };
-  const buttons = createButtonFeedback(requestRender, ctx.ui);
+  const buttons = createButtonFeedback(requestRender, ctx.ui, pointer);
+  const detachPointer = pointer.attach(tui);
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
 
   const attach = (reply: AssistantMessageComponent) => {
@@ -505,6 +504,7 @@ export function createReplyBodies(
     render: () => [],
     invalidate() {},
     dispose() {
+      detachPointer();
       if (document instanceof Container) document.removeChild(reconcile);
       buttons.dispose();
       for (const [reply, { bodies }] of replies) detach(reply, bodies);

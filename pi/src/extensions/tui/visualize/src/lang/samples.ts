@@ -13,6 +13,27 @@ function App({ width }) {
 }`,
   },
   {
+    key: "controls",
+    title: "Filter requests with local controls",
+    source: `function App() {
+  const [service, setService] = React.useState("All");
+  const [failed, setFailed] = React.useState(false);
+  const [threshold, setThreshold] = React.useState(0);
+  const requests = [["API", 200, 42], ["API", 503, 320], ["Worker", 200, 160], ["Worker", 504, 610]];
+  const rows = requests.filter(([s, code, ms]) =>
+    (service === "All" || service === s) && (!failed || code >= 400) && ms >= threshold);
+  return <Stack gap="s">
+    <RadioGroup label="Service" options={["All", "API", "Worker"]} value={service} onChange={setService} />
+    <Checkbox label="Failed only" checked={failed} onChange={setFailed} />
+    <NumberStepper label="Minimum duration (ms)" min={0} max={600} step={50} value={threshold} onChange={setThreshold} />
+    <Slider label="Threshold (ms)" min={0} max={600} step={50} value={threshold} onChange={setThreshold} />
+    <Collapsible title={\`Requests (\${rows.length})\`} defaultOpen>
+      {rows.length ? <Table columns={["Service", "HTTP", "ms"]} rows={rows} /> : <Text>No matching requests</Text>}
+    </Collapsible>
+  </Stack>;
+}`,
+  },
+  {
     key: "dashboard",
     title: "Stack, Text, Metric, Card, BarChart, Button",
     source: `function App() {

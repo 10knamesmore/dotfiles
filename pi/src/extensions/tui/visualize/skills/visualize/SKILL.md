@@ -76,6 +76,8 @@ function App() {
 | 同一份内容如何组织与展开 | [Stack] 横排或纵排；[Row] 在一行内混排文字和按钮；[Card] 将相关内容放在同一标题下。[Tabs] 和 [TabItem] 切换视图；[Faq] 和 [FaqItem] 按问题展开说明。 |
 | 看文字、代码、图片或局部证据 | [Text] 显示文字；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
 | 试一个条件、提出后续请求、提交选择 | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。 |
+| 当场过滤数据或调整参数 | [Checkbox] 开关一个条件，[RadioGroup] 从多个选项中选一个；[NumberStepper] 按步长增减，[Slider] 可点选或拖动。把当前值和 `onChange` 绑定到同一份 React 状态，即可联动表格或图表。 |
+| 按需查看一组明细 | [Collapsible] 的标题下可以放表格、图或其他控件；折叠后再次展开会保留其中的选择。 |
 
 在 Pi 中输入 `/visualize-gallery` 可预览组件，点 `source` 查看对应 JSX。需要读者指出图上的具体位置时，请他们点 `[ notes ]`，再点相应元素批注。
 
@@ -87,6 +89,11 @@ function App() {
 [Callout]: references/Callout.md
 [Card]: references/Card.md
 [Choice]: references/Choice.md
+[Checkbox]: references/Checkbox.md
+[RadioGroup]: references/RadioGroup.md
+[NumberStepper]: references/NumberStepper.md
+[Slider]: references/Slider.md
+[Collapsible]: references/Collapsible.md
 [CodeBlock]: references/CodeBlock.md
 [Dag]: references/Dag.md
 [DagNode]: references/DagNode.md

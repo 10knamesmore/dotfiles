@@ -69,6 +69,48 @@ interface ButtonProps {
 }
 declare function Button(props: ButtonProps): React.ReactElement;
 
+interface CheckboxProps {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}
+declare function Checkbox(props: CheckboxProps): React.ReactElement;
+
+interface RadioGroupProps {
+  label: string;
+  options: Array<string>;
+  value: string;
+  onChange: (value: string) => void;
+}
+declare function RadioGroup(props: RadioGroupProps): React.ReactElement;
+
+interface NumberStepperProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+declare function NumberStepper(props: NumberStepperProps): React.ReactElement;
+
+interface SliderProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+declare function Slider(props: SliderProps): React.ReactElement;
+
+interface CollapsibleProps {
+  title: string;
+  children: Children<React.ReactElement | string | number>;
+  defaultOpen?: boolean;
+}
+declare function Collapsible(props: CollapsibleProps): React.ReactElement;
+
 interface TabItemProps {
   label: string;
   children: Children<React.ReactElement | string | number>;

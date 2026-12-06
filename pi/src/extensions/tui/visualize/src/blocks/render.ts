@@ -4,12 +4,14 @@ import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
 import { errorBlock } from "./error.ts";
 import { barChart, lineArea, pieChart, radarChart } from "./charts.ts";
 import { codeBlock } from "./code.ts";
+import { checkbox, numberControl, radioGroup } from "./controls.ts";
 import {
   addWholeItem,
   answerBar,
   button,
   callout,
   card,
+  collapsible,
   choice,
   faq,
   image,
@@ -95,6 +97,15 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
       return callout(el, width);
     case "Button":
       return button(el, width, path, ctx);
+    case "Checkbox":
+      return checkbox(el, width, path);
+    case "RadioGroup":
+      return radioGroup(el, width, path);
+    case "Slider":
+    case "NumberStepper":
+      return numberControl(el, width, path);
+    case "Collapsible":
+      return collapsible(el, width, ctx, path);
     case "Choice":
       return choice(el, width, ctx, path);
     case "Tabs":

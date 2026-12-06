@@ -3,10 +3,10 @@ import { componentExamples } from "./component-examples.ts";
 import { LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
 
 function typeOf(t: T, forDocs = false): string {
-  if (t === "callback") return "() => void";
   if (t === "child") return forDocs ? "component" : "React.ReactElement";
   if (t === "cell") return "string | number";
   if (typeof t === "string") return t;
+  if ("callback" in t) return t.callback === "void" ? "() => void" : `(value: ${t.callback}) => void`;
   if ("enum" in t) return t.enum.map((s) => JSON.stringify(s)).join(" | ");
   if ("arr" in t) return `Array<${typeOf(t.arr, forDocs)}>`;
   if (forDocs) return t.comp.join(" | ");
@@ -78,7 +78,8 @@ for (const spec of SPECS) {
   if (children.length) sections.push(`可搭配：${children.map(link).join("、")}。`);
   if (TARGET_HELP[spec.name]) sections.push(`\`Tooltip.target\`：${TARGET_HELP[spec.name]}`);
   const source = example.jsx.split("\n").map((line) => `    ${line}`).join("\n");
-  sections.push(`\`\`\`visualize\nfunction App({ width }) {\n  return (\n${source}\n  );\n}\n\`\`\``);
+  const setup = example.state ? example.state.split("\n").map((line) => `  ${line}\n`).join("") : "";
+  sections.push(`\`\`\`visualize\nfunction App({ width }) {\n${setup}  return (\n${source}\n  );\n}\n\`\`\``);
   if (links.size) sections.push([...links].map((name) => `[${name}]: ${name}.md`).join("\n"));
   write(`./skills/visualize/references/${spec.name}.md`, `${sections.join("\n\n")}\n`);
 }

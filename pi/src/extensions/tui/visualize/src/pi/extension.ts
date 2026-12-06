@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { PaddedCodeBlock, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { CodeBlockPointer, PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   PROMPT_EDITOR_CONFIGURE,
@@ -52,7 +52,7 @@ export default function (pi: ExtensionAPI) {
 
   let galleryUI: ExtensionContext["ui"] | undefined;
   let renderGallery: (() => void) | undefined;
-  let galleryPointer: CodeBlockPointer = {};
+  let galleryPointer = new CodeBlockPointer();
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (data) => {
     galleryPointer = (data as PromptEditorApi).blockPointer;
   });
@@ -102,15 +102,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("visualize-gallery", {
     description:
       "Render React TUI examples. Select by prefix (counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
-    handler: async (args, ctx) => {
-      const which = args.trim() || "all";
-      const picked = samples.filter((s) => which === "all" || s.key.startsWith(which));
-      if (!picked.length)
-        return ctx.ui.notify(
-          `unknown example "${which}". Try: all, ${samples.map((s) => s.key).join(", ")}`,
-          "warning",
-        );
-      for (const s of picked) draw(s.source, s.title);
+    handler: async (_args, _ctx) => {
+      for (const s of samples) draw(s.source, s.title);
     },
   });
 
@@ -149,7 +142,7 @@ export default function (pi: ExtensionAPI) {
     rendersReplyBlocks = false;
     if (renderGallery) galleryUI?.setWidget(GALLERY_RENDER_HOST, undefined);
     galleryUI = undefined;
-    galleryPointer = {};
+    galleryPointer = new CodeBlockPointer();
     resetAll(); // a pi process lives for days across /new and resume: each session's widgets must not pile up
   });
 }

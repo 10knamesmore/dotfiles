@@ -58,18 +58,19 @@ function protectedType(type) {
 function component(spec) {
   function TerminalComponent(props) {
     const values = {};
+    const callbacks = {};
     const slots = [];
     for (const { name, t } of spec.params) {
       const value = props[name === spec.children ? "children" : name];
       if (value == null) continue;
       if (t?.arr === "child" || t?.arr?.comp || name === spec.children) {
         slots.push(React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)));
-      } else {
-        if (t === "callback" && typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
-        values[name] = value;
-      }
+      } else if (t.callback) {
+        if (typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
+        callbacks[name] = value;
+      } else values[name] = value;
     }
-    return React.createElement(spec.name, { values, line: props.__line }, slots);
+    return React.createElement(spec.name, { values, callbacks, line: props.__line }, slots);
   }
   TerminalComponent.displayName = spec.name;
   return TerminalComponent;
@@ -145,14 +146,13 @@ function mountTerminal(App) {
       if (!node.props.values) throw Error(`Unknown terminal element <${node.type}>`);
       const props = { ...node.props.values };
       if (checkSerialization) JSON.stringify(props);
-      if (typeof props.onClick === "function") {
-        const callback = props.onClick;
-        props.onClick = actions.push(() => {
+      for (const [name, callback] of Object.entries(node.props.callbacks ?? {})) {
+        props[name] = actions.push((...args) => {
           try {
-            callback();
-            node.clickError = undefined;
+            callback(...args);
+            node.actionError = undefined;
           } catch (error) {
-            node.clickError = `${origin}: ${String(error)}`;
+            node.actionError = `${origin}: ${String(error)}`;
           }
         }) - 1;
       }
@@ -170,15 +170,15 @@ function mountTerminal(App) {
       }
       return {
         type: node.type, props, line, instance: node.instance,
-        diagnostics: props.onClick !== undefined && node.clickError ? [node.clickError] : undefined,
+        diagnostics: node.actionError ? [node.actionError] : undefined,
       };
     } catch (error) {
       return diagnostic(error);
     }
   }
-  return (width, action) => {
+  return (width, action, ...args) => {
     renderer.flushSync(() => {
-      if (action !== undefined) actions[action]();
+      if (action !== undefined) actions[action](...args);
       else renderer.updateContainer(React.createElement(protectedType(App), { width }), root, null);
     });
     while (scheduled.length) scheduled.shift()();
