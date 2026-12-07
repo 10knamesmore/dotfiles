@@ -5,7 +5,7 @@ import { pluginRoot } from "./source.ts";
 
 async function loadPlugins() {
   const config = readPersonalConfig();
-  const plugins: Plugin[] = [];
+  const plugins: (Plugin & { userDescription?: string })[] = [];
   const servers: McpServers = Object.create(null);
   const errors: string[] = [];
   for (const entry of config.codexPlugins) {
@@ -22,7 +22,7 @@ async function loadPlugins() {
           servers[alias] = server;
         }
       }
-      plugins.push(plugin);
+      plugins.push({ ...plugin, userDescription: entry.description });
     } catch (error) {
       errors.push(`${"source" in entry ? entry.source : `${entry.plugin} @ ${entry.marketplace}`}: ${error}`);
     }

@@ -73,7 +73,11 @@ type RuntimeServer<T> = T extends { description: string }
   : never;
 export type McpServers = Record<string, RuntimeServer<PersonalMcpServers[string]>>;
 
-const pluginOptions = { enabled: Type.Optional(Type.Boolean()), ref: Type.Optional(text) };
+const pluginOptions = {
+  enabled: Type.Optional(Type.Boolean()),
+  ref: Type.Optional(text),
+  description: Type.Optional(text),
+};
 const CodexPluginSchema = Type.Union([
   Type.Object({ source: text, ...pluginOptions }, { additionalProperties: false }),
   Type.Object({ marketplace: text, plugin: text, ...pluginOptions }, { additionalProperties: false }),

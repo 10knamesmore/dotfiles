@@ -16,6 +16,7 @@ export default async function (pi: ExtensionAPI) {
       plugins.map((plugin) => ({
         name: plugin.name,
         description: plugin.description,
+        userDescription: plugin.userDescription,
         skills: options.skills
           .filter(
             (skill) =>
