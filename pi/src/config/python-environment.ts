@@ -5,7 +5,9 @@ import { Value } from "typebox/value";
 const Environment = Type.Object({
   executable: Type.String(),
   version: Type.String(),
-  packages: Type.Array(Type.Object({ name: Type.String(), version: Type.String() })),
+  packages: Type.Array(
+    Type.Object({ name: Type.String(), version: Type.String(), description: Type.Optional(Type.String()) }),
+  ),
 });
 
 export type PythonEnvironment = Static<typeof Environment>;

@@ -1516,6 +1516,11 @@ dependencies = [
     { name = "tree-sitter-language-pack" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "packaging" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=1.8.0" },
@@ -1538,6 +1543,9 @@ requires-dist = [
     { name = "tiktoken", specifier = ">=0.14.0" },
     { name = "tree-sitter-language-pack", specifier = ">=1.20.0" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "packaging" }]
 
 [[package]]
 name = "pi-repl-tools"

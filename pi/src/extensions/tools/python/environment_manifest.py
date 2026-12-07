@@ -1,20 +1,35 @@
-"""Write the installed Python package inventory after dots sync prepares the environment."""
+"""Record the worker's direct dependencies after dots sync prepares the environment."""
 
 import json
 import platform
 import sys
+import tomllib
 from importlib import metadata
 from pathlib import Path
 
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
 
 def main() -> None:
-    packages = sorted(
-        (
-            {"name": distribution.metadata["Name"], "version": distribution.version}
-            for distribution in metadata.distributions()
-        ),
-        key=lambda package: package["name"].casefold(),
-    )
+    with Path(__file__).with_name("pyproject.toml").open("rb") as file:
+        config = tomllib.load(file)
+    descriptions = {
+        canonicalize_name(name): description
+        for name, description in config["tool"]
+        .get("python-repl", {})
+        .get("descriptions", {})
+        .items()
+    }
+    packages = []
+    for requirement in map(Requirement, config["project"]["dependencies"]):
+        if requirement.marker and not requirement.marker.evaluate():
+            continue
+        name = canonicalize_name(requirement.name)
+        package = {"name": name, "version": metadata.version(name)}
+        if name in descriptions:
+            package["description"] = descriptions[name]
+        packages.append(package)
     environment = {
         "executable": sys.executable,
         "version": platform.python_version(),

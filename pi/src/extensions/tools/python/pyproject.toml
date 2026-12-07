@@ -24,6 +24,13 @@ dependencies = [
     "tree-sitter-language-pack>=1.20.0",
 ]
 
+[dependency-groups]
+dev = ["packaging"]
+
+[tool.python-repl.descriptions]
+fabric = "Use for running commands and transferring files on remote hosts over SSH."
+pillow = "Use for cropping, resizing, or converting images."
+
 [tool.uv]
 package = false
 

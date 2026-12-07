@@ -20,6 +20,8 @@ export function pythonWorkerArguments(): string[] {
 }
 
 export function describePythonEnvironment(environment: PythonEnvironment): string {
-  const packages = environment.packages.map((pkg) => `${pkg.name}==${pkg.version}`).join(", ");
-  return `Python version: ${environment.version}\nInstalled third-party packages (distribution names): ${packages || "none"}`;
+  const packages = environment.packages.map(({ name, version, description }) =>
+    description ? `${name}==${version} — ${description}` : `${name}==${version}`,
+  );
+  return `Python version: ${environment.version}\nDirect dependencies (distribution names):\n${packages.join("\n") || "none"}`;
 }
