@@ -76,6 +76,7 @@ class Server:
                     )
                 client = Client(
                     transport,
+                    mode=config.get("mode", "auto"),
                     message_handler=self.notification,
                     cache=None,
                     read_timeout_seconds=330 if "oauth" in config else 30,

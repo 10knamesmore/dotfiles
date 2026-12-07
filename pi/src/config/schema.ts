@@ -34,7 +34,11 @@ export type FastMode = Static<typeof FastModeSchema>;
 
 const text = Type.String({ minLength: 1 });
 const strings = Type.Record(Type.String(), Type.String());
-const serverFields = { description: text, enabled: Type.Optional(Type.Boolean()) };
+const serverFields = {
+  description: text,
+  enabled: Type.Optional(Type.Boolean()),
+  mode: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("legacy")])),
+};
 const oauth = Type.Object(
   {
     scopes: Type.Optional(Type.Array(text)),
