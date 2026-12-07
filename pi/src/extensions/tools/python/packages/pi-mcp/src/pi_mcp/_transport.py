@@ -24,7 +24,7 @@ async def stdio(config, cwd, event, disconnected, stderr):
     """Expose SDK transport streams and register the subprocess group with Pi."""
     process = await anyio.open_process(
         [config["command"], *config.get("args", ())],
-        cwd=cwd,
+        cwd=config.get("cwd", cwd),
         start_new_session=True,
         stderr=stderr,
         env=get_default_environment()

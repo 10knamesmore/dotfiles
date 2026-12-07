@@ -132,7 +132,7 @@ class Server:
         self.runtime.catalog.replace(
             self.alias,
             tools,
-            self.config["description"],
+            self.config.get("description", ""),
             (info.description or "") if info else "",
         )
         self.indexed_revision = revision

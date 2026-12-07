@@ -5,8 +5,8 @@ import { Type } from "typebox";
 import { PythonSession, type PythonToolDetails } from "./session.js";
 import { executionText, renderPythonCall, renderPythonResult } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
-import { readPersonalConfig } from "@dotfiles/pi-config";
 import { McpDiscovery } from "./mcp.js";
+import { getPluginResources } from "../../../codex-plugins/index.ts";
 import { describePythonEnvironment } from "./environment.js";
 import { registerNeovimCommand } from "./nvim-command.js";
 
@@ -54,9 +54,7 @@ const TOOL_DESCRIPTION =
 /** Register one persistent Python environment per live Pi session, including independent subagent sessions. */
 export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const environment = await readPythonEnvironment();
-  const servers = Object.fromEntries(
-    Object.entries(readPersonalConfig().mcpServers).filter(([, config]) => config.enabled !== false),
-  );
+  const { servers } = await getPluginResources(pi);
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
   pi.on("resources_discover", () => ({
     skillPaths: [

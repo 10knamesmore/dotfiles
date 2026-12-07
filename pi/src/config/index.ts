@@ -9,6 +9,7 @@ export {
   type FastMode,
   type ModelTier,
   type McpServers,
+  type CodexPluginSource,
   type ModelTiers,
   type PersonalConfig,
   type WorkflowSettings,

@@ -67,12 +67,24 @@ const McpServersSchema = Type.Record(
     ),
   ]),
 );
-export type McpServers = Static<typeof McpServersSchema>;
+type PersonalMcpServers = Static<typeof McpServersSchema>;
+type RuntimeServer<T> = T extends { description: string }
+  ? Omit<T, "description"> & { description?: string; cwd?: string }
+  : never;
+export type McpServers = Record<string, RuntimeServer<PersonalMcpServers[string]>>;
+
+const pluginOptions = { enabled: Type.Optional(Type.Boolean()), ref: Type.Optional(text) };
+const CodexPluginSchema = Type.Union([
+  Type.Object({ source: text, ...pluginOptions }, { additionalProperties: false }),
+  Type.Object({ marketplace: text, plugin: text, ...pluginOptions }, { additionalProperties: false }),
+]);
+export type CodexPluginSource = Static<typeof CodexPluginSchema>;
 
 const PersonalConfigSchema = Type.Object(
   {
     language: Type.Optional(Type.String({ minLength: 1 })),
     mcpServers: Type.Optional(McpServersSchema),
+    codexPlugins: Type.Optional(Type.Array(CodexPluginSchema)),
     "subagent-workflow": Type.Optional(WorkflowSettingsSchema),
     "apply-patch": Type.Optional(
       Type.Object({ replaceEditAndWrite: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
@@ -94,7 +106,8 @@ const PersonalConfigSchema = Type.Object(
 
 /** Personal extension settings with defaults applied; other fields survive updates. */
 export interface PersonalConfig {
-  mcpServers: McpServers;
+  mcpServers: PersonalMcpServers;
+  codexPlugins: CodexPluginSource[];
   /** Language requested by the todo and user-question tool descriptions. */
   language: string;
   /** User-selected provider/model-id bindings. Unconfigured tiers remain absent. */
@@ -116,6 +129,7 @@ export function parsePersonalConfig(value: unknown, path: string): PersonalConfi
   return {
     ...config,
     mcpServers: config.mcpServers ?? {},
+    codexPlugins: config.codexPlugins ?? [],
     language: config.language ?? "中文",
     "model-tier": config["model-tier"] ?? {},
     "subagent-workflow": { ...DEFAULT_WORKFLOW_SETTINGS, ...config["subagent-workflow"] },
