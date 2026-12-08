@@ -4,7 +4,7 @@ return {
     lazy = false,
     priority = 1000,
     opts = {
-      transparent = false,
+      transparent = true,
       style = "moon",
       styles = {
         functions = { italic = true, bold = true },
