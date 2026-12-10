@@ -1,5 +1,5 @@
 import { ScrollView, type Component } from "@earendil-works/pi-tui";
-import type { ContextAppearance } from "./presentation.js";
+import type { InspectorAppearance } from "./presentation.js";
 import type { SourceLayouts, SourceDocument, SourceViewport } from "./source-layout.js";
 
 export class SourceContent implements Component {
@@ -16,7 +16,7 @@ export class SourceContent implements Component {
     private readonly documentId: number,
     private readonly document: SourceDocument,
     private readonly layouts: SourceLayouts,
-    private readonly appearance: ContextAppearance,
+    private readonly appearance: InspectorAppearance,
     private readonly requestRender: () => void,
   ) {}
 

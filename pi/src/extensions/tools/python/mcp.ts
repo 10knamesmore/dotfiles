@@ -3,7 +3,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 
 const WIDGET = "python-mcp";
-const phases = {
+export const phases = {
   starting: "正在启动 Python worker",
   connecting: "正在连接",
   auth: "等待浏览器 OAuth 授权",
@@ -11,12 +11,23 @@ const phases = {
   ready: "已就绪",
   failed: "失败",
 };
+export type JsonValue = string | number | boolean | null | JsonObject | JsonValue[];
+export interface JsonObject {
+  [key: string]: JsonValue;
+}
+export interface ToolPage extends JsonObject {
+  tools: (JsonObject & { name: string })[];
+}
 export interface McpStatus {
   type: "mcp_status";
   server: string;
   phase: keyof typeof phases;
   count?: number;
   error?: string;
+  protocolVersion?: string;
+  handshake?: { method: string; result: JsonObject };
+  pages?: ToolPage[];
+  excluded?: string[];
 }
 
 export function isMcpStatus(value: Record<string, unknown>): boolean {
@@ -30,13 +41,12 @@ export function isMcpStatus(value: Record<string, unknown>): boolean {
   );
 }
 
-function singleLine(value: string): string {
+export function singleLine(value: string): string {
   return stripVTControlCharacters(value)
     .replace(/[\p{Cc}\p{Cf}\s]+/gu, " ")
     .trim();
 }
 
-/** Displays one worker's discovery progress until its startup widget expires. */
 export class McpDiscovery {
   private rows = new Map<string, McpStatus>();
   private hide?: NodeJS.Timeout;
@@ -47,6 +57,14 @@ export class McpDiscovery {
 
   get configured(): boolean {
     return Object.keys(this.servers).length > 0;
+  }
+
+  get inspected(): boolean {
+    return this.ctx.mode === "tui";
+  }
+
+  status(server: string) {
+    return this.rows.get(server);
   }
 
   reset(error?: string): void {
@@ -66,7 +84,19 @@ export class McpDiscovery {
 
   update(status: McpStatus): void {
     if (!Object.hasOwn(this.servers, status.server)) return;
-    this.rows.set(status.server, status);
+    const previous = this.rows.get(status.server);
+    this.rows.set(
+      status.server,
+      status.phase === "connecting"
+        ? status
+        : {
+            ...status,
+            handshake: status.handshake ?? previous?.handshake,
+            protocolVersion: status.protocolVersion ?? previous?.protocolVersion,
+            pages: status.pages ?? previous?.pages,
+            excluded: status.excluded ?? previous?.excluded,
+          },
+    );
     this.render();
   }
 

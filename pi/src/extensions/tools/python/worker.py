@@ -16,6 +16,7 @@ from typing import Literal, cast, override
 
 WORKER_REQUEST_FD = 3
 WORKER_EVENT_FD = 4
+MCP_DISCOVERY_FD = 5
 
 
 class SessionInterpreter(code.InteractiveInterpreter):
@@ -70,11 +71,12 @@ event_write_lock = threading.Lock()
 
 
 def send_event(event: dict[str, object]) -> None:
-    """Write a complete JSON event to the dedicated event descriptor."""
+    """Full MCP listings have a separate stream from bounded worker control frames."""
+    fd = MCP_DISCOVERY_FD if event["type"] == "mcp_status" else WORKER_EVENT_FD
     frame = (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
     with event_write_lock:
         while frame:
-            frame = frame[os.write(WORKER_EVENT_FD, frame) :]
+            frame = frame[os.write(fd, frame) :]
 
 
 def handle_browser_ownership(event: dict[str, object]) -> None:
@@ -332,6 +334,7 @@ def main() -> None:
                         os.environ["PI_PYTHON_SESSION_CWD"],
                         request["stateDir"],
                         send_event,
+                        request["inspect"],
                     )
                     stack.callback(pi_mcp._close)
                 except Exception as error:

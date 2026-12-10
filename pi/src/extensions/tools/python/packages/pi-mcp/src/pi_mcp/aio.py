@@ -13,6 +13,10 @@ async def search(query: str, *, server: str | None = None, limit: int = 5):
     return await asyncio.wrap_future(_submit("search", query, server, limit))
 
 
+async def list_tools(server: str) -> list[dict]:
+    return await asyncio.wrap_future(_submit("list_tools", server))
+
+
 async def describe(server: str, tool: str):
     return await asyncio.wrap_future(_submit("describe", server, tool))
 

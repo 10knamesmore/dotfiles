@@ -1,5 +1,6 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import {
+  Markdown,
   mixColors,
   stripTerminalSequences,
   truncateToWidth,
@@ -8,7 +9,7 @@ import {
   type Color,
   type Component,
 } from "@earendil-works/pi-tui";
-import type { ReportSection, TableCell, TableColumn } from "./report.js";
+import type { MarkdownCell, ReportSection, TableCell, TableColumn } from "./report.js";
 import type { SourceDocument } from "./source-layout.js";
 
 export type PageContent = { kind: "report"; sections: ReportSection[] } | ({ kind: "source" } & SourceDocument);
@@ -27,13 +28,14 @@ export function tableLayout(width: number, columns: readonly TableColumn[]) {
   });
 }
 
-export class ContextAppearance {
+export class InspectorAppearance {
   public surface!: Color;
   public section!: Color;
   public selected!: Color;
   public stripe!: Color;
   private frameWidth = 0;
   private framedRows = new Map<string, string>();
+  private markdownCells = new WeakMap<MarkdownCell, Markdown>();
 
   public constructor(public readonly theme: Theme) {
     this.refresh();
@@ -45,6 +47,7 @@ export class ContextAppearance {
     this.selected = mixColors(this.surface, this.theme.colors.accent, 0.3);
     this.stripe = mixColors(this.surface, this.theme.colors.text, 0.045);
     this.framedRows.clear();
+    this.markdownCells = new WeakMap();
   }
 
   public fill(text: string, width: number, background = this.surface): string {
@@ -62,6 +65,18 @@ export class ContextAppearance {
   ): string[] {
     const columns = layout.map((column, index) => {
       const cell = cells[index] ?? "";
+      if (typeof cell !== "string" && "markdown" in cell) {
+        let component = this.markdownCells.get(cell);
+        if (!component) {
+          component = new Markdown(stripTerminalSequences(cell.markdown), 0, 0, getMarkdownTheme());
+          this.markdownCells.set(cell, component);
+        }
+        let lines = component.render(column.width);
+        if (!wrap) lines = lines.slice(0, 1);
+        else if (cell.trailingText)
+          lines = [...lines, ...wrapTextWithAnsi(stripTerminalSequences(cell.trailingText), column.width)];
+        return { ...column, lines, color: undefined, bold: undefined };
+      }
       const { text, color, bold } = typeof cell === "string" ? { text: cell, color: undefined, bold: undefined } : cell;
       const clean = stripTerminalSequences(text);
       const lines = wrap ? wrapTextWithAnsi(clean, column.width) : [clean];
@@ -71,7 +86,7 @@ export class ContextAppearance {
     const height = Math.max(1, ...columns.map(({ lines }) => lines.length));
     return Array.from({ length: height }, (_, row) => {
       const line = columns.map((column) => {
-        const text = stripTerminalSequences(truncateToWidth(column.lines[row] ?? "", column.width, "…"));
+        const text = truncateToWidth(column.lines[row] ?? "", column.width, "…");
         const padding = " ".repeat(column.width - visibleWidth(text));
         const aligned = column.align === "right" ? padding + text : text + padding;
         return this.theme.style(aligned, { fg: column.color ?? "text", bold: column.bold });
@@ -107,13 +122,13 @@ export class ContextAppearance {
   }
 }
 
-export class ContextReport implements Component {
+export class InspectorReport implements Component {
   private cachedWidth = 0;
   private cachedLines: string[] | undefined;
 
   public constructor(
     private readonly sections: ReportSection[],
-    private readonly appearance: ContextAppearance,
+    private readonly appearance: InspectorAppearance,
   ) {}
 
   public render(width: number): string[] {
@@ -133,7 +148,10 @@ export class ContextReport implements Component {
     const lines: string[] = [];
     for (const section of this.sections) {
       if (lines.length) lines.push(this.appearance.fill("", width));
-      const title = theme.style(section.title, { fg: "accent", bold: true });
+      const title = theme.style(stripTerminalSequences(section.title).replace(/\s+/g, " "), {
+        fg: "accent",
+        bold: true,
+      });
       lines.push(this.appearance.fill(title, width, this.appearance.selected));
       if (section.rows.length) {
         const layout = tableLayout(width, section.columns);

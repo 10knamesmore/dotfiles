@@ -3,11 +3,11 @@
 _runtime = None
 
 
-def _configure(servers, cwd, state_dir, event):
+def _configure(servers, cwd, state_dir, event, inspect):
     global _runtime
     from ._runtime import Runtime
 
-    _runtime = Runtime(servers, cwd, state_dir, event)
+    _runtime = Runtime(servers, cwd, state_dir, event, inspect)
 
 
 def _close():
@@ -37,6 +37,10 @@ def server_info(server: str):
 
 def search(query: str, *, server: str | None = None, limit: int = 5):
     return _wait("search", query, server, limit)
+
+
+def list_tools(server: str) -> list[dict]:
+    return _wait("list_tools", server)
 
 
 def describe(server: str, tool: str):

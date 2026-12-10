@@ -9,6 +9,8 @@ import { McpDiscovery } from "./mcp.js";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
 import { describePythonEnvironment } from "./environment.js";
 import { registerNeovimCommand } from "./nvim-command.js";
+import { serverMenu } from "./mcp-inspector/catalog.js";
+import { inspectMcp } from "./mcp-inspector/view.js";
 
 const Parameters = Type.Object(
   {
@@ -54,7 +56,8 @@ const TOOL_DESCRIPTION =
 /** Register one persistent Python environment per live Pi session, including independent subagent sessions. */
 export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const environment = await readPythonEnvironment();
-  const { servers } = await getPluginResources(pi);
+  const resources = await getPluginResources(pi);
+  const { servers } = resources;
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
   pi.on("resources_discover", () => ({
     skillPaths: [
@@ -66,6 +69,18 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   }));
 
   let session: PythonSession | undefined;
+
+  pi.registerCommand("mcp", {
+    description: "查看当前 Python MCP 连接、server 和工具的完整协议定义",
+    handler: async (_args, ctx) => {
+      if (ctx.mode !== "tui") return ctx.ui.notify("/mcp 需要交互式终端", "info");
+      await inspectMcp(
+        ctx,
+        () => serverMenu(resources.configuredServers, session?.mcp),
+        pi.getSettings().externalEditor,
+      );
+    },
+  });
 
   const createSession = (ctx: ExtensionContext): PythonSession => {
     const mcp = new McpDiscovery(servers, ctx);
@@ -116,7 +131,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
       "Prefer python_repl over running Python through bash, including heredoc scripts and python -c. ",
       ...(serverPurposes.length
         ? [
-            `In python_repl, import pi_mcp as mcp. mcp.server_info(server) returns server metadata and instructions. mcp.search(query, server=alias, limit=5) returns {matches, errors}; omit server to search all. mcp.describe(server, tool) returns the tool definition; mcp.call(server, tool, args) returns its result. The same methods on mcp.aio are awaitable. Configured servers: ${JSON.stringify(serverPurposes)}`,
+            `In python_repl, import pi_mcp as mcp. mcp.server_info(server) returns server metadata and instructions. mcp.list_tools(server) returns all tool definitions for that server. mcp.search(query, server=alias, limit=5) returns {matches, errors}; omit server to search all. mcp.describe(server, tool) returns the tool definition; mcp.call(server, tool, args) returns its result. The same methods on mcp.aio are awaitable. Configured servers: ${JSON.stringify(serverPurposes)}`,
           ]
         : []),
     ],

@@ -5,7 +5,12 @@ export interface TableColumn {
   align?: "right";
 }
 
-export type TableCell = string | { text: string; color?: ThemeColor; bold?: boolean };
+export interface MarkdownCell {
+  markdown: string;
+  trailingText?: string;
+}
+
+export type TableCell = string | MarkdownCell | { text: string; color?: ThemeColor; bold?: boolean };
 
 export interface ReportSection {
   title: string;

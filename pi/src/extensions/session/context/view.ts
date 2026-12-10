@@ -1,12 +1,17 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { fillPanelRows, openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { Input, fuzzyMatch, ScrollView, stripTerminalSequences } from "@earendil-works/pi-tui";
-import { contextNavigationAction } from "./controls.js";
-import { ContextAppearance, ContextReport, tableLayout, type PageContent } from "./presentation.js";
-import { numberCell, type TableCell, type TableColumn } from "./report.js";
-import { viewSourceInEditor } from "./source-editor.js";
-import { SourceLayouts } from "./source-layout.js";
-import { SourceContent } from "./source-view.js";
+import { inspectorAction } from "@dotfiles/pi-ui/inspector/controls";
+import {
+  InspectorAppearance,
+  InspectorReport,
+  tableLayout,
+  type PageContent,
+} from "@dotfiles/pi-ui/inspector/presentation";
+import { numberCell, type TableCell, type TableColumn } from "@dotfiles/pi-ui/inspector/report";
+import { viewSourceInEditor } from "@dotfiles/pi-ui/inspector/source-editor";
+import { SourceLayouts } from "@dotfiles/pi-ui/inspector/source-layout";
+import { SourceContent } from "@dotfiles/pi-ui/inspector/source-view";
 import { formatBytes, prepareContext, type ContextEntry } from "./inspection.js";
 import type { ContextSnapshot, PayloadSnapshot } from "./snapshot.js";
 
@@ -20,7 +25,7 @@ interface InspectionPage {
 }
 
 type DetailView =
-  | { kind: "report"; content: ContextReport; scroll: ScrollView }
+  | { kind: "report"; content: InspectorReport; scroll: ScrollView }
   | { kind: "source"; content: SourceContent; scroll: ScrollView };
 
 interface FilterEditor {
@@ -181,7 +186,7 @@ export async function inspectContext(
   ]);
 
   await openBottomPanel(ctx.ui, (tui, theme, keybindings, done) => {
-    const appearance = new ContextAppearance(theme);
+    const appearance = new InspectorAppearance(theme);
     const sourceLayouts = new SourceLayouts(theme, (error) => {
       ctx.ui.notify(`Context layout failed: ${error.message}`, "error");
       done();
@@ -267,7 +272,7 @@ export async function inspectContext(
           const content = new SourceContent(index, page, sourceLayouts, appearance, () => tui.requestRender());
           detail = { kind: "source", content, scroll: content.scroll };
         } else {
-          const content = new ContextReport(page.sections, appearance);
+          const content = new InspectorReport(page.sections, appearance);
           detail = { kind: "report", content, scroll: new ScrollView(content, { scrollbar: "hidden" }) };
         }
         details.set(index, detail);
@@ -420,7 +425,7 @@ export async function inspectContext(
             });
           return;
         }
-        const action = contextNavigationAction(data);
+        const action = inspectorAction(data);
         const isList = index === undefined;
         const scroll = activeScroll();
         switch (action.type) {

@@ -1,6 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { stripTerminalSequences, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { SourceDocument, SourceViewport, SourceWorkerMessage } from "./source-layout.ts";
+import { parseInspectorJson } from "./json.ts";
 
 // Use Pi's installed highlighter with an explicit theme rather than its process-global theme.
 const { highlight, loadAllHighlightLanguages } = await import(
@@ -40,7 +41,7 @@ parentPort!.on("message", (message: SourceWorkerMessage) => {
       documents.set(message.documentId, {
         document: {
           format,
-          body: stripTerminalSequences(format === "json" ? JSON.stringify(JSON.parse(body), null, 2) : body),
+          body: stripTerminalSequences(format === "json" ? JSON.stringify(parseInspectorJson(body), null, 2) : body),
         },
       });
       break;

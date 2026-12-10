@@ -12,12 +12,17 @@ from mcp.shared.exceptions import MCPError
 
 from . import _transport
 from ._catalog import Catalog
+from ._inspection import collect_results, observe_discovery
 
 
 def error_text(exc):
     if isinstance(exc, BaseExceptionGroup):
         return "; ".join(dict.fromkeys(error_text(e) for e in exc.exceptions))
     return str(exc) or type(exc).__name__
+
+
+def tool_definition(tool: types.Tool) -> dict:
+    return tool.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
 class Server:
@@ -75,15 +80,20 @@ class Server:
                         self.alias, config, self.auth_progress, self.runtime.state_dir
                     )
                 client = Client(
-                    transport,
+                    observe_discovery(transport) if self.runtime.inspect else transport,
                     mode=config.get("mode", "auto"),
                     message_handler=self.notification,
                     cache=None,
                     read_timeout_seconds=330 if "oauth" in config else 30,
                 )
-                await stack.enter_async_context(client)
+                with collect_results() as handshake:
+                    await stack.enter_async_context(client)
                 self.client = client
-                self.status("listing")
+                self.status(
+                    "listing",
+                    protocolVersion=client.protocol_version,
+                    handshake=handshake[-1] if handshake else None,
+                )
                 caps = client.server_capabilities
                 if (
                     caps.tools
@@ -120,14 +130,15 @@ class Server:
     async def load_tools(self):
         revision = self.revision
         tools = []
-        if self.client.server_capabilities.tools is not None:
-            cursor = None
-            while True:
-                page = await self.client.list_tools(cursor=cursor)
-                tools.extend(page.tools)
-                cursor = page.next_cursor
-                if cursor is None:
-                    break
+        with collect_results() as pages:
+            if self.client.server_capabilities.tools is not None:
+                cursor = None
+                while True:
+                    page = await self.client.list_tools(cursor=cursor)
+                    tools.extend(page.tools)
+                    cursor = page.next_cursor
+                    if cursor is None:
+                        break
         info = self.client.server_info
         self.runtime.catalog.replace(
             self.alias,
@@ -136,7 +147,19 @@ class Server:
             (info.description or "") if info else "",
         )
         self.indexed_revision = revision
-        self.status("ready", count=len(tools))
+        results = [page["result"] for page in pages]
+        accepted = {tool.name for tool in tools}
+        self.status(
+            "ready",
+            count=len(tools),
+            pages=results,
+            excluded=[
+                tool["name"]
+                for page in results
+                for tool in page["tools"]
+                if tool["name"] not in accepted
+            ],
+        )
 
     async def connected_client(self, *, targeted):
         if targeted:
@@ -170,10 +193,11 @@ async def cancel_task(task):
 
 
 class Runtime:
-    def __init__(self, configs, cwd, state_dir, event):
+    def __init__(self, configs, cwd, state_dir, event, inspect):
         self.cwd = cwd
         self.state_dir = state_dir
         self.event = event
+        self.inspect = inspect
         with ExitStack() as resources:
             self.stderr = resources.enter_context(os.fdopen(os.dup(2), "w"))
             # Keep background transport diagnostics out of a concurrently printing cell.
@@ -239,11 +263,13 @@ class Runtime:
             "errors": errors,
         }
 
+    async def list_tools(self, server):
+        await self.servers[server].catalog_ready(targeted=True)
+        return [tool_definition(tool) for tool in self.catalog.definitions[server].values()]
+
     async def describe(self, server, tool):
         await self.servers[server].catalog_ready(targeted=True)
-        return self.catalog.definitions[server][tool].model_dump(
-            mode="json", by_alias=True, exclude_none=True
-        )
+        return tool_definition(self.catalog.definitions[server][tool])
 
     async def call(self, server, tool, args):
         connection = self.servers[server]

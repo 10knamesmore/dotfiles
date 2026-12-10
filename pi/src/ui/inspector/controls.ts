@@ -1,6 +1,6 @@
 import { matchesKey, parseKey } from "@earendil-works/pi-tui";
 
-export type ContextNavigationAction =
+export type InspectorAction =
   | { type: "move"; rows: number }
   | { type: "page"; direction: number }
   | { type: "scroll"; lines: number }
@@ -8,7 +8,7 @@ export type ContextNavigationAction =
   | { type: "first" | "last" | "open" | "back" | "close" | "filter" | "help" | "none" };
 
 /** Match /agents: J/K move seven items, Ctrl+U/D scroll one line, Ctrl+B/F scroll half a page. */
-export function contextNavigationAction(data: string): ContextNavigationAction {
+export function inspectorAction(data: string): InspectorAction {
   if (matchesKey(data, "shift+j")) return { type: "move", rows: 7 };
   if (matchesKey(data, "shift+k")) return { type: "move", rows: -7 };
   if (matchesKey(data, "shift+g")) return { type: "last" };

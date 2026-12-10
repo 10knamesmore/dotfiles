@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { contentText, getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import type { ContextSnapshot } from "./snapshot.js";
-import type { SourceDocument } from "./source-layout.js";
+import type { SourceDocument } from "@dotfiles/pi-ui/inspector/source-layout";
 
 export interface ContextEntry extends SourceDocument {
   label: string;

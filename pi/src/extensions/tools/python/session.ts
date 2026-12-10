@@ -3,11 +3,13 @@ import { closeSync, openSync } from "node:fs";
 import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, getAgentDir, truncateTail } from "@earendil-works/pi-coding-agent";
 import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
+import { parseInspectorJson } from "@dotfiles/pi-ui/inspector/json";
 import { logPythonEvent } from "./diagnostics.js";
 import { pythonWorkerArguments, STARTUP_TIMEOUT_MS } from "./environment.js";
 
@@ -68,7 +70,6 @@ interface OwnedProcessGroup {
 type ProcessOwnershipMessage = Extract<WorkerMessage, { type: "process_ownership" }>;
 
 type WorkerMessage =
-  | McpStatus
   | (WorkerInfo & { type: "ready" })
   | { type: "started"; callId: string }
   | { type: "completed"; callId: string; outcome: "completed" | "python_error" | "interrupted" }
@@ -132,7 +133,7 @@ export class PythonSession {
     private readonly sessionId: string,
     private readonly sessionCwd: string,
     private readonly onStateLost: () => void,
-    private readonly mcp: McpDiscovery,
+    readonly mcp: McpDiscovery,
   ) {}
 
   /** A cell arriving during eager startup waits for the same worker. */
@@ -318,7 +319,7 @@ export class PythonSession {
           PI_PYTHON_SESSION_CWD: this.sessionCwd,
         },
         detached: true,
-        stdio: ["ignore", logFd, logFd, "pipe", "pipe"],
+        stdio: ["ignore", logFd, logFd, "pipe", "pipe", "pipe"],
       });
     } finally {
       closeSync(logFd);
@@ -348,6 +349,19 @@ export class PythonSession {
       logPath,
     };
     this.worker = worker;
+    const discovery = (launcher.stdio as (Readable | Writable | null)[])[5] as Readable;
+    const discoveryLines = createInterface({ input: discovery });
+    discoveryLines.on("line", (line) => {
+      if (worker.stopping || worker.ended || this.disposed) return;
+      try {
+        const status = parseInspectorJson(line);
+        if (!isMcpStatus(status)) throw new Error("Invalid MCP discovery event");
+        this.mcp.update(status as McpStatus);
+      } catch (error) {
+        this.log({ phase: "protocol_failure", reason: errorMessage(error), logPath });
+        this.terminate(worker);
+      }
+    });
     const decoder = new StringDecoder("utf8");
     let buffer = "";
     worker.events.on("data", (chunk: Buffer) => {
@@ -371,6 +385,7 @@ export class PythonSession {
     };
     worker.requests.on("error", transportFailure);
     worker.events.on("error", transportFailure);
+    discoveryLines.on("error", transportFailure);
     worker.events.on("end", () => {
       if (!worker.ended) this.terminate(worker);
     });
@@ -395,7 +410,7 @@ export class PythonSession {
       if (worker.stopping || worker.ended) throw new Error("Python exited during startup.");
       if (this.mcp.configured) {
         worker.requests.write(
-          `${JSON.stringify({ type: "mcp", servers: this.mcp.servers, stateDir: join(getAgentDir(), "mcp-oauth") })}\n`,
+          `${JSON.stringify({ type: "mcp", servers: this.mcp.servers, inspect: this.mcp.inspected, stateDir: join(getAgentDir(), "mcp-oauth") })}\n`,
         );
       }
       this.sendModel(worker);
@@ -469,10 +484,6 @@ export class PythonSession {
     }
     // A terminated worker only still reports process ownership; later control events are stale.
     if (worker.stopping || worker.ended) return;
-    if (message.type === "mcp_status") {
-      if (!this.disposed) this.mcp.update(message);
-      return;
-    }
     if (message.type === "startup_error") {
       if (!worker.info) {
         worker.rejectReady(new Error(`Python worker startup failed: ${message.reason}`));
@@ -621,7 +632,6 @@ function parseMessage(line: string): WorkerMessage {
   const value: unknown = JSON.parse(line);
   if (!value || typeof value !== "object") throw new Error("Invalid Python control message.");
   const message = value as Record<string, unknown>;
-  if (isMcpStatus(message)) return message as unknown as McpStatus;
   if (message.type === "ready" && Number.isSafeInteger(message.pid) && (message.pid as number) > 0)
     return message as unknown as WorkerMessage;
   if (

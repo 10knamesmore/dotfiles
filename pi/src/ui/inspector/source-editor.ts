@@ -4,19 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TUI } from "@earendil-works/pi-tui";
 import type { SourceDocument } from "./source-layout.js";
+import { parseInspectorJson } from "./json.js";
 
 export async function viewSourceInEditor(
   document: SourceDocument,
   tui: Pick<TUI, "stop" | "start" | "requestRender">,
   configuredEditor?: string,
+  name = "context",
 ): Promise<void> {
   const command = configuredEditor?.trim() || process.env.VISUAL?.trim() || process.env.EDITOR?.trim() || "nvim";
   const [editor, ...args] = command.split(/\s+/);
 
-  const directory = await mkdtemp(join(tmpdir(), "pi-context-"));
+  const directory = await mkdtemp(join(tmpdir(), `pi-${name}-`));
   try {
-    const file = join(directory, document.format === "json" ? "context.json" : "context.md");
-    const body = document.format === "json" ? JSON.stringify(JSON.parse(document.body), null, 2) + "\n" : document.body;
+    const file = join(directory, `${name}.${document.format === "json" ? "json" : "md"}`);
+    const body =
+      document.format === "json" ? JSON.stringify(parseInspectorJson(document.body), null, 2) + "\n" : document.body;
     await writeFile(file, body, { encoding: "utf8", mode: 0o600 });
 
     tui.stop();

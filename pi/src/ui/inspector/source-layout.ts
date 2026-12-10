@@ -112,7 +112,7 @@ export class SourceLayouts {
         if (this.worker === worker) this.onError(error);
       });
       worker.on("exit", (code) => {
-        if (this.worker === worker && code === 0) this.onError(new Error("Context layout worker exited."));
+        if (this.worker === worker && code === 0) this.onError(new Error("Source layout worker exited."));
       });
       worker.postMessage({ type: "theme", styles: this.styles } satisfies SourceWorkerMessage);
     }
