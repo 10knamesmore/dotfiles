@@ -63,6 +63,22 @@ function App() {
 
 `useJson(path)` 在挂载或路径变化时返回解析后的 JSON 值，单文件上限 4 MiB。点击、排序和调整宽度复用快照；恢复会话会重读文件，块内交互状态重置。
 
+## 在终端预览
+
+用 `visualize-preview --example Table --width 40` 看组件示例的窄屏布局。要预览自己的回复，用 `visualize-preview report.jsx` 读文件，或直接将围栏内的 JSX 传入 stdin：
+
+```bash
+visualize-preview --width 40 <<'JSX'
+function App({ width }) {
+  return <Stack direction={width >= 50 ? "row" : "column"}>
+    <Metric label="已完成" value="10 项" /><Metric label="待处理" value="2 项" />
+  </Stack>;
+}
+JSX
+```
+
+默认宽度为 60 列。从会话工作目录运行，`useJson` 就能读到相同的数据。stdout 显示初始画面，stderr 给出诊断；组件出错时命令返回非零，画面保留可渲染的部分。
+
 ## 按问题查组件
 
 从下表找出候选组件，打开链接看终端里的布局，再取用对应的 JSX。每页都有同一示例的初始渲染和完整写法；子组件放在父组件中展示。预览保留字符和间距，颜色和交互可在 Pi 中查看。

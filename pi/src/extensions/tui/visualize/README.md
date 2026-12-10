@@ -14,6 +14,8 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 
 通过仓库的 `dots sync` 分发。[入口] 向 [editor] 注册回复块，向 Pi 注册 [visualize skill]。
 
+`dots sync` 同时将 `visualize-preview` 链接到 `~/.local/bin/`。运行 `visualize-preview --example Stack --width 40` 查看组件的初始布局，或用 `visualize-preview report.jsx` 预览自己的 JSX；省略文件时从 stdin 读取。命令与组件参考页共用文本渲染逻辑。
+
 组件渲染、数据校验或按钮回调失败时，出错处显示 `[! 错误摘要]`，同级组件仍可操作。JSX 无法编译或运行时中断时，占位符覆盖整个回复块。点击占位符会把错误插入当前对话的编辑框，可编辑后手动发送；`source` 可查看 JSX 原文。
 
 | 命令                  | 用途                                                         |

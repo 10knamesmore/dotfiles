@@ -63,6 +63,10 @@ dots.resource.symlink({
   source = "pi/src/extensions/tools/python/packages/terminal-use/src/terminal_use/bridge.py",
   target = "~/.local/share/terminal-use/bridge.py",
 })
+dots.resource.symlink({
+  source = "pi/src/extensions/tui/visualize/src/cli.ts",
+  target = "~/.local/bin/visualize-preview",
+})
 
 -- Pi 逐个加载 extension；jiti 沿 source realpath 从 pi/node_modules 解析依赖。
 -- agent 目录也可能尚不存在，因此首次 sync 就要创建这些链接。

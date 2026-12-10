@@ -212,3 +212,9 @@ export const componentExamples = [
 />`,
   },
 ];
+
+export function exampleSource({ jsx, state }: (typeof componentExamples)[number]): string {
+  const expression = jsx.split("\n").map((line) => `    ${line}`).join("\n");
+  const setup = state ? state.split("\n").map((line) => `  ${line}\n`).join("") : "";
+  return `function App({ width }) {\n${setup}  return (\n${expression}\n  );\n}`;
+}

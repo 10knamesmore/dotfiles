@@ -1,11 +1,7 @@
 import { writeFileSync } from "node:fs";
-import { componentExamples } from "./component-examples.ts";
-import { renderTree } from "./src/blocks/render.ts";
-import { newState } from "./src/blocks/types.ts";
-import { rowsToLines } from "./src/diagram/canvas.ts";
+import { componentExamples, exampleSource } from "./component-examples.ts";
 import { LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
-import { imageService, loadImage } from "./src/pi/images.ts";
-import { mount } from "./src/react/runtime.ts";
+import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./src/preview.ts";
 
 function typeOf(t: T, forDocs = false): string {
   if (t === "color") return "string";
@@ -51,36 +47,23 @@ function slotComponents({ t }: Param): readonly string[] {
   return typeof t === "object" && "arr" in t && typeof t.arr === "object" && "comp" in t.arr ? t.arr.comp : [];
 }
 
-const previewWidth = 60;
 const examples = new Map<string, string>();
 for (const example of componentExamples) {
-  const expression = example.jsx.split("\n").map((line) => `    ${line}`).join("\n");
-  const setup = example.state ? example.state.split("\n").map((line) => `  ${line}\n`).join("") : "";
-  const source = `function App({ width }) {\n${setup}  return (\n${expression}\n  );\n}`;
-  const app = await mount(source, process.cwd(), (src) => {
-    const image = loadImage(src);
-    return "error" in image ? image.error : undefined;
+  const source = exampleSource(example);
+  const { text, warnings, errors } = await renderPreview(source, {
+    width: DEFAULT_PREVIEW_WIDTH, cwd: process.cwd(),
   });
-  try {
-    const { block, warnings } = renderTree(app.render(previewWidth), previewWidth, newState(), {
-      images: { describe: imageService.describe, place: () => null },
-    });
-    const errors = block.targets.filter((target) => target.kind === "error").map((target) => target.error);
-    if (warnings.length || errors.length) {
-      throw Error(`${example.components.join(", ")}: ${[...warnings, ...errors].join("\n")}`);
-    }
-    const preview = rowsToLines(block.rows).map((line) => line.trimEnd()).join("\n");
-    const section = [
-      `## 渲染效果（${previewWidth} 列）`,
-      example.caption,
-      `\`\`\`text\n${preview}\n\`\`\``,
-      "## JSX 示例",
-      `\`\`\`visualize\n${source}\n\`\`\``,
-    ].filter(Boolean).join("\n\n");
-    for (const name of example.components) examples.set(name, section);
-  } finally {
-    app.dispose();
+  if (warnings.length || errors.length) {
+    throw Error(`${example.components.join(", ")}: ${[...warnings, ...errors].join("\n")}`);
   }
+  const section = [
+    `## 渲染效果（${DEFAULT_PREVIEW_WIDTH} 列）`,
+    example.caption,
+    `\`\`\`text\n${text}\n\`\`\``,
+    "## JSX 示例",
+    `\`\`\`visualize\n${source}\n\`\`\``,
+  ].filter(Boolean).join("\n\n");
+  for (const name of example.components) examples.set(name, section);
 }
 
 for (const spec of SPECS) {
