@@ -4,11 +4,20 @@
 
 放入：[Erd] 的 `relations`。
 
-- `from: string`
-- `to: string`
-- `kind?: "1:1" | "1:N" | "N:1" | "N:M"`
-- `label?: string`
-- `color?: string`
+## 渲染效果（60 列）
+
+两个字段框各对应一个 `Entity`。「包含」连线右端的分叉表示一个项目可以有多个任务。
+
+```text
+╭──────────────╮        ╭──────────────────────╮
+│ projects     │├─包含─<│ tasks                │
+├──────────────┤        ├──────────────────────┤
+│ id  uuid  PK │        │ id          uuid  PK │
+╰──────────────╯        │ project_id  uuid  FK │
+                        ╰──────────────────────╯
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -23,5 +32,13 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `from: string`
+- `to: string`
+- `kind?: "1:1" | "1:N" | "N:1" | "N:M"`
+- `label?: string`
+- `color?: string`
 
 [Erd]: Erd.md

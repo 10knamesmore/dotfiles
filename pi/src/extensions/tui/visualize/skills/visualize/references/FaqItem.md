@@ -4,8 +4,15 @@
 
 放入：[Faq] 的 `children`。
 
-- `question: string`
-- `answer: string`（最多 4000 字符）
+## 渲染效果（60 列）
+
+```text
+▾ 备份保留多久？
+  每日备份保留 7 天。
+▸ 去哪里找备份？
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -17,5 +24,10 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `question: string`
+- `answer: string`（最多 4000 字符）
 
 [Faq]: Faq.md

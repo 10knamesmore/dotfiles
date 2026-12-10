@@ -2,6 +2,7 @@
 export const componentExamples = [
   {
     components: ["Theme", "Span"],
+    caption: "缓存读取的柱子是青色，回源查询的柱子是紫色。句中的「回源查询」通过 `Span` 复用同一种紫色。",
     jsx: `<Theme colors={{ cache: "#56b6c2", origin: "#c678dd" }} palette={["cache", "origin"]}>
   <BarChart labels={["缓存读取", "回源查询"]} values={[18, 240]} unit="ms" />
   <Text>只有<Span color="origin">回源查询</Span>超过了 200 ms。</Text>
@@ -15,11 +16,16 @@ export const componentExamples = [
 </Stack>`,
   },
   {
-    components: ["Row", "Text", "Button"],
+    components: ["Row", "Text"],
+    caption: "提示和「查看错误」排在同一行，只有「查看错误」可点击。",
     jsx: `<Row>
   <Text>有 2 个任务失败。 </Text>
   <Button send="列出这两个失败任务的错误信息">查看错误</Button>
 </Row>`,
+  },
+  {
+    components: ["Button"],
+    jsx: `<Button send="列出这两个失败任务的错误信息">查看错误</Button>`,
   },
   {
     components: ["Checkbox"],
@@ -34,6 +40,7 @@ export const componentExamples = [
   },
   {
     components: ["NumberStepper", "Slider"],
+    caption: "点上方的 `+`，两个读数一起变为 0.55；拖动下方的滑块也会更新同一个阈值。",
     state: `const [threshold, setThreshold] = React.useState(0.5);`,
     jsx: `<Stack gap="s">
   <NumberStepper label="阈值" min={0} max={1} step={0.05}
@@ -44,7 +51,8 @@ export const componentExamples = [
   },
   {
     components: ["Collapsible"],
-    jsx: `<Collapsible title="失败的请求">
+    caption: "点「失败的请求」收起表格后，只留一行 `▸ 失败的请求`。",
+    jsx: `<Collapsible title="失败的请求" defaultOpen>
   <Table columns={["路径", "HTTP"]} rows={[["/search", 503], ["/upload", 504]]} />
 </Collapsible>`,
   },
@@ -57,6 +65,7 @@ export const componentExamples = [
   },
   {
     components: ["Table", "Tooltip"],
+    caption: "「查询」的 83 旁有 `◆`。悬停在该单元格上会显示「含等待连接的时间」。",
     jsx: `<Table
   columns={["阶段", "耗时 (ms)"]}
   rows={[["解析", 12], ["查询", 83]]}
@@ -69,6 +78,7 @@ export const componentExamples = [
   },
   {
     components: ["LineChart", "Series"],
+    caption: "每条线对应图例中一个同色的系列。09:10 搜索升至 81 ms，详情仍在 30 ms。",
     jsx: `<LineChart
   labels={["09:00", "09:10", "09:20"]}
   series={[
@@ -80,6 +90,7 @@ export const componentExamples = [
   },
   {
     components: ["AreaChart"],
+    caption: "网页订单在下层，移动端订单在上层，两层用颜色区分。周三的顶部对应 30 + 21 = 51 单。",
     jsx: `<AreaChart
   labels={["周一", "周二", "周三"]}
   series={[
@@ -137,7 +148,9 @@ export const componentExamples = [
   },
   {
     components: ["Image"],
-    jsx: `<Image src="profile.png" alt="请求耗时的火焰图" caption="搜索请求：解析与查询阶段" />`,
+    caption: "Kitty 中图框内显示左蓝右绿的色样，下方显示图注。这里展示纯文本终端中的图片信息。",
+    jsx: `<Image alt="配色色样" caption="左：主色；右：辅助色"
+  src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAYCAIAAACKi2/DAAAATElEQVR4nO3QMREAIAwEsPrCA2KwgB7soAcJjP0hd1GQmutGGWdHqfYRQYIECQrSPiJIkCBBQQQJEiRIkCBBggSFaB8RJEiQoCCCPh6TfIVEbYbTFAAAAABJRU5ErkJggg==" />`,
   },
   {
     components: ["Dag", "DagNode"],
@@ -152,6 +165,7 @@ export const componentExamples = [
   },
   {
     components: ["Erd", "Entity", "Relation"],
+    caption: "两个字段框各对应一个 `Entity`。「包含」连线右端的分叉表示一个项目可以有多个任务。",
     jsx: `<Erd
   entities={[
     <Entity name="projects" fields={["id uuid PK"]} />,
@@ -172,6 +186,7 @@ export const componentExamples = [
   },
   {
     components: ["InfraMap", "InfraZone", "InfraNode", "InfraLink"],
+    caption: "外框对应部署分区，内框对应服务或数据库；标有 SQL 的箭头从 API 跨区指向 Postgres。",
     jsx: `<InfraMap
   zones={[
     <InfraZone name="应用区" nodes={[<InfraNode id="api" label="API" kind="service" />]} />,
@@ -182,6 +197,7 @@ export const componentExamples = [
   },
   {
     components: ["SequenceDiagram", "SeqParticipant", "SeqMessage", "SeqGroup", "SeqNote"],
+    caption: "顶部两列是参与者。实线箭头查订单，虚线箭头返回状态码；`alt` 框分出两种结果，「查询结果为空」是 API 列上的注释。",
     jsx: `<SequenceDiagram
   participants={[<SeqParticipant id="client" label="客户端" />, <SeqParticipant id="api" label="API" />]}
   steps={[

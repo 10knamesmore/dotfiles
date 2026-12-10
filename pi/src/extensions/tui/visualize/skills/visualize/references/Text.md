@@ -2,11 +2,15 @@
 
 按可用列数折行显示文字，默认 `body`。文字和插入的数字共同组成一段；标题、次要说明和代码样式由 `variant` 指定。
 
-- `children: text | Span`（最多 8000 字符）
-- `variant?: "title" | "heading" | "body" | "muted" | "code"`
-- `color?: string`
+## 渲染效果（60 列）
 
-可搭配：[Span]。
+提示和「查看错误」排在同一行，只有「查看错误」可点击。
+
+```text
+有 2 个任务失败。 查看错误
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -18,5 +22,13 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `children: text | Span`（最多 8000 字符）
+- `variant?: "title" | "heading" | "body" | "muted" | "code"`
+- `color?: string`
+
+可搭配：[Span]。
 
 [Span]: Span.md

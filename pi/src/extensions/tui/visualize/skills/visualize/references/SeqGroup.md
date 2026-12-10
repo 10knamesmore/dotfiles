@@ -4,13 +4,30 @@
 
 放入：SeqGroup 的 `steps`、SeqGroup 的 `elseSteps`、[SequenceDiagram] 的 `steps`。
 
-- `kind: "alt" | "opt" | "loop" | "par"`
-- `label: string`
-- `steps: Array<SeqMessage | SeqNote | SeqGroup>`（0–100 项）
-- `elseSteps?: Array<SeqMessage | SeqNote | SeqGroup>`（0–100 项）
-- `elseLabel?: string`
+## 渲染效果（60 列）
 
-可搭配：[SeqMessage]、[SeqNote]。
+顶部两列是参与者。实线箭头查订单，虚线箭头返回状态码；`alt` 框分出两种结果，「查询结果为空」是 API 列上的注释。
+
+```text
+   ╭──────────╮      ╭───────╮
+   │ ◇ 客户端 │      │ ◇ API │
+   ╰─────┬────╯      ╰───┬───╯
+         ┆   1. 查订单   ┆
+         ├──────────────▶┃
+┌ alt 已找到──────────────────────────┐
+│        ┆    2. 200     ┃            │
+│        ┆◁┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤            │
+├╌ 无记录 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤
+│        ┆       ┌──────────────┐     │
+│        ┆       │ 查询结果为空 │     │
+│        ┆       └──────────────┘     │
+│        ┆    3. 404     ┆            │
+│        ┆◁┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤            │
+└─────────────────────────────────────┘
+         ┆               ┆
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -30,6 +47,16 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `kind: "alt" | "opt" | "loop" | "par"`
+- `label: string`
+- `steps: Array<SeqMessage | SeqNote | SeqGroup>`（0–100 项）
+- `elseSteps?: Array<SeqMessage | SeqNote | SeqGroup>`（0–100 项）
+- `elseLabel?: string`
+
+可搭配：[SeqMessage]、[SeqNote]。
 
 [SequenceDiagram]: SequenceDiagram.md
 [SeqMessage]: SeqMessage.md

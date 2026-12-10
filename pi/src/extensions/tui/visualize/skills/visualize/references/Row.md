@@ -2,9 +2,15 @@
 
 在一行内混排文字、数字和按钮，超出可用列数的部分会被裁切。可直接写文本子元素。
 
-- `children?: Array<Text | Button>`（0–40 项）
+## 渲染效果（60 列）
 
-可搭配：[Text]、[Button]。
+提示和「查看错误」排在同一行，只有「查看错误」可点击。
+
+```text
+有 2 个任务失败。 查看错误
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -16,6 +22,12 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `children?: Array<Text | Button>`（0–40 项）
+
+可搭配：[Text]、[Button]。
 
 [Text]: Text.md
 [Button]: Button.md

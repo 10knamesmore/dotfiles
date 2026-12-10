@@ -4,11 +4,21 @@
 
 放入：[InfraMap] 的 `links`。
 
-- `from: string`
-- `to: string`
-- `label?: string`
-- `style?: "solid" | "dashed"`
-- `color?: string`
+## 渲染效果（60 列）
+
+外框对应部署分区，内框对应服务或数据库；标有 SQL 的箭头从 API 跨区指向 Postgres。
+
+```text
+┌─ 应用区 ────┐     ┌─ 数据区 ─────────┐
+│             │     │                  │
+│  ╭───────╮  │     │  ╭────────────╮  │
+│  │ ◇ API │●─┼─SQL─┼─▶│ ◎ Postgres │  │
+│  ╰───────╯  │     │  ╰────────────╯  │
+│             │     │                  │
+└─────────────┘     └──────────────────┘
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -23,5 +33,13 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `from: string`
+- `to: string`
+- `label?: string`
+- `style?: "solid" | "dashed"`
+- `color?: string`
 
 [InfraMap]: InfraMap.md

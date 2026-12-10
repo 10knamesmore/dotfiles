@@ -4,14 +4,21 @@
 
 放入：[Metric] 的 `tooltips`、[Table] 的 `tooltips`、[BarChart] 的 `tooltips`、[Image] 的 `tooltips`、[Dag] 的 `tooltips`、[Erd] 的 `tooltips`、[GeoMap] 的 `tooltips`、[LineChart] 的 `tooltips`、[AreaChart] 的 `tooltips`、[PieChart] 的 `tooltips`、[RadarChart] 的 `tooltips`、[InfraMap] 的 `tooltips`、[SequenceDiagram] 的 `tooltips`。
 
-- `target: string`
-- `hint?: string`
-- `detail?: string`
-- `code?: string`
-- `language?: string`
-- `tone?: "info" | "good" | "warn" | "bad"`
-- `link?: string`
-- `linkLabel?: string`
+## 渲染效果（60 列）
+
+「查询」的 83 旁有 `◆`。悬停在该单元格上会显示「含等待连接的时间」。
+
+```text
+-[copy CSV]-
+┌──────┬───────────┐
+│ 阶段 │ 耗时 (ms) │
+├──────┼───────────┤
+│ 解析 │        12 │
+│ 查询 │        83◆│
+└──────┴───────────┘
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -24,6 +31,17 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `target: string`
+- `hint?: string`
+- `detail?: string`
+- `code?: string`
+- `language?: string`
+- `tone?: "info" | "good" | "warn" | "bad"`
+- `link?: string`
+- `linkLabel?: string`
 
 [Metric]: Metric.md
 [Table]: Table.md

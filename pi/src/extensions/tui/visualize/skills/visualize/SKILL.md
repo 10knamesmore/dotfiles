@@ -65,20 +65,22 @@ function App() {
 
 ## 按问题查组件
 
-每个链接打开一个组件的参数和完整示例。参数标 `?` 表示可选；`children` 写在标签内，`nodes`、`series`、`tooltips` 等具名参数按各自的类型传入。
+从下表找出候选组件，打开链接看终端里的布局，再取用对应的 JSX。每页都有同一示例的初始渲染和完整写法；子组件放在父组件中展示。预览保留字符和间距，颜色和交互可在 Pi 中查看。
+
+参数标 `?` 表示可选；`children` 写在标签内，`nodes`、`series`、`tooltips` 等具名参数按各自的类型传入。
 
 | 读者要看什么或做什么 | 组件与写法 |
 |---|---|
 | 查具体值、比较数量、看单项指标 | [Table] 可以排序、查看单元格和复制 CSV；[BarChart] 比较同单位的数量；[Metric] 显示一个数值及其变化。 |
 | 趋势、构成、多维差异 | [LineChart] 比较各条趋势；[AreaChart] 堆叠可相加的量；[PieChart] 表示同一个整体的构成；[RadarChart] 对照同尺度的多个指标。折线、面积和雷达图用 [Series] 传入每组数据。 |
-| 步骤依赖、并行、汇合 | [Dag] 的边连接 [DagNode] 的 ID；节点状态可标出失败或等待的位置。 |
-| 一次调用里谁先做什么 | [SequenceDiagram] 用 [SeqParticipant] 排列参与者、[SeqMessage] 表示调用与返回、[SeqGroup] 表示条件或循环、[SeqNote] 解释某一步。 |
+| 步骤依赖、并行、汇合 | [Dag] 每个步骤占一个节点框，从框上分出的箭头通向依赖这一步的后续步骤。边连接 [DagNode] 的 ID；节点状态可标出失败或等待的位置。 |
+| 一次调用里谁先做什么 | [SequenceDiagram] 每个 [SeqParticipant] 占一列，沿列从上往下读。[SeqMessage] 用箭头表示调用与返回；[SeqGroup] 给条件或循环加框；[SeqNote] 解释某一步。 |
 | 部署在哪里、服务如何连接 | [InfraMap] 用 [InfraZone] 分区、[InfraNode] 表示服务、[InfraLink] 连接两端；需要真实经纬度时用 [GeoMap] 和 [GeoPoint]。 |
 | 哪些记录相关，一条对应几条 | [Erd] 用 [Entity] 列字段、[Relation] 标明关系的方向与基数。 |
 | 同一份内容如何组织与展开 | [Stack] 横排或纵排；[Row] 在一行内混排文字和按钮；[Card] 将相关内容放在同一标题下。[Tabs] 和 [TabItem] 切换视图；[Faq] 和 [FaqItem] 按问题展开说明。 |
 | 看文字、代码、图片或局部证据 | [Text] 显示文字；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
 | 试一个条件、提出后续请求、提交选择 | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。 |
-| 当场过滤数据或调整参数 | [Checkbox] 开关一个条件，[RadioGroup] 从多个选项中选一个；[NumberStepper] 按步长增减，[Slider] 可点选或拖动。把当前值和 `onChange` 绑定到同一份 React 状态，即可联动表格或图表。 |
+| 当场过滤数据或调整参数 | [Checkbox] 用 `[✓]` 开关一个条件，[RadioGroup] 用 `●` 标出单选项；精调数值用 [NumberStepper] 的 `[−] [+]`，连续试几个值可点选或拖动 [Slider]。把当前值和 `onChange` 绑定到同一份 React 状态，即可联动表格或图表。 |
 | 按需查看一组明细 | [Collapsible] 的标题下可以放表格、图或其他控件；折叠后再次展开会保留其中的选择。 |
 
 在 Pi 中输入 `/visualize-gallery` 可预览组件，点 `source` 查看对应 JSX。需要读者指出图上的具体位置时，请他们点 `[ notes ]`，再点相应元素批注。

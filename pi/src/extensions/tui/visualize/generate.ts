@@ -1,6 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { componentExamples } from "./component-examples.ts";
+import { renderTree } from "./src/blocks/render.ts";
+import { newState } from "./src/blocks/types.ts";
+import { rowsToLines } from "./src/diagram/canvas.ts";
 import { LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
+import { imageService, loadImage } from "./src/pi/images.ts";
+import { mount } from "./src/react/runtime.ts";
 
 function typeOf(t: T, forDocs = false): string {
   if (t === "color") return "string";
@@ -46,8 +51,40 @@ function slotComponents({ t }: Param): readonly string[] {
   return typeof t === "object" && "arr" in t && typeof t.arr === "object" && "comp" in t.arr ? t.arr.comp : [];
 }
 
+const previewWidth = 60;
+const examples = new Map<string, string>();
+for (const example of componentExamples) {
+  const expression = example.jsx.split("\n").map((line) => `    ${line}`).join("\n");
+  const setup = example.state ? example.state.split("\n").map((line) => `  ${line}\n`).join("") : "";
+  const source = `function App({ width }) {\n${setup}  return (\n${expression}\n  );\n}`;
+  const app = await mount(source, process.cwd(), (src) => {
+    const image = loadImage(src);
+    return "error" in image ? image.error : undefined;
+  });
+  try {
+    const { block, warnings } = renderTree(app.render(previewWidth), previewWidth, newState(), {
+      images: { describe: imageService.describe, place: () => null },
+    });
+    const errors = block.targets.filter((target) => target.kind === "error").map((target) => target.error);
+    if (warnings.length || errors.length) {
+      throw Error(`${example.components.join(", ")}: ${[...warnings, ...errors].join("\n")}`);
+    }
+    const preview = rowsToLines(block.rows).map((line) => line.trimEnd()).join("\n");
+    const section = [
+      `## 渲染效果（${previewWidth} 列）`,
+      example.caption,
+      `\`\`\`text\n${preview}\n\`\`\``,
+      "## JSX 示例",
+      `\`\`\`visualize\n${source}\n\`\`\``,
+    ].filter(Boolean).join("\n\n");
+    for (const name of example.components) examples.set(name, section);
+  } finally {
+    app.dispose();
+  }
+}
+
 for (const spec of SPECS) {
-  const example = componentExamples.find(({ components }) => components.includes(spec.name));
+  const example = examples.get(spec.name);
   if (!example) throw Error(`Missing JSX example for ${spec.name}`);
   const links = new Set<string>();
   function link(name: string) {
@@ -77,13 +114,10 @@ for (const spec of SPECS) {
     );
     sections.push(`放入：${slots.join("、")}。`);
   }
-  sections.push(props.join("\n"));
+  sections.push(example, "## 参数", props.join("\n"));
   const children = [...new Set(spec.params.flatMap(slotComponents))].filter((name) => name !== spec.name);
   if (children.length) sections.push(`可搭配：${children.map(link).join("、")}。`);
   if (TARGET_HELP[spec.name]) sections.push(`\`Tooltip.target\`：${TARGET_HELP[spec.name]}`);
-  const source = example.jsx.split("\n").map((line) => `    ${line}`).join("\n");
-  const setup = example.state ? example.state.split("\n").map((line) => `  ${line}\n`).join("") : "";
-  sections.push(`\`\`\`visualize\nfunction App({ width }) {\n${setup}  return (\n${source}\n  );\n}\n\`\`\``);
   if (links.size) sections.push([...links].map((name) => `[${name}]: ${name}.md`).join("\n"));
   write(`./skills/visualize/references/${spec.name}.md`, `${sections.join("\n\n")}\n`);
 }

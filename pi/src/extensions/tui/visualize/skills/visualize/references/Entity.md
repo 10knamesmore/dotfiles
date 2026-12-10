@@ -4,9 +4,20 @@
 
 放入：[Erd] 的 `entities`。
 
-- `name: string`
-- `fields: Array<string>`（0–30 项）
-- `color?: string`
+## 渲染效果（60 列）
+
+两个字段框各对应一个 `Entity`。「包含」连线右端的分叉表示一个项目可以有多个任务。
+
+```text
+╭──────────────╮        ╭──────────────────────╮
+│ projects     │├─包含─<│ tasks                │
+├──────────────┤        ├──────────────────────┤
+│ id  uuid  PK │        │ id          uuid  PK │
+╰──────────────╯        │ project_id  uuid  FK │
+                        ╰──────────────────────╯
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -21,5 +32,11 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `name: string`
+- `fields: Array<string>`（0–30 项）
+- `color?: string`
 
 [Erd]: Erd.md

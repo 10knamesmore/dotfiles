@@ -4,10 +4,20 @@
 
 放入：[Dag] 的 `nodes`。
 
-- `id: string`
-- `label: string`
-- `status?: "done" | "running" | "failed" | "pending" | "skipped"`
-- `color?: string`
+## 渲染效果（60 列）
+
+```text
+                 ╭──────╮
+╭──────╮       ╭▶│ 编译 │
+│      ├───────╯ ╰──────╯
+│ 源码 │
+│      ├─────╮
+╰──────╯     │ ╭──────────╮
+             ╰▶│ 静态检查 │
+               ╰──────────╯
+```
+
+## JSX 示例
 
 ```visualize
 function App({ width }) {
@@ -23,5 +33,12 @@ function App({ width }) {
   );
 }
 ```
+
+## 参数
+
+- `id: string`
+- `label: string`
+- `status?: "done" | "running" | "failed" | "pending" | "skipped"`
+- `color?: string`
 
 [Dag]: Dag.md
