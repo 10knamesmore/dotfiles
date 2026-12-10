@@ -38,6 +38,13 @@ docs/
 .dots/ (gitignore) # state.json Applied Inventory（声明删除与 Drift 判断依据）
 ```
 
+## Pi 构建约定
+
+Pi 随 dotfiles 整体分发。在 `pi/` 下统一使用 `pnpm build`、`pnpm typecheck` 和 `pnpm fmt`。
+
+- 扩展有专属的代码生成、编译或类型检查步骤时，在自己的 `package.json` 中声明 `build` 或 `typecheck`。pnpm workspace 按目录约定发现子包，根脚本递归运行同名任务。新增扩展时不在根脚本或 `dots.lua` 中逐项登记构建步骤。
+- Pi 的 Node 原生能力统一放在 `pi/src/native/`。新增能力写成同一 crate 内的 Rust 模块，一起编译为 `pi-native.node`。
+
 ## dots.lua（例外清单）
 
 只写约定盖不住的：`granularity`（粒度覆盖）、`distribute`（一源多落点；共享 AI skills/agents/commands 源统一住 `tree/home/.agents/`）、`scripts{ignore_tree=…}`（子目录默认保树形，列出的才拍平）、`dots.hook.before_sync`（真实 sync 在 planning 前执行的具名程序）、`dots.resource.directory|symlink|copied_file|managed_block|systemd_user_unit`（显式持续 Resource）、`dots.install.pacman|brew|cargo`（只由 `dots install` 执行）、`dots.path.exists`（只读条件）。条目级 `pre`/`post`、任意 shell Action、`dots.file.*`、`dots.cargo.build`、`dots.json.*` 与 toolchain group 均不存在。CLI 不编辑 `dots.lua`。
@@ -68,6 +75,6 @@ docs/
 - 这是个人 dotfiles 仓库**不是公开生产项目**，**禁止**编写测试,**禁止**考虑兼容, **禁止**考虑`这是涉及公开API修改, 所以得慎重` 用户明确了就直接改 。改动使用编译、类型检查和必要的真实运行验证。
 - 仓库内所有东西只考虑 macos & linux 的使用场景
 - 配置管理入口是 `dots`，安装入口是 `bootstrap.sh`。
-- `dots install` 安装显式声明的系统包与 Cargo binary；不安装包管理器本身、rustup、Node、pnpm 或 AI CLI。`bootstrap.sh` 要求本机已有 `cc`、Cargo、Node 22.19+ 与 pnpm 11.18，系统包管理器仅在有适用声明时需要；依次运行 `dots install` 和 `dots sync`。Pi SDK 依赖跟随 npm `latest`；sync 的 Pi hook 执行 `pnpm run update:pi`，更新已解析版本并写入 lockfile。
+- `dots install` 安装显式声明的系统包与 Cargo binary；不安装包管理器本身、rustup、Node、pnpm 或 AI CLI。`bootstrap.sh` 要求本机已有 `cc`、Cargo、Node 22.19+ 与 pnpm 11.18，系统包管理器仅在有适用声明时需要；依次运行 `dots install` 和 `dots sync`。Pi SDK 依赖跟随 npm `latest`；`dots sync` 更新 SDK 和 lockfile，再在 `pi/` 执行 `pnpm run build`。
 - `.gen/`、`.dots/` 是机器本地派生物，不入库。
 - 我的pi 不用官方的extension管理, 我的所有extension都要么自己写, 要么vendor, 手动链接到pi目录下

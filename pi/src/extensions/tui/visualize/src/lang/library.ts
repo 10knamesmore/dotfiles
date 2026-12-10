@@ -239,7 +239,7 @@ export const SPECS: CompSpec[] = [
   {
     name: "Image",
     params: [p("src", S, false, LIMITS.src), p("alt", S, true), p("caption", S, true), p("tooltips", tips, true)],
-    desc: "将 `src` 换成已有截图的路径或 base64 data URI，支持 PNG、JPEG、GIF、WebP。支持 Kitty graphics protocol 时显示图片，否则显示带文件信息的边框。本地文件的完整路径在下方折行显示。",
+    desc: "将 `src` 换成已有截图的路径或 base64 data URI，支持 PNG、JPEG、GIF、WebP。支持 Kitty graphics protocol 时显示图片，否则显示带文件信息的边框。本地文件的完整路径在下方折行显示。在 fullscreen 模式中点击图片打开大图：滚轮在指针处缩放，按住左键拖动平移；点 `Fit` 看全图，点 `Close` 返回。也可用 `+` / `-`、方向键和 `Esc` 操作。有 Tooltip 详情时用 Shift+点击展开。",
   },
   {
     name: "DagNode",

@@ -11,6 +11,7 @@
     "./expandable-message": "./expandable-message.ts",
     "./prompt-editor": "./prompt-editor.ts",
     "./status-format": "./status-format.ts",
+    "./terminal-output": "./terminal-output.ts",
     "./palette": "./palette.ts"
   },
   "devDependencies": {

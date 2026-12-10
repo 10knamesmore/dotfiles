@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Terminal } from "@earendil-works/pi-tui";
+import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 
 const hyperlinkStart = /(\x1b\]8;[^\x00-\x1f;]*;)([^\x00-\x1f]+)(\x1b\\|\x07)/g;
 const lineFragment = /#[Ll]([1-9][0-9]*)$/u;
@@ -30,23 +31,14 @@ export function installRexFileLinks(terminal: Terminal, cwd: () => string): (() 
   const { TERM_PROGRAM: term, REX_BLOCK: block } = process.env;
   if (term !== "rex" || !block) return;
 
-  const write = terminal.write;
-  const writeWithRexLinks: Terminal["write"] = (data) => {
-    write.call(
-      terminal,
-      data.replace(hyperlinkStart, (sequence: string, prefix: string, href: string, end: string) => {
-        const directory = cwd();
-        const target = fileTarget(href, directory);
-        if (!target) return sequence;
-        const params = new URLSearchParams({ block, cwd: directory, path: target.path });
-        if (target.line) params.set("line", target.line);
-        return `${prefix}pi-rex-file://open?${params.toString().replaceAll("+", "%20")}${end}`;
-      }),
-    );
-  };
-
-  terminal.write = writeWithRexLinks;
-  return () => {
-    if (terminal.write === writeWithRexLinks) terminal.write = write;
-  };
+  return transformTerminalOutput(terminal, data =>
+    data.replace(hyperlinkStart, (sequence: string, prefix: string, href: string, end: string) => {
+      const directory = cwd();
+      const target = fileTarget(href, directory);
+      if (!target) return sequence;
+      const params = new URLSearchParams({ block, cwd: directory, path: target.path });
+      if (target.line) params.set("line", target.line);
+      return `${prefix}pi-rex-file://open?${params.toString().replaceAll("+", "%20")}${end}`;
+    }),
+  );
 }

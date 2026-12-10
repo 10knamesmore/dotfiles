@@ -26,7 +26,7 @@ export function isLive(t: Target, notes: boolean): boolean {
 }
 
 export function isClickable(t: Target, state: WState): boolean {
-  if (revealOffset(t, state) !== undefined) return true;
+  if (t.image || revealOffset(t, state) !== undefined) return true;
   if (t.kind === "node" || t.kind === "image" || t.kind === "tip") return hasDetails(t);
   if (t.kind === "button") return state.delivery[t.id] !== "sending" && state.delivery[t.id] !== "queued";
   return true;
@@ -175,7 +175,8 @@ export function describe(t: Target, sendNotes: boolean, noteMode: boolean): stri
       bits.push(t.label);
       break;
     case "image":
-      bits.push(t.label);
+      bits.push(t.label, t.image ? "click to zoom" : "");
+      if (t.image && hasDetails(t)) bits.push("Shift+click for details");
       break;
     case "item":
       bits.push(t.label, "click to write a note");
@@ -198,6 +199,6 @@ export function describe(t: Target, sendNotes: boolean, noteMode: boolean): stri
       bits.push(t.label);
   }
   if (t.tip?.hint) bits.push(t.tip.hint);
-  if (t.kind !== "sort" && hasDetails(t)) bits.push("click to toggle details");
+  if (!t.image && t.kind !== "sort" && hasDetails(t)) bits.push("click to toggle details");
   return bits.filter(Boolean).join("  ·  ");
 }

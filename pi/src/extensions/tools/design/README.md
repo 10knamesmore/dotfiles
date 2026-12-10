@@ -54,10 +54,10 @@ state = project.read_state()
 
 ```sh
 pnpm --dir pi install
-pnpm --dir pi run build:design
+pnpm --dir pi run build
 uv sync --project pi/src/extensions/tools/python --locked
 uv run --project pi/src/extensions/tools/python --no-sync python pi/src/extensions/tools/python/environment_manifest.py
-pnpm --dir pi run typecheck:design
+pnpm --dir pi run typecheck
 ```
 
 正式分发使用 `./dots.sh sync`：安装 Python 原生包、构建 Web 与运行时、

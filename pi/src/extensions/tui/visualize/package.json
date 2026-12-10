@@ -1,0 +1,9 @@
+{
+  "name": "@dotfiles/pi-visualize",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node generate.ts",
+    "typecheck": "tsc"
+  }
+}

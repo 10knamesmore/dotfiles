@@ -1,0 +1,16 @@
+{
+  "name": "@dotfiles/pi-native",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "napi": {
+    "binaryName": "pi-native"
+  },
+  "scripts": {
+    "build": "napi build --release --output-dir .gen --dts ../bindings.d.ts -- --locked && prettier --write bindings.d.ts"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.12.0"
+  }
+}

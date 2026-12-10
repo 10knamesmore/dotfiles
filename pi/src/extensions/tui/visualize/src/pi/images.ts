@@ -1,10 +1,11 @@
 // Pictures for the Image component. pi-tui's own Image does the sizing and the Kitty encoding (so cell maths, image ids
 // and the alt-screen cropping metadata are pi's), this file loads the bytes and keeps the placements.
-import { getCapabilities, getImageDimensions, Image } from "@earendil-works/pi-tui";
+import { getCapabilities, getImageDimensions, getPngDimensions, Image, type ImageDimensions } from "@earendil-works/pi-tui";
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import type { ImageService } from "../blocks/types.ts";
 import { resolveImagePath } from "../image-path.ts";
+import { DIRECT_UPLOAD } from "./shm-transport.ts";
 
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
@@ -116,8 +117,9 @@ function decode(buf: Buffer, name: string): LoadedImage | { error: string } {
 const kb = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
-interface Placement {
+export interface Placement {
   sequence: string;
+  dims: ImageDimensions;
   cols: number;
   rows: number;
 }
@@ -130,7 +132,7 @@ function hash(s: string): string {
 
 export interface PiImageService extends ImageService {
   /** The terminal sequence that draws a placed image (the first line pi-tui's Image returns). */
-  sequence(key: string): string | null;
+  placement(key: string): Placement | undefined;
   /** Called after a picture that could not be drawn yet becomes drawable (pi loads its JPEG/GIF/WebP converter lazily). */
   onLate: (() => void) | null;
   /** Forget every placement: the terminal reported another cell size, so the same picture now needs other columns and rows. */
@@ -149,7 +151,7 @@ export function createImageService(): PiImageService {
       pending.clear();
       placedChars = 0;
     },
-    sequence: (key) => placements.get(key)?.sequence ?? null,
+    placement: (key) => placements.get(key),
     describe(src) {
       const img = loadImage(src);
       if ("error" in img) return img.error;
@@ -185,7 +187,11 @@ export function createImageService(): PiImageService {
           return null;
         }
         const c = /\x1b_G[^;]*,c=(\d+)/.exec(seq);
-        p = { sequence: seq, cols: c ? Number(c[1]) : maxCols, rows: lines.length };
+        // Read the IHDR of the actual transmission: JPEG conversion can apply EXIF rotation.
+        const payload = seq.indexOf(";") + 1;
+        const dims = getPngDimensions(seq.slice(payload, payload + 32));
+        if (!dims) return null;
+        p = { sequence: seq.replace("\x1b_Ga=T,", DIRECT_UPLOAD), dims, cols: c ? Number(c[1]) : maxCols, rows: lines.length };
         placements.set(key, p);
         placedChars += p.sequence.length;
         for (const [k, old] of placements) {

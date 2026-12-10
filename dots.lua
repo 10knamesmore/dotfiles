@@ -22,19 +22,16 @@ dots.hook.before_sync({
   name = "update Pi dependencies",
   cwd = dots.repo .. "/pi",
   program = "pnpm",
-  args = { "run", "update:pi" },
+  args = {
+    "update", "--recursive", "--latest", "--no-save",
+    "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui",
+  },
 })
 dots.hook.before_sync({
-  name = "generate Pi visualize props and skill reference",
+  name = "build Pi components",
   cwd = dots.repo .. "/pi",
   program = "pnpm",
-  args = { "run", "generate:visualize" },
-})
-dots.hook.before_sync({
-  name = "build Pi Design editor",
-  cwd = dots.repo .. "/pi",
-  program = "pnpm",
-  args = { "run", "build:design" },
+  args = { "run", "build" },
 })
 if dots.os == "macos" then
   dots.hook.before_sync({

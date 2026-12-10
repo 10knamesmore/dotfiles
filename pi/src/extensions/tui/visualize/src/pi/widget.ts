@@ -22,7 +22,7 @@ import { createPalette } from "../diagram/palette.ts";
 import { LIMITS, type El } from "../lang/library.ts";
 import { errorElement } from "../lang/diagnostic.ts";
 import type { ReplyApp } from "../react/runtime.ts";
-import { imageService, loadImage } from "./images.ts";
+import { imageService, loadImage, type Placement } from "./images.ts";
 
 const CHIP = "notes:chip";
 const sgr = (open: string, close: string) => (s: string) => `\x1b[${open}m${s}\x1b[${close}m`;
@@ -97,6 +97,7 @@ export const hooks = {
   deliveryMs: 3000,
   /** Ask the user for the text of a note. Resolves undefined when they cancel. */
   prompt: async (_title: string, _initial: string): Promise<string | undefined> => undefined,
+  zoom: async (_picture: Placement, _signal: AbortSignal): Promise<void> => {},
   /** Put text in pi's message box without sending it. */
   toEditor: (_text: string) => {},
   copy: copyToClipboard,
@@ -520,6 +521,25 @@ async function editOther(id: string, e: Entry, t: Target): Promise<void> {
 
 function perform(id: string, e: Entry, t: Target, shift: boolean): void {
   switch (t.kind) {
+    case "image":
+      if (t.image && !shift) {
+        const picture = imageService.placement(t.image.key);
+        if (!picture) return;
+        const dialog = new AbortController();
+        e.dialog = dialog;
+        e.frame.clearHover();
+        void hooks.zoom(picture, dialog.signal)
+          .catch((error: unknown) => {
+            if (dialog.signal.aborted) return;
+            setNotice(id, `Could not open image: ${error instanceof Error ? error.message : error}`, "error");
+            requestRender(e);
+          })
+          .finally(() => {
+            if (e.dialog === dialog) e.dialog = null;
+          });
+        return;
+      }
+      break;
     case "change":
       if (t.change && e.app && e.width !== undefined) update(e, e.width, t.change.action, t.change.value);
       return;
@@ -685,7 +705,7 @@ function draw(
   const imageRows = new Set<number>();
   for (const t of block.targets) {
     if (t.kind !== "image" || !t.image) continue;
-    const seq = imageService.sequence(t.image.key);
+    const seq = imageService.placement(t.image.key)?.sequence;
     const row = rows[t.rect.y];
     if (!seq || !row || t.rect.x < 0 || t.rect.x + t.image.cols > width) continue;
     const left = rowsToLines([row.slice(0, t.rect.x)], palette, false)[0] ?? "";

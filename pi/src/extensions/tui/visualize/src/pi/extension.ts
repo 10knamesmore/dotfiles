@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { CodeBlockPointer, PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   PROMPT_EDITOR_CONFIGURE,
   REPLY_BLOCKS_CONFIGURE,
@@ -8,11 +8,13 @@ import {
   type RegisterReplyBlock,
 } from "@dotfiles/pi-ui/prompt-editor";
 import { samples } from "../lang/samples.ts";
+import { showImageViewer } from "./image-viewer.ts";
+import { installImageTransport } from "./shm-transport.ts";
 import { syncWidths } from "./widths.ts";
 import { confirmDelivery, hooks, ReactWidget, resetAll } from "./widget.ts";
 
 const VISUALIZE_SKILL = fileURLToPath(new URL("../../skills/visualize/SKILL.md", import.meta.url));
-const GALLERY_RENDER_HOST = "visualize-gallery-render";
+const RENDER_HOST = "visualize-render";
 
 interface GalleryDetails {
   id: string;
@@ -50,7 +52,6 @@ export default function (pi: ExtensionAPI) {
     systemPromptOptions.sections.visualize = guidance.join(" ");
   });
 
-  let galleryUI: ExtensionContext["ui"] | undefined;
   let renderGallery: (() => void) | undefined;
   let galleryPointer = new CodeBlockPointer();
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (data) => {
@@ -60,23 +61,6 @@ export default function (pi: ExtensionAPI) {
   pi.registerMessageRenderer<GalleryDetails>("visualize-widget", (message, options, theme) => {
     const details = message.details;
     if (!details) return undefined;
-    // Pi supplies the TUI to widget factories. Gallery message renderers receive only the theme.
-    if (!renderGallery) {
-      galleryUI?.setWidget(
-        GALLERY_RENDER_HOST,
-        (tui) => {
-          renderGallery = () => tui.requestRender();
-          return {
-            render: () => [],
-            invalidate() {},
-            dispose() {
-              renderGallery = undefined;
-            },
-          };
-        },
-        { placement: "belowEditor" },
-      );
-    }
     const widget = new ReactWidget(
       details.id,
       cwd,
@@ -126,7 +110,18 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     cwd = ctx.sessionManager.getCwd() || ctx.cwd;
-    galleryUI = ctx.ui;
+    ctx.ui.setWidget(RENDER_HOST, tui => {
+      renderGallery = () => tui.requestRender();
+      const disposeTransport = installImageTransport(tui);
+      return {
+        render: () => [],
+        invalidate() {},
+        dispose() {
+          disposeTransport();
+          renderGallery = undefined;
+        },
+      };
+    }, { placement: "belowEditor" });
     hooks.queued = () => {
       try {
         return !!ctx.hasPendingMessages();
@@ -136,12 +131,12 @@ export default function (pi: ExtensionAPI) {
     };
     // the note editor is pi's own multi-line editor: Enter saves, Shift+Enter adds a line, Esc cancels
     hooks.prompt = (title: string, initial: string) => ctx.ui.editor(title, initial);
+    hooks.zoom = (picture, signal) => showImageViewer(ctx.ui, picture, signal);
     hooks.toEditor = (text: string) => ctx.ui.pasteToEditor(text);
   });
-  pi.on("session_shutdown", async () => {
+  pi.on("session_shutdown", async (_event, ctx) => {
     rendersReplyBlocks = false;
-    if (renderGallery) galleryUI?.setWidget(GALLERY_RENDER_HOST, undefined);
-    galleryUI = undefined;
+    if (renderGallery) ctx.ui.setWidget(RENDER_HOST, undefined);
     galleryPointer = new CodeBlockPointer();
     resetAll(); // a pi process lives for days across /new and resume: each session's widgets must not pile up
   });

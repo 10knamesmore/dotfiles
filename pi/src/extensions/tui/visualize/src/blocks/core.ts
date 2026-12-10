@@ -403,7 +403,7 @@ export function image(el: El, width: number, path: string, ctx: Ctx): { block: B
       kind: "image",
       rect: { x: 0, y: 0, w: placed.cols, h: placed.rows },
       label: `${alt}`,
-      image: { key: placed.key, cols: placed.cols, rows: placed.rows },
+      image: placed,
     });
     const cap = p.caption ? fromRows(placed.cols, wrapText(String(p.caption), placed.cols, "text.muted")) : null;
     block = boxed(cap ? vstack([area, cap], 0, placed.cols) : area, {

@@ -34,11 +34,11 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 在[组件 spec] 修改 props、子组件或说明。运行时从 spec 创建 React 组件，并校验提交给布局的树。每个组件有一页参考，父子组件可以共用一个[用法示例]。新增组件时，在 [visualize skill] 的场景表中加入链接。在 `pi/` 下生成 [JSX 类型]和[组件参考页]：
 
 ```bash
-pnpm run generate:visualize
-pnpm run typecheck:visualize
+pnpm run build
+pnpm run typecheck
 ```
 
-[类型配置] 继承 workspace 的严格检查，仅关闭 `noUncheckedIndexedAccess`，以匹配导入代码的数组索引写法。workspace 的 `pnpm run typecheck` 包含这项检查。
+[类型配置] 继承 workspace 的严格检查，仅关闭 `noUncheckedIndexedAccess`，以匹配导入代码的数组索引写法。
 
 [visualize skill]: skills/visualize/SKILL.md
 [组件参考页]: skills/visualize/references/
