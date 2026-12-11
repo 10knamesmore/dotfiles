@@ -29,6 +29,7 @@ export const NOTEABLE = new Set([
   "Erd",
   "InfraMap",
   "SequenceDiagram",
+  "Timeline",
 ]);
 /** Components whose whole body is one item: there is nothing finer to point at. */
 export const WHOLE_ONLY = new Set(["Text", "Markdown", "Callout", "CodeBlock", "Faq", "Metric", "Image"]);

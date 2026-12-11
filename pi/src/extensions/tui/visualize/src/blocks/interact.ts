@@ -39,6 +39,9 @@ const lastColon = (id: string) => id.lastIndexOf(":");
 /** Apply a target's action. Returns true when the layout changed and the block must be rebuilt. */
 export function activate(t: Target, state: WState, env: Env): boolean {
   switch (t.kind) {
+    case "timeline":
+      t.timeline?.click?.();
+      return true;
     case "sort": {
       const sort = t.sort!;
       const current = state.tableSort[sort.table];

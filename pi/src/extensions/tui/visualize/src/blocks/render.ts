@@ -30,6 +30,7 @@ import { sequence } from "./sequence.ts";
 import { collectChoices } from "./choice.ts";
 import { decorateNotes, widgetTitle } from "./notes.ts";
 import { tableBlock, tableCsv } from "./table.ts";
+import { timeline } from "./timeline/index.ts";
 import type { Block, Ctx, Services, WState } from "./types.ts";
 import { fromRows, textCells, vstack } from "./util.ts";
 import { COPIED_LABEL } from "@dotfiles/pi-ui/action-feedback";
@@ -204,6 +205,8 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
       const g = geoMap(el, width);
       return withTips(el, g.block, g.anchors, path, ctx, width);
     }
+    case "Timeline":
+      return timeline(el, width, path, ctx);
     case "Dag": {
       const d = dagBlock(el, width, path, ctx);
       return withTips(el, d.block, d.anchors, path, ctx, width);

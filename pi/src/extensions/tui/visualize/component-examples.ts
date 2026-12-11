@@ -153,6 +153,25 @@ export const componentExamples = [
   src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAYCAIAAACKi2/DAAAATElEQVR4nO3QMREAIAwEsPrCA2KwgB7soAcJjP0hd1GQmutGGWdHqfYRQYIECQrSPiJIkCBBQQQJEiRIkCBBggSFaB8RJEiQoCCCPh6TfIVEbYbTFAAAAABJRU5ErkJggg==" />`,
   },
   {
+    components: ["Timeline"],
+    caption: "「错误归一」与「边界测试」上下对齐。点击「开发与集成」，两条轨道上从位置 1 到 3 的四个节点变为实心。",
+    jsx: `<Timeline axis="sequence"
+  tracks={[{id:"decoder",label:"解码分支"}, {id:"main",label:"主线"}]}
+  events={[
+    {id:"api",track:"main",at:0,name:"接口定稿",tags:["v1.0"],meta:"13a8df2",summary:"固定读取约定"},
+    {id:"decode",track:"decoder",at:1,name:"分块解码",tags:["feat"],meta:"6c42e17",summary:"支持增量输入"},
+    {id:"bounds",track:"decoder",at:2,name:"边界测试",tags:["test"],meta:"75d0a86",summary:"覆盖跨块字符"},
+    {id:"errors",track:"main",at:2,name:"错误归一",tags:["fix"],meta:"92b3e81",summary:"统一错误码"},
+    {id:"merge",track:"main",at:3,name:"合入解码",tags:["merge"],meta:"af8c210",summary:"启用新解码器"},
+    {id:"release",track:"main",at:4,name:"发布 1.1",tags:["v1.1"],meta:"d21c7fa",summary:"发布正式版本"},
+  ]}
+  links={[{from:"api",to:"decode"}, {from:"bounds",to:"merge"}]}
+  ranges={[
+    {label:"接口整理",from:0,to:2}, {label:"开发与集成",from:1,to:3}, {label:"发布验收",from:3,to:4},
+  ]}
+/>`,
+  },
+  {
     components: ["Dag", "DagNode"],
     jsx: `<Dag
   nodes={[

@@ -1,7 +1,44 @@
 import { SAMPLE_PNG_DATA_URI } from "../data/sample-image.ts";
-import { componentExamples } from "../../component-examples.ts";
+import { componentExamples, exampleSource } from "../../component-examples.ts";
 
 export const samples = [
+  {
+    key: "timeline-branches",
+    title: "解码分支与发布区间",
+    source: exampleSource(componentExamples.find(e => e.components.includes("Timeline"))!),
+  },
+  {
+    key: "timeline-batches",
+    title: "六轨批次追踪 · 864 个事件",
+    source: `function App() {
+  const [metric, setMetric] = React.useState("处理行数");
+  const start = Date.UTC(2026, 0, 1, 6);
+  const time = slot => start + slot * 300000;
+  const lanes = [["采集",0],["清洗",1],["事实聚合",2],["维度关联",2],["质量校验",3],["快照发布",4]];
+  const events = Array.from({length:144}, (_, i) => {
+    const group = "B" + String(i + 1).padStart(3, "0");
+    const subject = ["订单","支付","退款","运单"][i % 4];
+    const rows = 8000 + ((i + 1) * 173) % 7001;
+    const duplicates = i === 72 ? 3 : 0;
+    return lanes.map(([track, lag]) => {
+      const value = lag === 4 ? rows - duplicates : rows;
+      return {
+        id: group + ":" + track, track, at: time(i + lag), name: subject + track, group, value,
+        tags: [i >= 70 && i <= 75 ? "补录" : "实时"], meta: group,
+        summary: lag === 3 && duplicates ? "去重 3 行" : value + " 行",
+      };
+    });
+  }).flat();
+  const scale = metric === "处理行数" ? {metric:"sum", unit:"行", thresholds:[10000,12000,14000]} : {metric:"count"};
+  return <Stack gap="none">
+    <RadioGroup label="总览点高" options={["处理行数","事件数"]} value={metric} onChange={setMetric} />
+    <Timeline title="数仓批次 · 06:00–18:15 UTC" axis="time" view="both"
+      overview={{...scale, categories:[{tag:"补录",color:"warning"}, {tag:"实时",color:"accent"}]}}
+      tracks={lanes.map(([id]) => ({id,label:id}))} events={events}
+      ranges={[{label:"历史补录",from:time(70),to:time(75)}, {label:"抽检窗口",from:time(73),to:time(78),track:"质量校验"}]} />
+  </Stack>;
+}`,
+  },
   {
     key: "theme",
     title: "图表和文字共享颜色",

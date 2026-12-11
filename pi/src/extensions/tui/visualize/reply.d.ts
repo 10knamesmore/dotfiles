@@ -156,6 +156,18 @@ interface ImageProps {
 }
 declare function Image(props: ImageProps): React.ReactElement;
 
+interface TimelineProps {
+  axis: "sequence" | "time";
+  view?: "overview" | "detail" | "both";
+  overview?: { metric?: "count" | "sum"; unit?: string; thresholds?: Array<number>; categories?: Array<{ tag: string; color: string }> };
+  tracks: Array<{ id: string; label: string }>;
+  events: Array<{ id: string; track: string; at: number; name: string; tags?: Array<string>; meta?: string; summary?: string; group?: string; value?: number }>;
+  links?: Array<{ from: string; to: string }>;
+  ranges?: Array<{ label: string; from: number; to: number; track?: string }>;
+  title?: string;
+}
+declare function Timeline(props: TimelineProps): React.ReactElement;
+
 interface DagNodeProps {
   id: string;
   label: string;

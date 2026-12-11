@@ -2,6 +2,7 @@ import type { Cell, Rect } from "../diagram/canvas.ts";
 import type { El } from "../lang/library.ts";
 import type { Answers, Choice } from "./choice.ts";
 import type { TableSort } from "./table.ts";
+import type { TimelineState } from "./timeline/model.ts";
 
 export interface Tip {
   hint?: string;
@@ -30,6 +31,7 @@ export type TargetKind =
   | "change"
   | "slider"
   | "node"
+  | "timeline"
   | "copy"
   | "tip"
   | "image"
@@ -73,6 +75,7 @@ export interface Target {
   rect: Rect;
   label: string;
   tip?: Tip;
+  timeline?: { click?(): void; drag?(deltaColumns: number): void };
   /** text sent to the assistant when activated */
   send?: string;
   openUrl?: string;
@@ -107,6 +110,7 @@ export interface Block {
 }
 
 export interface WState {
+  timelines: Map<string, TimelineState>;
   tableSort: Record<string, TableSort>;
   delivery: Record<string, "sending" | "queued" | "sent" | "failed">;
   tab: Record<string, number>;
@@ -128,6 +132,7 @@ export interface WState {
 }
 
 export const newState = (): WState => ({
+  timelines: new Map(),
   tableSort: {},
   delivery: {},
   tab: {},

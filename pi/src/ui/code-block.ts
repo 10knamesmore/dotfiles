@@ -121,7 +121,7 @@ interface FrameOptions<T extends CodeBlockTarget> {
     clickable(target: T): boolean;
     activate(target: T, shift: boolean): void;
     /** Called on press and captured horizontal motion. Return true to capture this track. */
-    drag?(target: T, fraction: number): boolean;
+    drag?(target: T, fraction: number, pressed: T, deltaColumns: number): boolean;
     viewChanged(): void;
     viewNotice?(): string | undefined;
   };
@@ -196,7 +196,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private copyAttempt = 0;
   private hovered: string | null = null;
   private hoverCell?: { x: number; y: number };
-  private dragTarget?: { id: string; x: number };
+  private dragTarget?: { pressed: T; startX: number; x: number };
   private width: number | undefined;
   private body: CodeBlockBody<T> | undefined;
   private bodyTop = 0;
@@ -384,11 +384,12 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       const drag = (t: T) => {
         const offset = event.x - bodyInset(this.width!) - t.rect.x;
         const fraction = Math.max(0, Math.min(1, offset / Math.max(1, t.rect.w - 1)));
-        return this.options.interaction?.drag?.(t, fraction);
+        const capture = this.dragTarget;
+        return this.options.interaction?.drag?.(t, fraction, capture?.pressed ?? t, capture ? event.x - capture.startX : 0);
       };
       if (event.type === "press" || event.type === "move") this.dragTarget = undefined;
       if (this.dragTarget && (event.type === "drag" || event.type === "release" || event.type === "click")) {
-        const captured = this.bodyTargets.find(t => t.id === this.dragTarget!.id);
+        const captured = this.bodyTargets.find(t => t.id === this.dragTarget!.pressed.id);
         if (captured && event.x !== this.dragTarget.x && event.type !== "click") {
           this.dragTarget.x = event.x;
           drag(captured);
@@ -410,7 +411,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       if (event.button !== "left" || !this.clickable(target)) return undefined;
       if (event.type === "press") {
         if (!isControl(target) && drag(target)) {
-          this.dragTarget = { id: target.id, x: event.x };
+          this.dragTarget = { pressed: target, startX: event.x, x: event.x };
           return { handled: true, capture: true, render: true };
         }
         return { handled: true, render: false };

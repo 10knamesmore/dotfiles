@@ -86,8 +86,10 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("visualize-gallery", {
     description:
       "Render React TUI examples. Select by prefix (counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
-    handler: async (_args, _ctx) => {
-      for (const s of samples) draw(s.source, s.title);
+    handler: async (args, ctx) => {
+      const matches = samples.filter(s => s.key.startsWith(args.trim()));
+      if (!matches.length) ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");
+      for (const s of matches) draw(s.source, s.title);
     },
   });
 

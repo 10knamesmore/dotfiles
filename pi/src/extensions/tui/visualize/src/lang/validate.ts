@@ -63,9 +63,18 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           if (!t.enum.includes(value)) bad(t.enum.join(" | "));
           return value;
         }
+        if ("fields" in t) {
+          if (value === null || typeof value !== "object" || Array.isArray(value)) bad("an object");
+          const record: Record<string, unknown> = {};
+          for (const field of t.fields) {
+            if (value[field.name] == null && field.opt) continue;
+            record[field.name] = check(field.t, value[field.name], `${prop}.${field.name}`, field.max);
+          }
+          return record;
+        }
         if (!Array.isArray(value) || value.length < (t.min ?? 0) || value.length > (t.max ?? LIMITS.elements))
           bad(`an array of ${t.min ?? 0}–${t.max ?? LIMITS.elements} items`);
-        const items = value.map((item: unknown) => check(t.arr, item, prop));
+        const items = value.map((item: unknown, i: number) => check(t.arr, item, `${prop}[${i}]`));
         if (typeof t.arr !== "object" || !("comp" in t.arr)) return items;
         const helpers = items.filter((item: El) => {
           if (item.type === ERROR_ELEMENT && el.type !== "Row") {
@@ -157,6 +166,38 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     }
     const dupes = (xs: string[]) => xs.filter((x, i) => xs.indexOf(x) !== i);
     switch (el.type) {
+      case "Timeline": {
+        const tracks = new Set<string>(), events = new Set<string>();
+        const { metric, thresholds, categories = [] } = pr.overview ?? {};
+        if (thresholds?.some((n: number, i: number) => !Number.isFinite(n) || n <= (i ? thresholds[i - 1] : 0)))
+          err("overview.thresholds must contain three strictly increasing positive numbers");
+        const tags = new Set<string>();
+        for (const { tag } of categories) {
+          if (!tag.trim() || tags.has(tag)) err(`empty or duplicate overview category tag "${tag}"`);
+          tags.add(tag);
+        }
+        for (const { id } of pr.tracks) {
+          if (!id || tracks.has(id)) err(`empty or duplicate track id "${id}"`);
+          tracks.add(id);
+        }
+        const position = (n: number) => Number.isFinite(n) &&
+          (pr.axis !== "time" || (Number.isSafeInteger(n) && Math.abs(n) <= 8.64e15));
+        for (const { id, track, at, value } of pr.events) {
+          if (!id || events.has(id)) err(`empty or duplicate event id "${id}"`);
+          events.add(id);
+          if (!tracks.has(track)) err(`event "${id}" refers to unknown track "${track}"`);
+          if (!position(at)) err(`invalid ${pr.axis} position for event "${id}"`);
+          if ((metric === "sum" || value !== undefined) && (!Number.isFinite(value) || value < 0))
+            err(`event "${id}" needs a finite, non-negative value`);
+        }
+        for (const { from, to } of pr.links ?? [])
+          if (!events.has(from) || !events.has(to)) err(`unknown endpoint in link "${from}" → "${to}"`);
+        for (const { label, track, from, to } of pr.ranges ?? []) {
+          if (track !== undefined && !tracks.has(track)) err(`range "${label}" refers to unknown track "${track}"`);
+          if (!position(from) || !position(to) || from > to) err(`invalid interval for range "${label}"`);
+        }
+        break;
+      }
       case "RadioGroup":
         if (new Set(pr.options).size !== pr.options.length) err("options must be unique");
         if (!pr.options.includes(pr.value)) err("value must be one of the options");

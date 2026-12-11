@@ -20,7 +20,7 @@ export interface WireSpec {
 }
 
 const BIT = [1, 2, 4, 8]; // N E S W
-const GLYPH: Record<number, string> = {
+export const wireGlyphs: Record<number, string> = {
   0: " ",
   1: "│",
   2: "─",
@@ -88,7 +88,7 @@ export function drawWires(c: Canvas, wires: WireSpec[], reserved?: (x: number, y
         const zc = c.getCh(x, y);
         m |= zc === "│" ? 5 : zc === "─" ? 10 : 0;
       }
-      let g = GLYPH[m];
+      let g = wireGlyphs[m];
       if (dashN[k] > 0 && solidN[k] === 0) {
         if (m === 5 || m === 1 || m === 4) g = "┆";
         else if (m === 10 || m === 2 || m === 8) g = "┄";

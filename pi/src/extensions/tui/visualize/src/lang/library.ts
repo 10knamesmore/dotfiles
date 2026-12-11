@@ -11,6 +11,7 @@ export type T =
   | "colors"
   | "inline"
   | { enum: readonly string[] }
+  | { fields: readonly Param[] }
   | { arr: T; min?: number; max?: number }
   | { comp: readonly string[] };
 
@@ -240,6 +241,29 @@ export const SPECS: CompSpec[] = [
     name: "Image",
     params: [p("src", S, false, LIMITS.src), p("alt", S, true), p("caption", S, true), p("tooltips", tips, true)],
     desc: "将 `src` 换成已有截图的路径或 base64 data URI，支持 PNG、JPEG、GIF、WebP。支持 Kitty graphics protocol 时显示图片，否则显示带文件信息的边框。本地文件的完整路径在下方折行显示。在 fullscreen 模式中点击图片打开大图：滚轮在指针处缩放，按住左键拖动平移；点 `Fit` 看全图，点 `Close` 返回。也可用 `+` / `-`、方向键和 `Esc` 操作。有 Tooltip 详情时用 Shift+点击展开。",
+  },
+  {
+    name: "Timeline",
+    params: [
+      p("axis", e("sequence", "time")),
+      p("view", e("overview", "detail", "both"), true),
+      p("overview", { fields: [
+        p("metric", e("count", "sum"), true), p("unit", S, true),
+        p("thresholds", { arr: "number", min: 3, max: 3 }, true),
+        p("categories", { arr: { fields: [p("tag", S), p("color", "color")] } }, true),
+      ] }, true),
+      p("tracks", { arr: { fields: [p("id", S), p("label", S)] }, min: 1, max: 32 }),
+      p("events", { arr: { fields: [
+        p("id", S), p("track", S), p("at", "number"), p("name", S),
+        p("tags", strs, true), p("meta", S, true), p("summary", S, true), p("group", S, true), p("value", "number", true),
+      ] }, min: 1, max: 20000 }),
+      p("links", { arr: { fields: [p("from", S), p("to", S)] }, max: 20000 }, true),
+      p("ranges", { arr: { fields: [
+        p("label", S), p("from", "number"), p("to", "number"), p("track", S, true),
+      ] } }, true),
+      p("title", S, true),
+    ],
+    desc: "多条轨道共用横轴。`sequence` 按 `at` 从小到大等距排列不同位置；`time` 按 Unix 毫秒的实际间隔定位，刻度使用 UTC。`links` 的 `from` 和 `to` 引用事件 ID。`ranges` 使用与 `at` 相同的坐标，包含两端；省略 `track` 的范围覆盖所有轨道。`╰`、`╯` 标出真实端点，`‹`、`›` 表示范围延续到视窗外。\n\n省略 `view` 时，标签能排下就显示详图，拥挤时增加 Braille 总览。也可指定 `overview` 只看总览、`detail` 只看详图，或 `both` 联动显示。点击总览定位，横拖选区，拖动视窗括线平移。\n\n总览默认按每轨、每半字符统计事件数。要看业务量，给每个事件提供非负数值 `value`，例如处理行数，再传入 `overview={{ metric: \"sum\", unit: \"行\", thresholds: [10000, 12000, 14000] }}`。零值留空，正值至少画一个点；三个递增的正阈值是第 2、3、4 个点的下限，默认 `[2, 4, 8]`。悬停显示整格两个半字符的合计及单位。\n\n`overview.categories` 按事件的 `tags` 着色。例如 `[{ tag: \"补录\", color: \"warning\" }, { tag: \"实时\", color: \"accent\" }]` 会在两类事件共占一格时使用排在前面的补录色。图例按声明顺序列出类别；悬停可读出该格采用的类别。\n\n详图按需用两层排列标签，仍有重叠时用 `‹`、`›` 翻页。点击事件或其标签可高亮同 `group` 的事件；点击段名或括线高亮范围内的事件。",
   },
   {
     name: "DagNode",

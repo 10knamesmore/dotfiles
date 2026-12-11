@@ -13,6 +13,7 @@ function typeOf(t: T, forDocs = false): string {
   if ("callback" in t) return t.callback === "void" ? "() => void" : `(value: ${t.callback}) => void`;
   if ("enum" in t) return t.enum.map((s) => JSON.stringify(s)).join(" | ");
   if ("arr" in t) return `Array<${typeOf(t.arr, forDocs)}>`;
+  if ("fields" in t) return `{ ${t.fields.map(p => `${p.name}${p.opt ? "?" : ""}: ${typeOf(p.t, forDocs)}`).join("; ")} }`;
   if (forDocs) return t.comp.join(" | ");
   return t.comp.map((name) => `React.ReactElement<${name}Props, typeof ${name}>`).join(" | ");
 }

@@ -90,6 +90,7 @@ JSX
 | 查具体值、比较数量、看单项指标 | [Table] 可以排序、查看单元格和复制 CSV；[BarChart] 比较同单位的数量；[Metric] 显示一个数值及其变化。 |
 | 趋势、构成、多维差异 | [LineChart] 比较各条趋势；[AreaChart] 堆叠可相加的量；[PieChart] 表示同一个整体的构成；[RadarChart] 对照同尺度的多个指标。折线、面积和雷达图用 [Series] 传入每组数据。 |
 | 步骤依赖、并行、汇合 | [Dag] 每个步骤占一个节点框，从框上分出的箭头通向依赖这一步的后续步骤。边连接 [DagNode] 的 ID；节点状态可标出失败或等待的位置。 |
+| 哪些事件同时发生、某个范围覆盖哪些节点 | [Timeline] 让多条轨道共用时间轴或顺序轴。点线详图展示名称、tag、标识和摘要；密集数据用 Braille 总览拖选视窗。同一批次用同一个 `group`。 |
 | 一次调用里谁先做什么 | [SequenceDiagram] 每个 [SeqParticipant] 占一列，沿列从上往下读。[SeqMessage] 用箭头表示调用与返回；[SeqGroup] 给条件或循环加框；[SeqNote] 解释某一步。 |
 | 部署在哪里、服务如何连接 | [InfraMap] 用 [InfraZone] 分区、[InfraNode] 表示服务、[InfraLink] 连接两端；需要真实经纬度时用 [GeoMap] 和 [GeoPoint]。 |
 | 哪些记录相关，一条对应几条 | [Erd] 用 [Entity] 列字段、[Relation] 标明关系的方向与基数。 |
@@ -146,6 +147,7 @@ JSX
 [Stack]: references/Stack.md
 [TabItem]: references/TabItem.md
 [Table]: references/Table.md
+[Timeline]: references/Timeline.md
 [Tabs]: references/Tabs.md
 [Text]: references/Text.md
 [Tooltip]: references/Tooltip.md

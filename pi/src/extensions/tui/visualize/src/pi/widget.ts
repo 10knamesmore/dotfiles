@@ -157,7 +157,13 @@ function getEntry(
       interaction: {
         enabled: (target) => isLive(target, e.state.noteMode),
         clickable: (target) => isClickable(target, e.state),
-        drag: (target, fraction) => {
+        drag: (target, fraction, pressed, delta) => {
+          if (pressed.timeline?.drag) {
+            pressed.timeline.drag(delta);
+            e.version++;
+            requestRender(e);
+            return true;
+          }
           const slider = target.slider;
           if (!slider || !e.app || e.width === undefined) return false;
           const value = sliderValue(slider, fraction);
