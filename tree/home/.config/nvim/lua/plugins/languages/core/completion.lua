@@ -4,7 +4,7 @@ return {
   -- LSP 初始化前注册补全 capabilities，包含 rustaceanvim 启动的 rust-analyzer。
   lazy = false,
   version = "1.*",
-  dependencies = { "xzbdmw/colorful-menu.nvim", opts = {} },
+  dependencies = { "completion-signature" },
 
   ---@module 'blink.cmp'
   ---@type blink.cmp.Config
@@ -37,7 +37,10 @@ return {
       list = {
         selection = {
           preselect = true, -- 自动预选第一项
-          auto_insert = true, -- 自动插入选中的补全项
+          auto_insert = function(ctx)
+            -- 预览会改写正文，类型提示随之变化时会移动候选框。
+            return not vim.lsp.inlay_hint.is_enabled({ bufnr = ctx.bufnr })
+          end,
         },
       },
 
@@ -45,21 +48,30 @@ return {
         auto_show = true, -- 自动显示补全菜单
         winblend = 5,
         draw = {
+          align_to = "signature",
+          cursorline_priority = 0,
           columns = {
-            -- 第一列：图标 + label + 描述，紧凑排布
-            { "kind_icon", "label", "label_description", gap = 1 },
-            -- 第二列：补全项的类型（如函数、变量等）
+            { "kind_icon" },
+            { "signature", "import_hint", overlap_components = true },
             { "kind" },
-            -- 第三列：补全来源（如 lsp, buffer）
-            { "source_name" },
           },
           components = {
-            label = {
+            signature = {
+              width = { fill = true },
               text = function(ctx)
-                return require("colorful-menu").blink_components_text(ctx)
+                -- 给图标、kind 和窗口边框留出空间。
+                return require("completion_signature").text(ctx, math.max(1, math.min(120, vim.o.columns - 22)))
               end,
               highlight = function(ctx)
-                return require("colorful-menu").blink_components_highlight(ctx)
+                return require("completion_signature").highlight(ctx)
+              end,
+            },
+            import_hint = {
+              text = function(ctx)
+                return require("completion_signature").import_text(ctx)
+              end,
+              highlight = function(ctx)
+                return require("completion_signature").import_highlight(ctx)
               end,
             },
 
@@ -69,7 +81,7 @@ return {
                 if ctx.item.client_name then
                   local client_name = ctx.item.client_name
                   if client_name == "rust-analyzer" then
-                    return "Rust"
+                    return "RA"
                   end
 
                   return client_name
@@ -83,7 +95,7 @@ return {
         },
         border = "rounded",
         scrollbar = false,
-        max_height = 15, -- 最大高度为 15 行
+        max_height = 20,
       },
 
       documentation = {
