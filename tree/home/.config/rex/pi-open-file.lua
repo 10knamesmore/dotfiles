@@ -105,7 +105,7 @@ rex.action {
       focus = true,
       layout = rex.layout.block {
         flavor = terminal .. ".shell",
-        options = { cwd = args.cwd, command = command },
+        options = { cwd = args.cwd, command = command, path_prepend = { os.getenv "HOME" .. "/.local/bin" } },
       },
     }
     if not split then

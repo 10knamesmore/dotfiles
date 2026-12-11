@@ -55,40 +55,40 @@ static NSData *runRex(NSURL *executable, NSArray<NSString *> *arguments, NSStrin
     return nil;
 }
 
-static NSArray<NSDictionary *> *rexList(NSURL *executable, NSArray<NSString *> *arguments, NSString *key) {
-    NSData *data = runRex(executable, arguments, NULL);
+static NSDictionary *rexInfo(NSURL *executable, NSArray<NSString *> *arguments, NSString **failure) {
+    NSData *data = runRex(executable, arguments, failure);
     if (!data) return nil;
     NSDictionary *result = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-    NSArray *entries = [result isKindOfClass:NSDictionary.class] ? result[key] : nil;
-    return [entries isKindOfClass:NSArray.class] ? entries : nil;
+    if ([result isKindOfClass:NSDictionary.class]) return result;
+    *failure = @"Rex returned invalid host information.";
+    return nil;
 }
 
-static BOOL hasBlock(NSURL *executable, NSArray<NSString *> *server, NSString *blockID) {
-    NSArray *arguments = [server arrayByAddingObjectsFromArray:
-        @[@"block", @"inspect", @"-s", blockID, blockID, @"--json"]];
-    return runRex(executable, arguments, NULL) != nil;
-}
-
-static NSArray<NSString *> *serverArguments(NSURL *executable, NSString *blockID) {
-    if (hasBlock(executable, @[], blockID)) return @[];
-
-    NSArray *hosts = rexList(executable, @[@"hosts", @"list", @"--json"], @"hosts");
-    for (NSDictionary *entry in hosts) {
-        NSArray<NSString *> *server = @[@"-S", entry[@"host"][@"label"]];
-        if (hasBlock(executable, server, blockID)) return server;
+static NSArray<NSString *> *serverForEndpoint(NSURL *executable, NSString *endpoint, NSString **failure) {
+    NSDictionary *hosts = rexInfo(executable, @[@"hosts", @"list", @"--json"], failure);
+    if (!hosts) return nil;
+    for (NSDictionary *entry in hosts[@"hosts"]) {
+        NSDictionary *host = entry[@"host"];
+        if ([host[@"endpoints"] containsObject:endpoint]) return @[@"-S", host[@"label"]];
     }
+
+    NSDictionary *local = rexInfo(executable, @[@"whoami", @"--json"], failure);
+    if (!local) return nil;
+    if ([endpoint isEqual:local[@"tailscale"][@"https"][@"url"]]) return @[];
+    *failure = [NSString stringWithFormat:@"No configured Rex host matches %@.", endpoint];
     return nil;
 }
 
 static NSString *openFileLink(NSURL *url) {
     NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
     NSArray<NSURLQueryItem *> *items = parts.queryItems;
+    NSString *endpoint = queryValue(items, @"endpoint");
     NSString *block = queryValue(items, @"block");
     NSString *directory = queryValue(items, @"cwd");
     NSString *path = queryValue(items, @"path");
     NSString *line = queryValue(items, @"line");
     if (![parts.scheme isEqualToString:@"pi-rex-file"] || ![parts.host isEqualToString:@"open"] ||
-        !validID(block, @"block:") ||
+        !endpoint.length || !validID(block, @"block:") ||
         !absolutePath(directory) || !absolutePath(path)) {
         return @"Invalid Pi file link.";
     }
@@ -99,8 +99,9 @@ static NSString *openFileLink(NSURL *url) {
 
     NSURL *executable = rexExecutable();
     if (!executable) return @"The Rex command-line tool could not be found.";
-    NSArray<NSString *> *server = serverArguments(executable, block);
-    if (!server) return @"The source Rex pane could not be found on this Mac or its configured hosts.";
+    NSString *failure;
+    NSArray<NSString *> *server = serverForEndpoint(executable, endpoint, &failure);
+    if (!server) return failure.length ? failure : @"Rex could not resolve the source host.";
 
     NSMutableDictionary *target = [@{@"cwd": directory, @"path": path} mutableCopy];
     if (line) target[@"line"] = @(line.intValue);
@@ -108,7 +109,6 @@ static NSString *openFileLink(NSURL *url) {
     NSString *args = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     NSArray<NSString *> *command = [server arrayByAddingObjectsFromArray:
         @[@"do", @"-s", block, @"-b", block, @"pi_open_file", @"--args", args]];
-    NSString *failure;
     if (!runRex(executable, command, &failure)) {
         return failure.length ? failure : @"Rex could not open the file in Neovim.";
     }

@@ -1,8 +1,7 @@
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Terminal } from "@earendil-works/pi-tui";
-import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const hyperlinkStart = /(\x1b\]8;[^\x00-\x1f;]*;)([^\x00-\x1f]+)(\x1b\\|\x07)/g;
 const lineFragment = /#[Ll]([1-9][0-9]*)$/u;
@@ -27,18 +26,22 @@ function fileTarget(href: string, cwd: string): { path: string; line?: string } 
   }
 }
 
-export function installRexFileLinks(terminal: Terminal, cwd: () => string): (() => void) | undefined {
+export async function createRexFileLinkTransform(pi: ExtensionAPI, cwd: () => string) {
   const { TERM_PROGRAM: term, REX_BLOCK: block } = process.env;
   if (term !== "rex" || !block) return;
 
-  return transformTerminalOutput(terminal, data =>
+  const result = await pi.exec("rex", ["whoami", "--json"]);
+  if (result.code !== 0) throw new Error(result.stderr.trim() || "rex whoami failed");
+  const endpoint: unknown = JSON.parse(result.stdout).tailscale?.https?.url;
+  if (typeof endpoint !== "string" || !endpoint) throw new Error("Rex has no Tailscale HTTPS endpoint");
+
+  return (data: string) =>
     data.replace(hyperlinkStart, (sequence: string, prefix: string, href: string, end: string) => {
       const directory = cwd();
       const target = fileTarget(href, directory);
       if (!target) return sequence;
-      const params = new URLSearchParams({ block, cwd: directory, path: target.path });
+      const params = new URLSearchParams({ endpoint, block, cwd: directory, path: target.path });
       if (target.line) params.set("line", target.line);
       return `${prefix}pi-rex-file://open?${params.toString().replaceAll("+", "%20")}${end}`;
-    }),
-  );
+    });
 }
