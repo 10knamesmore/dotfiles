@@ -1,8 +1,4 @@
-import {
-  parseColor,
-  truncateToWidth,
-  type TuiMouseEvent,
-} from "@earendil-works/pi-tui";
+import { parseColor, truncateToWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { copyToClipboard, type Theme } from "@earendil-works/pi-coding-agent";
 import { ACTION_STYLES, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
 import { CodeBlockFrame, type CodeBlockBody, type CodeBlockBodyAppearance } from "@dotfiles/pi-ui/code-block";
@@ -29,7 +25,7 @@ const sgr = (open: string, close: string) => (s: string) => `\x1b[${open}m${s}\x
 
 export function themePalette(theme: any) {
   const f = (token: string) => (s: string) => theme.fg(token, s);
-  const concrete = (value: string) => value.startsWith("#") ? parseColor(value) : theme.colors[value];
+  const concrete = (value: string) => (value.startsWith("#") ? parseColor(value) : theme.colors[value]);
   return createPalette({
     action: (appearance) => (text) => theme.style(text, ACTION_STYLES[appearance]),
     good: f("success"),
@@ -52,10 +48,11 @@ export function themePalette(theme: any) {
     fn: f("syntaxFunction"),
     type: f("syntaxType"),
     link: f("mdLink"),
-    color: (fg, bg) => (s) => theme.style(s, {
-      fg: fg.startsWith("#") ? concrete(fg) : fg,
-      bg: bg ? concrete(bg) : undefined,
-    }),
+    color: (fg, bg) => (s) =>
+      theme.style(s, {
+        fg: fg.startsWith("#") ? concrete(fg) : fg,
+        bg: bg ? concrete(bg) : undefined,
+      }),
     bubble: (s) => theme.bg("selectedBg", theme.fg("text", s)),
   });
 }
@@ -157,13 +154,7 @@ function getEntry(
       interaction: {
         enabled: (target) => isLive(target, e.state.noteMode),
         clickable: (target) => isClickable(target, e.state),
-        drag: (target, fraction, pressed, delta) => {
-          if (pressed.timeline?.drag) {
-            pressed.timeline.drag(delta);
-            e.version++;
-            requestRender(e);
-            return true;
-          }
+        drag: (target, fraction) => {
           const slider = target.slider;
           if (!slider || !e.app || e.width === undefined) return false;
           const value = sliderValue(slider, fraction);
@@ -534,7 +525,8 @@ function perform(id: string, e: Entry, t: Target, shift: boolean): void {
         const dialog = new AbortController();
         e.dialog = dialog;
         e.frame.clearHover();
-        void hooks.zoom(picture, dialog.signal)
+        void hooks
+          .zoom(picture, dialog.signal)
           .catch((error: unknown) => {
             if (dialog.signal.aborted) return;
             setNotice(id, `Could not open image: ${error instanceof Error ? error.message : error}`, "error");
@@ -703,7 +695,10 @@ function draw(
     cells.forEach((c, i) => {
       if (i < rows[chipT.rect.y].length) rows[chipT.rect.y][i] = c;
     });
-  } else if (text.length) rows.push(padRow(text, Math.min(width, text.length)));
+  } else {
+    // Without a notes row, keep a line for hover hints even while the pointer is away.
+    rows.push(padRow(text, Math.min(width, text.length)));
+  }
 
   const th = e.theme;
   const palette = (e.palette ??= themePalette(th));
