@@ -17,6 +17,7 @@ from . import _native
 from .accessibility import AX, optional
 from .input import Target
 from .menus import Menu
+from .yabai import YabaiWindow
 
 Bounds = tuple[float, float, float, float]
 
@@ -167,21 +168,63 @@ class Window:
     def _current(self):
         return self._check(visible=True)["bounds"]
 
+    def _focused(self):
+        if _native.frontmost() != self.pid:
+            return False
+        focus = optional(self.app._ax(), "AXFocusedWindow")
+        return focus is not None and focus.same(self._ax())
+
+    def _ax_frame(self):
+        root = self._ax()
+        pos, size = root.get("AXPosition"), root.get("AXSize")
+        if pos is None or size is None:
+            return None
+        return (*pos, *size)
+
     def _check_frame(self, bounds):
         # Stage Manager can report a small on-screen thumbnail for a full-sized
         # AX window. Its pixels cannot be used as local input or restoration points.
         try:
-            window = self._ax()
-            pos, size = window.get("AXPosition"), window.get("AXSize")
+            frame = self._ax_frame()
         except (NotImplementedError, PermissionError, LookupError):
             return
-        if pos is None or size is None:
+        if frame is None:
             return
-        frame = (*pos, *size)
         if any(abs(a - b) > 1 for a, b in zip(frame, bounds, strict=True)):
             raise RuntimeError(
                 "Quartz and AX window frames differ; check Stage Manager or wait for the window to settle"
             )
+
+    def _settled(self, display=None):
+        # Focus can arrive before Stage Manager finishes expanding the thumbnail.
+        deadline = monotonic() + 3
+        previous = None
+        while True:
+            current = self.refresh()
+            bounds = current.bounds
+            frame = self._ax_frame()
+            if frame is None:
+                raise RuntimeError("cannot verify the AX window frame")
+            if (
+                current.onscreen
+                and (display is None or _inside(bounds, display))
+                and all(abs(a - b) <= 1 for a, b in zip(frame, bounds, strict=True))
+            ):
+                if bounds == previous:
+                    return current
+                previous = bounds
+            else:
+                previous = None
+            if monotonic() >= deadline:
+                if display and not _inside(bounds, display):
+                    raise TimeoutError(
+                        f"window {self.id} stayed outside the virtual display at {bounds}; "
+                        "check whether a tiling window manager controls it"
+                    )
+                raise TimeoutError(
+                    f"window {self.id} did not settle: Quartz={bounds}, AX={frame}"
+                )
+            sleep(0.15)
 
     def refresh(self):
         info = self._check()
@@ -225,10 +268,12 @@ class Window:
             raise ValueError("point outside target window")
         return (left + x, top + y), (x, y)
 
-    def _set(self, name, value):
+    def _set(self, name, value, *, check=None):
         root = self._ax()
         if not root.writable(name):
             raise NotImplementedError(f"{name} is read-only on window {self.id}")
+        if check is not None:
+            check()
         root.set(name, value)
 
     def move(self, x, y):
@@ -293,10 +338,19 @@ def _inside(bounds, display):
     return left <= x and top <= y and x + w <= left + width and y + h <= top + height
 
 
+@dataclass
+class _Placement:
+    original: Bounds
+    yabai: YabaiWindow | None
+    moving: bool = False
+    last: Bounds | None = None
+
+
 class VirtualDisplay(Display):
     def __init__(self, session, size):
         self._native = _native.VirtualDisplay(*size)
         self._placed = {}
+        self._pending = None
         try:
             row = next(d for d in _native.displays() if d["id"] == self._native.id)
             super().__init__(session, **row)
@@ -316,7 +370,10 @@ class VirtualDisplay(Display):
             raise ReferenceError("virtual display was closed")
         return super()._current()
 
-    def place(self, window):
+    def place(self, window, *, yabai_float=False):
+        return self._place(window, None, yabai_float)
+
+    def _place(self, window, check, yabai_float):
         if window._session is not self._session:
             raise ValueError("window belongs to another session")
         display = self._current()
@@ -327,21 +384,41 @@ class VirtualDisplay(Display):
             raise ValueError("leave full screen before moving this window")
         if window in self._placed:
             raise ValueError("window is already managed by this display")
+        placement = _Placement(original, YabaiWindow(window) if yabai_float else None)
+
+        def before_write():
+            if check is not None:
+                check()
+            placement.moving = True
+
         try:
+            self._pending = window, placement
+            if placement.yabai:
+                placement.yabai.detach(check)
             w, h = original[2:]
             if w > width or h > height - 40:
-                window.resize(min(w, width), min(h, height - 40))
-            window.move(x, y + 36)
-            result = _wait(
-                window.refresh,
-                lambda v: _inside(v.bounds, display),
-                1,
-                "window did not fit on virtual display",
-            )
+                window._set(
+                    "AXSize", (min(w, width), min(h, height - 40)), check=before_write
+                )
+            window._set("AXPosition", (x, y + 36), check=before_write)
+            if check is not None:
+                result = window._settled(display)
+            else:
+                result = _wait(
+                    window.refresh,
+                    lambda v: _inside(v.bounds, display),
+                    1,
+                    "window did not fit on virtual display",
+                )
+            placement.last = result.bounds
+            self._placed[window] = placement
+            self._pending = None
         except BaseException:
-            self._restore(window, original)
+            # On revoke, Session.close detaches the grant before restoring geometry.
+            if self._pending and self._session.status == "active":
+                self._pending = None
+                self._restore(window, placement)
             raise
-        self._placed[window] = original, result.bounds
         return result
 
     def launch(self, path_or_bundle, *, timeout=5):
@@ -367,7 +444,15 @@ class VirtualDisplay(Display):
             sleep(0.12)
         raise TimeoutError("no stable new window; select an existing one explicitly")
 
-    def _restore(self, window, original):
+    def _restore(self, window, placement):
+        if placement.last is not None and window._current() != placement.last:
+            return
+        if placement.moving:
+            self._restore_frame(window, placement.original)
+        if placement.yabai:
+            placement.yabai.restore()
+
+    def _restore_frame(self, window, original):
         x, y, w, h = original
         if window._current()[:2] != (x, y):
             window.move(x, y)
@@ -384,13 +469,16 @@ class VirtualDisplay(Display):
         if self._native is None:
             return
         errors = []
-        for window, (original, last) in reversed(self._placed.items()):
+        if self._pending:
+            window, placement = self._pending
+            self._placed[window] = placement
+            self._pending = None
+        for window, placement in reversed(self._placed.items()):
             try:
-                if window._current() == last:
-                    self._restore(window, original)
+                self._restore(window, placement)
             except (ReferenceError, ProcessLookupError):
                 continue
-            except (RuntimeError, OSError, ValueError, LookupError) as exc:
+            except (RuntimeError, OSError, ValueError, LookupError, TypeError) as exc:
                 errors.append(exc)
         try:
             self._native.close()
@@ -514,8 +602,7 @@ class Session:
         self._virtual = VirtualDisplay(self, size)
         return self._virtual
 
-    @contextmanager
-    def foreground(self, window, *, timeout=45):
+    def _check_request(self, window, timeout):
         self._check()
         if window._session is not self or self._foreground or self._held:
             raise RuntimeError(
@@ -524,16 +611,19 @@ class Session:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
         window._ax()
+
+    @contextmanager
+    def _grant(self, window, timeout, return_to=None):
+        self._check_request(window, timeout)
         panel = Path(sys.prefix) / "pi-control/release/pi-control"
         label = window.app.name or f"PID {window.pid}"
-        route = _native.Route(window.pid, window.id, (panel, label))
+        back = (return_to.app.name or f"PID {return_to.pid}") if return_to else None
+        route = _native.Route(window.pid, window.id, (panel, label, back))
         self._foreground = Target(window, route, True)
         try:
             route.wait(timeout)
             window._ax()
             route.check()
-            _native.activate(window.pid, window.id, route.check)
-            self._foreground.check()
             yield self._foreground
         finally:
             if route.revoked:
@@ -541,6 +631,77 @@ class Session:
             else:
                 self._foreground = self._held = None
                 route.close()
+
+    @contextmanager
+    def foreground(self, window, *, timeout=45):
+        with self._grant(window, timeout) as control:
+            _native.activate(window.pid, window.id, control._route.check)
+            control.check()
+            yield control
+
+    def _work_window(self):
+        pid = _native.frontmost()
+        focus = optional(_native.ax_app(pid), "AXFocusedWindow")
+        if focus is not None and focus.pid == pid:
+            window_id = focus.window_id
+            for window in self.windows(pid=pid):
+                if window.id == window_id and window._ax().same(focus):
+                    return window
+        raise RuntimeError(
+            "select a focused work window before preparing background control"
+        )
+
+    def prepare_background(
+        self, window, *, size=(1440, 1080), timeout=45, yabai_float=False
+    ):
+        """Move a window under one foreground grant, then return its live virtual display.
+
+        The original work window must belong to a different app. Use window.background
+        after this returns. Close the display to move the window back.
+        """
+        self._check_request(window, timeout)
+        home = self._work_window()
+        if home.pid == window.pid:
+            raise ValueError("switch to a different work application first")
+        root = window._ax()
+        if optional(root, "AXMinimized") or optional(root, "AXFullScreen"):
+            raise ValueError("restore the target window and leave full screen first")
+        if not root.writable("AXPosition"):
+            raise ValueError("target window cannot be moved")
+        display = self.virtual_display(size)
+        try:
+            if not home._focused():
+                raise PermissionError("work window changed while attaching the display")
+            with self._grant(window, timeout, home) as control:
+                if not home._focused():
+                    raise PermissionError(
+                        "work window changed while awaiting confirmation"
+                    )
+
+                def check_switch():
+                    if _native.frontmost() not in (window.pid, home.pid):
+                        raise PermissionError("another application took focus")
+                    control._route.check()
+
+                try:
+                    _native.activate(window.pid, window.id, check_switch)
+                    control.check()
+                    window._settled()
+                    display._place(window, control.check, yabai_float)
+                finally:
+                    # Never raise the old window over a new user-selected app or document.
+                    if not control._route.revoked and window._focused():
+                        home._ax()
+                        _native.activate(home.pid, home.id, check_switch)
+                control._route.check()
+                if not home._focused():
+                    raise PermissionError("could not confirm the original work window")
+            window._settled(display._current())
+            window.background.check()
+            return display
+        except BaseException:
+            display.close()
+            raise
 
     def close(self):
         if self._lock.closed:

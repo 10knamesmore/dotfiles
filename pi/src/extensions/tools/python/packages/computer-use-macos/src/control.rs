@@ -101,7 +101,11 @@ pub struct Route {
 impl Route {
     #[new]
     #[pyo3(signature = (pid, window, panel=None))]
-    fn new(pid: i32, window: u32, panel: Option<(PathBuf, String)>) -> PyResult<Self> {
+    fn new(
+        pid: i32,
+        window: u32,
+        panel: Option<(PathBuf, String, Option<String>)>,
+    ) -> PyResult<Self> {
         let input = Input::new(pid, window, panel.is_some())?;
         let state = Arc::new(Mutex::new(State {
             input,
@@ -114,9 +118,10 @@ impl Route {
             held_since: None,
             timer_running: false,
         }));
-        let panel = if let Some((path, name)) = panel {
+        let panel = if let Some((path, name, return_to)) = panel {
             let mut child = Command::new(path)
                 .arg(name)
+                .args(return_to)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()?;

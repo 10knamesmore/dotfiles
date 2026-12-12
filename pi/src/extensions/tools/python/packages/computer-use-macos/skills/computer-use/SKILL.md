@@ -56,6 +56,21 @@ w.background.input.click(x, y, relative_to=shot)
 print(w.ax.focused())
 ```
 
+### 让收进台前调度的窗口在后台保持展开
+
+如果用户同意短暂切换前台，可显式调用 `desktop.prepare_background(w)`。让用户停留在另一个应用的工作窗口。面板会同时说明目标应用和要切回的应用，确认一次即可。调用返回时已结束接管，可以跨 cell 使用 `w.background`。
+
+```python
+display = desktop.prepare_background(w)
+print(w.refresh().bounds, w.capture().size)
+```
+
+任务结束调用 `display.close()` 回迁。用户只允许后台操作时，不要调用这个入口。普通后台窗口已经能完整截图时可直接操作，无需切换前台。窗口位置或焦点改变导致准备失败时，先核对现场，不自动再次申请。
+
+如果目标由 yabai 平铺，且用户同意临时浮动，使用 `desktop.prepare_background(w, yabai_float=True)`。已有虚拟屏且窗口已展开时，也可以直接 `display.place(w, yabai_float=True)`。其余平铺窗口会重新布局，恢复平铺后顺序和比例可能改变。
+
+### 持续接管前台
+
 显式前台操作会激活窗口。用户在右下角允许后，作用域内共享一次接管；断开后结束控制会话，不自动重连。
 
 ```python

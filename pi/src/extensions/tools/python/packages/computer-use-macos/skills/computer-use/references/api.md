@@ -114,6 +114,25 @@ with w.ax.watch("AXValueChanged", element=slider) as changes:
 
 ## 虚拟显示器
 
+### 一次确认后切回工作窗口
+
+`desktop.prepare_background(w, size=(1440, 1080), timeout=45, yabai_float=False)` 为目标窗口新建虚拟屏，返回 `VirtualDisplay`。适合台前调度把窗口收成缩略图、需要先展开再持续后台操作的场景。`timeout` 是等待用户确认的秒数，给 REPL cell 留出额外的屏幕创建、切换和回迁时间。
+
+1. 保持另一个应用的工作窗口在前台。目标窗口要能移动，不能最小化或全屏。会话中不能已有虚拟屏、前台接管或按住的输入。
+2. SDK 记录原工作窗口，先创建虚拟屏，再显示一次确认。允许后，短暂激活目标窗口，等待 Quartz 和 AX 的位置、大小稳定一致，必要时缩小窗口，再将它移到虚拟屏。
+3. SDK 切回原工作窗口，关闭接管面板并核实目标仍在虚拟屏上。返回后通过原窗口句柄继续操作。`w` 的快照属性仍是旧值，使用 `w.refresh()` 重新读取。
+
+```python
+with desktop.prepare_background(w) as display:
+    print(display.bounds, w.refresh().bounds)
+    print(w.capture().size)
+    # 此处可使用 w.background.ax、w.background.menu、w.background.input。
+```
+
+跨 cell 时用 `display = desktop.prepare_background(w)` 保留显示器，结束时调用 `display.close()`。拒绝、确认超时或准备失败会释放新建的虚拟屏。用户切走焦点时不会主动抢回；断开接管会撤销会话。失败时应用可能已经激活，先检查实际焦点和窗口位置。回迁恢复的是展开后的几何范围，不保证重新收进台前调度侧栏。
+
+### 直接迁移已展开的窗口
+
 ```python
 with desktop.virtual_display(size=(1280, 800)) as display:
     moved = display.place(w)
@@ -125,3 +144,9 @@ print(w.refresh().bounds)
 每个会话同时一块 1× 虚拟显示器。`display.launch(path_or_bundle)` 只迁入能够唯一确定的新窗口；复用原窗口时，先查找再显式 `place`。关闭时尝试恢复仍在托管位置的窗口，再移除屏幕。用户或应用改变窗口范围后，SDK 放弃自动回迁。进程被强杀时无法保证精确复位。
 
 虚拟屏与物理屏共享登录会话、应用、键盘焦点和指针。虚拟屏上的前台操作同样需要确认，可能让指针离开物理屏。跨进程文件拖放、登录窗口操作和自动解锁不在接口范围内。
+
+### yabai 平铺窗口
+
+`desktop.prepare_background(w, yabai_float=True)` 和 `display.place(w, yabai_float=True)` 可临时将目标窗口从 `bsp` 或 `stack` 布局中移出。默认不调用 yabai。启用时需要 `PATH` 中的 `yabai` 和运行中的服务。SDK 核对窗口 ID、PID 和当前浮动状态，切换后再读回。原本已浮动的窗口保持浮动。
+
+浮动时同一空间的其他窗口可能改变大小。关闭显示器时，SDK 先回迁窗口，再恢复自己解除的平铺；布局顺序和比例由 yabai 决定。手动移走或调整窗口后，SDK 会放弃自动回迁及平铺恢复。若 worker 被强杀或 yabai 服务退出，检查窗口的实际位置和浮动状态，避免盲目重复切换。

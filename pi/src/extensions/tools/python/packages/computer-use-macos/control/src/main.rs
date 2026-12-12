@@ -42,6 +42,7 @@ enum Phase {
 
 struct State {
     target: Retained<NSString>,
+    handoff: Option<Retained<NSString>>,
     phase: Cell<Phase>,
     panels: Cell<Vec<Retained<NSPanel>>>,
 }
@@ -109,10 +110,14 @@ impl Controller {
     fn panel(&self, screen: NSRect) -> Retained<NSPanel> {
         let mtm = self.mtm();
         let phase = self.ivars().phase.get();
-        let (status, width) = match phase {
-            Phase::Asking => (ns_string!("允许 Pi 接管前台？"), 340.0),
-            Phase::Active => (ns_string!("Pi 已接管前台"), 266.0),
+        let handoff = self.ivars().handoff.as_deref();
+        let status = match (phase, handoff) {
+            (_, Some(message)) => message,
+            (Phase::Asking, None) => ns_string!("允许 Pi 接管前台？"),
+            (Phase::Active, None) => ns_string!("Pi 已接管前台"),
         };
+        let text_width = if handoff.is_some() { 256.0 } else { 156.0 };
+        let width = text_width + if phase == Phase::Asking { 184.0 } else { 110.0 };
         let size = NSSize::new(width, 60.0);
         let origin = NSPoint::new(
             screen.origin.x + screen.size.width - width - 12.0,
@@ -160,28 +165,31 @@ impl Controller {
         target.setToolTip(Some(&self.ivars().target));
         target.setFrame(NSRect::new(
             NSPoint::new(14.0, 30.0),
-            NSSize::new(156.0, 20.0),
+            NSSize::new(text_width, 20.0),
         ));
         view.addSubview(&target);
 
         let caption = NSTextField::labelWithString(status, mtm);
+        caption.setUsesSingleLineMode(true);
+        caption.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        caption.setToolTip(Some(status));
         caption.setFont(Some(&NSFont::systemFontOfSize(12.0)));
         caption.setTextColor(Some(&NSColor::secondaryLabelColor()));
         caption.setFrame(NSRect::new(
             NSPoint::new(14.0, 10.0),
-            NSSize::new(156.0, 18.0),
+            NSSize::new(text_width, 18.0),
         ));
         view.addSubview(&caption);
 
         match phase {
             Phase::Asking => {
-                view.addSubview(&self.button(ns_string!("拒绝"), sel!(deny:), 176.0));
-                let allow = self.button(ns_string!("允许"), sel!(allow:), 252.0);
+                view.addSubview(&self.button(ns_string!("拒绝"), sel!(deny:), width - 164.0));
+                let allow = self.button(ns_string!("允许"), sel!(allow:), width - 88.0);
                 allow.setBezelColor(Some(&NSColor::controlAccentColor()));
                 view.addSubview(&allow);
             }
             Phase::Active => {
-                let revoke = self.button(ns_string!("断开"), sel!(revoke:), 178.0);
+                let revoke = self.button(ns_string!("断开"), sel!(revoke:), width - 88.0);
                 revoke.setBezelColor(Some(&NSColor::systemRedColor()));
                 view.addSubview(&revoke);
             }
@@ -205,10 +213,12 @@ impl Controller {
 }
 
 fn main() -> Result<(), &'static str> {
-    let target = env::args()
-        .nth(1)
+    let mut args = env::args().skip(1);
+    let target = args
+        .next()
         .filter(|name| !name.trim().is_empty())
-        .ok_or("usage: pi-control <application name>")?;
+        .ok_or("usage: pi-control <application name> [return application]")?;
+    let return_to = args.next();
     thread::spawn(watch_worker);
     let mtm = MainThreadMarker::new().unwrap();
     autoreleasepool(|_| {
@@ -221,8 +231,15 @@ fn main() -> Result<(), &'static str> {
             eprintln!("pi-control activation policy: {:?}", app.activationPolicy());
             return Err("could not start pi-control as an accessory");
         }
+        let target = if return_to.is_some() {
+            format!("将 {target} 移到虚拟屏")
+        } else {
+            target
+        };
         let controller = Controller::alloc(mtm).set_ivars(State {
             target: NSString::from_str(&target),
+            handoff: return_to
+                .map(|name| NSString::from_str(&format!("短暂接管前台，然后切回 {name}"))),
             phase: Cell::new(Phase::Asking),
             panels: Cell::default(),
         });

@@ -28,6 +28,12 @@ with cu.connect() as desktop:
 
 文本编辑和数值设置会读回结果；原始 AX 调用、菜单和键鼠只确认投递。处理异常时检查 `exc.receipt` 或 traceback 附注。若回执为 `indeterminate`，先核对当前状态，避免重复写入。订阅 `AXObserver` 时用 `with w.ax.watch(...)`，并在动作前进入作用域。
 
+## 台前调度下的后台操作
+
+窗口被收进侧栏时，`display = desktop.prepare_background(w)` 会先创建虚拟屏，再请求一次短暂接管。确认后展开并迁移目标窗口，切回原工作窗口，结束接管。随后可以跨 cell 使用 `w.background`，任务结束时 `display.close()` 回迁。原工作窗口和目标窗口需要分属不同的应用。普通后台操作不会触发这个流程。
+
+使用 yabai 平铺时，可显式传 `yabai_float=True` 临时浮动目标窗口。`display.place(w)` 也支持该选项。回迁后会尝试恢复平铺，其他窗口的布局可能变化。默认不调用 yabai。
+
 ## 维护
 
 - [安装器] 根据实际解释器和动态库的摘要决定是否重建。ad-hoc 签名绑定 CDHash，替换解释器甚至仅修改 `Info.plist` 都可能需要重新授权。脚本、Rust 扩展和 UI 留在签名包外。
