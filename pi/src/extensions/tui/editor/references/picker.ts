@@ -7,6 +7,8 @@ import { Input, matchesKey, truncateToWidth, type TuiMouseEvent } from "@earendi
 import { currentNeovim } from "../../../session/neovim/api.js";
 import { neovimProvider } from "../../../session/neovim/references.js";
 import type { PreviewRenderer } from "../../../session/neovim/renderer.js";
+import { isPi, type PiCandidate, Sessions } from "../../../session/sessions/ui/provider.js";
+import type { Peer } from "../../../session/sessions/peers.js";
 import { gitProvider } from "./git.js";
 import { rexProvider } from "./rex.js";
 import { fit, marked, PreviewPane, table } from "./presentation.js";
@@ -25,7 +27,7 @@ export function pickReference(
   if (process.env.REX_BLOCK) providers.push(rexProvider(process.env.REX_BLOCK));
   let picker: Picker;
   const result = openBottomPanel<string | undefined>(ctx.ui, (tui, _theme, _keys, done) => {
-    picker = new Picker(providers, () => tui.requestRender(), done);
+    picker = new Picker(providers, new Sessions(pi, ctx), () => tui.requestRender(), done);
     return picker;
   });
   queueMicrotask(() => {
@@ -43,10 +45,11 @@ class TypeMenu {
   private readonly options: { source: Source; type: string }[];
   private readonly matcher;
   cursor = 0;
-  constructor(tab: Tab, providers: Provider[]) {
+  constructor(tab: Tab, providers: Provider[], inSession: boolean) {
     this.options = providers
       .filter((p) => tab === "all" || p.source === tab)
-      .flatMap((p) => p.types.map((type) => ({ source: p.source, type })));
+      .flatMap((p) => p.types.map((type) => ({ source: p.source, type })))
+      .filter((o) => !inSession || o.type !== "session");
     const { FuzzyMatcher } = loadNative();
     this.matcher = new FuzzyMatcher(this.options.map((o) => o.type));
   }
@@ -64,9 +67,18 @@ class TypeMenu {
   }
 }
 
-class Picker implements BottomPanel {
+interface Browser {
+  query: string;
+  send(peer: Peer): Promise<boolean>;
+  jump(block: string, signal: AbortSignal): Promise<void>;
+}
+
+export class Picker implements BottomPanel {
   private readonly life = new AbortController();
-  private readonly input = new Input({ prompt: "@ " });
+  private readonly input: Input;
+  private readonly providers: Provider[];
+  private sessionRows?: Row[];
+  private scope?: { item: PiCandidate; query: string; type?: string; tab: Tab; rows?: Row[] };
   private readonly batches = new Map<Source, Candidates>();
   private readonly loading = new Set<Source>();
   private readonly errors = new Map<Source, string>();
@@ -98,18 +110,28 @@ class Picker implements BottomPanel {
   }
 
   constructor(
-    private readonly providers: Provider[],
+    providers: Provider[],
+    private readonly sessions: Sessions,
     private readonly redraw: () => void,
     private readonly done: (text?: string) => void,
+    private readonly browser?: Browser,
   ) {
-    for (const provider of providers) {
+    this.providers = [...providers, sessions];
+    this.input = new Input({ prompt: browser ? "搜索 › " : "@ " });
+    for (const provider of this.providers) {
       this.loading.add(provider.source);
       void this.load(provider);
+    }
+    if (browser) {
+      this.tab = "pi";
+      this.input.setValue(browser.query);
+      this.resetSearch();
     }
   }
 
   private async load(provider: Provider) {
     const { signal } = this.life;
+    this.errors.delete(provider.source);
     try {
       const items = await provider.load(signal);
       if (!signal.aborted) this.batches.set(provider.source, new Candidates(items));
@@ -129,18 +151,39 @@ class Picker implements BottomPanel {
     if (this.menu) this.menu.input.focused = value;
   }
 
-  private resetSearch() {
+  private resetSearch(focus?: string, savedRows?: Row[]) {
     this.pendingKeys = [];
-    this.moved = false;
+    this.moved = !!focus;
     this.message = undefined;
     this.lookup?.abort();
     this.lookup = undefined;
     clearTimeout(this.lookupTimer);
     this.symbols = undefined;
+    this.sessionRows = savedRows;
+    if (savedRows) return this.refresh(focus);
     const query = this.input.getValue();
     const editor = this.providers.find((p) => p.source === "neovim");
     const symbols = this.type === "symbol" || !this.type;
-    if (
+    if (this.tab === "pi") {
+      const request = (this.lookup = new AbortController());
+      const session = this.scope?.item.hit.session;
+      if (query || this.type || session) this.sessionRows = [];
+      this.lookupTimer = setTimeout(
+        async () => {
+          try {
+            const rows = await this.sessions.rows(session, query, this.type, request.signal);
+            if (request.signal.aborted) return;
+            this.sessionRows = rows;
+          } catch (error) {
+            if (request.signal.aborted) return;
+            this.message = errorText(error);
+          }
+          this.lookup = undefined;
+          this.refresh(focus);
+        },
+        query && !focus ? 210 : 0,
+      );
+    } else if (
       (query || this.type === "symbol") &&
       editor?.search &&
       symbols &&
@@ -160,15 +203,15 @@ class Picker implements BottomPanel {
         }
       }, 90);
     }
-    this.refresh();
+    this.refresh(focus);
   }
 
-  private refresh() {
+  private refresh(focus?: string) {
     const query = this.input.getValue();
-    const current = this.moved && this.rows[this.cursor]?.key;
+    const current = focus ?? (this.moved && this.rows[this.cursor]?.key);
     // Keep a fast @ Enter from taking a Git row while the editor position is in flight.
     const waiting = !query && !this.type && this.tab === "all" && this.loading.has("neovim");
-    this.rows = waiting ? [] : results(this.batches, this.symbols, this.tab, query, this.type);
+    this.rows = this.sessionRows ?? (waiting ? [] : results(this.batches, this.symbols, this.tab, query, this.type));
     this.cursor = current
       ? Math.max(
           0,
@@ -194,7 +237,7 @@ class Picker implements BottomPanel {
     if (!item) return;
     const { signal } = (this.previewRequest = new AbortController());
     this.previewTimer = setTimeout(async () => {
-      void this.insertion(item).catch(() => {});
+      if (!isPi(item)) void this.insertion(item).catch(() => {});
       try {
         const content = await item.preview(signal);
         if (!signal.aborted) this.preview = new PreviewPane(content, this.redraw);
@@ -231,17 +274,59 @@ class Picker implements BottomPanel {
     return this.selected.size ? [...this.selected.values()] : item ? [item] : [];
   }
 
-  private async commit() {
+  private async commit(idsOnly = false) {
     const items = this.targets();
     if (!items.length) return;
     this.committing = true;
     try {
-      const values = await Promise.all(items.map((item) => this.insertion(item)));
+      const values = await Promise.all(items.map((item) => (idsOnly && isPi(item) ? item.ids : this.insertion(item))));
       if (!this.life.signal.aborted) this.done(values.join("\n"));
     } catch (error) {
       this.committing = false;
       this.message = errorText(error);
       this.redraw();
+    }
+  }
+
+  private openSession(item: PiCandidate) {
+    this.scope ??= { item, query: this.input.getValue(), type: this.type, tab: this.tab, rows: this.sessionRows };
+    this.tab = "pi";
+    this.type = undefined;
+    this.input.setValue("");
+    this.resetSearch(item.hit.message && `pi:${item.id}`);
+  }
+
+  private leaveSession() {
+    const { item, query, type, tab, rows } = this.scope!;
+    this.scope = undefined;
+    this.tab = tab;
+    this.type = type;
+    this.input.setValue(query);
+    this.resetSearch(`pi:${item.id}`, rows);
+  }
+
+  private async contact(jump: boolean) {
+    const item = this.rows[this.cursor]?.item ?? this.scope?.item;
+    if (!this.browser || !isPi(item)) return;
+    const { peer } = item.hit.session;
+    if (!peer || peer.pid === process.pid) {
+      this.message = "请选择另一个在线会话";
+      return;
+    }
+    this.committing = true;
+    try {
+      if (jump) {
+        if (!peer.rexBlock) throw new Error("这个会话没有 Rex 窗格");
+        await this.browser.jump(peer.rexBlock, this.life.signal);
+        if (!this.closed) this.done();
+      } else if (await this.browser.send(peer)) {
+        this.message = `对方已接收 · ${clean(peer.sessionId)}`;
+      }
+    } catch (error) {
+      this.message = errorText(error);
+    } finally {
+      this.committing = false;
+      if (!this.closed) this.redraw();
     }
   }
 
@@ -271,11 +356,16 @@ class Picker implements BottomPanel {
     const previous = matchesKey(data, "up") || matchesKey(data, "shift+tab") || matchesKey(data, "ctrl+k");
     // Legacy terminals send LF for Ctrl+J, which pi-tui also accepts as Enter.
     const enter = !next && matchesKey(data, "enter");
+    const item = this.rows[this.cursor]?.item;
     if (
       !this.menu &&
       !this.rows.length &&
       (this.loading.size || this.lookup) &&
-      ((enter && !this.selected.size) || next || previous || matchesKey(data, "space"))
+      ((enter && !this.selected.size) ||
+        next ||
+        previous ||
+        (!this.browser && matchesKey(data, "space")) ||
+        (this.tab === "pi" && (matchesKey(data, "ctrl+o") || (!this.browser && matchesKey(data, "ctrl+y")))))
     ) {
       this.pendingKeys.push(data);
       return;
@@ -285,7 +375,7 @@ class Picker implements BottomPanel {
       return;
     }
     if (matchesKey(data, "ctrl+t")) {
-      this.menu = this.menu ? undefined : new TypeMenu(this.tab, this.providers);
+      this.menu = this.menu ? undefined : new TypeMenu(this.tab, this.providers, !!this.scope);
       if (this.menu) this.menu.input.focused = this.focused;
     } else if (next) this.move(1);
     else if (previous) this.move(-1);
@@ -294,6 +384,7 @@ class Picker implements BottomPanel {
       else if (enter) {
         const filter = this.menu.rows()[this.menu.cursor];
         if (!filter) return;
+        if (filter.source === "pi") this.tab = "pi";
         this.type = filter.type || undefined;
         this.menu = undefined;
         this.resetSearch();
@@ -301,17 +392,33 @@ class Picker implements BottomPanel {
         this.menu.input.handleInput(data);
         this.menu.cursor = 0;
       }
-    } else if (escape) this.done();
-    else if (enter) void this.commit();
-    else if (data === "@" && !this.input.getValue() && !this.selected.size) this.done("@");
-    else if (matchesKey(data, "space")) {
+    } else if (escape && this.scope) this.leaveSession();
+    else if (escape) this.done();
+    else if (this.browser && (matchesKey(data, "ctrl+s") || matchesKey(data, "ctrl+g"))) {
+      void this.contact(matchesKey(data, "ctrl+g"));
+    } else if (matchesKey(data, "ctrl+r") && this.tab === "pi") {
+      if (this.loading.has("pi")) return;
+      if (this.scope) this.leaveSession();
+      this.loading.add("pi");
+      this.batches.delete("pi");
+      void this.load(this.sessions);
+      this.resetSearch();
+    } else if ((this.browser && enter) || matchesKey(data, "ctrl+o")) {
+      if (isPi(item)) this.openSession(item);
+    } else if (!this.browser && matchesKey(data, "ctrl+y") && this.targets().some(isPi)) {
+      void this.commit(true);
+    } else if (enter) void this.commit();
+    else if (!this.browser && data === "@" && !this.input.getValue() && !this.selected.size) this.done("@");
+    else if (!this.browser && matchesKey(data, "space")) {
       const row = this.rows[this.cursor];
       if (!row) return;
       this.moved = true;
       if (!this.selected.delete(row.key)) {
         this.selected.set(row.key, row.item);
-        void this.insertion(row.item).catch(() => {});
+        if (!isPi(row.item)) void this.insertion(row.item).catch(() => {});
       }
+    } else if (matchesKey(data, "pageUp") || matchesKey(data, "pageDown")) {
+      this.move(matchesKey(data, "pageUp") ? -this.listHeight : this.listHeight);
     } else if (
       matchesKey(data, "ctrl+d") ||
       matchesKey(data, "ctrl+u") ||
@@ -323,16 +430,31 @@ class Picker implements BottomPanel {
           ? Math.ceil(this.previewHeight / 2)
           : this.previewHeight;
       this.preview.scroll(matchesKey(data, "ctrl+u") || matchesKey(data, "ctrl+b") ? -distance : distance);
-    } else if (data === "[" || data === "]" || matchesKey(data, "left") || matchesKey(data, "right")) {
+    } else if (
+      !this.browser &&
+      (data === "[" || data === "]" || matchesKey(data, "left") || matchesKey(data, "right"))
+    ) {
       const step = data === "[" || matchesKey(data, "left") ? -1 : 1;
+      this.scope = undefined;
       this.tab = sources[(sources.indexOf(this.tab) + sources.length + step) % sources.length]!;
       this.type = undefined;
       this.resetSearch();
     } else {
       const old = this.input.getValue();
-      this.input.handleInput(data);
+      this.input.handleInput(this.tab === "pi" && matchesKey(data, "alt+space") ? " " : data);
       if (old !== this.input.getValue()) this.resetSearch();
     }
+  }
+
+  private hint(item?: Candidate) {
+    if (this.committing) return this.browser ? "处理中…" : "正在插入…";
+    const back = this.scope ? "Esc 返回" : "Esc 关闭";
+    if (this.browser) return `Enter 上下文 · ^S 私信 · ^G Rex · ^R 刷新 · ${back} · ^D/U/F/B 预览`;
+    if (this.tab === "pi" || isPi(item)) {
+      const action = this.selected.size ? "插入" : isPi(item) && item.hit.message ? "引用原文" : "插入 ID";
+      return `Enter ${action} · ^O 上下文 · ^Y 仅 ID · Space 多选 · ${back} · ^D/U/F/B 预览`;
+    }
+    return "Ctrl+T 类型 · Tab 移动 · Space 多选 · Enter 插入 · Esc 取消 · ^D/U/F/B 预览";
   }
 
   handleMouse(event: TuiMouseEvent) {
@@ -346,9 +468,17 @@ class Picker implements BottomPanel {
   render(width: number, height: number): string[] {
     const wide = width >= 112;
     const filter = this.type || "All";
-    const tabs = sources.map((s) => (s === this.tab ? c.lavender(`◆ ${labels[s]}`) : c.overlay2(labels[s]))).join("  ");
+    const tabs = this.browser
+      ? c.lavender("◆ Pi 会话")
+      : sources.map((s) => (s === this.tab ? c.lavender(`◆ ${labels[s]}`) : c.overlay2(labels[s]))).join("  ");
     const pending = this.loading.size || this.lookup;
-    const heading = `${tabs}  ${c.sky(`^T ${filter}`)}  ${this.rows.length}${pending ? "…" : ""}`;
+    const capped = this.tab === "pi" && this.type !== "session" && (this.type || this.input.getValue());
+    const context = this.scope
+      ? ` › ${clean(this.scope.item.hit.session.sessionId)} · 当前分支`
+      : capped
+        ? ` · ${this.sessions.limits}`
+        : "";
+    const heading = `${tabs}  ${c.sky(`^T ${filter}`)}  ${this.rows.length}${pending ? "…" : ""}${context}`;
     const lines = [fit(heading, width), ...(this.menu?.input ?? this.input).render(width)];
     if (this.menu) {
       const { cursor } = this.menu;
@@ -362,11 +492,11 @@ class Picker implements BottomPanel {
       lines.push(c.overlay2("Enter 应用类型 · Esc 取消"));
       return lines.map((line) => truncateToWidth(line, width));
     }
-    const targets = this.targets();
+    const targets = this.browser ? [] : this.targets();
     const summaries = targets.slice(0, Math.max(1, Math.min(3, height - 9))).map((item, i) => {
       const suffix = i === 0 && targets.length > 1 ? ` (${targets.length})` : "";
       const prefix = i === 0 ? `将插入${suffix} ` : `     ${i + 1}. `;
-      return c.green(prefix) + clean(this.text.get(item) ?? item.name);
+      return c.green(prefix) + clean(isPi(item) ? item.summary : (this.text.get(item) ?? item.name));
     });
     const remaining = Math.max(1, height - lines.length - Math.max(1, summaries.length) - 1);
     this.listWidth = wide ? Math.floor(width * 0.53) : width;
@@ -399,11 +529,13 @@ class Picker implements BottomPanel {
           : ((i <= this.listHeight ? left[i] : right[i - this.listHeight - 1]) ?? ""),
       );
     }
-    lines.push(...(summaries.length ? summaries : [""]));
-    const hint = this.committing
-      ? "正在插入…"
-      : "Ctrl+T 类型 · Tab 移动 · Space 多选 · Enter 插入 · Esc 取消 · ^D/U/F/B 预览";
-    lines.push(this.message ? c.peach(this.message) : c.overlay2(hint));
+    const current = this.rows[this.cursor]?.item;
+    const session = isPi(current) ? current.hit.session : this.scope?.item.hit.session;
+    if (this.browser) {
+      const label = session ? [session.sessionId, session.model, session.cwd].filter(Boolean).join(" · ") : "";
+      lines.push(c.sky(clean(label)));
+    } else lines.push(...(summaries.length ? summaries : [""]));
+    lines.push(this.message ? c.peach(this.message) : c.overlay2(this.hint(current)));
     return lines.slice(0, height).map((line) => truncateToWidth(line, width, "…"));
   }
 

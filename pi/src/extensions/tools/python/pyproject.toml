@@ -16,6 +16,7 @@ dependencies = [
     "pi-design-sdk",
     "pi-mcp-sdk",
     "pi-repl-tools",
+    "pi-use-sdk",
     "psutil>=7.2.2",
     "rapidfuzz>=3.14.6",
     "regex>=2026.9.10",
@@ -43,4 +44,5 @@ nvim-use-sdk = { path = "packages/nvim-use", editable = true }
 pi-repl-tools = { path = "packages/pi-repl-tools" }
 pi-design-sdk = { path = "../design/native" }
 pi-mcp-sdk = { path = "packages/pi-mcp", editable = true }
+pi-use-sdk = { path = "packages/pi-use", editable = true }
 terminal-use-sdk = { path = "packages/terminal-use", editable = true }

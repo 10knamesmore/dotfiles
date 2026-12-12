@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { reportWork } from "../../session/sessions/work.js";
 import { registerTodoCommand } from "./command.js";
 import { TodoPresentation } from "./presentation.js";
 import { TodoSessionStore } from "./session-store.js";
@@ -18,6 +19,7 @@ export function registerSessionTodo(pi: ExtensionAPI): void {
   if (process.env[SUBAGENT_CHILD_MARKER] !== undefined) return;
 
   const store = new TodoSessionStore(pi);
+  reportWork(pi, () => ({ todo: store.snapshot() }));
   const presentation = new TodoPresentation();
   const restore = (ctx: Parameters<TodoSessionStore["restore"]>[0]): void => {
     const restoreWarning = store.restore(ctx);

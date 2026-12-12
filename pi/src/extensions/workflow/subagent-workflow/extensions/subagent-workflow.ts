@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ParentContext } from "../src/runner/child.js";
+import { reportWork } from "../../../session/sessions/work.js";
 import { createDeliveryBody, DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails } from "../src/delivery-message.js";
 import { SubagentRunner } from "../src/runner/runner.js";
 import { preflightSubprocessChild } from "../src/runner/subprocess/spawn-child.js";
@@ -313,6 +314,7 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
 
   // Pi creates a new extension runtime for each session start, switch and reload.
   const runner = new SubagentRunner();
+  reportWork(pi, () => ({ subagents: runner.sessionRuns().filter((run) => !run.directDelivery) }));
   const widget = new SubagentStatusWidget(runner);
   const usageFooter = new SubagentUsageFooter(runner);
   const settings = readPersonalConfig()["subagent-workflow"];

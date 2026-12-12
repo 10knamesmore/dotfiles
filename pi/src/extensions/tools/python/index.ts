@@ -50,6 +50,7 @@ const COMPUTER_USE_SKILL = fileURLToPath(
 );
 const BROWSER_USE_SKILL = fileURLToPath(new URL("./packages/browser-use/skills/browser-use/SKILL.md", import.meta.url));
 const NVIM_USE_SKILL = fileURLToPath(new URL("./packages/nvim-use/skills/nvim-use/SKILL.md", import.meta.url));
+const PI_USE_SKILL = fileURLToPath(new URL("./packages/pi-use/skills/pi-use/SKILL.md", import.meta.url));
 
 const TOOL_DESCRIPTION =
   "Execute Python code in a repl environment. Variables, functions, and imports survive calls. Call summarize() to inspect retained objects. Runs in cwd for this call, defaulting to the session directory; Working directory changes are restored after each call. Host environment variables are inherited unchanged; stdin is unavailable.use display_image(image) to display image; accepts a file path, encoded image bytes, or an image object.";
@@ -61,7 +62,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const { servers } = resources;
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
   pi.on("resources_discover", () => ({
-    skillPaths: [TERMINAL_USE_SKILL, BROWSER_USE_SKILL, NVIM_USE_SKILL, COMPUTER_USE_SKILL],
+    skillPaths: [TERMINAL_USE_SKILL, BROWSER_USE_SKILL, NVIM_USE_SKILL, COMPUTER_USE_SKILL, PI_USE_SKILL],
   }));
 
   let session: PythonSession | undefined;
@@ -80,7 +81,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
 
   const createSession = (ctx: ExtensionContext): PythonSession => {
     const mcp = new McpDiscovery(servers, ctx);
-    const runtime = new PythonSession(ctx.sessionManager.getSessionId(), ctx.cwd, notifyEnvironmentCleared, mcp);
+    const runtime = new PythonSession(ctx, notifyEnvironmentCleared, mcp);
     if (mcp.configured) runtime.start();
     return runtime;
   };

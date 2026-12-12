@@ -1,0 +1,260 @@
+import { open } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
+import { formatFooterCwd, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { plainText } from "../../../tui/editor/references/process.js";
+import type { Row } from "../../../tui/editor/references/search.js";
+import type { Candidate, Preview, Provider } from "../../../tui/editor/references/types.js";
+import { listPeers, type Peer } from "../peers.js";
+import {
+  parseLine,
+  perSessionLimit,
+  searchLimit,
+  visible,
+  type HistoryRequest,
+  type Hit,
+  type Message,
+  type Session,
+} from "./transcript.js";
+
+function history(request: HistoryRequest, signal: AbortSignal): Promise<Hit[]> {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./history-worker.ts", import.meta.url), { workerData: request });
+    const cancel = () => {
+      void worker.terminate();
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    worker.once("error", reject);
+    worker.once("message", resolve);
+    worker.once("exit", (code) => {
+      signal.removeEventListener("abort", cancel);
+      if (code !== 0 && !signal.aborted) reject(new Error("读取会话时意外退出"));
+    });
+  });
+}
+
+function state({ peer }: Session) {
+  if (!peer) return "历史";
+  const { work, questions } = peer.activity;
+  const status = work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind;
+  return [peer.pid === process.pid ? "当前" : "在线", status, questions.total ? `待答 ${questions.total}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+let clock: Intl.DateTimeFormat | undefined;
+function date(time: string | number) {
+  clock ??= new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
+  const value = new Date(time);
+  return Number.isNaN(value.getTime()) ? "" : clock.format(value);
+}
+
+const short = (session: Session) =>
+  clean(session.name || session.question || session.profile.slice(0, 80) || session.sessionId.slice(0, 12));
+const location = (session: Session) => formatFooterCwd(session.cwd, homedir());
+const model = (s: Session) => [s.model, s.thinkingLevel].filter(Boolean).join(" · ");
+const quoteLimit = 64 * 1024;
+const recordLimit = 2 * 1024 * 1024;
+
+async function original(session: Session, message: Message, signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
+  const file = await open(session.file!, "r");
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(message.bytes), 0, message.bytes, message.offset);
+    signal.throwIfAborted();
+    const entry = parseLine(buffer.subarray(0, bytesRead));
+    const content = entry && entry.type !== "session" && entry.id === message.id && visible(entry);
+    if (!content) throw new Error("消息已更改，请刷新会话");
+    return plainText(content.body);
+  } finally {
+    await file.close();
+  }
+}
+
+function about(session: Session): string[] {
+  return [
+    `${state(session)} · ${date(session.lastActivity)}`,
+    `Session  ${session.sessionId}`,
+    `目录     ${location(session)}`,
+    `模型     ${model(session) || "未知"}`,
+    ...(session.peer?.rexBlock ? [`Rex      ${session.peer.rexBlock}`] : []),
+    "",
+    `Profile\n${session.profile || "未填写"}`,
+  ];
+}
+
+export class PiCandidate implements Candidate {
+  readonly provider = "pi";
+  readonly type: string;
+  readonly id: string;
+  readonly name: string;
+  readonly columns: string[];
+  readonly fields: string[];
+  readonly detail: string;
+  readonly ids: string;
+  readonly summary: string;
+
+  constructor(
+    readonly hit: Hit,
+    private readonly providerState: Sessions,
+    private readonly query: string,
+  ) {
+    const { session, message } = hit;
+    const title = short(session);
+    this.type = message?.type ?? "session";
+    this.id = JSON.stringify([session.peer?.instanceId ?? session.file, message?.id]);
+    this.name = message ? clean(message.snippet) : title;
+    this.detail = message ? `${message.label} · ${title}` : `${state(session)} · ${location(session)}`;
+    this.columns = [
+      message ? this.detail : state(session),
+      message ? message.id : location(session),
+      date(message?.timestamp ?? session.lastActivity),
+    ];
+    this.fields = [session.sessionId, session.cwd, model(session), session.profile.slice(0, 256)];
+    this.ids = message ? `session ${session.sessionId} · message ${message.id}` : session.sessionId;
+    this.summary = message ? `${message.label} 原文 (${message.length} 字符) · ${this.ids}` : this.ids;
+  }
+
+  async preview(signal: AbortSignal): Promise<Preview> {
+    const { session, message } = this.hit;
+    if (!message) return this.providerState.preview(session, signal, this.query);
+    const text =
+      message.bytes > recordLimit
+        ? `${message.snippet}\n… 单条记录超过 2 MiB，仅显示摘要`
+        : await original(session, message, signal);
+    const index = text.toLowerCase().indexOf(this.query.toLowerCase());
+    const start = Math.max(0, index - 2048);
+    const end = start + 16_384;
+    const header = [this.ids, `${short(session)} · ${location(session)}`, model(session), ""];
+    return {
+      title: `${message.label} · ${date(message.timestamp)} · ${message.length} 字符`,
+      text: [
+        ...header,
+        (start ? "…\n" : "") + text.slice(start, end) + (text.length > end ? "\n… 预览已截断" : ""),
+      ].join("\n"),
+      anchor: { query: this.query, skipLines: index >= 0 ? header.length : 0 },
+    };
+  }
+
+  async insert(signal: AbortSignal) {
+    const { session, message } = this.hit;
+    if (!message) return session.sessionId;
+    if (message.bytes > recordLimit) throw new Error("单条记录超过 2 MiB，请按 Ctrl+Y 插入 ID");
+    if (message.length > quoteLimit) throw new Error("原文超过 65,536 字符，请按 Ctrl+Y 插入 ID");
+    const text = await original(session, message, signal);
+    return `Pi ${this.ids} · ${clean(message.label)}\n> ${text.replaceAll("\n", "\n> ")}`;
+  }
+}
+
+export function isPi(item?: Candidate): item is PiCandidate {
+  return item?.provider === "pi";
+}
+
+const graphemes = new Intl.Segmenter();
+function literalMatch(item: PiCandidate, query: string): Row["match"] {
+  if (!query) return;
+  const lower = query.toLowerCase();
+  for (const field of [item.name, ...item.columns, ...item.fields]) {
+    const index = field.toLowerCase().indexOf(lower);
+    if (index === -1) continue;
+    const start = [...graphemes.segment(field.slice(0, index))].length;
+    const positions = Array.from(graphemes.segment(query), (_, n) => start + n);
+    return { field, positions, score: 0, rank: 0 };
+  }
+  return;
+}
+
+/** The All tab only requests peers. Entering Pi opts into history discovery, scoped to this panel. */
+export class Sessions implements Provider {
+  readonly source = "pi";
+  readonly types = ["session", "user", "assistant", "tool", "custom", "summary"];
+  readonly headers = ["状态 / 来源", "目录 / ID", "时间"];
+  readonly limits = `消息最多 ${searchLimit} 条 · 每会话 ${perSessionLimit} 条`;
+  private peers?: Promise<Peer[]>;
+  private catalog?: Session[];
+  private branch?: Hit[];
+  private readonly exclude?: string;
+  private readonly directories: string[];
+
+  constructor(pi: ExtensionAPI, ctx: ExtensionContext, standalone = false) {
+    this.exclude = standalone ? undefined : ctx.sessionManager.getSessionId();
+    const current = ctx.sessionManager.getSessionFile();
+    this.directories = [
+      ctx.sessionManager.getSessionDir(),
+      current && dirname(current),
+      process.env.PI_CODING_AGENT_SESSION_DIR,
+      pi.getSettings().sessionDir,
+    ]
+      .filter((dir): dir is string => !!dir)
+      .map((dir) => resolve(ctx.cwd, dir.replace(/^~(?=\/|$)/, homedir())));
+  }
+
+  async load(signal: AbortSignal) {
+    this.catalog = undefined;
+    this.branch = undefined;
+    this.peers = listPeers(signal);
+    const peers = await this.peers;
+    return peers
+      .filter((peer) => peer.sessionId !== this.exclude)
+      .map((peer) => new PiCandidate({ session: { ...peer, peer } }, this, ""));
+  }
+
+  private async context(session: Session, signal: AbortSignal) {
+    if (this.branch?.[0]?.session === session) return this.branch;
+    const hits = await history({ job: "branch", session, query: "" }, signal);
+    signal.throwIfAborted();
+    Object.assign(session, hits[0]!.session);
+    for (const hit of hits) hit.session = session;
+    return (this.branch = hits);
+  }
+
+  async preview(session: Session, signal: AbortSignal, query: string): Promise<Preview> {
+    let recent: string[];
+    try {
+      const hits = await this.context(session, signal);
+      recent = hits.slice(1, 9).map(({ message: m }) => `${m!.label} · ${m!.id}\n${clean(m!.snippet)}`);
+    } catch (error) {
+      signal.throwIfAborted();
+      recent = [`无法读取会话记录：${String(error)}`];
+    }
+    return {
+      title: short(session),
+      anchor: { query },
+      text: [...about(session), "", "当前分支 · 最近消息", ...(recent.length ? recent : ["暂无已保存的可见消息"])].join(
+        "\n",
+      ),
+    };
+  }
+
+  async rows(scope: Session | undefined, query: string, type: string | undefined, signal: AbortSignal): Promise<Row[]> {
+    query = query.trim();
+    let hits: Hit[];
+    if (scope) {
+      hits = query
+        ? (await history({ job: "branch", session: scope, query, type }, signal)).slice(1)
+        : (await this.context(scope, signal)).slice(1).filter(({ message }) => !type || message!.type === type);
+    } else {
+      if (!this.catalog) {
+        const peers = (await this.peers?.catch(() => [])) ?? [];
+        const items = await history(
+          { job: "list", root: getAgentDir(), directories: this.directories, peers, exclude: this.exclude },
+          signal,
+        );
+        signal.throwIfAborted();
+        this.catalog = items.map(({ session }) => session);
+      }
+      hits =
+        query || (type && type !== "session")
+          ? await history({ job: "search", sessions: this.catalog, query, type }, signal)
+          : this.catalog.map((session) => ({ session }));
+    }
+    return hits.map((hit) => {
+      const item = new PiCandidate(hit, this, query);
+      return { item, key: `pi:${item.id}`, match: literalMatch(item, query) };
+    });
+  }
+}

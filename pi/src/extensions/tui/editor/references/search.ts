@@ -1,9 +1,9 @@
 import { loadNative, type FuzzyMatcher } from "@dotfiles/pi-native";
 import type { Candidate, Source } from "./types.js";
 
-export const sources = ["all", "neovim", "git", "rex"] as const;
+export const sources = ["all", "neovim", "git", "rex", "pi"] as const;
 export type Tab = (typeof sources)[number];
-export const labels = { all: "All", neovim: "Neovim", git: "Git", rex: "Rex" };
+export const labels = { all: "All", neovim: "Neovim", git: "Git", rex: "Rex", pi: "Pi" };
 
 interface Match {
   field: string;
@@ -61,15 +61,15 @@ export class Candidates {
   }
 }
 
-function interleave(editor: Row[], git: Row[], rex: Row[]): Row[] {
+function interleave(editor: Row[], git: Row[], rex: Row[], pi: Row[]): Row[] {
   const current = editor.find((r) => r.item.type === "selection") ?? editor.find((r) => r.item.type === "cursor");
   const jump = editor.find((r) => r.item.type === "jump" && r.key !== current?.key);
   const rows: Row[] = [];
   if (current) rows.push(current);
   if (jump) rows.push(jump);
   const rest = editor.filter((r) => r !== current && r !== jump);
-  for (let i = 0; i < Math.max(rest.length, git.length, rex.length); i++) {
-    for (const row of [git[i], rex[i], rest[i]]) if (row) rows.push(row);
+  for (let i = 0; i < Math.max(rest.length, git.length, rex.length, pi.length); i++) {
+    for (const row of [git[i], rex[i], rest[i], pi[i]]) if (row) rows.push(row);
   }
   return rows;
 }
@@ -83,7 +83,12 @@ export function results(
 ): Row[] {
   const from = (source: Source) => batches.get(source)?.filter(query, type) ?? [];
   const editor = () => [...from("neovim"), ...(symbols?.filter(query, type) ?? [])];
-  const rows = tab === "all" ? interleave(editor(), from("git"), from("rex")) : tab === "neovim" ? editor() : from(tab);
+  const rows =
+    tab === "all"
+      ? interleave(editor(), from("git"), from("rex"), from("pi"))
+      : tab === "neovim"
+        ? editor()
+        : from(tab);
   if (query) rows.sort((a, b) => compare(a.match!, b.match!));
   // Filter aliases before collapsing them: a Window can also be the current Jump.
   const seen = new Set<string>();

@@ -119,17 +119,29 @@ export class PreviewPane {
       });
       return;
     }
-    const { text, format, language, bottom } = content;
+    const { text, format, language, bottom, anchor } = content;
     if (format === "vt") this.lines = screenLines(text, width);
     else {
       const cleanText = stripTerminalSequences(text)
         .replace(/\r/g, "")
         .split("\n")
         .map((s) => replaceControlCharacters(s.replaceAll("\t", "    ")));
+      if (anchor?.query) {
+        const query = anchor.query.toLowerCase();
+        for (let i = anchor.skipLines ?? 0; i < cleanText.length; i++) {
+          const line = cleanText[i]!;
+          const start = line.toLowerCase().indexOf(query);
+          if (start < 0) continue;
+          const end = start + anchor.query.length;
+          cleanText[i] = line.slice(0, start) + c.green(line.slice(start, end)) + line.slice(end);
+          break;
+        }
+      }
       const lines = language ? highlightCode(cleanText.join("\n"), language) : cleanText;
       this.lines = lines.flatMap((line) => wrapTextWithAnsi(line, width));
     }
     this.top = bottom ? this.lines.length : 0;
+    if (anchor?.query) this.top = this.lines.findIndex((line) => line.includes("\x1b")) - Math.floor(this.height / 3);
   }
 
   render(width: number, height: number): string[] {

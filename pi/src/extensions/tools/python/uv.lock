@@ -1522,6 +1522,7 @@ dependencies = [
     { name = "pi-design-sdk" },
     { name = "pi-mcp-sdk" },
     { name = "pi-repl-tools" },
+    { name = "pi-use-sdk" },
     { name = "pillow" },
     { name = "psutil" },
     { name = "rapidfuzz" },
@@ -1551,6 +1552,7 @@ requires-dist = [
     { name = "pi-design-sdk", directory = "../design/native" },
     { name = "pi-mcp-sdk", editable = "packages/pi-mcp" },
     { name = "pi-repl-tools", directory = "packages/pi-repl-tools" },
+    { name = "pi-use-sdk", editable = "packages/pi-use" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
@@ -1568,6 +1570,11 @@ dev = [{ name = "packaging" }]
 name = "pi-repl-tools"
 version = "0.1.0"
 source = { directory = "packages/pi-repl-tools" }
+
+[[package]]
+name = "pi-use-sdk"
+version = "0.1.0"
+source = { editable = "packages/pi-use" }
 
 [[package]]
 name = "pillow"

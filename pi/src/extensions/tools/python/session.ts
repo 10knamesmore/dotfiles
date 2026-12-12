@@ -8,7 +8,13 @@ import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { NeovimTarget } from "../../session/neovim/api.js";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, getAgentDir, truncateTail } from "@earendil-works/pi-coding-agent";
+import {
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
+  type ExtensionContext,
+  getAgentDir,
+  truncateTail,
+} from "@earendil-works/pi-coding-agent";
 import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
 import { parseInspectorJson } from "@dotfiles/pi-ui/inspector/json";
 import { logPythonEvent } from "./diagnostics.js";
@@ -122,16 +128,24 @@ export function validateTimeout(seconds: number): void {
 
 /** Owns one live Python namespace and serializes tool and command calls; close permanently disposes it. */
 export class PythonSession {
+  private readonly sessionId: string;
+  private readonly sessionCwd: string;
+  private readonly sessionFile: string | undefined;
+  private readonly sessionDir: string;
   private worker?: WorkerProcess;
   private disposed = false;
   private executionQueue: Promise<void> = Promise.resolve();
 
   public constructor(
-    private readonly sessionId: string,
-    private readonly sessionCwd: string,
+    ctx: ExtensionContext,
     private readonly onStateLost: () => void,
     readonly mcp: McpDiscovery,
-  ) {}
+  ) {
+    this.sessionId = ctx.sessionManager.getSessionId();
+    this.sessionCwd = ctx.cwd;
+    this.sessionFile = ctx.sessionManager.getSessionFile();
+    this.sessionDir = ctx.sessionManager.getSessionDir();
+  }
 
   /** A cell arriving during eager startup waits for the same worker. */
   public start(): void {
@@ -309,6 +323,10 @@ export class PythonSession {
           ...process.env,
           PI_PYTHON_SESSION_ID: this.sessionId,
           PI_PYTHON_SESSION_CWD: this.sessionCwd,
+          PI_USE_AGENT_DIR: getAgentDir(),
+          PI_USE_SESSION_FILE: this.sessionFile,
+          PI_USE_SESSION_DIR: this.sessionDir,
+          PI_USE_PID: String(process.pid),
         },
         detached: true,
         stdio: ["ignore", logFd, logFd, "pipe", "pipe", "pipe"],

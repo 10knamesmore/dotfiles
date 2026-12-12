@@ -1,4 +1,4 @@
-export type Source = "neovim" | "git" | "rex";
+export type Source = "neovim" | "git" | "rex" | "pi";
 
 export interface Preview {
   text: string;
@@ -6,6 +6,7 @@ export interface Preview {
   title?: string;
   language?: string;
   bottom?: boolean;
+  anchor?: { query: string; skipLines?: number };
 }
 
 export interface PreviewFrame {
