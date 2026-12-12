@@ -82,7 +82,9 @@ async fn output(cmd: &mut Command) -> Result<Vec<u8>> {
     Ok(result.stdout)
 }
 
-pub(crate) fn rex_client(host: Option<&str>) -> Command {
+/// Builds a Rex command without the originating pane's `REX_*` environment.
+/// Pass the host label returned by [`rex_host`]. Dropping the child kills it.
+pub fn rex_client(host: Option<&str>) -> Command {
     let mut cmd = command(rex_executable());
     for (name, _) in env::vars_os() {
         if name.as_encoded_bytes().starts_with(b"REX_") {
@@ -105,8 +107,9 @@ async fn rex_json(args: &[&str], client: bool) -> Result<Value> {
     Ok(serde_json::from_slice(&data)?)
 }
 
-/// Resolve links against this client's configured hosts. Endpoints in links are lookup keys.
-pub(crate) async fn rex_host(endpoint: &str) -> Result<Option<String>> {
+/// Returns `None` for the local server or a configured Rex host label for a remote server.
+/// An endpoint that matches neither is an error.
+pub async fn rex_host(endpoint: &str) -> Result<Option<String>> {
     let info = rex_json(&["whoami", "--json"], true).await?;
     if rex_endpoint(&info)? == endpoint {
         return Ok(None);

@@ -9,3 +9,4 @@ mod transport;
 pub use handlers::{dispatch, open};
 pub use protocol::{Action, Event, Link, OpenFile, Origin};
 pub use receiver::Receiver;
+pub use terminal::{rex_client, rex_host};

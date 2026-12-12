@@ -82,6 +82,21 @@ impl Event {
 pub enum Action {
     OpenFile(OpenFile),
     Event(Event),
+    Surface { session: Uuid, surface: Uuid },
+}
+
+impl Action {
+    /// Parses the hyphenated UUIDs used by the Pi Surface CLI and URL.
+    pub fn surface(session: &str, surface: &str) -> Result<Self> {
+        fn parse_id(value: &str) -> Result<Uuid> {
+            ensure!(value.len() == 36, "expected a hyphenated UUID");
+            Ok(Uuid::parse_str(value)?)
+        }
+        Ok(Self::Surface {
+            session: parse_id(session).context("invalid Pi session ID")?,
+            surface: parse_id(surface).context("invalid surface ID")?,
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -101,6 +116,7 @@ struct Query {
     path: Option<PathBuf>,
     cwd: Option<PathBuf>,
     line: Option<NonZeroU32>,
+    session: Option<String>,
 }
 
 impl Origin {
@@ -122,6 +138,14 @@ impl Origin {
             "expected full Rex block ID"
         );
         Ok(Self::Rex { endpoint, block })
+    }
+
+    fn check_surface_origin(&self) -> Result<()> {
+        ensure!(
+            matches!(self, Self::Local | Self::Rex { .. }),
+            "surface requires a Rex or local origin"
+        );
+        Ok(())
     }
 
     fn url(&self, prefix: &str) -> Url {
@@ -173,6 +197,15 @@ impl Link {
             ("kitty", None, None, Some(instance), Some(window)) => Origin::kitty(instance, window)?,
             _ => bail!("invalid link origin"),
         };
+        if url.host_str() != Some("file") {
+            ensure!(
+                q.path.is_none() && q.cwd.is_none() && q.line.is_none(),
+                "unexpected file arguments"
+            );
+        }
+        if url.host_str() != Some("surface") {
+            ensure!(q.session.is_none(), "unexpected session argument");
+        }
         let action = match (url.host_str(), url.path()) {
             (Some("file"), "/open") => {
                 let path = q.path.context("missing path")?;
@@ -180,10 +213,6 @@ impl Link {
                 Action::OpenFile(OpenFile::new(path, q.cwd.context("missing cwd")?, q.line)?)
             }
             (Some("event"), path) => {
-                ensure!(
-                    q.path.is_none() && q.cwd.is_none() && q.line.is_none(),
-                    "unexpected file arguments"
-                );
                 let (receiver, token) = path
                     .strip_prefix('/')
                     .and_then(|p| p.split_once('/'))
@@ -193,6 +222,15 @@ impl Link {
                     "expected a 32-digit receiver ID"
                 );
                 Action::Event(Event::new(receiver.parse()?, token)?)
+            }
+            (Some("surface"), _) => {
+                origin.check_surface_origin()?;
+                // Check the original path before URL normalization can remove dot segments.
+                let (surface, _) = input
+                    .strip_prefix("tlink://surface/")
+                    .and_then(|s| s.split_once('?'))
+                    .context("expected a surface ID")?;
+                Action::surface(&q.session.context("missing Pi session ID")?, surface)?
             }
             _ => bail!("unknown tlink action"),
         };
@@ -212,6 +250,14 @@ impl Link {
                 Ok(url)
             }
             Action::Event(event) => Ok(self.origin.event_url(event.receiver, &event.token)),
+            Action::Surface { session, surface } => {
+                self.origin.check_surface_origin()?;
+                let mut url = self.origin.url("tlink://surface");
+                url.set_path(&surface.to_string());
+                url.query_pairs_mut()
+                    .append_pair("session", &session.to_string());
+                Ok(url)
+            }
         }
     }
 

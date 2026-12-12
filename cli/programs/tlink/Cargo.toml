@@ -3,7 +3,7 @@ name = "tlink"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Terminal file links and events for local and remote applications"
+description = "Terminal links for files, Pi Surfaces and application events"
 
 [dependencies]
 anyhow = "1"

@@ -11,6 +11,8 @@ use crate::terminal::open_file;
 use crate::transport::Destination;
 use crate::{Action, Link, Origin};
 
+/// Opens a file, waits for an event acknowledgement, or starts Pi Surface on macOS.
+/// For a Surface, success means the client started; the window may not be open yet.
 pub async fn open(link: Link) -> Result<()> {
     match link.action {
         Action::OpenFile(file) => open_file(link.origin, file).await,
@@ -20,7 +22,38 @@ pub async fn open(link: Link) -> Result<()> {
             destination.close().await;
             result
         }
+        Action::Surface { .. } => open_surface(&link),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn open_surface(link: &Link) -> Result<()> {
+    use std::process::Stdio;
+
+    use anyhow::Context;
+    use tokio::process::Command;
+
+    let exe = std::env::home_dir()
+        .context("missing home directory")?
+        .join(".local/bin/pi-surface");
+    let mut child = Command::new(&exe)
+        .arg(link.to_url()?.as_str())
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| format!("start {}", exe.display()))?;
+    // Reap children while Tlink.app is running, without tying their lifetime to the app.
+    tokio::spawn(async move {
+        let _ = child.wait().await;
+    });
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_surface(_: &Link) -> Result<()> {
+    anyhow::bail!("open Pi Surface links on macOS")
 }
 
 async fn deliver(origin: Origin, receiver: Uuid, mut requests: mpsc::UnboundedReceiver<String>) {
@@ -81,9 +114,9 @@ pub async fn dispatch(mut input: mpsc::UnboundedReceiver<String>) {
             }
         };
         match link.action {
-            Action::OpenFile(file) => {
+            Action::OpenFile(_) | Action::Surface { .. } => {
                 tasks.spawn(async move {
-                    if let Err(error) = open_file(link.origin, file).await {
+                    if let Err(error) = open(link).await {
                         eprintln!("tlink: {error:#}");
                     }
                 });
