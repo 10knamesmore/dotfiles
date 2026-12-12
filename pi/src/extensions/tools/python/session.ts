@@ -6,7 +6,8 @@ import { dirname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
+import type { ImageContent } from "@earendil-works/pi-ai";
+import type { NeovimTarget } from "../../session/neovim/api.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, getAgentDir, truncateTail } from "@earendil-works/pi-coding-agent";
 import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
 import { parseInspectorJson } from "@dotfiles/pi-ui/inspector/json";
@@ -119,15 +120,11 @@ export function validateTimeout(seconds: number): void {
   }
 }
 
-/** Model identity shared with Python SDKs for connected-application status displays. */
-export type PythonModelIdentity = Pick<Model<Api>, "provider" | "id" | "name">;
-
 /** Owns one live Python namespace and serializes tool and command calls; close permanently disposes it. */
 export class PythonSession {
   private worker?: WorkerProcess;
   private disposed = false;
   private executionQueue: Promise<void> = Promise.resolve();
-  private model: PythonModelIdentity | null = null;
 
   public constructor(
     private readonly sessionId: string,
@@ -150,35 +147,19 @@ export class PythonSession {
     return !this.disposed && this.worker?.info !== undefined && !this.worker.stopping && !this.worker.ended;
   }
 
-  /** Update idle workers immediately; active cells consume the change when they finish. */
-  public setModel(model: PythonModelIdentity | undefined): void {
-    const next = model ? { provider: model.provider, id: model.id, name: model.name } : null;
-    if (JSON.stringify(next) === JSON.stringify(this.model)) return;
-    this.model = next;
-    if (this.available) this.sendModel(this.worker!);
-  }
-
-  private sendModel(worker: WorkerProcess): void {
-    try {
-      worker.requests.write(`${JSON.stringify({ type: "model", model: this.model })}\n`);
-    } catch (error) {
-      this.log({ phase: "model_write_failed", reason: errorMessage(error), logPath: worker.logPath });
-      this.terminate(worker);
-    }
-  }
-
   /** Queue a block in the supplied absolute cwd; execution timeout excludes time waiting in the queue. */
   public async execute(
     code: string,
     timeoutSeconds: number,
     callId: string,
     cwd: string,
+    neovim: NeovimTarget | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
     validateTimeout(timeoutSeconds);
     const result = this.executionQueue.then(() =>
-      this.executeCell(code, timeoutSeconds, callId, cwd, signal, onStarted),
+      this.executeCell(code, timeoutSeconds, callId, cwd, neovim, signal, onStarted),
     );
     this.executionQueue = result.then(
       () => {},
@@ -192,6 +173,7 @@ export class PythonSession {
     timeoutSeconds: number,
     callId: string,
     cwd: string,
+    neovim: NeovimTarget | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
@@ -218,7 +200,17 @@ export class PythonSession {
           // Create before dispatch so even an immediate process exit has a readable output file.
           const file = await open(path, "wx", 0o600);
           await file.close();
-          const submitted = await this.submit(worker, code, timeoutSeconds, callId, cwd, path, signal, onStarted);
+          const submitted = await this.submit(
+            worker,
+            code,
+            timeoutSeconds,
+            callId,
+            cwd,
+            path,
+            neovim,
+            signal,
+            onStarted,
+          );
           outcome = submitted.outcome;
           imageFiles = submitted.images;
           inputCleanupFailed = submitted.inputCleanupFailed;
@@ -413,7 +405,6 @@ export class PythonSession {
           `${JSON.stringify({ type: "mcp", servers: this.mcp.servers, inspect: this.mcp.inspected, stateDir: join(getAgentDir(), "mcp-oauth") })}\n`,
         );
       }
-      this.sendModel(worker);
       return worker;
     } catch (error) {
       this.terminate(worker);
@@ -432,6 +423,7 @@ export class PythonSession {
     callId: string,
     cwd: string,
     outputPath: string,
+    neovim: NeovimTarget | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<SubmittedResult> {
@@ -467,7 +459,7 @@ export class PythonSession {
       pending.timer = setTimeout(() => this.terminate(worker), STARTUP_TIMEOUT_MS);
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        worker.requests.write(`${JSON.stringify({ type: "execute", callId, code, cwd, outputPath })}\n`);
+        worker.requests.write(`${JSON.stringify({ type: "execute", callId, code, cwd, outputPath, neovim })}\n`);
       } catch (error) {
         this.log({ phase: "request_write_failed", callId, reason: errorMessage(error), logPath: worker.logPath });
         pending.finish("process_exited");

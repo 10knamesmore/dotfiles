@@ -4,6 +4,7 @@ import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
+  NEOVIM_LOCATION_CHANGED,
   PROMPT_EDITOR_CONFIGURE,
   REPLY_BLOCKS_CONFIGURE,
   type EditorStatus,
@@ -26,11 +27,18 @@ type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorCom
 export default function registerPromptEditor(pi: ExtensionAPI): void {
   const installDraftStashShortcut = registerDraftStash(pi);
   let currentContext: ExtensionContext | undefined;
+  let neovimLocation: string | undefined;
+  let requestRender: (() => void) | undefined;
   let installedFactory: EditorFactory | undefined;
   let removeFileLinks: (() => void) | undefined;
   let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
+
+  pi.events.on(NEOVIM_LOCATION_CHANGED, (location) => {
+    neovimLocation = typeof location === "string" ? location : undefined;
+    requestRender?.();
+  });
 
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
@@ -68,8 +76,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([, entry]) => entry);
     const chainedNavigation = chainInputNavigation(() => navigation, footerEntries);
-    installedFactory = (tui, theme, keybindings) =>
-      (editor = new PromptEditor(
+    installedFactory = (tui, theme, keybindings) => {
+      requestRender = () => tui.requestRender();
+      editor = new PromptEditor(
         tui,
         theme,
         keybindings,
@@ -77,7 +86,10 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         () => readStatus?.(),
         () => currentContext,
         () => readFastMode?.(),
-      ));
+        () => neovimLocation,
+      );
+      return editor;
+    };
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx, pointer);
@@ -105,6 +117,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     ctx.ui.setWidget("reply-bodies", undefined);
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
     installedFactory = undefined;
+    requestRender = undefined;
+    neovimLocation = undefined;
     currentContext = undefined;
     const links = terminalLinks;
     terminalLinks = undefined;

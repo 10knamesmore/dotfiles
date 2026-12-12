@@ -8,7 +8,7 @@ import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
 import { McpDiscovery } from "./mcp.js";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
 import { describePythonEnvironment } from "./environment.js";
-import { registerNeovimCommand } from "./nvim-command.js";
+import { currentNeovim } from "../../session/neovim/api.js";
 import { serverMenu } from "./mcp-inspector/catalog.js";
 import { inspectMcp } from "./mcp-inspector/view.js";
 
@@ -85,23 +85,13 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const createSession = (ctx: ExtensionContext): PythonSession => {
     const mcp = new McpDiscovery(servers, ctx);
     const runtime = new PythonSession(ctx.sessionManager.getSessionId(), ctx.cwd, notifyEnvironmentCleared, mcp);
-    runtime.setModel(ctx.model);
     if (mcp.configured) runtime.start();
     return runtime;
   };
 
-  registerNeovimCommand(pi, (ctx) => {
-    const runtime = (session ??= createSession(ctx));
-    runtime.setModel(ctx.model);
-    return runtime;
-  });
-
   pi.on("session_start", (_event, ctx) => {
     session = createSession(ctx);
     if (hasPythonHistory(ctx)) notifyEnvironmentCleared();
-  });
-  pi.on("model_select", (event) => {
-    session?.setModel(event.model);
   });
   pi.on("session_shutdown", async () => {
     await session?.close();
@@ -140,7 +130,6 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     async execute(callId, params, signal, onUpdate, ctx) {
       if (!params.code.trim()) throw new Error("code must not be blank.");
       const runtime = (session ??= createSession(ctx));
-      runtime.setModel(ctx.model);
       onUpdate?.({
         content: [
           {
@@ -151,12 +140,20 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
         details: undefined,
       });
       const cwd = resolve(ctx.cwd, params.cwd ?? ".");
-      const result = await runtime.execute(params.code, params.timeout ?? 60, callId, cwd, signal, () => {
-        onUpdate?.({
-          content: [{ type: "text", text: "Running Python…" }],
-          details: undefined,
-        });
-      });
+      const result = await runtime.execute(
+        params.code,
+        params.timeout ?? 60,
+        callId,
+        cwd,
+        currentNeovim(pi),
+        signal,
+        () => {
+          onUpdate?.({
+            content: [{ type: "text", text: "Running Python…" }],
+            details: undefined,
+          });
+        },
+      );
       return {
         content: [{ type: "text", text: executionText(result) }, ...result.images],
         details: result.details,

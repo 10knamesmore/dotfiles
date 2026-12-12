@@ -131,19 +131,18 @@ class CellImageOutput:
 
 
 class CellRuntime:
-    """Bind image output and Linux desktop cleanup to the worker's active cell."""
+    """Bind SDK state and output to the worker's active cell."""
 
     def __init__(self, interpreter: SessionInterpreter) -> None:
         """Load required SDKs before user imports and expose native REPL helpers."""
         self.close_desktops: Callable[[], None] | None = None
         try:
-            from nvim_use import _configure_worker, _set_model
+            from nvim_use import _configure_worker
             from pi_repl_tools import _make_summarize, _set_image_sink, display_image
 
-            _configure_worker(
+            self.set_neovim_target = _configure_worker(
                 os.environ["PI_PYTHON_SESSION_ID"], os.environ["PI_PYTHON_SESSION_CWD"]
             )
-            self.set_model = _set_model
             if sys.platform == "linux":
                 from computer_use import _close_all
 
@@ -158,8 +157,9 @@ class CellRuntime:
         interpreter.locals["display_image"] = display_image
         interpreter.locals["summarize"] = _make_summarize(interpreter.locals)
 
-    def begin_cell(self, call_id: str, output_path: str) -> None:
-        """Start an image sequence in the controller's output directory for this cell."""
+    def begin_cell(self, call_id: str, output_path: str, neovim: object) -> None:
+        """Apply Pi's current Neovim pairing and start the cell's image sequence."""
+        self.set_neovim_target(neovim)
         self.active_cell = CellImageOutput(
             call_id, os.path.dirname(output_path), threading.get_ident()
         )
@@ -265,11 +265,11 @@ def execute_cell(
         )
         sys.stdout, sys.stderr = stdout, stderr
         interpreter.outcome = "completed"
-        runtime.begin_cell(call_id, output_path)
         input_cleanup_error: str | None = None
         try:
             executing = True
             send_event({"type": "started", "callId": call_id})
+            runtime.begin_cell(call_id, output_path, request["neovim"])
             with chdir(cwd):
                 _ = interpreter.runsource(source, filename, symbol="exec")
         except (OSError, ValueError):
@@ -347,8 +347,6 @@ def main() -> None:
                                 error=str(error)[:500],
                             )
                         )
-            elif request["type"] == "model":
-                runtime.set_model(cast(dict[str, str] | None, request["model"]))
             else:
                 execute_cell(interpreter, request, number, runtime)
 

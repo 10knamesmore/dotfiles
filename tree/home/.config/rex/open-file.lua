@@ -27,10 +27,11 @@ local function right_neighbors(view, source_id)
         local candidates = {}
         for _, block in ipairs(layer.blocks) do
           local rect = panes[block.block_id]
-          local overlap = math.min(source[2] + source[4], rect[2] + rect[4]) - math.max(source[2], rect[2])
+          local overlap = rect and math.min(source[2] + source[4], rect[2] + rect[4]) - math.max(source[2], rect[2])
           if
             block.creator_name == terminal
             and block.host_id == host
+            and rect
             and math.abs(rect[1] - source[1] - source[3]) < 1e-9
             and overlap > 0
           then
@@ -47,69 +48,78 @@ local function right_neighbors(view, source_id)
   error("The source Rex pane is not in a window.", 0)
 end
 
-rex.action {
+local function shell_word(value)
+  return "$'"
+    .. value:gsub("[\\'%c]", function(char)
+      return string.format("\\x%02x", string.byte(char))
+    end)
+    .. "'"
+end
+
+rex.action({
   name = "open_file",
   title = "Open File Link",
   args = { cwd = "string", path = "string", line = "integer?" },
   run = function(ctx, args)
-    local view, err = rex.session.view {}
+    local view, err = rex.session.view({})
     if not view then
       error(err, 0)
     end
+    local config = os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config"
+    local command = {
+      "/usr/bin/env",
+      "PATH=" .. os.getenv("HOME") .. "/.local/bin:/opt/homebrew/bin:/usr/local/bin:" .. os.getenv("PATH"),
+      "nvim",
+      "--headless",
+      "-u",
+      "NONE",
+      "-i",
+      "NONE",
+      "-l",
+      config .. "/rex/nvim-open.lua",
+      ctx.block_id,
+      args.path,
+      tostring(args.line or ""),
+    }
     for _, candidate in ipairs(right_neighbors(view, ctx.block_id)) do
-      local process, process_err = rex.block.call(terminal, "process", { block_id = candidate.id })
-      if not process then
-        error(process_err, 0)
-      end
-      local foreground = process.foreground
+      local process = rex.block.call(terminal, "process", { block_id = candidate.id })
+      local foreground = process and process.foreground
       if foreground and foreground.name == "nvim" then
-        local config = os.getenv "XDG_CONFIG_HOME" or os.getenv "HOME" .. "/.config"
-        local result, exec_err = rex.exec({
-          foreground.path,
-          "--headless",
-          "-u",
-          "NONE",
-          "-i",
-          "NONE",
-          "-l",
-          config .. "/rex/nvim-open.lua",
-          candidate.id,
-          tostring(foreground.pid),
-          args.path,
-          tostring(args.line or ""),
-        }, { timeout = 5 })
-        if not result then
-          error(exec_err, 0)
-        end
-        if not result.ok then
-          error(result.stderr, 0)
-        end
-        local focused, focus_err = rex.session.focus_block { block_id = candidate.id }
-        if not focused then
-          error(focus_err, 0)
-        end
-        return
+        command[#command + 1] = candidate.id
+        command[#command + 1] = tostring(foreground.pid)
       end
+    end
+    local result = assert(rex.exec(command, { timeout = 5 }))
+    if not result.ok then
+      error(result.stderr, 0)
+    end
+    if result.stdout ~= "" then
+      local block = rex.json.decode(result.stdout).block
+      if type(block) == "string" then
+        assert(rex.session.focus_block({ block_id = block }))
+      end
+      return
     end
 
-    local command = { "nvim" }
-    if args.line then
-      command[#command + 1] = "+" .. args.line
-    end
-    command[#command + 1] = "--"
-    command[#command + 1] = args.path
-    local split, split_err = rex.session.new_split {
+    local position = args.line and (" +" .. args.line) or ""
+    local input = "PI_ORIGIN_BLOCK="
+      .. shell_word(ctx.block_id)
+      .. " nvim"
+      .. position
+      .. " -- "
+      .. shell_word(args.path)
+    local split, split_err = rex.session.new_split({
       anchor_id = ctx.block_id,
       direction = "horizontal",
       side = "after",
       focus = true,
-      layout = rex.layout.block {
+      layout = rex.layout.block({
         flavor = terminal .. ".shell",
-        options = { cwd = args.cwd, command = command, path_prepend = { os.getenv "HOME" .. "/.local/bin" } },
-      },
-    }
+        options = { cwd = args.cwd, initial_input = input .. "\n" },
+      }),
+    })
     if not split then
       error(split_err, 0)
     end
   end,
-}
+})

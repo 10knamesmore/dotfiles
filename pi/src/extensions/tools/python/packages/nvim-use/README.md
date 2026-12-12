@@ -4,7 +4,9 @@
 
 ## 使用
 
-Neovim 加载 dotfiles 的 `pi_bridge` 模块后登记实例。在 Pi 执行 `/nvim`，选择实例并连接。命令与 `python_repl` 共享同一个 Python worker，发现和连接请求与 Python cells 按提交顺序执行，无需等待 agent idle。发送结果时，agent idle 则只记录消息；否则通过 steer 交给模型继续处理。通过 `python_repl` 取回连接：
+Pi 会话与 Neovim 实例一对一配对。同一 Rex tab 的同一主机上只有一个 Pi 和一个可用 Neovim 时，Pi 自动配对。也可在 Pi 执行 `/nvim` 选择实例。在 Neovim 执行 `:PiConnection` 查看配对和连接状态，执行 `:PiDisconnect` 解除整个配对。
+
+在 `python_repl` 中调用 `nvim.current()`，worker 首次使用时直连配对的 Neovim：
 
 ```python
 import nvim_use as nvim
@@ -12,19 +14,15 @@ import nvim_use as nvim
 editor = nvim.current()
 print(editor.run(lambda nv: nv.current.buffer.name))
 print(editor.lsp.clients())
-editor.disconnect()
 ```
 
-一个 Neovim 接受一个 Pi 会话。重复连接同一实例复用当前 handle；其他 Pi 和子 agent 会被拒绝。Neovim 的 `:PiConnection` 显示连接详情，`:PiDisconnect` 主动释放连接。lualine 显示模型名称、会话短 ID 和当前操作。`:PiConnection` 同时展示模型 ID 与 provider。
+每个 cell 开始时，worker 接收 Pi 当前的配对。后续 cell 可再次调用 `nvim.current()`：同一配对复用活连接，连接已关闭时重新建立。解除或更换配对后，旧 `editor` 和原生对象失效。即使重新配对同一实例，也要重新获取 `editor`、buffer 和 LSP client 信息。若当前未配对，先在 Pi 执行 `/nvim`，再在新 cell 中调用 `nvim.current()`。
 
 ## 接口
 
 | 入口                                                                                     | 行为                                                                   |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `discover()`                                                                             | 读取活实例的登记摘要，不占用连接                                       |
-| `connect(instance_id=..., timeout=10)`                                                   | 按完整 ID 显式连接                                                     |
-| `select(instance_id=..., timeout=10)`                                                    | 连接并设为当前选择，成功后释放上一个选择                               |
-| `current()`                                                                              | 取回 `/nvim` 或 `select()` 选定的活连接                                |
+| `current(timeout=10)`                                                                    | 复用或建立当前配对的 agent 连接；`timeout` 用于建连                    |
 | `editor.run(callback, timeout=30)`                                                       | 同步 callback 接收原生 `pynvim.Nvim`                                   |
 | `editor.lua(code, *args, timeout=30)`                                                    | 原生 `nvim_exec_lua`                                                   |
 | `editor.command(command, timeout=30)`                                                    | 原生 Ex command                                                        |
@@ -36,24 +34,22 @@ editor.disconnect()
 | `editor.lsp.notify(client_id=..., method=..., params=...)`                               | 原生 LSP notification                                                  |
 | `editor.lsp.open_document(client_id=..., uri=...)`                                       | 后台加载并附着指定 client，返回 buffer ID                              |
 | `editor.lsp.execute_command(client_id=..., command=..., buffer=..., timeout=30)`         | 执行客户端或服务端 LSP Command                                         |
-| `editor.disconnect()`                                                                    | 断开连接，保留 Neovim、buffers 和 LSP                                  |
+| `editor.disconnect()`                                                                    | 关闭 Python worker 的 agent 连接，保留 Pi 配对、Neovim、buffers 和 LSP |
 
 超时单位是秒。LSP 参数的 `line` / `character` 使用原生 0-based 坐标和 client 编码。`editor_position` 使用 pynvim 光标的 `(1-based row, 0-based UTF-8 byte column)`。
 
-`run()` 的原生对象留在该连接的 RPC 线程使用。callback 可以返回普通数据，或保留 handle 供后续 callback 使用。`editor` 和 `editor.lsp` 方法在创建连接的 Python 线程调用。
+`run()` 的原生对象留在该连接的 RPC 线程使用。callback 可以返回普通数据，或保留 handle 供同一连接的后续 callback 使用。`nvim.current()`、`editor` 和 `editor.lsp` 方法在 cell 主线程调用。
 
 LSP 错误抛出 `LspError`，原始 ResponseError 保存在 `.response`。LSP 超时或中断取消请求并保留连接。原生 callback 超时或中断会关闭连接；已经执行的操作保留。执行任意阻塞 Python callback 时，Pi worker 的外层超时负责终止无法退出的线程。
 
 ## 运行时数据与生命周期
 
-- Linux：`$XDG_RUNTIME_DIR/pi-nvim/<instance-id>.json`；此机器的 runtime 目录为 tmpfs。
+- Linux：`$XDG_RUNTIME_DIR/pi-nvim/<instance-id>.json`。
 - macOS：`$TMPDIR/pi-nvim/<instance-id>.json`。
-- 登记目录权限为 0700，文件为 0600。只存连接地址、实例身份、cwd、当前文件、workspace roots 和 Pi 连接摘要。
-- Neovim 按编辑器事件合并更新登记；正文、光标移动和诊断不写入登记文件。
-- RPC 握手核实实例身份并获取独占连接。socket 关闭后 Neovim 释放 ownership，并取消该连接的 LSP 请求。
-- Python worker 收到 Pi session ID、cwd 和所选模型，在运行用户代码前初始化连接信息。Pi 切换模型时向 worker 发送状态更新：空闲时立即处理，正在执行的 cell 结束后处理。模型变化同步到所有已连接 Neovim，无需再次调用工具。
-- Python 正常退出通过 atexit 断开；被强杀时 socket 关闭触发 Neovim 清理。
-- Python 环境重置后重新执行 `/nvim`；会话中的旧连接消息不会恢复连接。Neovim 重启后重新发现新实例 ID。
+- 登记文件包含 `instance_id`、`pid`、`started_at`、`socket`、`rex_block`、`paired_rex_block`。worker 只读取配对目标的文件。
+- Pi UI 管理配对和模型状态。每个 `execute` 请求的 `neovim` 字段携带 `instance_id` 和 `pairing_id`，未配对时为 `null`。
+- worker 用 Pi 会话 ID、会话工作目录、worker PID 和 `pairing_id` 发起 RPC 握手。Neovim 校验实例和配对身份。
+- Python 正常退出时通过 `atexit` 断开 agent 连接。worker 重置后，只要配对仍有效，新 worker 就能通过 `nvim.current()` 重新连接。Neovim 重启会生成新实例 ID。
 
 Python 日志：`NVIM_USE_LOG`，默认系统临时目录的 `nvim-use-<worker-pid>.log`。Neovim 日志：`stdpath('state')/pi-nvim.log`。日志记录连接、操作结果、耗时和错误类别，不记录正文或 LSP payload。
 
@@ -70,4 +66,7 @@ stylua --check tree/home/.config/nvim/lua/builtins/pi-bridge/lua/pi_bridge
 
 Pi `/reload` 后新 worker 加载包与 skill。Neovim 重启加载 bridge 和 lualine 组件。
 
-使用流程与原生操作示例见 [skill](skills/nvim-use/SKILL.md) 和 [操作示例](skills/nvim-use/references/operations.md)。
+使用流程与原生操作示例见 [skill] 和 [操作示例]。
+
+[skill]: skills/nvim-use/SKILL.md
+[操作示例]: skills/nvim-use/references/operations.md

@@ -1,6 +1,6 @@
 # 原生操作示例
 
-这些示例复用已经连接的 `editor`。按任务选择要返回的数据，避免一次读取全部 buffer 正文。
+每个 cell 先用 `import nvim_use as nvim` 和 `editor = nvim.current()` 获取当前配对的连接。换配对或重连后，重新获取对象和 ID，并按需重新订阅事件。按任务选择要返回的数据，避免一次读取全部 buffer 正文。
 
 ## 读取与修改 buffer
 
@@ -128,7 +128,7 @@ events = SimpleQueue()
 editor.on_notification(lambda nv, name, args: events.put((name, args)))
 editor.run(lambda nv: nv.api.buf_attach(buffer_id, False, {}))
 
-# 在后续 cell 中读取事件。
+# 在同一连接的后续 cell 中读取事件。
 while not events.empty():
     print(events.get_nowait())
 

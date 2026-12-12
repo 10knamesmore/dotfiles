@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { palette } from "./palette.ts";
 
 /** Remove terminal control sequences and normalize untrusted text to one display line. */
@@ -8,6 +8,16 @@ export function sanitizeFooterText(value: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Keep the filename and as many complete parent directories as fit. */
+export function fitPath(path: string, width: number): string {
+  const length = visibleWidth(path);
+  if (length <= width) return path;
+  if (width < 1) return "";
+  const tail = sliceByColumn(path, length - width + 1, width - 1);
+  const slash = tail.indexOf("/");
+  return `…${slash < 0 ? tail : tail.slice(slash)}`;
 }
 
 /** Replace a cwd inside the current home directory with a `~`-relative path. */

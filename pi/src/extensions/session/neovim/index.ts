@@ -1,0 +1,179 @@
+import { randomUUID } from "node:crypto";
+import { watch, type FSWatcher } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { basename, isAbsolute, relative } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { NEOVIM_LOCATION_CHANGED } from "@dotfiles/pi-ui/prompt-editor";
+import { REQUEST_NEOVIM_TARGET, type NeovimTarget } from "./api.js";
+import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
+import { chooseInstance } from "./picker.js";
+import type { Editor, NeovimLocation } from "./rpc.js";
+
+async function release(editor: Editor) {
+  try {
+    await editor.call("unpair");
+  } catch {
+    // Neovim also revokes the worker when the UI socket closes.
+  } finally {
+    editor.close();
+  }
+}
+
+function metadata(pi: ExtensionAPI, ctx: ExtensionContext) {
+  const model = ctx.model;
+  return {
+    name: pi.getSessionName() || basename(ctx.cwd) || "Pi",
+    model: model ? { provider: model.provider, id: model.id, name: model.name } : null,
+  };
+}
+
+function session(pi: ExtensionAPI, ctx: ExtensionContext) {
+  const block = ctx.mode === "tui" ? process.env.REX_BLOCK : undefined;
+  const sessionId = ctx.sessionManager.getSessionId();
+  let active: { editor: Editor; target: NeovimTarget } | undefined;
+  let watcher: FSWatcher | undefined;
+  let stopLayout: (() => void) | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  let closed = false;
+  let queue = Promise.resolve();
+
+  function showLocation({ path, line }: NeovimLocation) {
+    const file = isAbsolute(path) ? relative(ctx.cwd, path) || "." : path || "[No Name]";
+    pi.events.emit(NEOVIM_LOCATION_CHANGED, `${file}:${line}`);
+  }
+
+  async function pair(candidate: Candidate, automatic: boolean) {
+    const { editor } = candidate;
+    const instance_id = editor.instance.instance_id;
+    if (closed || instance_id === active?.target.instance_id) return;
+    if (candidate.session_id) throw new Error("该 Neovim 已与其他 Pi 配对");
+    const target = { instance_id, pairing_id: randomUUID() };
+    const location = await editor.call<NeovimLocation>(
+      "pair",
+      {
+        session_id: sessionId,
+        pairing_id: target.pairing_id,
+        cwd: ctx.cwd,
+        pid: process.pid,
+        rex_block: block ?? null,
+        ...metadata(pi, ctx),
+      },
+      automatic,
+    );
+    if (closed || editor.closed) throw new Error("Neovim 已断开");
+    const previous = active;
+    active = { editor, target };
+    stopLayout?.();
+    stopLayout = undefined;
+    editor.onLocation = showLocation;
+    editor.onClose = () => {
+      if (closed || active?.editor !== editor) return;
+      active = undefined;
+      pi.events.emit(NEOVIM_LOCATION_CHANGED, undefined);
+      schedule();
+    };
+    showLocation(location);
+    if (previous) {
+      previous.editor.onLocation = undefined;
+      await release(previous.editor);
+    }
+  }
+
+  async function select(automatic: boolean) {
+    if (closed || (automatic && active)) return;
+    const { candidates, otherPi, canMove } = await discover(block, automatic);
+    try {
+      if (closed) return;
+      if (automatic) {
+        const available = candidates.filter((c) => !c.session_id && c.declined !== sessionId);
+        const hinted = available.find((c) => c.origin === block);
+        if (hinted) await pair(hinted, true);
+        else if (otherPi === false && available.length === 1 && !available[0]!.origin) await pair(available[0]!, true);
+        if (block && !active && canMove) stopLayout ??= watchLayout(block, schedule);
+        else if (!canMove) {
+          stopLayout?.();
+          stopLayout = undefined;
+        }
+      } else {
+        if (!candidates.length) return ctx.ui.notify("没有响应的 Neovim 实例", "info");
+        const selected = await chooseInstance(ctx, candidates, active?.target.instance_id);
+        if (selected) await pair(selected, false);
+      }
+    } finally {
+      for (const { editor } of candidates) {
+        if (editor !== active?.editor) editor.close();
+      }
+    }
+  }
+
+  function enqueue(automatic: boolean) {
+    queue = queue
+      .then(() => select(automatic))
+      .catch((error) => {
+        if (!closed && !automatic) ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      });
+    return queue;
+  }
+
+  function schedule() {
+    if (active || !block || closed) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void enqueue(true), 80);
+  }
+
+  return {
+    async start() {
+      if (!directory) return;
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      if (!block) return;
+      watcher = watch(directory, { persistent: false }, (_, name) => {
+        if (!name || name.endsWith(".json")) schedule();
+      });
+      schedule();
+    },
+    select: () => enqueue(false),
+    target: () => active?.target ?? null,
+    update(context: ExtensionContext) {
+      if (!active) return;
+      const { name, model } = metadata(pi, context);
+      void active.editor.call("update", name, model).catch(() => {});
+    },
+    async close() {
+      closed = true;
+      clearTimeout(timer);
+      watcher?.close();
+      stopLayout?.();
+      if (active) {
+        active.editor.onLocation = undefined;
+        pi.events.emit(NEOVIM_LOCATION_CHANGED, undefined);
+        await release(active.editor);
+      }
+    },
+  };
+}
+
+export default function registerNeovim(pi: ExtensionAPI): void {
+  let current: ReturnType<typeof session> | undefined;
+  pi.events.on(REQUEST_NEOVIM_TARGET, (reply) => {
+    const target = current?.target();
+    if (target && typeof reply === "function") reply(target);
+  });
+  pi.on("session_start", async (_, ctx) => {
+    if (!ctx.hasUI) return;
+    current = session(pi, ctx);
+    await current.start();
+  });
+  pi.on("session_info_changed", (_, ctx) => current?.update(ctx));
+  pi.on("model_select", (_, ctx) => current?.update(ctx));
+  pi.on("session_shutdown", async () => {
+    await current?.close();
+    current = undefined;
+  });
+  pi.registerCommand("nvim", {
+    description: "预览并配对 Neovim",
+    handler: async () => {
+      if (!current) throw new Error("/nvim 需要交互式界面");
+      await current.select();
+    },
+  });
+}

@@ -29,6 +29,9 @@ importers:
       '@dotfiles/pi-ui':
         specifier: workspace:*
         version: link:src/ui
+      '@msgpack/msgpack':
+        specifier: 3.1.3
+        version: 3.1.3
       acorn:
         specifier: 8.17.0
         version: 8.17.0
@@ -611,6 +614,10 @@ packages:
 
   '@mixmark-io/domino@2.2.0':
     resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
+
+  '@msgpack/msgpack@3.1.3':
+    resolution: {integrity: sha512-47XIizs9XZXvuJgoaJUIE2lFoID8ugvc0jzSHP+Ptfk8nTbnR8g788wv48N03Kx0UkAv559HWRQ3yzOgzlRNUA==}
+    engines: {node: '>= 18'}
 
   '@napi-rs/cli@3.12.0':
     resolution: {integrity: sha512-fKOx73TrrP8WSG7P83Jlij+G2eL6QmSSYFU7sOz0OUFqpT/Nh8et4e1C8deuhnvH6UeqUcD9AJBSTfXFV/D+Ng==}
@@ -2383,6 +2390,8 @@ snapshots:
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@mixmark-io/domino@2.2.0': {}
+
+  '@msgpack/msgpack@3.1.3': {}
 
   '@napi-rs/cli@3.12.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@22.19.19)':
     dependencies:

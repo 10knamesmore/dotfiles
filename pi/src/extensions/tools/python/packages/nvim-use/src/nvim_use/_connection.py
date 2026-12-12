@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from pynvim import Nvim
@@ -12,8 +13,20 @@ from pynvim.msgpack_rpc import socket_session
 from pynvim.msgpack_rpc.session import Session as RpcSession
 
 from ._diagnostics import event
+from ._discovery import resolve_socket
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Target:
+    """Worker identity and Pi's pairing for one execution request."""
+
+    instance_id: str
+    pairing_id: str
+    session_id: str
+    cwd: str
+    pid: int
 
 
 def seconds(value: float) -> float:
@@ -35,8 +48,7 @@ class Connection:
 
     def __init__(
         self,
-        record: dict[str, Any],
-        identity: dict[str, Any],
+        target: Target,
         notification: Callable[[Nvim, str, list[Any]], None],
         timeout: float,
     ) -> None:
@@ -45,18 +57,18 @@ class Connection:
         self._pending: set[Future[Any]] = set()
         self._closing = threading.Event()
         self._ended = threading.Event()
-        self.native: Nvim | None = None
+        self._native: Nvim | None = None
         self._rpc: RpcSession | None = None
-        self._ready: Future[dict[str, Any]] = self.future()
+        self._ready: Future[None] = self.future()
         self._thread = threading.Thread(
             target=self._serve,
-            args=(record, identity, notification),
+            args=(target, notification),
             name="nvim-use",
             daemon=True,
         )
         self._thread.start()
         try:
-            self.record = self.wait(self._ready, timeout)
+            self.wait(self._ready, timeout)
         except BaseException:
             self.stop()
             raise
@@ -102,7 +114,7 @@ class Connection:
         self.check_thread()
         seconds(timeout)
         future = self.future()
-        nv = self.native
+        nv = self._native
         assert nv is not None
 
         def execute() -> None:
@@ -128,24 +140,29 @@ class Connection:
 
     def _serve(
         self,
-        record: dict[str, Any],
-        identity: dict[str, Any],
+        target: Target,
         notification: Callable[[Nvim, str, list[Any]], None],
     ) -> None:
         failure: BaseException = ConnectionError("Neovim connection closed")
         nv: Nvim | None = None
         try:
-            self._rpc = socket_session(record["socket"])
+            self._rpc = socket_session(resolve_socket(target.instance_id))
             if self._closing.is_set():
                 return
             nv = Nvim.from_session(self._rpc)
-            self.native = nv
+            self._native = nv
             if self._closing.is_set():
                 return
 
             def setup() -> None:
                 try:
-                    info = bridge(nv, "", "connect", identity, record["instance_id"])
+                    identity = {
+                        "session_id": target.session_id,
+                        "cwd": target.cwd,
+                        "pid": target.pid,
+                        "pairing_id": target.pairing_id,
+                    }
+                    bridge(nv, "", "connect", identity, target.instance_id)
                     nv.api.set_client_info(
                         "pi-nvim",
                         {"major": 0, "minor": 1},
@@ -153,7 +170,7 @@ class Connection:
                         {},
                         {key: identity[key] for key in ("session_id", "cwd", "pid")},
                     )
-                    self._ready.set_result(info)
+                    self._ready.set_result(None)
                 except BaseException as error:  # noqa: BLE001 - Wake the cell waiting for this handshake.
                     self._ready.set_exception(error)
                     nv.stop_loop()

@@ -73,6 +73,7 @@ return {
             function()
               return require("pi_bridge").statusline()
             end,
+            color = { fg = "#b4befe" },
           },
 
           {

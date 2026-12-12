@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { FAKE_CURSOR_END, FAKE_CURSOR_START } from "@earendil-works/pi-tui/dist/tui.js";
 import {
+  fitPath,
   formatDuration,
   formatTokens,
   formatTokensPerSecond,
@@ -36,6 +37,7 @@ export class PromptEditor extends CustomEditor {
     private readonly status: () => EditorStatus | undefined,
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
+    private readonly neovimLocation: () => string | undefined,
   ) {
     super(tui, theme, keybindings);
     this.inputKeybindings = keybindings;
@@ -116,10 +118,16 @@ export class PromptEditor extends CustomEditor {
       (line) => `${this.borderColor("│")}${line}${this.borderColor("│")}`,
     );
     return [
-      this.frameBorder(lines[0] ?? "", top, width, "╭", "╮", actionLabel(this.tui)),
+      this.frameBorder(lines[0] ?? "", top, width, "╭", "╮"),
       ...sides,
       this.frameBorder(lines[bottom]!, modelAndContext, width, "╰", "╯"),
     ];
+  }
+
+  private neovimLabel(width: number): string {
+    const location = sanitizeFooterText(this.neovimLocation() ?? "");
+    if (!location) return "";
+    return palette.lavender(`◆ ${fitPath(location, width - 2)}`);
   }
 
   private contextLabel(ctx: ExtensionContext): string {
@@ -160,24 +168,14 @@ export class PromptEditor extends CustomEditor {
     return `${ttft}${idle}${palette.overlay2("session")} ${session}${palette.overlay2(" · api ")}${api}${tps}`;
   }
 
-  private frameBorder(
-    original: string,
-    text: string,
-    width: number,
-    left: "╭" | "╰",
-    right: "╮" | "╯",
-    rightStatus?: string,
-  ): string {
+  private frameBorder(original: string, text: string, width: number, left: "╭" | "╰", right: "╮" | "╯"): string {
     const prefix = left === "╭" ? "╭─" : "╰─ ";
-    const rightBudget = Math.floor((width - 6) * 0.48);
-    const availableRight =
-      left === "╰"
-        ? Math.min(rightBudget, Math.max(0, width - visibleWidth(prefix) - visibleWidth(text) - 6))
-        : rightBudget;
-    const rightLabel =
-      rightStatus && width >= (left === "╭" ? 18 : 32)
-        ? truncateToWidth(rightStatus, availableRight, palette.overlay2("…"))
-        : "";
+    let rightLabel = "";
+    if (left === "╭" && width >= 18) {
+      rightLabel = truncateToWidth(actionLabel(this.tui) ?? "", Math.floor((width - 6) * 0.48), palette.overlay2("…"));
+    } else if (left === "╰" && width >= 32) {
+      rightLabel = this.neovimLabel(Math.max(12, width - visibleWidth(prefix) - visibleWidth(text) - 6));
+    }
     const rightWidth = visibleWidth(rightLabel);
     const budget = Math.max(0, width - visibleWidth(prefix) - (rightLabel ? rightWidth + 6 : 3));
     const scroll = /^─+ ([↑↓]) (\d+) more /u.exec(stripTerminalSequences(original));

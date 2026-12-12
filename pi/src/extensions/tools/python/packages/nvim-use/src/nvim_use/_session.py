@@ -1,4 +1,4 @@
-"""Own exclusive Neovim attachments while leaving editing to native pynvim."""
+"""Lazily attach the Python worker to Pi's paired Neovim instance."""
 
 import atexit
 import os
@@ -11,60 +11,35 @@ from typing import Any, Self, TypeVar
 
 from pynvim import Nvim
 
-from ._connection import Connection, bridge, seconds
+from ._connection import Connection, Target, bridge, seconds
 from ._diagnostics import event
-from ._discovery import resolve
 from ._lsp import Lsp
 
 T = TypeVar("T")
-_identity: dict[str, Any] | None = None
-_sessions: dict[str, "Session"] = {}
-_selected: "Session | None" = None
-
-
-def _configure_worker(session_id: str, cwd: str) -> None:
-    """Bind connections to the live Pi session before any user Python cells execute."""
-    global _identity
-    _identity = {
-        "session_id": session_id,
-        "cwd": cwd,
-        "pid": os.getpid(),
-        "model": None,
-    }
-
-
-def _set_model(model: dict[str, str] | None) -> None:
-    """Publish Pi's selected model to current attachments and future handshakes."""
-    if _identity is None:
-        raise RuntimeError("nvim-use must be initialized by the Pi Python worker")
-    _identity["model"] = model
-    for session in list(_sessions.values()):
-        if not session.closed:
-            session._update_model(model)
+_target: Target | None = None
+_current: "Session | None" = None
 
 
 class Session:
-    """Keep an exclusive attachment alive across Python cells; create with connect().
+    """Use current() to obtain the agent connection for the current Pi pairing.
 
     run() callbacks receive native pynvim.Nvim on a persistent RPC thread. Native
-    handles can be retained, but their remote operations must stay in callbacks.
-    disconnect() leaves Neovim, its buffers and language servers running.
+    handles are valid only on this connection, inside its callbacks. disconnect()
+    closes the agent socket and leaves Pi paired to the editor.
     """
 
-    def __init__(
-        self, record: dict[str, Any], identity: dict[str, Any], timeout: float
-    ) -> None:
-        self.instance_id: str = record["instance_id"]
+    def __init__(self, target: Target, timeout: float) -> None:
+        self.instance_id = target.instance_id
         self._notification_handler: Callable[[Nvim, str, list[Any]], None] | None = None
         self._responses: dict[str, Future[Any]] = {}
         self._responses_lock = threading.Lock()
-        self._connection = Connection(record, identity, self._notification, timeout)
+        self._connection = Connection(target, self._notification, timeout)
         self.lsp = Lsp(self)
         event(
             "connect",
             "completed",
             instance_id=self.instance_id,
-            session_id=identity["session_id"],
+            session_id=target.session_id,
         )
 
     @property
@@ -81,32 +56,6 @@ class Session:
                 future.set_result(response)
         elif self._notification_handler is not None:
             self._notification_handler(nv, name, args)
-
-    def _update_model(self, model: dict[str, str] | None) -> None:
-        """Queue status metadata without blocking the Python worker on an editor prompt."""
-        self._connection.check_thread()
-        nv = self._connection.native
-        assert nv is not None
-
-        def update() -> None:
-            if self.closed:
-                return
-            try:
-                bridge(nv, "", "update_model", model)
-                event("model", "updated", instance_id=self.instance_id, model=model)
-            except Exception as error:  # noqa: BLE001 - Report background status failures without stopping RPC dispatch.
-                event(
-                    "model",
-                    "failed",
-                    instance_id=self.instance_id,
-                    error_type=type(error).__name__,
-                )
-
-        try:
-            nv.async_call(update)
-        except RuntimeError:
-            if not self.closed:
-                raise
 
     @contextmanager
     def _operation(self, label: str) -> Generator[None]:
@@ -171,19 +120,22 @@ class Session:
         APIs. Register native subscriptions with run(); pass None to clear the handler.
         """
         self._connection.check_thread()
+        if self.closed:
+            raise ConnectionError("Neovim connection is closed")
         self._notification_handler = handler
 
     def disconnect(self) -> None:
-        """Release exclusive ownership and close this socket without exiting Neovim."""
+        """Close this worker's connection. Pi stays paired; current() can reconnect."""
+        global _current
         self._connection.check_thread()
         try:
             if not self.closed:
                 self._connection.call(lambda nv: bridge(nv, "", "disconnect"), 2)
         finally:
             self._connection.stop()
-            if _sessions.get(self.instance_id) is self:
-                del _sessions[self.instance_id]
-            event("disconnect", "completed", instance_id=self.instance_id)
+            if _current is self:
+                _current = None
+        event("disconnect", "completed", instance_id=self.instance_id)
 
     def __enter__(self) -> Self:
         if self.closed:
@@ -197,67 +149,68 @@ class Session:
         return f"Session(instance_id={self.instance_id!r}, closed={self.closed})"
 
 
-def connect(*, instance_id: str, timeout: float = 10) -> Session:
-    """Acquire one discovered instance for this Pi session, reusing a live attachment.
-
-    Another Pi session is rejected by Neovim's handshake. A restarted instance has
-    a new ID and must be selected again. timeout is in seconds.
-    """
-    seconds(timeout)
-    existing = _sessions.get(instance_id)
-    if existing is not None and not existing.closed:
-        existing._connection.check_thread()
-        return existing
-    if _identity is None:
-        raise RuntimeError("nvim-use must be initialized by the Pi Python worker")
+def _release() -> None:
+    """A lost agent socket must not prevent the next cell from running."""
+    session = _current
+    if session is None:
+        return
     try:
-        session = Session(resolve(instance_id), _identity, timeout)
-    except BaseException as error:
+        session.disconnect()
+    except Exception as error:  # noqa: BLE001 - The editor may already have revoked the channel.
         event(
-            "connect",
+            "disconnect",
             "failed",
-            instance_id=instance_id,
+            instance_id=session.instance_id,
             error_type=type(error).__name__,
         )
-        raise
-    _sessions[instance_id] = session
-    return session
 
 
-def close_all() -> None:
-    """Disconnect this worker's attachments when its Python environment exits."""
-    for session in list(_sessions.values()):
+def _configure_worker(session_id: str, cwd: str) -> Callable[[object], None]:
+    """Capture worker identity at startup and return the per-cell target setter."""
+    pid = os.getpid()
+
+    def set_target(value: object) -> None:
+        global _target
+        match value:
+            case None:
+                target = None
+            case {"instance_id": str(instance), "pairing_id": str(pair)} if (
+                instance and pair
+            ):
+                target = Target(instance, pair, session_id, cwd, pid)
+            case _:
+                raise ValueError("Invalid Neovim pairing in Python execution request")
+        if target != _target:
+            _release()
+            _target = target
+
+    return set_target
+
+
+def current(*, timeout: float = 10) -> Session:
+    """Reuse or open the agent connection for the pairing supplied with this cell.
+
+    timeout is the connection deadline in seconds. After Pi changes the pairing,
+    call current() again in a new cell to obtain a fresh session.
+    """
+    global _current
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("Call nvim.current() on the Python cell's main thread")
+    if _target is None:
+        raise ConnectionError("No paired Neovim instance. Run /nvim in Pi to pair one.")
+    seconds(timeout)
+    if _current is None or _current.closed:
         try:
-            session.disconnect()
-        except Exception as error:  # noqa: BLE001 - Finish closing the other attachments at interpreter exit.
+            _current = Session(_target, timeout)
+        except BaseException as error:
             event(
-                "disconnect",
+                "connect",
                 "failed",
-                instance_id=session.instance_id,
+                instance_id=_target.instance_id,
                 error_type=type(error).__name__,
             )
+            raise
+    return _current
 
 
-def select(*, instance_id: str, timeout: float = 10) -> Session:
-    """Select the command's active editor, releasing the previously selected one.
-
-    Acquire the new connection first, so a rejected selection keeps the old one.
-    Attachments created separately with connect() are not released.
-    """
-    global _selected
-    session = connect(instance_id=instance_id, timeout=timeout)
-    previous = _selected
-    _selected = session
-    if previous is not None and previous is not session and not previous.closed:
-        previous.disconnect()
-    return session
-
-
-def current() -> Session:
-    """Return the live /nvim selection; selection is lost with the Python worker."""
-    if _selected is None or _selected.closed:
-        raise ConnectionError("No selected Neovim connection. Run /nvim to select one.")
-    return _selected
-
-
-atexit.register(close_all)
+atexit.register(_release)

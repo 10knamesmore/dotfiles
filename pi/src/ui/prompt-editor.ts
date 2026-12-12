@@ -47,6 +47,9 @@ export const PROMPT_EDITOR_CONFIGURE = "dotfiles:prompt-editor:configure";
 /** Footer publishes the editor's activity when its phase or active tools change. */
 export const SESSION_ACTIVITY_CHANGED = "dotfiles:session-activity:changed";
 
+/** Path relative to Pi's cwd and one-based cursor line, or undefined when unpaired. */
+export const NEOVIM_LOCATION_CHANGED = "dotfiles:neovim:location-changed";
+
 export interface ReplyBodyOptions {
   requestRender(): void;
   pasteToEditor(text: string): void;

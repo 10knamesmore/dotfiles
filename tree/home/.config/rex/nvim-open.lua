@@ -1,41 +1,54 @@
-local block, foreground, path, line = unpack(arg)
-local pid = assert(tonumber(foreground))
+local source, path, line = unpack(arg)
+local base = vim.env[vim.uv.os_uname().sysname == "Darwin" and "TMPDIR" or "XDG_RUNTIME_DIR"]
+local directory = vim.fs.joinpath(base, "pi-nvim")
 
--- Neovim's terminal UI starts a separate embedded editor process.
-local pids = { [pid] = true }
-local children = vim.system({ "pgrep", "-P", foreground, "-x", "nvim" }, { text = true }):wait()
-for child in children.stdout:gmatch "%d+" do
-  pids[tonumber(child)] = true
+local function open(record, paired, foreground)
+  local ok, channel = pcall(vim.fn.sockconnect, "pipe", record.socket, { rpc = true })
+  if not ok or channel <= 0 then
+    return false
+  end
+  local opened = vim.rpcrequest(
+    channel,
+    "nvim_exec_lua",
+    [[
+      local foreground, instance, block, source, paired, path, line = ...
+      if not paired and vim.uv.os_getpid() ~= foreground and vim.uv.os_getppid() ~= foreground then
+        return false
+      end
+      return require("pi_bridge").open_file(instance, block, source, paired, path, line)
+    ]],
+    { foreground or vim.NIL, record.instance_id, record.rex_block, source, paired, path, tonumber(line) or vim.NIL }
+  )
+  vim.fn.chanclose(channel)
+  if opened then
+    io.write(vim.json.encode({ block = record.rex_block }))
+  end
+  return opened
 end
 
-for _, socket in ipairs(vim.fn.serverlist { peer = true }) do
-  local editor_pid = tonumber(vim.fs.basename(socket):match "%.(%d+)%.%d+$")
-  if pids[editor_pid] then
-    local ok, channel = pcall(vim.fn.sockconnect, "pipe", socket, { rpc = true })
-    if ok and channel > 0 then
-      local opened = vim.rpcrequest(
-        channel,
-        "nvim_exec_lua",
-        [[
-        local block, foreground, pid, path, line = ...
-        if vim.env.REX_BLOCK ~= block or vim.uv.os_getpid() ~= pid
-          or (pid ~= foreground and vim.uv.os_getppid() ~= foreground) then
-          return false
+local available = {}
+for name in vim.fs.dir(directory) do
+  if name:match("%.json$") then
+    local ok, lines = pcall(vim.fn.readfile, vim.fs.joinpath(directory, name))
+    if ok then
+      local record = vim.json.decode(table.concat(lines))
+      if record.paired_rex_block == source then
+        if open(record, true) then
+          return
         end
-        vim.cmd("drop " .. vim.fn.fnameescape(path))
-        if type(line) == "number" then
-          vim.api.nvim_win_set_cursor(0, { math.min(line, vim.api.nvim_buf_line_count(0)), 0 })
-          vim.cmd.normal({ args = { "zv" }, bang = true })
-        end
-        return true
-      ]],
-        { block, pid, editor_pid, path, tonumber(line) or vim.NIL }
-      )
-      vim.fn.chanclose(channel)
-      if opened then
-        return
+      elseif record.paired_rex_block == vim.NIL and type(record.rex_block) == "string" then
+        local block = record.rex_block
+        available[block] = available[block] or {}
+        table.insert(available[block], record)
       end
     end
   end
 end
-error "Could not locate the Neovim editor in the adjacent pane."
+
+for i = 4, #arg, 2 do
+  for _, record in ipairs(available[arg[i]] or {}) do
+    if open(record, false, tonumber(arg[i + 1])) then
+      return
+    end
+  end
+end

@@ -1,11 +1,11 @@
 ---
 name: nvim-use
-description: 连接已有 Neovim，读取当前窗口和未保存的 buffer、调用 LSP、操作编辑器。用于现场排查和源码导航。
+description: 连接与 Pi 配对的 Neovim，读取当前窗口和未保存的 buffer、调用 LSP、操作编辑器。用于现场排查和源码导航。
 ---
 
 # Neovim Use
 
-用户可在 Pi 执行 `/nvim` 选择实例并连接。命令与 Python cells 串行执行，无需等待 agent idle；发送结果时，idle 则只记录消息，否则通过 steer 交给模型继续处理。通过 `python_repl` 取回该连接：
+在需要操作 Neovim 的 `python_repl` cell 开始时调用 `nvim.current()`。它按需连接当前配对的实例，同一配对下会复用活连接：
 
 ```python
 import nvim_use as nvim
@@ -13,22 +13,11 @@ import nvim_use as nvim
 editor = nvim.current()
 ```
 
-没有选定连接时，先列举实例，再按项目和用户意图显式选择：
-
-```python
-import nvim_use as nvim
-
-print(nvim.discover())
-editor = nvim.select(instance_id="从 discover 选择的完整 ID")
-```
-
-每个 Neovim 只接受一个 Pi 会话。连接在 Python cells 之间保持。`select()` 成功后释放之前选中的连接；需要同时操作多个实例时，用 `connect()` 独立连接。
-
-`discover()` 返回登记摘要，包括 `instance_id`、`pid`、`socket`、`cwd`、`current_file`、`workspace_roots`、`connection`。
+Pi 会话与 Neovim 实例一对一配对。同一 Rex tab 的同一主机上只有一个 Pi 和一个可用 Neovim 时，Pi 自动配对。如果没有配对或需要切换实例，请用户在 Pi 执行 `/nvim` 选择实例，再在新 cell 中调用 `nvim.current()`。用户可在 Neovim 用 `:PiConnection` 查看状态，用 `:PiDisconnect` 解除整个配对。
 
 ## 原生编辑器 API
 
-`editor.run(callback)` 向同步 callback 提供原生 `pynvim.Nvim`。所有原生对象操作都在 callback 内完成；可以保留对象供后续 callback 使用。返回需要打印的数据，再在 cell 主线程展示。
+`editor.run(callback)` 向同步 callback 提供原生 `pynvim.Nvim`。所有原生对象操作都在 callback 内完成；可以保留对象供同一连接的后续 callback 使用。返回需要打印的数据，再在 cell 主线程展示。
 
 ```python
 def inspect(nv):
@@ -115,11 +104,14 @@ print(editor.lua("return vim.diagnostic.get(...) ", buffer_id))
 
 ## 生命周期与执行
 
-- `run()`、`lua()`、`command()` 默认 30 秒，`connect()` 默认 10 秒。时间单位均为秒。
+- `run()`、`lua()`、`command()` 默认 30 秒，`nvim.current()` 建连默认 10 秒。时间单位均为秒。
 - LSP `request()` / `execute_command()` 默认 30 秒；超时或 Python 中断会取消请求，连接保留。
 - 原生 callback 超时或中断会关闭连接，阻止后续排队 callback。已经执行的修改保留。
-- Neovim 退出、用户主动断开、worker 重置后，旧 handle 失效。重新 discover/connect；实例重启后 ID 改变。
-- `editor.disconnect()` 只释放连接。Neovim、用户文件和 LSP 继续运行。
+- 解除或更换配对、Neovim 退出、worker 重置或连接关闭后，旧 handle 失效。重新调用 `nvim.current()`，再获取 buffer、窗口和 LSP client 信息。即使用户重新配对同一实例，也要重新获取。
+- `editor.disconnect()` 只关闭 worker 的 agent 连接，保留 Pi 配对。之后可调用 `nvim.current()` 重新连接。
 - 在 callback 内只用原生 `nv`，外层 `editor` / `editor.lsp` 在 cell 主线程调用。
 
-更多原生编辑、事件订阅、rename、code action 示例见 [操作示例](references/operations.md)。包接口与日志位置见 [README](../../README.md)。
+更多原生编辑、事件订阅、rename、code action 示例见 [操作示例]。包接口与日志位置见 [README]。
+
+[操作示例]: references/operations.md
+[README]: ../../README.md
