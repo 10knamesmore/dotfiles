@@ -1,6 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { palette, paletteColors } from "@dotfiles/pi-ui/palette";
-import type { EditorActivity } from "@dotfiles/pi-ui/prompt-editor";
+import type { SessionWork } from "@dotfiles/pi-ui/session-activity";
+import { toolActivityLabel } from "@dotfiles/pi-ui/status-format";
 import { foregroundAnsi, mixColors, rgbColor, visibleWidth, type Color } from "@earendil-works/pi-tui";
 import { THINKING_WORDS } from "./thinking-words.js";
 
@@ -39,7 +40,7 @@ function foregroundSweep(text: string, color: Color, elapsedMs: number): string 
   return `${result}\x1b[39m`;
 }
 
-export function createActivityLabel(): (activity: EditorActivity) => string {
+export function createActivityLabel(): (activity: SessionWork) => string {
   const nextLabel = {
     ready: cycleLabels([
       "Ready",
@@ -110,7 +111,7 @@ export function createActivityLabel(): (activity: EditorActivity) => string {
       "Keeping the good bits",
     ]),
   };
-  let previous: EditorActivity["kind"] | undefined;
+  let previous: SessionWork["kind"] | undefined;
   let startedAt = 0;
   let label = "";
 
@@ -125,7 +126,7 @@ export function createActivityLabel(): (activity: EditorActivity) => string {
 
     const text =
       activity.kind === "tool"
-        ? activity.label.replace(/^[A-Z]+(?= )/u, (word) => word[0]! + word.slice(1).toLowerCase())
+        ? toolActivityLabel(activity.tools).replace(/^[A-Z]+(?= )/u, (word) => word[0]! + word.slice(1).toLowerCase())
         : label;
     return foregroundSweep(text, ACTIVITY_COLORS[activity.kind], now - startedAt);
   };

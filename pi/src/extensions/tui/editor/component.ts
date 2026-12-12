@@ -19,7 +19,8 @@ import {
   sanitizeFooterText,
 } from "@dotfiles/pi-ui/status-format";
 import { palette, separator } from "@dotfiles/pi-ui/palette";
-import type { EditorStatus, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
+import type { EditorMetrics, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
+import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { createActivityLabel } from "./activity-label.js";
 
 const FAST_MODE_ICONS: Record<FastMode, string> = {
@@ -34,7 +35,8 @@ export class PromptEditor extends CustomEditor {
     theme: EditorTheme,
     keybindings: KeybindingsManager,
     private readonly navigation: () => InputNavigation | undefined,
-    private readonly status: () => EditorStatus | undefined,
+    private readonly activity: () => SessionActivity,
+    private readonly metrics: () => EditorMetrics | undefined,
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
     private readonly neovimLocation: () => NeovimIndicator | undefined,
@@ -103,9 +105,10 @@ export class PromptEditor extends CustomEditor {
     }
     if (bottom < 0) return super.render(width);
 
-    const status = this.status();
-    const activity = this.activityLabel(status?.activity ?? { kind: "ready" });
-    const top = status ? ` ${activity}${this.borderColor(" ── ")}${this.timingLabel(status)}` : ` ${activity}`;
+    const activity = this.activity();
+    const label = this.activityLabel(activity.work);
+    const metrics = this.metrics();
+    const top = metrics ? ` ${label}${this.borderColor(" ── ")}${this.timingLabel(metrics, activity)}` : ` ${label}`;
     const ctx = this.context();
     const model = ctx?.model;
     const fastMode = this.fastMode();
@@ -150,14 +153,14 @@ export class PromptEditor extends CustomEditor {
     return `😎 ${palette.green(body)}`;
   }
 
-  private timingLabel(status: EditorStatus): string {
-    const showLatency = status.activity.kind !== "tool" && status.activity.kind !== "compacting";
+  private timingLabel(status: EditorMetrics, { work, timeToFirstTokenMilliseconds }: SessionActivity): string {
+    const showLatency = work.kind !== "tool" && work.kind !== "compacting";
     const latency =
-      status.timeToFirstTokenMilliseconds === undefined
-        ? status.activity.kind === "waiting"
+      timeToFirstTokenMilliseconds === undefined
+        ? work.kind === "waiting"
           ? "…"
           : undefined
-        : formatTokenLatency(status.timeToFirstTokenMilliseconds);
+        : formatTokenLatency(timeToFirstTokenMilliseconds);
     const ttft =
       showLatency && latency !== undefined
         ? `${palette.overlay2("ttft")} ${palette.sky(latency)}${palette.overlay2(" · ")}`

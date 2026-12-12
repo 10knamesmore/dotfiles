@@ -2,12 +2,13 @@ import type { FastMode } from "@dotfiles/pi-config";
 import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
+import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   NEOVIM_LOCATION_CHANGED,
   PROMPT_EDITOR_CONFIGURE,
   REPLY_BLOCKS_CONFIGURE,
-  type EditorStatus,
+  type EditorMetrics,
   type InputNavigation,
   type NeovimIndicator,
   type PromptEditorApi,
@@ -30,11 +31,25 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let currentContext: ExtensionContext | undefined;
   let neovimLocation: NeovimIndicator | undefined;
   let requestRender: (() => void) | undefined;
+  let activity = IDLE_ACTIVITY;
+  let animation: ReturnType<typeof setInterval> | undefined;
   let installedFactory: EditorFactory | undefined;
   let removeFileLinks: (() => void) | undefined;
   let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
+
+  onSessionActivity(pi, (next) => {
+    if (currentContext?.mode !== "tui") return;
+    activity = next;
+    if (activity.work.kind === "ready") {
+      clearInterval(animation);
+      animation = undefined;
+    } else {
+      animation ??= setInterval(() => requestRender?.(), 50);
+    }
+    requestRender?.();
+  });
 
   pi.events.on(NEOVIM_LOCATION_CHANGED, (location) => {
     neovimLocation = location as NeovimIndicator | undefined;
@@ -44,9 +59,10 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     currentContext = ctx;
+    ctx.ui.setWorkingVisible(false);
     let navigation: InputNavigation | undefined;
     const footerNavigation = new Map<string, InputNavigation>();
-    let readStatus: (() => EditorStatus) | undefined;
+    let readMetrics: (() => EditorMetrics) | undefined;
     let readFastMode: (() => FastMode | undefined) | undefined;
     const blockRenderers = new Map<string, ReplyBlockRegistration>();
     const registerReplyBlock: RegisterReplyBlock = (language, registration) => {
@@ -63,8 +79,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       useFooterNavigation: (key, contribution) => {
         footerNavigation.set(key, contribution);
       },
-      useStatus: (contribution) => {
-        readStatus = contribution;
+      useMetrics: (contribution) => {
+        readMetrics = contribution;
       },
       useFastMode: (contribution) => {
         readFastMode = contribution;
@@ -84,7 +100,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         theme,
         keybindings,
         () => chainedNavigation,
-        () => readStatus?.(),
+        () => activity,
+        () => readMetrics?.(),
         () => currentContext,
         () => readFastMode?.(),
         () => neovimLocation,
@@ -113,6 +130,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     currentContext = ctx;
   });
   pi.on("session_shutdown", async (_event, ctx) => {
+    clearInterval(animation);
+    animation = undefined;
+    activity = IDLE_ACTIVITY;
     removeFileLinks?.();
     removeFileLinks = undefined;
     ctx.ui.setWidget("reply-bodies", undefined);

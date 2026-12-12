@@ -1,5 +1,5 @@
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-const SPINNER_INTERVAL_MS = Math.round(1000 / 6);
+export const SPINNER_INTERVAL_MS = Math.round(1000 / 6);
 
 /** Sample the terminal title's spinner at its own cadence. */
 export function spinnerFrameAt(timeMs: number): string {

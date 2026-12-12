@@ -10,6 +10,7 @@
     "./code-block": "./code-block.ts",
     "./expandable-message": "./expandable-message.ts",
     "./prompt-editor": "./prompt-editor.ts",
+    "./session-activity": "./session-activity.ts",
     "./status-format": "./status-format.ts",
     "./terminal-links": "./terminal-links.ts",
     "./terminal-output": "./terminal-output.ts",

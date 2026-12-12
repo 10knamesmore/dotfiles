@@ -1,4 +1,5 @@
 import type { AgentToolResult, ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
+import { showQuestionForm } from "@dotfiles/pi-ui/session-activity";
 import {
   Editor,
   type EditorTheme,
@@ -648,13 +649,11 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
 
       const { questions } = params;
       const lifetime = params.async ? pending.signal : signal;
-      const blocked = {
-        kind: "question" as const,
-        message: questions.length === 1 ? "Answer a question" : `Answer ${questions.length} questions`,
-      };
-      const reply = ctx.ui.custom<UserQuestionInteractionResult | null>(
+      const reply = showQuestionForm<UserQuestionInteractionResult | null>(
+        pi,
+        ctx.ui,
+        { count: questions.length, async: params.async === true },
         (tui, theme, _keybindings, done) => new UserQuestionsComponent(tui, theme, questions, done, lifetime),
-        params.async ? undefined : { blocked },
       );
 
       if (params.async) {

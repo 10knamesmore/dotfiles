@@ -123,10 +123,6 @@ export class SessionMetrics {
     this.cachedSnapshot = undefined;
   }
 
-  public isRunning(): boolean {
-    return this.activeRun !== undefined;
-  }
-
   /** A retry or automatic continuation belongs to the already active run. */
   public startRun(ctx: ExtensionContext): void {
     if (this.activeRun) return;

@@ -20,32 +20,21 @@ export interface PromptEditorApi {
   useAgentNavigation(navigation: InputNavigation): void;
   /** Register a footer status by its setStatus key, visited after the below-editor agents. */
   useFooterNavigation(key: string, navigation: InputNavigation): void;
-  useStatus(readStatus: () => EditorStatus): void;
+  useMetrics(readMetrics: () => EditorMetrics): void;
   useFastMode(readFastMode: () => FastMode | undefined): void;
   createReplyBody(options: ReplyBodyOptions): ReplyBodyComponent;
 }
 
-export type EditorActivity =
-  | { kind: "waiting" | "thinking" | "writing" | "compacting"; spinner: string }
-  | { kind: "tool"; spinner: string; label: string }
-  | { kind: "ready" };
-
-export interface EditorStatus {
+export interface EditorMetrics {
   sessionMilliseconds: number;
   /** Time since the last fully settled run; absent before a run or while the next prompt is processing. */
   idleMilliseconds?: number;
   apiMilliseconds: number;
   tokensPerSecond?: number;
-  /** First generated content of the current or last ordinary model request. */
-  timeToFirstTokenMilliseconds?: number;
-  activity: EditorActivity;
 }
 
 /** The editor requests contributions after all extension factories have registered. */
 export const PROMPT_EDITOR_CONFIGURE = "dotfiles:prompt-editor:configure";
-
-/** Footer publishes the editor's activity when its phase or active tools change. */
-export const SESSION_ACTIVITY_CHANGED = "dotfiles:session-activity:changed";
 
 export interface NeovimIndicator {
   file: string;

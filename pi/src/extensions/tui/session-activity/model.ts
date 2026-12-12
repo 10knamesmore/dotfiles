@@ -1,28 +1,25 @@
 import { performance } from "node:perf_hooks";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 
-export type ModelPhase = "waiting" | "thinking" | "writing" | "compacting" | "ready";
-
 interface ModelRequest {
   startedAt: number;
-  active: boolean;
   phase: "waiting" | "thinking" | "writing";
-  timeToFirstTokenMilliseconds?: number;
 }
 
 /** Tracks ordinary response streams separately from compaction requests. */
 export class ModelResponseTracker {
   private request: ModelRequest | undefined;
   private compacting = false;
+  private timeToFirstTokenMilliseconds?: number;
 
   public startRequest(): void {
-    if (this.compacting) return;
-    this.request = { startedAt: performance.now(), active: true, phase: "waiting" };
+    if (!this.compacting) this.timeToFirstTokenMilliseconds = undefined;
+    this.request = { startedAt: performance.now(), phase: "waiting" };
   }
 
   /** Empty block-start events do not count as the first generated content. */
   public record(event: AssistantMessageEvent): void {
-    if (this.compacting || !this.request?.active) return;
+    if (this.compacting || !this.request) return;
     let phase: ModelRequest["phase"];
     switch (event.type) {
       case "thinking_delta":
@@ -41,13 +38,13 @@ export class ModelResponseTracker {
       default:
         return;
     }
-    this.request.timeToFirstTokenMilliseconds ??= Math.max(0, performance.now() - this.request.startedAt);
+    this.timeToFirstTokenMilliseconds ??= Math.max(0, performance.now() - this.request.startedAt);
     this.request.phase = phase;
   }
 
   /** Keep the final request's TTFT available while the agent is ready. */
   public finishRequest(): void {
-    if (this.request) this.request.active = false;
+    this.request = undefined;
   }
 
   public startCompaction(): void {
@@ -56,18 +53,25 @@ export class ModelResponseTracker {
   }
 
   public finishCompaction(): void {
+    this.finishRequest();
     this.compacting = false;
   }
 
   public reset(): void {
     this.request = undefined;
+    this.timeToFirstTokenMilliseconds = undefined;
     this.compacting = false;
   }
 
-  public snapshot(): { phase: ModelPhase; timeToFirstTokenMilliseconds?: number } {
-    return {
-      phase: this.compacting ? "compacting" : this.request?.active ? this.request.phase : "ready",
-      timeToFirstTokenMilliseconds: this.request?.timeToFirstTokenMilliseconds,
-    };
+  public get phase(): ModelRequest["phase"] | "compacting" | "ready" {
+    return this.compacting ? "compacting" : (this.request?.phase ?? "ready");
+  }
+
+  public get requestActive(): boolean {
+    return this.request !== undefined;
+  }
+
+  public get latency(): number | undefined {
+    return this.timeToFirstTokenMilliseconds;
   }
 }

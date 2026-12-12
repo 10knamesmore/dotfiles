@@ -1,46 +1,51 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { SESSION_ACTIVITY_CHANGED, type EditorActivity } from "@dotfiles/pi-ui/prompt-editor";
-import { baseTitle, busyTitle, type TitleContext } from "./title.js";
+import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
+import { baseTitle, sessionTitle } from "./title.js";
+import { SPINNER_INTERVAL_MS } from "./spinner.js";
 
-/** Animate the terminal title using the footer's published activity frames. */
 export function registerTitlebar(pi: ExtensionAPI): void {
-  let activity: EditorActivity = { kind: "ready" };
-  let context: ExtensionContext | undefined;
+  let activity = IDLE_ACTIVITY;
+  let ui: ExtensionContext["ui"] | undefined;
+  let identity = "";
   let renderedTitle: string | undefined;
-
-  function titleContext(ctx: ExtensionContext): TitleContext {
-    return { sessionName: pi.getSessionName(), cwd: ctx.cwd };
-  }
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   function render(): void {
-    if (context?.mode !== "tui") return;
-    const title = titleContext(context);
-    const next = activity.kind === "ready" ? baseTitle(title) : busyTitle(activity, title);
+    if (!ui) return;
+    const next = sessionTitle(activity, identity);
     if (next === renderedTitle) return;
     renderedTitle = next;
-    context.ui.setTitle(next);
+    ui.setTitle(next);
   }
 
-  pi.events.on(SESSION_ACTIVITY_CHANGED, (next) => {
-    if (context?.mode !== "tui") return;
-    activity = next as EditorActivity;
-    render();
-  });
-  pi.on("session_start", (_event, ctx) => {
-    context = ctx;
-    activity = { kind: "ready" };
+  function updateIdentity(ctx: ExtensionContext): void {
+    if (ctx.mode !== "tui") return;
+    ui = ctx.ui;
+    identity = baseTitle(ctx.cwd, pi.getSessionName());
+    // Pi writes its base title on rename, even while we are animating.
     renderedTitle = undefined;
     render();
-  });
-  pi.on("session_info_changed", (_event, ctx) => {
-    context = ctx;
+  }
+
+  onSessionActivity(pi, (next) => {
+    if (!ui) return;
+    activity = next;
+    if (activity.work.kind === "ready") {
+      clearInterval(timer);
+      timer = undefined;
+    } else {
+      timer ??= setInterval(render, SPINNER_INTERVAL_MS);
+    }
     render();
   });
+  pi.on("session_start", (_event, ctx) => updateIdentity(ctx));
+  pi.on("session_info_changed", (_event, ctx) => updateIdentity(ctx));
   pi.on("session_shutdown", () => {
-    activity = { kind: "ready" };
+    clearInterval(timer);
+    timer = undefined;
+    activity = IDLE_ACTIVITY;
     render();
-    context = undefined;
-    renderedTitle = undefined;
+    ui = undefined;
   });
 }
 

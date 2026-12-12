@@ -1,6 +1,15 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { palette } from "./palette.ts";
+import type { ActiveTool } from "./session-activity.ts";
+
+export function toolActivityLabel(tools: readonly ActiveTool[]): string {
+  if (tools.length !== 1) return `TOOLS ${tools.length}`;
+  const tool = tools[0]!;
+  return tool.name === "agents" && tool.action === "wait"
+    ? "Waiting for subagent"
+    : `TOOL · ${sanitizeFooterText(tool.name)}`;
+}
 
 /** Remove terminal control sequences and normalize untrusted text to one display line. */
 export function sanitizeFooterText(value: string): string {
