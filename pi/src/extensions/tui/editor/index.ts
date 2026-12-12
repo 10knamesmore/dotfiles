@@ -1,9 +1,13 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { EditorActions } from "@dotfiles/pi-ui/actions";
 import type { FastMode } from "@dotfiles/pi-config";
 import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { copyToClipboard, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { TuiAltScreenOptions } from "@earendil-works/pi-tui";
 import {
   NEOVIM_LOCATION_CHANGED,
   PROMPT_EDITOR_CONFIGURE,
@@ -39,6 +43,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let removeFileLinks: (() => void) | undefined;
   let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
   let previewRenderer: PreviewRenderer | undefined;
+  let sessionActions: EditorActions | undefined;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
 
@@ -76,8 +81,43 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     pi.events.emit(REPLY_BLOCKS_CONFIGURE, registerReplyBlock);
     let editor!: PromptEditor;
     const pointer = new CodeBlockPointer();
+    const actions = new EditorActions({
+      pointer,
+      theme: ctx.ui.theme,
+      requestRender: () => requestRender?.(),
+      file: ({ path, cwd, line }) => terminalLinks?.file(path, { cwd, line }),
+      open: async (url) => {
+        await promisify(execFile)("tlink", ["open", url]);
+      },
+      async copy(text) {
+        const tui = pointer.tui;
+        if (tui?.mode === "fullscreen") {
+          const view = tui.valueOf() as Pick<TuiAltScreenOptions, "copySelection">;
+          return (await view.copySelection?.(text)) === true;
+        }
+        await copyToClipboard(text);
+        return true;
+      },
+      insert(text) {
+        if (
+          !editor ||
+          sessionActions !== actions ||
+          !installedFactory ||
+          ctx.ui.getEditorComponent() !== installedFactory
+        )
+          return false;
+        editor.insertTextAtCursor(text);
+        requestRender?.();
+        return true;
+      },
+      error: (message) => ctx.ui.notify(message, "error"),
+    });
+    sessionActions = actions;
+    let replies: ReturnType<typeof createReplyBodies> | undefined;
     const api: PromptEditorApi = {
       blockPointer: pointer,
+      actions,
+      getSelection: () => replies?.currentSelection(),
       useAgentNavigation: (contribution) => {
         navigation = contribution;
       },
@@ -91,7 +131,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         readFastMode = contribution;
       },
       createReplyBody: (options) =>
-        createReplyBody(options, ctx.ui, replyMarkdown, blockRenderers, pointer, pi.getSettings().outputPad ?? 1),
+        createReplyBody(options, ctx.ui, replyMarkdown, blockRenderers, actions.host, pi.getSettings().outputPad ?? 1),
     };
     pi.events.emit(PROMPT_EDITOR_CONFIGURE, api);
     const footerEntries = [...footerNavigation.entries()]
@@ -136,7 +176,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       if (links) links.attach(tui);
       removeFileLinks?.();
       removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
-      return createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, pointer);
+      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions));
     });
   });
 
@@ -153,6 +193,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     removeFileLinks?.();
     removeFileLinks = undefined;
     ctx.ui.setWidget("reply-bodies", undefined);
+    sessionActions?.dispose();
+    sessionActions = undefined;
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
     installedFactory = undefined;
     requestRender = undefined;

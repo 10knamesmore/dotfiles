@@ -89,7 +89,8 @@ export default function registerNumberedRead(pi: ExtensionAPI): void {
               builtinContext,
             )
           : undefined;
-      return renderNumberedSource(source, context.args.path, range, theme, noticeView);
+      const file = { cwd: context.cwd, path: path ?? context.args.path };
+      return renderNumberedSource(source, file, range.firstLine, context.toolCallId, theme, noticeView);
     },
   });
 }

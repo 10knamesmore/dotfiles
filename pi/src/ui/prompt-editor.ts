@@ -2,6 +2,8 @@ import type { FastMode } from "@dotfiles/pi-config";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer } from "./code-block.ts";
+import type { SelectionSnapshot } from "./selection.ts";
+import type { ActionScope, ToolActions } from "./actions.ts";
 
 /** Keyboard-selectable work below the input editor or in the footer to its right. */
 export interface InputNavigation {
@@ -17,6 +19,8 @@ export interface InputNavigation {
 /** UI capabilities offered to other extensions for the current Pi session. */
 export interface PromptEditorApi {
   readonly blockPointer: CodeBlockPointer;
+  readonly actions: ToolActions;
+  getSelection(): SelectionSnapshot | undefined;
   useAgentNavigation(navigation: InputNavigation): void;
   /** Register a footer status by its setStatus key, visited after the below-editor agents. */
   useFooterNavigation(key: string, navigation: InputNavigation): void;
@@ -90,6 +94,7 @@ export interface StreamingReplyBlock extends ReplyBlock {
 }
 
 export interface ReplyBlockHost {
+  actions: ActionScope;
   requestRender(): void;
   theme: Theme;
   pointer: CodeBlockPointer;

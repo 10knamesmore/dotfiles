@@ -24,12 +24,19 @@ import {
   type ReportAction,
 } from "./action-feedback.ts";
 import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.js";
+import { TargetBindings, type TargetActions } from "./actions.ts";
 import { LinkScope } from "./terminal-links.js";
+import { collectRows } from "./selection.ts";
 export { CodeBlockPointer, inScrollback } from "./block-terminal.js";
 
 /** Apply Pi's Markdown margin without measuring or padding over Kitty image placements. */
 export class PaddedCodeBlock extends Container {
   private cached?: { source: readonly string[]; prefix: string; lines: readonly string[] };
+  private inset = 0;
+
+  selectionRows(first?: number, last?: number) {
+    return collectRows(this.children[0]!, this.inset, first, last);
+  }
 
   constructor(
     component: Component,
@@ -44,6 +51,7 @@ export class PaddedCodeBlock extends Container {
     const inner = Math.max(1, width - 2 * this.paddingX);
     const source = super.render(inner);
     const prefix = " ".repeat(Math.min(this.paddingX, Math.max(0, width - inner)));
+    this.inset = prefix.length;
     if (!prefix && !this.paint) return source;
     if (source !== this.cached?.source || prefix !== this.cached.prefix) {
       this.cached = { source, prefix, lines: source.map((line) => prefix + (this.paint ? this.paint(line) : line)) };
@@ -71,7 +79,7 @@ export interface CodeBlockTarget {
   cells?: readonly (readonly [number, number])[];
 }
 
-function targetAt<T extends CodeBlockTarget>(
+export function targetAt<T extends CodeBlockTarget>(
   targets: readonly T[],
   x: number,
   y: number,
@@ -118,7 +126,12 @@ interface BodyLines {
 type CopyText = string | (() => string | undefined);
 export type CodeBlockBody<T extends CodeBlockTarget> =
   | (BodyLines & { copyText?: CopyText })
-  | { targets: readonly T[]; draw(appearance: CodeBlockBodyAppearance<T>): BodyLines; copyText: CopyText };
+  | {
+      targets: readonly T[];
+      actions?: TargetActions<T>;
+      draw(appearance: CodeBlockBodyAppearance<T>): BodyLines;
+      copyText: CopyText;
+    };
 
 interface FrameOptions<T extends CodeBlockTarget> {
   title: string;
@@ -219,6 +232,10 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private body: CodeBlockBody<T> | undefined;
   private bodyTop = 0;
   private bodyTargets: readonly T[] = [];
+  private readonly bindings = new TargetBindings(
+    () => this.redraw(),
+    () => this.regular && !!this.lines && !this.options.interaction?.busy(),
+  );
   private controls: CodeBlockControl[] = [];
   private lines: string[] | undefined;
   private disposed = false;
@@ -309,6 +326,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       this.anchor = undefined;
       this.controls = [];
       this.bodyTargets = [];
+      this.bindings.clear();
       if (this.options.renderFailure) {
         const inset = bodyInset(width);
         const { line, target } = this.options.renderFailure(error, codeBlockBodyWidth(width));
@@ -462,6 +480,9 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     this.bodyTop = header.height;
     this.controls = header.targets;
     this.bodyTargets = body && "targets" in body ? body.targets : [];
+    const actions = body && "targets" in body ? body.actions : undefined;
+    const enabled = this.options.interaction?.enabled;
+    this.bindings.update(actions && enabled ? this.bodyTargets.filter(enabled) : this.bodyTargets, actions);
     if (this.hoverCell) this.updateHover(this.hoverCell);
     const style = (control: CodeBlockControl, text: string) => {
       const active = control.id === this.hovered || control.id === this.activated;
@@ -474,11 +495,22 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     if (body) {
       let drawing: BodyLines;
       if ("draw" in body) {
+        const active =
+          actions &&
+          body.targets.find((target) => {
+            const state = this.bindings.get(target.id)?.binding.appearance;
+            return state && state !== "idle";
+          });
         drawing = body.draw({
           hovered: body.targets.find((target) => target.id === this.hovered),
-          activated: body.targets.find((target) => target.id === this.activated),
+          activated: active ?? body.targets.find((target) => target.id === this.activated),
           control: this.controls.find((target) => target.id === this.hovered),
-          link: this.regular ? (target) => this.link(target, ids) : undefined,
+          link: this.regular
+            ? (target) => {
+                const bound = this.bindings.get(target.id);
+                return bound ? bound.url : this.link(target, ids);
+              }
+            : undefined,
         });
       } else {
         drawing = body;
@@ -515,7 +547,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   }
 
   private clickable(target: T | CodeBlockControl): boolean {
-    return isControl(target) || !!this.options.interaction?.clickable(target);
+    return isControl(target) || !!this.bindings.get(target.id) || !!this.options.interaction?.clickable(target);
   }
 
   private updateHover(cell: { x: number; y: number }, target = this.hit(cell.x, cell.y)): void {
@@ -563,13 +595,16 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       if (!target) return undefined;
       if (event.type === "move") return { handled: true, render: false };
       if (event.button !== "left" || !this.clickable(target)) return undefined;
-      if (event.type === "press") {
-        if (!isControl(target) && drag(target)) {
-          this.dragTarget = { pressed: target, startX: event.x, x: event.x };
-          return { handled: true, capture: true, render: true };
-        }
-        return { handled: true, render: false };
+      if (event.type === "press" && !isControl(target) && drag(target)) {
+        this.dragTarget = { pressed: target, startX: event.x, x: event.x };
+        return { handled: true, capture: true, render: true };
       }
+      const bound = !isControl(target) && this.bindings.get(target.id);
+      if (bound) {
+        if (this.options.interaction?.busy()) return;
+        return bound.binding.mouse(event, bound.binding.action.kind === "open");
+      }
+      if (event.type === "press") return { handled: true, render: false };
       if (event.type === "click") {
         this.activate(target, event.shift ?? false);
         this.redraw();
@@ -605,6 +640,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       this.hovered = null;
       this.controls = [];
       this.bodyTargets = [];
+      this.bindings.clear();
       this.options.interaction?.viewChanged();
     }
   }
@@ -641,6 +677,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     this.history?.preview.dispose();
     this.history = undefined;
     this.links?.dispose();
+    this.bindings.clear();
     clearTimeout(this.activationTimer);
     clearTimeout(this.copyTimer);
     this.options.pointer.leave(this.leave);

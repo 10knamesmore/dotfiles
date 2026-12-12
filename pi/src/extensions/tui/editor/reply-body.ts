@@ -1,40 +1,15 @@
 import {
   AssistantMessageComponent,
-  copyToClipboard,
   ExtensionEditorComponent,
   getMarkdownTheme,
+  ToolExecutionComponent,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import {
-  Container,
-  getOsc8LinkAtColumn,
-  hyperlink,
-  Markdown,
-  sliceByColumn,
-  truncateToWidth,
-  visibleWidth,
-  type Component,
-  type TUI,
-  type TuiMouseEvent,
-} from "@earendil-works/pi-tui";
-import {
-  CODE_COPY_MARKER,
-  REPLY_BLOCK_MARKER,
-  type CodeHighlight,
-  type ReplyCodeBlock,
-  type ReplyMarkdown,
-} from "./reply-markdown.js";
-import {
-  ACTION_STYLES,
-  ACTIVATION_DURATION_MS,
-  beginAction,
-  COPIED_LABEL,
-  copyWithFeedback,
-  COPY_LABEL,
-  FEEDBACK_DURATION_MS,
-} from "@dotfiles/pi-ui/action-feedback";
-import { inScrollback, PaddedCodeBlock, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import { LinkScope } from "@dotfiles/pi-ui/terminal-links";
+import { Container, Markdown, truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
+import { ActionScope, type ActionHost, type EditorActions } from "@dotfiles/pi-ui/actions";
+import { PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
+import { collectRows, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
 import type {
   ReplyBlock,
   ReplyBlockHost,
@@ -46,152 +21,85 @@ import type {
   StreamingBlockInput,
   StreamingReplyBlock,
 } from "@dotfiles/pi-ui/prompt-editor";
-
-interface CopyButton {
-  row: number;
-  column: number;
-  width: number;
-  code: string;
-}
-
-interface ButtonReference {
-  owner: CodeButtons;
-  index: number;
-  url?: string;
-}
-
-interface ButtonFeedback {
-  hovered: ButtonReference | undefined;
-  copied: ButtonReference | undefined;
-  hover(button: ButtonReference | undefined): void;
-  copy(button: ButtonReference, code: string): Promise<void>;
-  style(label: string, copied: boolean): string;
-}
-
-type CopyLink = (code: string, activate: () => void) => string | undefined;
-
-class CodeButtons implements Component {
-  private displayLines: string[];
-  private readonly buttons: CopyButton[] = [];
-
-  constructor(
-    lines: readonly string[],
-    private readonly feedback: ButtonFeedback,
-    link?: CopyLink,
-  ) {
-    this.displayLines = lines.map((line, row) => {
-      let display = "";
-      let start = 0;
-      for (const marker of line.matchAll(CODE_COPY_MARKER)) {
-        const column = visibleWidth(line.slice(0, marker.index));
-        const width = Number(marker[1]);
-        const code = Buffer.from(marker[2]!, "base64").toString("utf8");
-        const index = this.buttons.push({ row, column, width, code }) - 1;
-        display += line.slice(start, marker.index);
-        start = marker.index + marker[0].length;
-        if (!link || !width || getOsc8LinkAtColumn(line, column)) continue;
-        // Keep Pi's SGR, syntax highlighting and any surrounding Markdown links byte-for-byte.
-        const label = COPY_LABEL.slice(0, width);
-        const at = line.indexOf(label, start);
-        if (at < 0 || visibleWidth(line.slice(start, at)) !== 0) continue;
-        const url = link(code, () => void feedback.copy({ owner: this, index, url }, code));
-        if (url) {
-          display += line.slice(start, at) + hyperlink(label, url);
-          start = at + label.length;
-        }
-      }
-      return display + line.slice(start);
-    });
-  }
-
-  flash(index: number, url: string, tui: TUI): (() => void) | undefined {
-    if (inScrollback(tui, url, 0)) return;
-    const { row, width } = this.buttons[index]!;
-    const label = COPY_LABEL.slice(0, width);
-    const original = this.displayLines;
-    this.displayLines = [...original];
-    this.displayLines[row] = original[row]!.replace(
-      hyperlink(label, url),
-      hyperlink(this.feedback.style(label, false), url),
-    );
-    return () => {
-      if (!inScrollback(tui, url, 0)) this.displayLines = original;
-    };
-  }
-
-  render(): string[] {
-    const { hovered, copied } = this.feedback;
-    if (hovered?.owner !== this && copied?.owner !== this) return this.displayLines;
-    const display = [...this.displayLines];
-    this.buttons.forEach((button, index) => {
-      const isCopied = copied?.owner === this && copied.index === index;
-      const isHovered = hovered?.owner === this && hovered.index === index;
-      if (!isCopied && !isHovered) return;
-      const line = display[button.row]!;
-      const label = truncateToWidth(isCopied ? COPIED_LABEL : COPY_LABEL, button.width, "");
-      display[button.row] =
-        sliceByColumn(line, 0, button.column) +
-        this.feedback.style(label, isCopied) +
-        sliceByColumn(line, button.column + button.width, visibleWidth(line) - button.column - button.width);
-    });
-    return display;
-  }
-
-  handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
-    const index = this.buttons.findIndex(
-      (target) => event.y === target.row && event.x >= target.column && event.x < target.column + target.width,
-    );
-    const button = index === -1 ? undefined : { owner: this, index };
-    if (event.type !== "wheel" && event.type !== "click") this.feedback.hover(button);
-    if (button) {
-      if (event.type === "click" && event.button === "left") {
-        void this.feedback.copy(button, this.buttons[index]!.code);
-      }
-      return {
-        handled: true,
-        target: {
-          component: this,
-          originX: event.screenX - event.x,
-          originY: event.screenY - event.y,
-          width: event.width,
-          height: event.height,
-        },
-      };
-    }
-    return undefined;
-  }
-
-  invalidate(): void {}
-}
+import { ordinaryCode } from "#ordinary-code";
+import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.js";
+import { attachSelection } from "./selection/index.js";
 
 let nextReplyBlockId = 0;
 type BlockIdentity = Pick<ReplyCodeBlock, "key" | "occurrence">;
-type CachedReplyBlock =
+type BlockResult =
   ReturnType<ReplyBlockRenderer> | { component: StreamingReplyBlock; input: StreamingBlockInput | undefined };
+interface MountedBlock {
+  actions: ActionScope;
+  result: BlockResult;
+}
+interface PlacedBlock {
+  identity: BlockIdentity;
+  component: ReplyBlock;
+  nested?: { width: number; lines: readonly string[] };
+}
 
 interface TranscriptText {
   text: string;
   isStreaming: boolean;
 }
 
+/** Markdown supplies the actual list or quote prefix for each row, including the first list marker. */
+function nestedCode(
+  block: ReplyBlock,
+  nested: NonNullable<PlacedBlock["nested"]>,
+  prefixes: string[],
+  paint?: CodeHighlight["paint"],
+): Selectable {
+  const offsets = prefixes.map(visibleWidth);
+  let initial: readonly string[] | undefined = nested.lines;
+  let rows = new Map<number, readonly SourceRow[]>();
+  return {
+    render(width) {
+      const lines = initial ?? block.render(nested.width);
+      initial = undefined;
+      const source = collectRows(block);
+      rows = new Map();
+      return lines.map((line, y) => {
+        const prefix = prefixes[y] ?? "";
+        const x = offsets[y] ?? 0;
+        const composed = prefix + "\x1b[0m" + line;
+        if (prefixes[y] === undefined || x + visibleWidth(line) > width) {
+          return truncateToWidth(composed, width, "");
+        }
+        const runs = source.get(y);
+        if (runs)
+          rows.set(
+            y,
+            runs.map((run) => ({ ...run, column: x + run.column })),
+          );
+        return paint ? paint(composed) : composed;
+      });
+    },
+    handleMouse(event) {
+      const offset = offsets[event.y];
+      if (offset === undefined || event.x < offset || event.x >= offset + nested.width || !rows.has(event.y)) return;
+      return dispatchMouseEvent(block, { ...event, x: event.x - offset, width: nested.width });
+    },
+    selectionRows: () => rows,
+    invalidate: () => block.invalidate(),
+  };
+}
+
 export class ReplyBody extends Container {
-  private sourceLines: readonly string[] | undefined;
-  private readonly blockCache = new Map<string, CachedReplyBlock>();
-  private inlineBlocks: { identity: BlockIdentity; component: ReplyBlock }[] = [];
-  private highlight: CodeHighlight | undefined;
-  private paint: CodeHighlight["paint"] | undefined;
-  private transcript: TranscriptText | undefined;
-  private links?: LinkScope;
-  private copyTargets: { id: string; code: string; streaming: boolean }[] = [];
-  private nextCopyId = 0;
+  private sourceLines?: readonly string[];
+  private readonly blockCache = new Map<string, MountedBlock>();
+  private inlineBlocks: PlacedBlock[] = [];
+  private highlight?: CodeHighlight;
+  private paint?: CodeHighlight["paint"];
+  private transcript?: TranscriptText;
   private disposed = false;
 
   constructor(
     public markdown: Markdown,
-    private readonly feedback: ButtonFeedback,
     private readonly renderer: ReplyMarkdown,
     private readonly blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
-    private readonly host: ReplyBlockHost,
+    private readonly host: ActionHost,
     private readonly scope?: ReplyBlockScope,
   ) {
     super();
@@ -211,12 +119,32 @@ export class ReplyBody extends Container {
     this.transcript = transcript;
   }
 
+  private unmount(key: string, { actions, result }: MountedBlock) {
+    this.blockCache.delete(key);
+    actions.dispose();
+    if ("component" in result) result.component.dispose?.();
+  }
+
   override render(width: number): readonly string[] {
     if (this.disposed) return [];
-    const tui = this.host.pointer.tui;
-    const regular = tui?.mode === "regular";
-    const nextBlocks: typeof this.inlineBlocks = [];
+    const nextBlocks: PlacedBlock[] = [];
     const usedKeys = new Set<string>();
+    const mount = (key: string, create: (host: ReplyBlockHost) => BlockResult) => {
+      usedKeys.add(key);
+      const previous = this.blockCache.get(key);
+      if (previous) return previous.result;
+      const actions = new ActionScope(`reply-block-${++nextReplyBlockId}`, this.host);
+      const result = create({
+        actions,
+        pointer: this.host.pointer,
+        theme: this.host.theme,
+        requestRender: () => {
+          if (!this.disposed && this.blockCache.get(key)?.actions === actions) this.host.requestRender();
+        },
+      });
+      this.blockCache.set(key, { actions, result });
+      return result;
+    };
     const lines = this.renderer.renderBody(
       (block) => {
         const registration = this.blockRenderers.get(block.language);
@@ -226,22 +154,12 @@ export class ReplyBody extends Container {
         if (closedOnly && phase === "open") return undefined;
         if (!closedOnly && !block.isStreaming && phase === "open") return { rawSource: source };
         if (!closedOnly && phase === "open" && !source.trim()) return undefined;
-
         const key = JSON.stringify(closedOnly ? [block.key, block.occurrence] : [block.ordinal, block.language]);
-        usedKeys.add(key);
-        let result = this.blockCache.get(key);
-        if (!result) {
-          const host: ReplyBlockHost = {
-            ...this.host,
-            requestRender: () => {
-              if (!this.disposed && result && this.blockCache.get(key) === result) this.host.requestRender();
-            },
-          };
-          result = closedOnly
-            ? registration(block.text, `reply-block-${++nextReplyBlockId}`, host, this.scope)
-            : { component: registration.createStream(host), input: undefined };
-          this.blockCache.set(key, result);
-        }
+        const result = mount(key, (host) =>
+          closedOnly
+            ? registration(block.text, host.actions.id, host, this.scope)
+            : { component: registration.createStream(host), input: undefined },
+        );
         if ("errors" in result) return result;
         if ("input" in result) {
           const previous = result.input;
@@ -252,55 +170,61 @@ export class ReplyBody extends Container {
           }
         }
         const slot = nextBlocks.length;
-        nextBlocks.push({
-          identity: { key: block.key, occurrence: block.occurrence },
-          component: result.component,
-        });
+        nextBlocks.push({ identity: block, component: result.component });
         return { slot };
       },
-      this.highlight,
+      (code, nestedWidth) => {
+        const key = JSON.stringify(["code", code.key, code.occurrence, code.text]);
+        const result = mount(key, ({ actions }) => ({ component: ordinaryCode(code.text, code.language, actions) }));
+        if ("errors" in result) throw new Error("Invalid ordinary code block");
+        const component = result.component;
+        const slot = nextBlocks.length;
+        const nested =
+          nestedWidth === undefined ? undefined : { width: nestedWidth, lines: component.render(nestedWidth) };
+        nextBlocks.push({ identity: code, component, nested });
+        return { slot, height: nested?.lines.length ?? 1 };
+      },
       this.transcript?.text,
       () => this.markdown.render(width),
     );
     if (lines !== this.sourceLines) {
-      for (const [key, block] of this.blockCache) {
-        if (usedKeys.has(key)) continue;
-        this.blockCache.delete(key);
-        if ("component" in block) block.component.dispose?.();
-      }
+      for (const [key, block] of this.blockCache) if (!usedKeys.has(key)) this.unmount(key, block);
       this.sourceLines = lines;
       this.inlineBlocks = nextBlocks;
       this.clear();
-      const targets: typeof this.copyTargets = [];
-      const copyLink: CopyLink = (code, activate) => {
-        const previous = this.copyTargets[targets.length];
-        // The header of a long streaming fence can enter scrollback before the fence closes.
-        const same = previous && (previous.code === code || (previous.streaming && code.startsWith(previous.code)));
-        const id = same ? previous.id : String(++this.nextCopyId);
-        targets.push({ id, code, streaming: this.transcript?.isStreaming ?? false });
-        this.links ??= new LinkScope(tui!);
-        return this.links.url(id, activate);
-      };
-      const addLines = (lines: readonly string[]) =>
-        this.addChild(new CodeButtons(lines, this.feedback, regular ? copyLink : undefined));
       let start = 0;
-      lines.forEach((line, row) => {
+      const flush = (end: number) => {
+        if (start >= end) return;
+        const part = lines.slice(start, end);
+        this.addChild({ render: () => part, invalidate() {} });
+      };
+      for (let row = 0; row < lines.length; row++) {
+        const line = lines[row]!;
         const marker = REPLY_BLOCK_MARKER.exec(line);
-        const block = marker && nextBlocks[Number(marker[1])];
-        if (!marker || !block) return;
-        if (start < row) addLines(lines.slice(start, row));
-        const highlight = this.highlight;
-        const { key, occurrence } = block.identity;
-        const paint = highlight?.key === key && highlight.occurrence === occurrence ? highlight.paint : undefined;
-        const paddingX = visibleWidth(line.slice(0, marker.index));
-        this.addChild(new PaddedCodeBlock(block.component, paddingX, paint));
+        if (!marker) continue;
+        flush(row);
         start = row + 1;
-      });
-      if (start < lines.length) addLines(lines.slice(start));
-      if (regular) {
-        this.copyTargets = targets;
-        this.links?.retain(new Set(targets.map(({ id }) => id)));
+        const block = nextBlocks[Number(marker[1])];
+        if (!block || marker[2] !== "0") continue;
+        const { key, occurrence } = block.identity;
+        const paint =
+          this.highlight?.key === key && this.highlight.occurrence === occurrence ? this.highlight.paint : undefined;
+        const prefix = line.slice(0, marker.index);
+        if (!block.nested) {
+          this.addChild(new PaddedCodeBlock(block.component, visibleWidth(prefix), paint));
+          continue;
+        }
+        const prefixes = [prefix];
+        while (prefixes.length < block.nested.lines.length && start < lines.length) {
+          const next = REPLY_BLOCK_MARKER.exec(lines[start]!);
+          if (!next || next[1] !== marker[1] || Number(next[2]) !== prefixes.length) break;
+          prefixes.push(lines[start]!.slice(0, next.index));
+          start++;
+        }
+        row = start - 1;
+        this.addChild(nestedCode(block.component, block.nested, prefixes, paint));
       }
+      flush(lines.length);
     }
     const rendered = super.render(width);
     return this.paint ? rendered.map(this.paint) : rendered;
@@ -335,83 +259,10 @@ export class ReplyBody extends Container {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.links?.dispose();
-    this.copyTargets = [];
-    for (const block of this.blockCache.values()) {
-      if ("component" in block) block.component.dispose?.();
-    }
-    this.blockCache.clear();
+    for (const [key, block] of this.blockCache) this.unmount(key, block);
     this.inlineBlocks = [];
     this.clear();
   }
-}
-
-function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["ui"], pointer: CodeBlockPointer) {
-  let disposed = false;
-  let resetCopied: ReturnType<typeof setTimeout> | undefined;
-  let clearFlash: (() => void) | undefined;
-  const leave = () => {
-    feedback.hovered = undefined;
-    if (!disposed) requestRender();
-  };
-  const feedback: ButtonFeedback = {
-    hovered: undefined,
-    copied: undefined,
-    hover(button) {
-      if (!button) return pointer.leave(leave);
-      pointer.hover(leave, true);
-      if (feedback.hovered?.owner === button?.owner && feedback.hovered?.index === button?.index) return;
-      feedback.hovered = button;
-      requestRender();
-    },
-    async copy(button, code) {
-      const tui = pointer.tui;
-      const report = beginAction(tui);
-      if (report && tui && button.url) {
-        clearFlash?.();
-        clearFlash = undefined;
-        const restore = button.owner.flash(button.index, button.url, tui);
-        if (restore) {
-          const timer = setTimeout(() => {
-            restore();
-            clearFlash = undefined;
-            requestRender();
-          }, ACTIVATION_DURATION_MS).unref();
-          clearFlash = () => {
-            clearTimeout(timer);
-            restore();
-          };
-        }
-        return copyWithFeedback(report, () => copyToClipboard(code));
-      }
-      try {
-        await copyToClipboard(code);
-        if (disposed) return;
-        feedback.copied = button;
-        if (resetCopied) clearTimeout(resetCopied);
-        resetCopied = setTimeout(() => {
-          feedback.copied = undefined;
-          resetCopied = undefined;
-          requestRender();
-        }, FEEDBACK_DURATION_MS);
-        requestRender();
-      } catch {
-        if (!disposed) ui.notify("Could not write to the clipboard. Check clipboard access and try again.", "error");
-      }
-    },
-    style: (label, copied) => ui.theme.style(label, ACTION_STYLES[copied ? "success" : "active"]),
-  };
-  return {
-    feedback,
-    dispose() {
-      disposed = true;
-      clearFlash?.();
-      pointer.leave(leave);
-      if (resetCopied) clearTimeout(resetCopied);
-      feedback.hovered = undefined;
-      feedback.copied = undefined;
-    },
-  };
 }
 
 async function promptInOverlay(
@@ -448,7 +299,7 @@ export function createReplyBody(
   ui: ExtensionContext["ui"],
   renderer: ReplyMarkdown,
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
-  pointer: CodeBlockPointer,
+  host: ActionHost,
   outputPad: number,
 ): ReplyBodyComponent {
   let disposed = false;
@@ -463,7 +314,6 @@ export function createReplyBody(
     prompt: (title, initial, cancelled) =>
       options.prompt ? options.prompt(title, initial, cancelled) : promptInOverlay(ui, title, initial, cancelled),
   };
-  const buttons = createButtonFeedback(scope.requestRender, ui, pointer);
   let streaming = false;
   let text = "";
   const markdown = new Markdown("", outputPad, 0, getMarkdownTheme(), undefined, {
@@ -476,10 +326,18 @@ export function createReplyBody(
   });
   const body = new ReplyBody(
     markdown,
-    buttons.feedback,
     renderer,
     blockRenderers,
-    { theme: ui.theme, pointer, requestRender: scope.requestRender },
+    {
+      ...host,
+      requestRender: scope.requestRender,
+      insert(value) {
+        if (disposed) return false;
+        options.pasteToEditor(value);
+        scope.requestRender();
+        return true;
+      },
+    },
     scope,
   );
   return {
@@ -497,7 +355,6 @@ export function createReplyBody(
       if (disposed) return;
       disposed = true;
       body.dispose();
-      buttons.dispose();
     },
   };
 }
@@ -508,13 +365,12 @@ export function createReplyBodies(
   ctx: ExtensionContext,
   renderer: ReplyMarkdown,
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
-  pointer: CodeBlockPointer,
+  actions: EditorActions,
 ) {
-  const requestRender = () => tui.requestRender();
-  const host: ReplyBlockHost = { theme: ctx.ui.theme, requestRender, pointer };
-  const buttons = createButtonFeedback(requestRender, ctx.ui, pointer);
+  const { pointer } = actions.host;
   let pointerRendererChildren = tui.children;
   let detachPointer = pointer.attach(tui);
+  let selection = attachSelection(tui, ctx.ui.theme, pointer);
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
 
   const attach = (reply: AssistantMessageComponent) => {
@@ -537,8 +393,7 @@ export function createReplyBodies(
       if (!(markdown instanceof Markdown)) return;
       for (const [index, part] of parts) {
         if (part.type !== "text" || !part.text.trim()) continue;
-        const body =
-          previous?.bodies.get(index) ?? new ReplyBody(markdown, buttons.feedback, renderer, blockRenderers, host);
+        const body = previous?.bodies.get(index) ?? new ReplyBody(markdown, renderer, blockRenderers, actions.host);
         body.bindTranscript(markdown, { text: part.text, isStreaming });
         bodies.set(index, body);
         content.children[row] = body;
@@ -570,19 +425,24 @@ export function createReplyBodies(
   const document = tui.children[0];
   const reconcile: Component = {
     render(): string[] {
+      selection.invalidate();
       if (!(document instanceof Container)) return [];
       const removed = new Set(replies.keys());
+      const tools = new Set<string>();
       const visit = (parent: Container) => {
         for (const child of parent.children) {
           if (child instanceof AssistantMessageComponent) {
             removed.delete(child);
             attach(child);
+          } else if (child instanceof ToolExecutionComponent) {
+            tools.add(child["toolCallId"]);
           } else if (child instanceof Container) {
             visit(child);
           }
         }
       };
       visit(document);
+      actions.beginFrame(tools);
       for (const reply of removed) detach(reply, replies.get(reply)!.bodies);
       return [];
     },
@@ -590,19 +450,22 @@ export function createReplyBodies(
   };
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
+    currentSelection: () => selection.current(),
     render: () => {
       if (tui.children !== pointerRendererChildren) {
+        selection.dispose();
         detachPointer();
         pointerRendererChildren = tui.children;
         detachPointer = pointer.attach(tui);
+        selection = attachSelection(tui, ctx.ui.theme, pointer);
       }
       return [];
     },
     invalidate() {},
     dispose() {
+      selection.dispose();
       detachPointer();
       if (document instanceof Container) document.removeChild(reconcile);
-      buttons.dispose();
       for (const [reply, { bodies }] of replies) detach(reply, bodies);
     },
   };

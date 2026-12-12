@@ -1,0 +1,13 @@
+{
+  "name": "@dotfiles/pi-read",
+  "private": true,
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  }
+}

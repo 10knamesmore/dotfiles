@@ -4,9 +4,9 @@
 
 ## 正文代码块
 
-[正文渲染] 通过 `registerMarkdownTransformer` 处理 assistant 正文。普通代码块由独立的 Pi `Markdown` 组件完成语法高亮与折行，再把围栏换成圆角边框。顶层 `visualize` 围栏闭合后挂载 React 组件；顶层 `mermaid` 围栏逐行生成字符图。两者使用同一个[代码块外框]。
+[正文渲染] 通过 `registerMarkdownTransformer` 处理 assistant 正文。[普通代码块]用 `Frame`、`Source` 和 `CopyButton` 同时排版正文、按钮和选区。顶层 `visualize` 围栏闭合后挂载 React 组件；顶层 `mermaid` 围栏逐行生成字符图。两者使用同一个[代码块外框]。
 
-带颜色的边框行编码为 Markdown code span，保留代码中的空格、反引号与其他 Markdown 字符。列表和引用内的代码块使用所在容器的可用宽度。
+列表和引用按所在容器的可用宽度排版。[回复正文组件]读取 Markdown 排出的逐行前缀，把占位符替换为代码框。修改 TSX 后，在 `pi/` 下运行 `pnpm --filter @dotfiles/pi-editor build`，成功后执行 `/reload`。
 
 普通代码框右上角的 `-[copy]-` 复制该块原文。React 和 Mermaid 标题栏的 `copy` 复制当前视图：渲染结果的纯文本或原始源码。`source` / `rendered` 切换视图；`hide` 折叠，`show` 回到折叠前的视图。fullscreen 下悬停时按钮加粗并加下划线，复制成功后显示绿色 `-[✓ ok]-`，1.5 秒后恢复。
 
@@ -22,6 +22,20 @@
 
 ## 复制
 
+### 在 fullscreen 拖选
+
+在对话区按住鼠标左键拖选，松开后点击选区旁的 `-[copy]-`，或按 `Ctrl+X` 复制。按 `Esc` 取消选区。扩展在当前 fullscreen 界面关闭自动复制，不改写 Pi 的设置文件。
+
+按钮可见时，点击和 `Ctrl+X` 都在按钮上显示结果：写入中为 `-[wait]-`，成功显示绿色 `-[✓ ok]-`，失败显示红色 `-[fail]-`。1.5 秒后恢复 `-[copy]-`，保留选区。
+
+松开鼠标后，选区和复制按钮随原文滚动。选区完全滚出屏幕或被 Todo 浮窗完全遮住时，按钮暂时隐藏，`Ctrl+X` 仍能复制整个选区，并使用 Pi 的全局提示。
+
+普通代码块和展开的 Read 输出支持[源码选区]。可以从半行开始、跨块拖到另一处，也可以在视口边缘继续滚动。高亮和复制都跳过代码框、复制按钮、Read 行号栏及布局留白。终端折行合回源码行，保留缩进、空行和完整选中的 Tab。拖选经过控件时不会触发它们。
+
+没有选区映射的内容按显示行取可见文本。窗口重排或内容更新使选中行的文字、来源或位置变化时，临时选区会清除，请重新选择。
+
+### 复制整条回复或整个代码块
+
 [复制选择器] 提供整条回复的 Markdown 原文、普通代码块原文以及交互块的渲染文本。
 
 在 fullscreen 中，[复制高亮] 随选择器定位整条回复或选中的代码块。regular 中只在选择器标出当前项，保留终端滚动历史。
@@ -29,9 +43,11 @@
 [回复正文组件]按渲染后的行列处理鼠标点击。它从 Pi 的 `AssistantMessageComponent` 读取 `lastMessage` 和 `isStreaming`，取得原始正文、流式状态和 `/copy` 定位所用的时间戳。
 
 [正文渲染]: reply-markdown.ts
+[普通代码块]: ordinary-code.tsx
 [代码块外框]: ../../../ui/code-block.ts
 [回复正文组件]: reply-body.ts
 [复制选择器]: copy.ts
 [复制高亮]: copy-highlight.ts
+[源码选区]: selection/index.ts#L83
 [tlink]: ../../../../../cli/programs/tlink/README.md
 [事件接收端]: ../../../ui/terminal-links.ts

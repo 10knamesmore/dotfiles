@@ -28,6 +28,7 @@ node_modules
 __pycache__
 
 **/*/target/
+/pi/src/extensions/*/*/dist/
 /pi/src/extensions/tools/design/web/dist/
 /pi/src/extensions/tools/design/react/dist/
 

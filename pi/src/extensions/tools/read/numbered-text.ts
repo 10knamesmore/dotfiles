@@ -1,4 +1,5 @@
 import type { AgentToolResult, ReadToolDetails } from "@earendil-works/pi-coding-agent";
+import { lineNumberGutter } from "@dotfiles/pi-ui/components";
 
 export interface SourceRange {
   firstLine: number;
@@ -8,12 +9,6 @@ export interface SourceRange {
 export interface NumberedReadDetails extends ReadToolDetails {
   sourcePath?: string;
   sourceRange?: SourceRange;
-}
-
-export const GUTTER_DIVIDER = " │ ";
-
-export function lineNumberWidth({ firstLine, lineCount }: SourceRange): number {
-  return String(firstLine + lineCount - 1).length;
 }
 
 export function numberTextRead(
@@ -37,9 +32,9 @@ export function numberTextRead(
   if (lineCount === 0) return result;
 
   const sourceRange = { firstLine, lineCount };
-  const width = lineNumberWidth(sourceRange);
+  const gutter = lineNumberGutter(firstLine, lineCount);
   for (let index = 0; index < lineCount; index++) {
-    lines[index] = `${String(firstLine + index).padStart(width)}${GUTTER_DIVIDER}${lines[index]}`;
+    lines[index] = gutter.prefix(index) + lines[index];
   }
   return {
     ...result,
@@ -50,7 +45,7 @@ export function numberTextRead(
 
 export function splitNumberedRead(text: string, range: SourceRange) {
   const lines = text.split("\n");
-  const prefixWidth = lineNumberWidth(range) + GUTTER_DIVIDER.length;
+  const prefixWidth = lineNumberGutter(range.firstLine, range.lineCount).width;
   return {
     source: lines
       .slice(0, range.lineCount)
