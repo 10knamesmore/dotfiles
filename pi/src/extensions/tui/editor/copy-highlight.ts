@@ -24,7 +24,7 @@ export function highlightCopySource(
   const paint = (line: string) => theme.style(line, { bg: COPY_BACKGROUNDS[theme.appearance] });
   let highlightedBody: ReplyBody | undefined;
   let restoreReply = () => {};
-  if (reply) {
+  if (reply && tui.mode === "fullscreen") {
     const { parent, source } = reply;
     const wrapper = new (class extends Container {
       override render(width: number): readonly string[] {

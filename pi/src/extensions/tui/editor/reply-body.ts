@@ -425,7 +425,8 @@ export function createReplyBodies(
   const requestRender = () => tui.requestRender();
   const host: ReplyBlockHost = { theme: ctx.ui.theme, requestRender, pointer };
   const buttons = createButtonFeedback(requestRender, ctx.ui, pointer);
-  const detachPointer = pointer.attach(tui);
+  let pointerRendererChildren = tui.children;
+  let detachPointer = pointer.attach(tui);
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
 
   const attach = (reply: AssistantMessageComponent) => {
@@ -501,7 +502,14 @@ export function createReplyBodies(
   };
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
-    render: () => [],
+    render: () => {
+      if (tui.children !== pointerRendererChildren) {
+        detachPointer();
+        pointerRendererChildren = tui.children;
+        detachPointer = pointer.attach(tui);
+      }
+      return [];
+    },
     invalidate() {},
     dispose() {
       detachPointer();

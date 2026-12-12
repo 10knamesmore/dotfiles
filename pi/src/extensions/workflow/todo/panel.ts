@@ -3,11 +3,10 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent } f
 import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase, type TodoStatus } from "./model.js";
 import { selectTodoPreview } from "./preview.js";
 
-/** The float may cover at most this share of the terminal height. */
-export const FLOAT_MAX_HEIGHT = "60%" as const;
-const FLOAT_MAX_HEIGHT_RATIO = Number.parseInt(FLOAT_MAX_HEIGHT, 10) / 100;
+export const PANEL_MAX_HEIGHT = "60%" as const;
+const PANEL_MAX_HEIGHT_RATIO = Number.parseInt(PANEL_MAX_HEIGHT, 10) / 100;
 
-export interface TodoFloatOptions {
+interface TodoPanelOptions {
   readPhases: () => readonly TodoPhase[];
   isCollapsed: () => boolean;
   toggleCollapsed: () => void;
@@ -98,11 +97,10 @@ function contentLine(content: string, width: number, theme: Theme): string {
   return `${theme.fg("borderMuted", "│")} ${clipped}${padding} ${theme.fg("borderMuted", "│")}`;
 }
 
-/** Persistent top-right todo window: one line while collapsed, a capped task list while expanded. */
-export class TodoFloat {
+export class TodoPanel {
   public constructor(
     private readonly theme: Theme,
-    private readonly options: TodoFloatOptions,
+    private readonly options: TodoPanelOptions,
   ) {}
 
   public render(width: number): string[] {
@@ -113,7 +111,7 @@ export class TodoFloat {
     const closed = tasks.filter(isClosedTodo).length;
     const completed = closed === tasks.length;
     const collapsed = this.options.isCollapsed();
-    const bodyBudget = Math.max(1, Math.floor(this.options.terminalRows() * FLOAT_MAX_HEIGHT_RATIO) - 2);
+    const bodyBudget = Math.max(1, Math.floor(this.options.terminalRows() * PANEL_MAX_HEIGHT_RATIO) - 2);
     const bodyWidth = Math.max(1, width - 4);
     const body = completed
       ? [this.theme.fg("success", `✓ ${closed}/${tasks.length} all closed`)]

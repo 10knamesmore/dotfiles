@@ -31,7 +31,7 @@ export function registerSessionTodo(pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, ctx) => restore(ctx));
   pi.on("session_tree", (_event, ctx) => restore(ctx));
-  pi.on("session_shutdown", () => presentation.dispose());
+  pi.on("session_shutdown", (_event, ctx) => presentation.dispose(ctx));
   registerTodoTool(pi, store, presentation);
   registerTodoCommand(pi, presentation);
 }

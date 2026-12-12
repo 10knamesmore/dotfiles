@@ -31,6 +31,7 @@ export class CodeBlockPointer {
     // Fullscreen consumes mouse reports before extension input listeners. Observe the
     // complete dispatch so moving directly onto an unhandled cell also releases hover.
     const viewport = tui as TUI & { handleViewportInput: TuiInputListener };
+    const children = tui.children;
     const dispatch = viewport.handleViewportInput;
     const observe: TuiInputListener = (data) => {
       if (data === "\x1b[O") this.leave();
@@ -47,7 +48,8 @@ export class CodeBlockPointer {
     return () => {
       this.leave();
       this.write = undefined;
-      viewport.handleViewportInput = dispatch;
+      // Pi's TUI reference follows the active renderer; each renderer owns its children array.
+      if (tui.children === children) viewport.handleViewportInput = dispatch;
     };
   }
 }
