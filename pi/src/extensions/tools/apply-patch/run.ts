@@ -10,6 +10,7 @@ import {
 export interface PatchFileChange {
   path: string;
   destination?: string;
+  existsAfter: boolean;
   diff: string;
 }
 
@@ -59,9 +60,11 @@ export async function runPatch(
     const changes = paths.flatMap((path): PatchFileChange[] => {
       if (movedDestinations.has(path)) return [];
       const destination = completedMoves.get(path);
-      const { diff } = generateDiffString(before.get(path) ?? "", after.get(destination ?? path) ?? "");
-      if (destination) return [{ path, destination, diff }];
-      return diff ? [{ path, diff }] : [];
+      const original = before.get(path)!;
+      const current = after.get(destination ?? path)!;
+      if (!destination && original === current) return [];
+      const { diff } = generateDiffString(original ?? "", current ?? "");
+      return [{ path, destination, existsAfter: current !== null, diff }];
     });
     return { ...result, changes };
   };

@@ -1,18 +1,23 @@
 import { relative, resolve } from "node:path";
+import type { ActionScope } from "@dotfiles/pi-ui/actions";
+import { FileLink, Row, Text as InlineText } from "@dotfiles/pi-ui/components";
 import { renderDiff, type Theme, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Box, Container, MouseRegion, Spacer, Text, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { TSchema } from "typebox";
-import type { PatchFileChange } from "./run.ts";
+import type { PatchFileChange } from "./run.js";
 
 type PatchOperation = "add" | "delete" | "update";
 
-interface PatchFile {
-  operation: PatchOperation;
+interface FileSummary {
   path: string;
   destination?: string;
-  lines: string[];
   additions: number;
   removals: number;
+}
+
+interface PatchFile extends FileSummary {
+  operation: PatchOperation;
+  lines: string[];
 }
 
 export type PatchStatus = "applying" | "applied" | "cancelled" | "failed";
@@ -48,10 +53,6 @@ function toggleFileOnClick(event: TuiMouseEvent, path: string, context: PatchRen
   fileExpansion(context).files.set(resolve(context.cwd, path), expanded);
   context.invalidate();
   return { handled: true };
-}
-
-function disclosureMarker(expanded: boolean, theme: Theme): string {
-  return theme.fg("muted", expanded ? "▼" : "▶");
 }
 
 /** Consume clicks outside file blocks so Pi's outer tool region does not toggle the entire call. */
@@ -125,8 +126,6 @@ class PatchPreview extends FileList {
 }
 
 class PatchFilePreview extends Box {
-  private readonly heading = new Text("", 0, 0);
-  private readonly diff = new Text("", 0, 0);
   private needsTextUpdate = true;
   private showDiff = false;
   private outputPad: number;
@@ -139,8 +138,6 @@ class PatchFilePreview extends Box {
     super(context.outputPad, 1);
     this.outputPad = context.outputPad;
     this.setBgFn((line) => this.theme.bg("toolPendingBg", line));
-    this.addChild(this.heading);
-    this.addChild(this.diff);
   }
 
   toggleOnClick(event: TuiMouseEvent) {
@@ -188,11 +185,17 @@ class PatchFilePreview extends Box {
 
   override render(width: number): readonly string[] {
     if (this.needsTextUpdate) {
-      const title = this.theme.fg("toolTitle", this.theme.bold("apply_patch"));
-      const heading = `${title}  ${fileSummary(this.file, this.context.cwd, this.theme)}`;
-      const diff = this.showDiff ? renderDiff(this.file.lines.join("\n")) : "";
-      this.heading.setText(`${disclosureMarker(this.showDiff, this.theme)} ${heading}`);
-      this.diff.setText(diff);
+      this.clear();
+      this.addChild(
+        <FileHeading
+          file={this.file}
+          operation={this.file.operation}
+          expanded={this.showDiff}
+          cwd={this.context.cwd}
+          theme={this.theme}
+        />,
+      );
+      if (this.showDiff) this.addChild(new Text(renderDiff(this.file.lines.join("\n")), 0, 0));
       this.needsTextUpdate = false;
     }
     return super.render(width);
@@ -205,16 +208,40 @@ function displayPath(path: string, cwd: string): string {
   return local && !local.startsWith("../") ? local : path;
 }
 
-function fileSummary(file: PatchFile, cwd: string, theme: Theme): string {
-  const label = file.destination ? "Move" : operationLabels[file.operation];
-  const path = displayPath(file.path, cwd);
-  const destination = file.destination
-    ? ` ${theme.fg("muted", "→")} ${theme.fg("accent", displayPath(file.destination, cwd))}`
-    : "";
-  const parts = [theme.fg(operationColors[file.operation], label), theme.fg("accent", path) + destination];
-  if (file.additions > 0) parts.push(theme.fg("toolDiffAdded", `+${file.additions}`));
-  if (file.removals > 0) parts.push(theme.fg("toolDiffRemoved", `-${file.removals}`));
-  return parts.join("  ");
+interface FileHeadingProps {
+  file: FileSummary;
+  operation?: PatchOperation;
+  expanded: boolean;
+  cwd: string;
+  theme: Theme;
+  scope?: ActionScope;
+}
+
+function FileHeading({ file, operation, expanded, cwd, theme, scope }: FileHeadingProps) {
+  const { path, destination, additions, removals } = file;
+  const target = destination ?? path;
+  const label = displayPath(target, cwd);
+  const title = theme.fg("toolTitle", theme.bold("apply_patch"));
+  return (
+    <Row>
+      <InlineText selectable={false}>{theme.fg("muted", expanded ? "▼" : "▶")}</InlineText>
+      <InlineText>{` ${title}  `}</InlineText>
+      {operation && !destination && (
+        <InlineText>{theme.fg(operationColors[operation], `${operationLabels[operation]}  `)}</InlineText>
+      )}
+      {destination !== undefined && <InlineText>{theme.fg("accent", `Move  ${displayPath(path, cwd)}`)}</InlineText>}
+      {destination !== undefined && <InlineText selectable={false}>{theme.fg("muted", "  →  ")}</InlineText>}
+      {scope ? (
+        <FileLink scope={scope} location={{ cwd, path: target }}>
+          {label}
+        </FileLink>
+      ) : (
+        <InlineText>{theme.fg("accent", label)}</InlineText>
+      )}
+      {additions > 0 && <InlineText>{theme.fg("toolDiffAdded", `  +${additions}`)}</InlineText>}
+      {removals > 0 && <InlineText>{theme.fg("toolDiffRemoved", `  -${removals}`)}</InlineText>}
+    </Row>
+  );
 }
 
 export function renderPatchCall(patch: string, theme: Theme, context: PatchRenderContext): Container | MouseRegion {
@@ -232,6 +259,7 @@ export function renderPatchResult(
   isPartial: boolean,
   theme: Theme,
   context: PatchRenderContext,
+  scope?: ActionScope,
 ): MouseRegion {
   const list = context.lastComponent instanceof FileList ? context.lastComponent : new FileList();
   const container = list.content;
@@ -240,27 +268,17 @@ export function renderPatchResult(
     container.addChild(new Text(theme.fg("muted", "Applying patch…"), context.outputPad, 0));
     return list;
   }
-  const title = theme.fg("toolTitle", theme.bold("apply_patch"));
   for (const change of changes) {
-    const additions = change.diff.split("\n").filter((line) => line.startsWith("+")).length;
-    const removals = change.diff.split("\n").filter((line) => line.startsWith("-")).length;
-    const heading = [title, theme.fg("accent", displayPath(change.path, context.cwd))];
-    if (change.destination) {
-      heading.splice(1, 0, theme.fg("accent", "Move"));
-      heading.push(theme.fg("muted", "→"), theme.fg("accent", displayPath(change.destination, context.cwd)));
-    }
-    if (additions) heading.push(theme.fg("toolDiffAdded", `+${additions}`));
-    if (removals) heading.push(theme.fg("toolDiffRemoved", `-${removals}`));
     addFileBlock(
       container,
-      change.path,
-      heading.join("  "),
-      change.diff,
+      change,
       status === "applied" ? "toolSuccessBg" : "toolErrorBg",
       theme,
       context,
+      status === "applied" && change.existsAfter ? scope : undefined,
     );
   }
+  const title = theme.fg("toolTitle", theme.bold("apply_patch"));
   const label = status === "cancelled" ? "Interrupted" : "Failed";
   const summary =
     status === "applied"
@@ -278,17 +296,27 @@ export function renderPatchResult(
 
 function addFileBlock(
   container: Container,
-  path: string,
-  heading: string,
-  diff: string,
+  { path, destination, diff }: PatchFileChange,
   background: "toolSuccessBg" | "toolErrorBg",
   theme: Theme,
   context: PatchRenderContext,
+  scope?: ActionScope,
 ): void {
   if (container.children.length) container.addChild(new Spacer(1));
   const expanded = isFileExpanded(path, context);
   const box = new Box(context.outputPad, 1, (line) => theme.bg(background, line));
-  box.addChild(new Text(`${disclosureMarker(expanded, theme)} ${heading}`, 0, 0));
+  const lines = diff.split("\n");
+  const additions = lines.filter((line) => line.startsWith("+")).length;
+  const removals = lines.filter((line) => line.startsWith("-")).length;
+  box.addChild(
+    <FileHeading
+      file={{ path, destination, additions, removals }}
+      expanded={expanded}
+      cwd={context.cwd}
+      theme={theme}
+      scope={scope}
+    />,
+  );
   if (expanded && diff) box.addChild(new Text(renderDiff(diff), 0, 0));
   container.addChild(new MouseRegion(box, (event) => toggleFileOnClick(event, path, context)));
 }

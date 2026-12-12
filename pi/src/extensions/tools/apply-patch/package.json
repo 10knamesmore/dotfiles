@@ -1,0 +1,20 @@
+{
+  "name": "@dotfiles/pi-apply-patch",
+  "type": "module",
+  "private": true,
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "imports": {
+    "#presentation": {
+      "types": "./presentation.tsx",
+      "default": "./dist/presentation.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  }
+}

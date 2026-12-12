@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readPersonalConfig } from "@dotfiles/pi-config";
+import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { Type } from "typebox";
-import { renderPatchCall, renderPatchResult, type PatchRenderState, type PatchStatus } from "./presentation.ts";
+import { renderPatchCall, renderPatchResult, type PatchRenderState, type PatchStatus } from "#presentation";
 import { runPatch, type PatchFileChange } from "./run.ts";
 
 const grammar = readFileSync(new URL("./apply_patch.lark", import.meta.url), "utf8");
@@ -12,6 +13,10 @@ const parameters = Type.Object({
 type PatchDetails = { status: PatchStatus; changes: PatchFileChange[] };
 
 export default function applyPatchExtension(pi: ExtensionAPI): void {
+  let editor: PromptEditorApi | undefined;
+  pi.events.on(PROMPT_EDITOR_CONFIGURE, (api) => {
+    editor = api as PromptEditorApi;
+  });
   const { replaceEditAndWrite } = readPersonalConfig()["apply-patch"];
   if (replaceEditAndWrite) {
     pi.on("session_start", () => {
@@ -71,6 +76,7 @@ export default function applyPatchExtension(pi: ExtensionAPI): void {
           options.isPartial,
           theme,
           context,
+          editor?.actions.forTool(context.toolCallId),
         );
       },
     }),

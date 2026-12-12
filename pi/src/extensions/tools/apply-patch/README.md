@@ -41,10 +41,18 @@ PATH 中必须有 `codex`。扩展通过 `codex --codex-run-as-apply-patch <patc
 
 执行结束后展开显示文件前后快照生成的实际差异，复用 Pi 的 diff 生成、着色和单行词级高亮：删除行和上下文使用修改前行号，新增行使用修改后行号。已完成的移动合并为一个 `Move 源路径 → 目标路径` 块，比较源文件修改前与目标文件修改后的内容；纯移动不显示增删行数或 diff。失败或中断也显示已经发生的变化，而非声称整份补丁已生效。
 
-全屏模式下，点击文件块任意位置（标题、diff 或块内留白）可单独展开或收起该文件，标题的 `▶` / `▼` 表示当前状态。块间空白和结果摘要不触发切换。原生展开/折叠快捷键仍控制全部文件，并清除单文件选择。普通终端模式保留原生快捷键操作。
+全屏模式下，点击文件块内除文件链接以外的任意位置（标题、diff、增删统计或留白），单独展开或收起该文件。块间空白和结果摘要不触发切换。两种终端模式下，原生展开/折叠快捷键控制全部文件，并清除单文件选择。
+
+补丁成功应用后，点击文件名通过 tlink 打开文件。regular 模式在 Rex 用 ⌘+单击，在 Kitty 用 Ctrl+单击。移动只链接新路径，删除、失败和中断不提供跳转。文件是否存在以补丁结束时的快照为准。
 
 单文件状态在流式更新和最终结果之间保留；移动使用源路径标识同一个块。这些状态仅属于当前界面中的一次工具调用，不写入会话记录，也不拆分模型调用或执行过程。界面文案统一使用英文，文件名与代码内容保持原样。生成、执行、成功、失败和中断状态分别展示；失败或中断时，摘要下方显示返回给模型的诊断原文，折叠时仍可见。
+
+## 开发
+
+预览和最终结果共用 [FileHeading]。Pi 从 `index.ts` 加载扩展，`#presentation` 指向编译后的 `dist/presentation.js`。修改 TSX 后，在 `pi/` 下运行 `pnpm --filter @dotfiles/pi-apply-patch build`，成功后执行 `/reload`。持续编译用 `pnpm --filter @dotfiles/pi-apply-patch watch`。
 
 ## 来源
 
 `apply_patch.lark` 原样来自 [OpenAI Codex](https://github.com/openai/codex/blob/ce0323f2f2d3b25e82806cd555237da3db4e1897/codex-rs/core/assets/tools/apply_patch.lark)，Copyright 2025 OpenAI，Apache-2.0，许可证见 `LICENSE.codex`。
+
+[FileHeading]: presentation.tsx#L220

@@ -92,6 +92,8 @@ importers:
         specifier: 'catalog:'
         version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)
 
+  src/extensions/tools/apply-patch: {}
+
   src/extensions/tools/design/react:
     devDependencies:
       '@types/node':
