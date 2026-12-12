@@ -115,11 +115,11 @@ JSX
 | 自定义图形、位布局、热力图、按坐标点击或拖动 | [Canvas] 在 `draw(c)` 中用 `c.width` 排布文字和方框，用 `c.dots` 画 Braille 点阵。`c.region` 声明交互区域，事件回调更新 React 状态。 |
 | 步骤依赖、并行、汇合、源码导览 | [Dag] 用箭头连接 [DagNode] 的 ID，节点状态可标出失败或等待的位置。用 `links` 中的 [FileLink] 将节点绑定到已核对的文件和行号，点击打开源码。 |
 | 哪些事件同时发生、某个范围覆盖哪些节点 | [Timeline] 让多条轨道共用时间轴或顺序轴。点线详图展示名称、tag、标识和摘要；密集数据用 Braille 总览拖选视窗。同一批次用同一个 `group`。 |
-| 一次调用里谁先做什么 | [SequenceDiagram] 每个 [SeqParticipant] 占一列，沿列从上往下读。[SeqMessage] 用箭头表示调用与返回；[SeqGroup] 给条件或循环加框；[SeqNote] 解释某一步。 |
+| 一次调用里谁先做什么 | [SequenceDiagram] 每个 [SeqParticipant] 占一列，沿列从上往下读。[SeqMessage] 用箭头表示调用与返回；[SeqGroup] 给条件或循环加框；[SeqNote] 解释某一步。用 `links` 中的 [FileLink] 把参与者 ID 关联到定义，把消息 ID 关联到调用处。 |
 | 部署在哪里、服务如何连接 | [InfraMap] 用 [InfraZone] 分区、[InfraNode] 表示服务、[InfraLink] 连接两端；需要真实经纬度时用 [GeoMap] 和 [GeoPoint]。 |
 | 哪些记录相关，一条对应几条 | [Erd] 用 [Entity] 列字段、[Relation] 标明关系的方向与基数。 |
 | 同一份内容如何组织与展开 | [Stack] 横排或纵排；[Row] 在一行内混排文字和按钮；[Card] 将相关内容放在同一标题下。[Tabs] 和 [TabItem] 切换视图；[Faq] 和 [FaqItem] 按问题展开说明。 |
-| 看文字、代码、图片或局部证据 | [Text] 显示文字；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
+| 看文字、代码、图片或局部证据 | [Text] 显示可折行的文字；在 [Text] 或 [Row] 里用 [FileLink] 包住可点击的函数名或文件位置；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
 | 试一个条件、提出后续请求、提交选择 | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。 |
 | 当场过滤数据或调整参数 | [Checkbox] 用 `[✓]` 开关一个条件，[RadioGroup] 用 `●` 标出单选项；精调数值用 [NumberStepper] 的 `[−] [+]`，连续试几个值可点选或拖动 [Slider]。把当前值和 `onChange` 绑定到同一份 React 状态，即可联动表格或图表。 |
 | 按需查看一组明细 | [Collapsible] 的标题下可以放表格、图或其他控件；折叠后再次展开会保留其中的选择。 |

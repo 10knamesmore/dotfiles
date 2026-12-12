@@ -1,4 +1,4 @@
-import { LIMITS, LIB, TARGET_HELP, tipTargets, type T, type El } from "./library.ts";
+import { inlineComponents, LIMITS, LIB, TARGET_HELP, tipTargets, type T, type El } from "./library.ts";
 import { markdownImages } from "./md.ts";
 import { isColor } from "./colors.ts";
 import { ERROR_ELEMENT, errorElement } from "./diagnostic.ts";
@@ -8,7 +8,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
   let pictures = 0,
     choices = 0;
   let elements = 0;
-  type Expected = "child" | { comp: readonly string[] };
+  type Expected = "child" | { comp: readonly string[]; parent: string };
   type Colors = { names: Map<string, string>; palette?: string[] };
   function drawable(el: El, expected: Expected, depth: number, colors: Colors): El {
     const previousPictures = pictures;
@@ -49,7 +49,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       }
       if (t === "inline") {
         if (!Array.isArray(value)) return check("string", value, prop, max);
-        el.spans = check({ arr: { comp: ["Span"] } }, value, prop);
+        el.spans = check({ arr: { comp: inlineComponents } }, value, prop);
         return check("string", el.spans!.map(s => s.props.text).join(""), prop, max);
       }
       if (t === "child") return drawable(value, t, depth + 1, colors);
@@ -58,7 +58,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           if (!Number.isSafeInteger(value) || value < 0) bad("a function");
           return value;
         }
-        if ("comp" in t) return drawable(value, t, depth + 1, colors);
+        if ("comp" in t) return drawable(value, { ...t, parent: el.type }, depth + 1, colors);
         if ("enum" in t) {
           if (!t.enum.includes(value)) bad(t.enum.join(" | "));
           return value;
@@ -106,6 +106,14 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     const errors: string[] = [];
     if (el.type === "Canvas") el.colorNames = colors.names;
     if (colors.palette && el.type.endsWith("Chart")) el.palette = colors.palette;
+    if (el.type === "FileLink" && expected !== "child") {
+      const { target, text } = el.props;
+      if (expected.parent === "Row" || expected.parent === "Text") {
+        if (target != null || !text?.trim()) errors.push(`${where(el.line)}FileLink: use label text without target in ${expected.parent}`);
+      } else if (!target || text != null) {
+        errors.push(`${where(el.line)}FileLink: use target without children in ${expected.parent}.links`);
+      }
+    }
     crossCheck(el, errors);
     if (errors.length) throw Error(errors.slice(0, LIMITS.errors).join("\n"));
   }
@@ -166,6 +174,19 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       else (el.imageErrors ??= {})[index] = `${where(el.line)}${el.type}: ${message}`;
     }
     const dupes = (xs: string[]) => xs.filter((x, i) => xs.indexOf(x) !== i);
+    if ((el.type === "Dag" || el.type === "SequenceDiagram") && pr.links?.length) {
+      const ids = tipTargets(el);
+      const ambiguous = new Set(dupes(ids));
+      const duplicates = new Set(dupes(pr.links.map((link: El) => link.props.target)));
+      for (const id of duplicates) (el.diagnostics ??= []).push(`${el.type}: use only one FileLink for "${id}"`);
+      pr.links = pr.links.filter(({ props: { target }, line }: El) => {
+        if (duplicates.has(target)) return false;
+        if (ids.includes(target) && !ambiguous.has(target)) return true;
+        const reason = ambiguous.has(target) ? "matches multiple elements" : "matches nothing";
+        (el.diagnostics ??= []).push(`${where(line)}${el.type}: FileLink target "${target}" ${reason}. ${TARGET_HELP[el.type]}`);
+        return false;
+      });
+    }
     switch (el.type) {
       case "Timeline": {
         const tracks = new Set<string>(), events = new Set<string>();
@@ -248,15 +269,6 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       case "Dag": {
         const ids: string[] = (pr.nodes ?? []).map((n: El) => n.props.id);
         for (const d of dupes(ids)) err(`duplicate node id "${d}"`);
-        const targets = (pr.links ?? []).map((link: El) => link.props.target);
-        const duplicates = new Set(dupes(targets));
-        for (const id of duplicates) (el.diagnostics ??= []).push(`Dag: use only one FileLink for node "${id}"`);
-        pr.links = pr.links?.filter(({ props: { target }, line }: El) => {
-          if (duplicates.has(target)) return false;
-          if (ids.includes(target)) return true;
-          (el.diagnostics ??= []).push(`${where(line)}FileLink target "${target}" matches no DagNode id`);
-          return false;
-        });
         for (const ed of pr.edges ?? []) {
           if (ed.length !== 2) err(`an edge must be [fromId, toId], got ${ed.length} item(s)`);
           else

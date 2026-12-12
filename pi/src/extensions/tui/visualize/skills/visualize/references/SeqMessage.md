@@ -1,6 +1,6 @@
 # SeqMessage
 
-从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。需要给消息附 Tooltip 时，为它指定 `id`。
+从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。给消息绑定 FileLink 或 Tooltip 时，指定图内唯一的 `id`。
 
 放入：[SeqGroup] 的 `steps`、[SeqGroup] 的 `elseSteps`、[SequenceDiagram] 的 `steps`。
 

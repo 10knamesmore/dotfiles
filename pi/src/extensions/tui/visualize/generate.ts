@@ -1,12 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { componentExamples, exampleSource } from "./component-examples.ts";
-import { callbackTypes, LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
+import { callbackTypes, inlineComponents, LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
 import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./src/preview.ts";
 
 function typeOf(t: T, forDocs = false): string {
   if (t === "color") return "string";
   if (t === "colors") return "Record<string, string>";
-  if (t === "inline") return forDocs ? "text | Span" : "Children<string | number | React.ReactElement<SpanProps, typeof Span>>";
+  if (t === "inline") {
+    const parts = typeOf({ comp: inlineComponents }, forDocs);
+    return forDocs ? `text | ${parts}` : `Children<string | number | ${parts}>`;
+  }
   if (t === "child") return forDocs ? "component" : "React.ReactElement";
   if (t === "cell") return "string | number";
   if (typeof t === "string") return t;
@@ -45,7 +48,7 @@ write(
 );
 
 function slotComponents({ t }: Param): readonly string[] {
-  if (t === "inline") return ["Span"];
+  if (t === "inline") return inlineComponents;
   return typeof t === "object" && "arr" in t && typeof t.arr === "object" && "comp" in t.arr ? t.arr.comp : [];
 }
 

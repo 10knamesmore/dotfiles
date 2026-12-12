@@ -25,7 +25,9 @@ export function isLive(t: Target, notes: boolean): boolean {
   );
 }
 
+/** Widget actions take priority over file links, which the host binds separately. */
 export function isClickable(t: Target, state: WState): boolean {
+  if (t.kind === "file") return false;
   if (t.canvas) return t.onClick !== undefined || t.canvas.onDrag !== undefined;
   if (t.image || revealOffset(t, state) !== undefined) return true;
   if (t.kind === "node" || t.kind === "image" || t.kind === "tip") return hasDetails(t);
@@ -114,11 +116,13 @@ export function activate(t: Target, state: WState, env: Env): boolean {
 
 function revealOffset(t: Target, state: WState): number | undefined {
   const p = t.pan;
-  if (!p) return;
+  // Long arrows can span more than a screen. Requiring both ends to fit would alternate forever.
+  if (!p || (t.file && p.w > p.view)) return;
+  const margin = Math.min(2, Math.max(0, p.view - p.w));
   const cur = state.pan[p.key] ?? 0;
   let next = cur;
-  if (p.x < cur) next = Math.max(0, p.x - 2);
-  else if (p.x + p.w > cur + p.view) next = Math.min(p.total - p.view, p.x + p.w - p.view + 2);
+  if (p.x < cur) next = Math.max(0, p.x - margin);
+  else if (p.x + p.w > cur + p.view) next = Math.min(p.total - p.view, p.x + p.w - p.view + margin);
   return next === cur ? undefined : next;
 }
 

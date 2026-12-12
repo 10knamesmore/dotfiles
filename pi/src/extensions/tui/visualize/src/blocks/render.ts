@@ -24,7 +24,7 @@ import {
   withTips,
   type Anchor,
 } from "./core.ts";
-import { dagBlock, erdBlock, infraBlock, panBlock } from "./diagrams.ts";
+import { dagBlock, erdBlock, infraBlock, linkedDiagram, panBlock } from "./diagrams.ts";
 import { geoMap } from "./geo.ts";
 import { markdownBlock } from "./markdown.ts";
 import { sequence } from "./sequence.ts";
@@ -97,7 +97,7 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
     case "Theme":
       return vstack(p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)), 0, width);
     case "Text":
-      return text(el, width);
+      return text(el, width, path);
     case "Canvas":
       return canvasBlock(el, width, path, ctx);
     case "Card":
@@ -227,16 +227,8 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
     }
     case "SequenceDiagram": {
       const s = sequence(el, width, path);
-      const b = panBlock(s.block, width, `pan:${path}`, ctx);
-      if (b !== s.block) {
-        const pan = b.targets[0]?.pan;
-        const dx = pan ? pan.x - b.targets[0].rect.x : 0;
-        for (const [, a] of s.anchors) {
-          a.rect = { ...a.rect, x: a.rect.x - dx };
-          if (a.badge) a.badge = [a.badge[0] - dx, a.badge[1]];
-        }
-      }
-      return withTips(el, b, s.anchors, path, ctx, width);
+      const d = linkedDiagram(el, s.block, s.anchors, width, path, ctx);
+      return withTips(el, d.block, d.anchors, path, ctx, width);
     }
     default:
       return errorBlock(`${el.type} cannot be drawn on its own`, width, path);

@@ -22,6 +22,7 @@ import {
   wrapCells,
   wrapRuns,
   wrapText,
+  type Run,
 } from "./util.ts";
 
 const ROW_GAP: Record<string, number> = { none: 0, xs: 0, s: 0, m: 1, l: 1, xl: 2 };
@@ -106,14 +107,25 @@ function textRole(el: El): string {
   );
 }
 
-export function text(el: El, width: number): Block {
-  return fromRows(width, wrapRuns(textRuns(el), width));
+export function text(el: El, width: number, path: string): Block {
+  const targets: Target[] = [];
+  const rows = wrapRuns(textRuns(el, path, targets), width);
+  return fromRows(width, rows, targets);
 }
 
-function textRuns(el: El) {
+function textRuns(el: El, path: string, targets: Target[]): Run[] {
   const role = textRole(el);
-  return el.spans?.map(s => ({ t: String(s.props.text), role: s.props.color ? `color.${s.props.color}` : role }))
-    ?? [{ t: String(el.props.text ?? ""), role }];
+  return (el.spans ?? [el]).map((span, index) => {
+    const t = String(span.props.text ?? "");
+    if (span.type !== "FileLink") return { t, role: span.props.color ? `color.${span.props.color}` : role };
+    const file = { path: span.props.path, line: span.props.line ?? undefined };
+    return {
+      t, role: "md.link",
+      onLayout(rect) {
+        targets.push({ id: `file:${path}:${index}:${rect.y}`, kind: "file", rect, label: t, file });
+      },
+    };
+  });
 }
 
 export function row(el: El, width: number, ctx: Ctx, path: string): Block {
@@ -129,7 +141,17 @@ export function row(el: El, width: number, ctx: Ctx, path: string): Block {
         : button(child, width - x, id, ctx, true);
       cells.push(...part.rows[0]);
       targets.push(...shiftTargets(part.targets, x, 0));
-    } else for (const run of textRuns(child)) cells.push(...textCells(run.t, run.role));
+    } else {
+      for (const run of textRuns(child, `${path}.${x}`, targets)) {
+        const start = cells.length;
+        if (start >= width) break;
+        const part = textCells(run.t, run.role);
+        let w = Math.min(part.length, width - start);
+        if (part[w]?.ch === "") w--;
+        if (w > 0) run.onLayout?.({ x: start, y: 0, w, h: 1 });
+        cells.push(...part);
+      }
+    }
   }
   return fromRows(width, [cells], targets);
 }

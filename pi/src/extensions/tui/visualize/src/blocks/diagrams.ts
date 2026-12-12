@@ -137,11 +137,22 @@ export function dagBlock(
   const dy = p.title ? 1 : 0;
   for (const n of res.nodes)
     anchors.set(n.id, { rect: { ...n.rect, y: n.rect.y + dy }, targetId: `node:${path}:${n.id}` });
-  for (const link of (p.links ?? []) as El[]) {
-    const { target, path, line } = link.props;
-    const id = anchors.get(target)?.targetId;
-    const node = inner.targets.find(t => t.id === id);
-    if (node) node.file = { path, line: line ?? undefined };
+  return linkedDiagram(el, inner, anchors, width, path, ctx);
+}
+
+export function linkedDiagram(el: El, inner: Block, anchors: Map<string, Anchor>, width: number, path: string, ctx: Ctx) {
+  // Bind before panning so message arrows and nodes use the same reveal and hit geometry.
+  for (const link of (el.props.links ?? []) as El[]) {
+    const { target, path: file, line } = link.props;
+    const anchor = anchors.get(target);
+    if (!anchor) continue;
+    let hit = inner.targets.find(t => t.id === anchor.targetId);
+    if (!hit) {
+      anchor.targetId = `message:${path}:${target}`;
+      hit = { id: anchor.targetId, kind: "node", rect: anchor.rect, label: target };
+      inner.targets.push(hit);
+    }
+    hit.file = { path: file, line: line ?? undefined };
   }
   const block = panBlock(inner, width, `pan:${path}`, ctx);
   remapAnchors(anchors, inner, block);

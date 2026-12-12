@@ -38,6 +38,8 @@ export function fromRows(w: number, rows: Cell[][], targets: Target[] = []): Blo
 export interface Run {
   t: string;
   role: string;
+  /** One hit rectangle per visible line, excluding wrap padding. */
+  onLayout?(rect: Rect): void;
 }
 
 /** Word-wrap styled runs to `width` columns. Explicit "\n" starts a new line. */
@@ -51,6 +53,8 @@ export function wrapRuns(runs: Run[], width: number): Cell[][] {
     col = 0;
   };
   for (const run of runs) {
+    const startRow = lines.length - 1;
+    const startCol = col;
     const parts = run.t.split("\n");
     parts.forEach((part, pi) => {
       if (pi > 0) newline();
@@ -83,6 +87,14 @@ export function wrapRuns(runs: Run[], width: number): Cell[][] {
         }
       }
     });
+    if (run.onLayout) {
+      for (let y = startRow; y < lines.length; y++) {
+        const x = y === startRow ? startCol : 0;
+        let end = lines[y].length;
+        while (end > x && lines[y][end - 1].ch === " ") end--;
+        if (end > x) run.onLayout({ x, y, w: end - x, h: 1 });
+      }
+    }
   }
   while (lines.length > 1 && lines[lines.length - 1].length === 0) lines.pop();
   for (const l of lines) while (l.length && l[l.length - 1].ch === " ") l.pop();

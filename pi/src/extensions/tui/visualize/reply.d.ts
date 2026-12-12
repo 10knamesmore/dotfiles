@@ -61,12 +61,12 @@ interface StackProps {
 declare function Stack(props: StackProps): React.ReactElement;
 
 interface RowProps {
-  children?: Children<React.ReactElement<TextProps, typeof Text> | React.ReactElement<ButtonProps, typeof Button> | string | number>;
+  children?: Children<React.ReactElement<TextProps, typeof Text> | React.ReactElement<ButtonProps, typeof Button> | React.ReactElement<FileLinkProps, typeof FileLink> | string | number>;
 }
 declare function Row(props: RowProps): React.ReactElement;
 
 interface TextProps {
-  children: Children<string | number | React.ReactElement<SpanProps, typeof Span>>;
+  children: Children<string | number | React.ReactElement<SpanProps, typeof Span> | React.ReactElement<FileLinkProps, typeof FileLink>>;
   variant?: "title" | "heading" | "body" | "muted" | "code";
   color?: string;
 }
@@ -222,9 +222,10 @@ interface DagNodeProps {
 declare function DagNode(props: DagNodeProps): React.ReactElement;
 
 interface FileLinkProps {
-  target: string;
   path: string;
   line?: number;
+  target?: string;
+  children?: Children<string | number>;
 }
 declare function FileLink(props: FileLinkProps): React.ReactElement;
 
@@ -421,6 +422,7 @@ interface SequenceDiagramProps {
   steps: Array<React.ReactElement<SeqMessageProps, typeof SeqMessage> | React.ReactElement<SeqNoteProps, typeof SeqNote> | React.ReactElement<SeqGroupProps, typeof SeqGroup>>;
   title?: string;
   numbered?: boolean;
+  links?: Array<React.ReactElement<FileLinkProps, typeof FileLink>>;
   tooltips?: Array<React.ReactElement<TooltipProps, typeof Tooltip>>;
 }
 declare function SequenceDiagram(props: SequenceDiagramProps): React.ReactElement;

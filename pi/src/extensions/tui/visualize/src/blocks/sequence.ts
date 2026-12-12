@@ -195,7 +195,7 @@ export function sequence(
     const rect = { x: x0, y: 0, w: h.w, h: 3 };
     const id = `seq:${path}:${p.props.id}`;
     targets.push({ id, kind: "node", rect, label: `${p.props.label} (${p.props.kind ?? "service"})` });
-    anchors.set(String(p.props.id), { rect, targetId: id });
+    anchors.set(String(p.props.id), { rect: { ...rect }, targetId: id });
   });
   // events
   const frames: Array<{ open: number; close: number; depth: number; elseRow?: number }> = [];

@@ -209,18 +209,39 @@ const columns = width => width >= 40 ? 8 : 4;`,
   },
   {
     components: ["FileLink"],
-    caption: "以 dotfiles 仓库为工作目录时，点击节点可打开对应的定义。",
-    jsx: `<Dag
-  nodes={[
-    <DagNode id="plan" label="PlanAction" />,
-    <DagNode id="exec" label="execute_item" />,
-  ]}
-  edges={[["plan", "exec"]]}
-  links={[
-    <FileLink target="plan" path="cli/dots/crates/dots-core/src/plan.rs" line={52} />,
-    <FileLink target="exec" path="cli/dots/crates/dots/src/exec.rs" line={195} />,
-  ]}
-/>`,
+    caption: "以 dotfiles 仓库为工作目录。点函数名或时序图的参与者看定义；点「创建资源」或「更新资源」的箭头，跳到各自的调用位置。",
+    state: 'const file = "cli/dots/crates/dots/src/exec.rs";',
+    jsx: `<Stack>
+  <Text>由 <FileLink path={file} line={195}>execute_item</FileLink> 按操作类型选择分支。</Text>
+  <Row>操作类型：<FileLink path="cli/dots/crates/dots-core/src/plan.rs" line={52}>PlanAction</FileLink></Row>
+  <SequenceDiagram
+    participants={[
+      <SeqParticipant id="item" label="execute_item" />,
+      <SeqParticipant id="desired" label="execute_desired" />,
+    ]}
+    steps={[
+      <SeqGroup kind="alt" label="Create" steps={[
+        <SeqMessage id="create" from="item" to="desired" label="创建资源" />,
+      ]} elseLabel="Update" elseSteps={[
+        <SeqMessage id="update" from="item" to="desired" label="更新资源" />,
+      ]} />,
+    ]}
+    links={[
+      <FileLink target="item" path={file} line={195} />,
+      <FileLink target="desired" path={file} line={258} />,
+      <FileLink target="create" path={file} line={215} />,
+      <FileLink target="update" path={file} line={219} />,
+    ]}
+  />
+  <Dag
+    nodes={[<DagNode id="plan" label="PlanAction" />, <DagNode id="exec" label="execute_item" />]}
+    edges={[["plan", "exec"]]}
+    links={[
+      <FileLink target="plan" path="cli/dots/crates/dots-core/src/plan.rs" line={52} />,
+      <FileLink target="exec" path={file} line={195} />,
+    ]}
+  />
+</Stack>`,
   },
   {
     components: ["Erd", "Entity", "Relation"],

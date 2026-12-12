@@ -1,6 +1,6 @@
 # Row
 
-在一行内混排文字、数字和按钮，超出可用列数的部分会被裁切。可直接写文本子元素。
+在一行内混排文字、数字、FileLink 和按钮，超出可用列数的部分会被裁切。可直接写文本子元素。
 
 ## 渲染效果（60 列）
 
@@ -25,9 +25,10 @@ function App({ width }) {
 
 ## 参数
 
-- `children?: Array<Text | Button>`（0–40 项）
+- `children?: Array<Text | Button | FileLink>`（0–40 项）
 
-可搭配：[Text]、[Button]。
+可搭配：[Text]、[Button]、[FileLink]。
 
 [Text]: Text.md
 [Button]: Button.md
+[FileLink]: FileLink.md

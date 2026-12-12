@@ -105,6 +105,8 @@ const S: T = "string";
 const strs: T = { arr: S };
 const kids: T = { arr: "child", max: LIMITS.children };
 const tips: T = { arr: { comp: ["Tooltip"] } };
+const fileLinks: T = { arr: { comp: ["FileLink"] } };
+export const inlineComponents = ["Span", "FileLink"] as const;
 const p = (name: string, t: T, opt = false, max?: number): Param => ({ name, t, opt, ...(max ? { max } : {}) });
 const e = (...v: string[]): T => ({ enum: v });
 const color = p("color", "color", true);
@@ -139,8 +141,8 @@ export const SPECS: CompSpec[] = [
   {
     name: "Row",
     children: "children",
-    params: [p("children", { arr: { comp: ["Text", "Button"] }, max: LIMITS.children }, true)],
-    desc: "在一行内混排文字、数字和按钮，超出可用列数的部分会被裁切。可直接写文本子元素。",
+    params: [p("children", { arr: { comp: ["Text", "Button", "FileLink"] }, max: LIMITS.children }, true)],
+    desc: "在一行内混排文字、数字、FileLink 和按钮，超出可用列数的部分会被裁切。可直接写文本子元素。",
   },
   {
     name: "Text",
@@ -150,7 +152,7 @@ export const SPECS: CompSpec[] = [
       p("variant", e("title", "heading", "body", "muted", "code"), true),
       color,
     ],
-    desc: "按可用列数折行显示文字，默认 `body`。文字和插入的数字共同组成一段；标题、次要说明和代码样式由 `variant` 指定。",
+    desc: "按可用列数折行显示文字，默认 `body`。文字、数字、Span 和 FileLink 一起折行；标题、次要说明和代码样式由 `variant` 指定。",
   },
   {
     name: "Canvas",
@@ -298,8 +300,9 @@ export const SPECS: CompSpec[] = [
   {
     name: "FileLink",
     helper: true,
-    params: [p("target", S), p("path", S), p("line", "number", true)],
-    desc: "在 `Dag.links` 中用 `target` 指定节点 ID。`path` 填绝对路径或相对于会话工作目录的路径，`line` 从 1 开始，省略时只打开文件。每个节点最多一个源码位置。可搭配悬停 `hint`；带有 `detail`、`code` 或 `link` 的 Tooltip 会接管点击。",
+    children: "text",
+    params: [p("path", S), p("line", "number", true), p("target", S, true), p("text", S, true, LIMITS.text)],
+    desc: "`path` 填绝对路径或相对于会话工作目录的路径，`line` 从 1 开始，省略时只打开文件。\n\n在 `Text` 或 `Row` 中，把可点击的文字写在标签内。在 `Dag.links` 或 `SequenceDiagram.links` 中用 `target` 指定节点、参与者或消息的 ID。每个目标只绑定一个位置。可搭配悬停 `hint`；带 `detail`、`code` 或 `link` 的 Tooltip 优先打开详情。",
   },
   {
     name: "Dag",
@@ -307,7 +310,7 @@ export const SPECS: CompSpec[] = [
       p("nodes", { arr: { comp: ["DagNode"] }, min: 1, max: LIMITS.dagNodes }),
       p("edges", { arr: { arr: S }, max: LIMITS.dagEdges }),
       p("edgeColors", { arr: "color", max: LIMITS.dagEdges }, true),
-      p("links", { arr: { comp: ["FileLink"] }, max: LIMITS.dagNodes }, true),
+      p("links", { ...fileLinks, max: LIMITS.dagNodes }, true),
       p("direction", e("LR", "TB"), true),
       p("title", S, true),
       p("tooltips", tips, true),
@@ -484,7 +487,7 @@ export const SPECS: CompSpec[] = [
     name: "SeqMessage",
     helper: true,
     params: [p("from", S), p("to", S), p("label", S), p("style", e("sync", "async", "return"), true), p("id", S, true), color],
-    desc: "从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。需要给消息附 Tooltip 时，为它指定 `id`。",
+    desc: "从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。给消息绑定 FileLink 或 Tooltip 时，指定图内唯一的 `id`。",
   },
   {
     name: "SeqNote",
@@ -511,9 +514,10 @@ export const SPECS: CompSpec[] = [
       p("steps", { arr: { comp: ["SeqMessage", "SeqNote", "SeqGroup"] }, max: LIMITS.steps }),
       p("title", S, true),
       p("numbered", "boolean", true),
+      p("links", fileLinks, true),
       p("tooltips", tips, true),
     ],
-    desc: "`participants` 从左到右列出参与者，`steps` 从上到下排列消息、注释和分组。消息默认编号，`numbered={false}` 可隐藏编号。",
+    desc: "`participants` 从左到右列出参与者，`steps` 从上到下排列消息、注释和分组。消息默认编号，`numbered={false}` 可隐藏编号。用 `links` 把参与者绑定到定义，把消息绑定到调用处。",
   },
   {
     name: "Tooltip",
@@ -539,7 +543,7 @@ export const TARGET_HELP: Record<string, string> = {
   Dag: "填写节点 ID，例如 `build`。",
   Erd: "填写实体名或 `实体名.字段名`，例如 `tasks.project_id`。",
   InfraMap: "节点用 ID，分区用 `zone:分区名`，连接用 `起点ID>终点ID`，例如 `api>db`。",
-  SequenceDiagram: "填写参与者或消息的 ID；需要附提示的消息要显式指定 `id`。",
+  SequenceDiagram: "填写参与者或消息的 ID；需要绑定提示或源码的消息要显式指定 `id`。",
   Table: "用 `row:N` 指定行、`col:列名` 指定列、`cell:N.列名` 指定单元格。原始行号从 1 开始。",
   Metric: "填写指标的 `label`。",
   BarChart: "填写柱子对应的标签。",

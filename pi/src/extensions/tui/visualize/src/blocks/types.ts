@@ -31,6 +31,7 @@ export type TargetKind =
   | "change"
   | "slider"
   | "node"
+  | "file"
   | "timeline"
   | "canvas"
   | "copy"
