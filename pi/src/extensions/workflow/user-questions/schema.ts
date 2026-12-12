@@ -31,6 +31,11 @@ const UserQuestionSchema = Type.Object(
 /** Parameters for the model-facing user questions tool. */
 export const AskUserQuestionsParameters = Type.Object(
   {
+    async: Type.Optional(
+      Type.Boolean({
+        description: "Return immediately and receive the answers later as a user message. Defaults to false.",
+      }),
+    ),
     questions: Type.Array(UserQuestionSchema, {
       description: `Questions to ask, each with its own input configuration, should be in ${readPersonalConfig().language}`,
     }),

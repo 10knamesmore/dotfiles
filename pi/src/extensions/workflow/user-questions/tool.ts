@@ -34,11 +34,9 @@ export interface UserQuestionAnswer {
 }
 
 /** Details returned by the user questions tool and used by its renderer. */
-export interface AskUserQuestionsDetails {
+export type AskUserQuestionsDetails = {
   questions: AskUserQuestionsParams["questions"];
-  answers: UserQuestionAnswer[];
-  cancelled: boolean;
-}
+} & (UserQuestionInteractionResult | { async: true });
 
 interface UserQuestionInteractionResult {
   answers: UserQuestionAnswer[];
@@ -115,6 +113,7 @@ class UserQuestionsComponent implements Component, Focusable {
     private readonly theme: Theme,
     private readonly questions: AskUserQuestionsParams["questions"],
     private readonly done: (result: UserQuestionInteractionResult | null) => void,
+    private readonly signal: AbortSignal | undefined,
   ) {
     const editorTheme: EditorTheme = {
       borderColor: (value) => theme.fg("accent", value),
@@ -135,6 +134,7 @@ class UserQuestionsComponent implements Component, Focusable {
       this.saveInputAndNavigate(1, value);
     };
     this.activateCurrentQuestion();
+    signal?.addEventListener("abort", this.cancel, { once: true });
   }
 
   public get focused(): boolean {
@@ -146,8 +146,10 @@ class UserQuestionsComponent implements Component, Focusable {
     this.editor.focused = value && (this.inputMode || this.noteMode);
   }
 
-  public cancel(): void {
-    this.finish(true);
+  private readonly cancel = () => this.finish(true);
+
+  public dispose(): void {
+    this.signal?.removeEventListener("abort", this.cancel);
   }
 
   public render(width: number): string[] {
@@ -604,6 +606,14 @@ class UserQuestionsComponent implements Component, Focusable {
 
 /** Register the model-facing tool for questions whose input mode is configured independently. */
 export function registerUserQuestionsTool(pi: ExtensionAPI): void {
+  // Async questions can outlive the agent run that opened them.
+  let pending = new AbortController();
+  pi.on("session_shutdown", () => pending.abort());
+  pi.on("session_tree", () => {
+    pending.abort();
+    pending = new AbortController();
+  });
+
   pi.registerTool<typeof AskUserQuestionsParameters, AskUserQuestionsDetails>({
     name: "ask_user_questions",
     label: "Ask User Questions",
@@ -611,7 +621,9 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
       "Ask the user one or more questions. Provide options for a selection question or omit them for free text. Every selection question lets the user write a custom answer via Other. Notes are returned as additional `<id> note:` lines.",
     promptSnippet: "Ask the user configured questions and collect structured answers",
     promptGuidelines: [
-      "Use ask_user_questions when progress depends on information only the user can provide.",
+      "Use ask_user_questions for missing information, preferences, constraints, clarification, or approval that only the user can provide. Keep questions concise and self-contained.",
+      "Set async: true on ask_user_questions when you can continue useful work while the user replies. Otherwise omit async to wait for the answer.",
+      "After an async ask_user_questions call, continue independent work. Give the user time to clarify optional details before stating an assumption. Never proceed with a step that requires a missing answer or approval.",
       "Configure each ask_user_questions question independently instead of combining unrelated choices into one question.",
     ],
     parameters: AskUserQuestionsParameters,
@@ -634,40 +646,52 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
       }
       if (signal?.aborted) throw new Error("User questions were cancelled.");
 
-      const interaction = await ctx.ui.custom<UserQuestionInteractionResult | null>(
-        (tui, theme, _keybindings, done) => {
-          const component = new UserQuestionsComponent(tui, theme, params.questions, done);
-          signal?.addEventListener("abort", () => component.cancel(), {
-            once: true,
-          });
-          return component;
-        },
-        {
-          blocked: {
-            kind: "question",
-            message:
-              params.questions.length === 1 ? "Answer a question" : `Answer ${params.questions.length} questions`,
-          },
-        },
+      const { questions } = params;
+      const lifetime = params.async ? pending.signal : signal;
+      const blocked = {
+        kind: "question" as const,
+        message: questions.length === 1 ? "Answer a question" : `Answer ${questions.length} questions`,
+      };
+      const reply = ctx.ui.custom<UserQuestionInteractionResult | null>(
+        (tui, theme, _keybindings, done) => new UserQuestionsComponent(tui, theme, questions, done, lifetime),
+        params.async ? undefined : { blocked },
       );
 
-      if (interaction === null || interaction.cancelled) {
-        return cancelledResult(params.questions, interaction?.answers ?? []);
+      if (params.async) {
+        void reply
+          .then((interaction) => {
+            if (lifetime?.aborted) return;
+            const text =
+              interaction === null || interaction.cancelled
+                ? `Cancelled questions: ${questions.map((q) => sanitizeQuestionDisplay(q.id)).join(", ")}. No answers submitted.`
+                : answersText(interaction.answers);
+            pi.sendUserMessage(text, { deliverAs: "steer" });
+          })
+          .catch((error) => {
+            if (!lifetime?.aborted) ctx.ui.notify(`Failed to collect answers: ${error}`, "error");
+          });
+        return toolResult("Questions sent. The reply will arrive as a user message. Continue independent work.", {
+          questions,
+          async: true,
+        });
       }
-      return toolResult(answersText(interaction.answers), {
-        questions: params.questions,
-        answers: interaction.answers,
-        cancelled: false,
-      });
+
+      const interaction = await reply;
+      if (interaction === null || interaction.cancelled) {
+        return cancelledResult(questions, interaction?.answers ?? []);
+      }
+      return toolResult(answersText(interaction.answers), { questions, ...interaction });
     },
 
     renderCall(args, theme) {
-      const count = args.questions.length;
-      const firstQuestion = args.questions[0];
+      const count = args.questions?.length ?? 0;
+      const firstQuestion = args.questions?.[0];
       const summary =
-        count === 1 && firstQuestion !== undefined
+        count === 1 && firstQuestion?.question !== undefined
           ? compactQuestionDisplay(firstQuestion.question)
-          : `${count} questions`;
+          : count > 0
+            ? `${count} questions`
+            : "";
       return new Text(theme.fg("toolTitle", theme.bold("ask_user_questions ")) + theme.fg("muted", summary), 0, 0);
     },
 
@@ -676,6 +700,9 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
       if (details === undefined) {
         const first = result.content[0];
         return new Text(first?.type === "text" ? sanitizeQuestionDisplay(first.text) : "", 0, 0);
+      }
+      if ("async" in details) {
+        return new Text(theme.fg("muted", "Asked asynchronously"), 0, 0);
       }
       if (details.cancelled) {
         return new Text(theme.fg("warning", "Cancelled"), 0, 0);
