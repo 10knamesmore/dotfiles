@@ -15,7 +15,7 @@ export function pythonWorkerArguments(): string[] {
     "--",
     "python",
     "-u",
-    join(PROJECT_DIRECTORY, "worker.py"),
+    join(PROJECT_DIRECTORY, process.platform === "darwin" ? "macos/launcher.py" : "worker.py"),
   ];
 }
 

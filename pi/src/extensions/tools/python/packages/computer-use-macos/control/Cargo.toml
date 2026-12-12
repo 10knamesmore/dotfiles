@@ -1,0 +1,22 @@
+[package]
+name = "pi-control"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSApplication", "NSButton", "NSColor", "NSControl", "NSFont",
+    "NSGraphics", "NSPanel", "NSParagraphStyle", "NSResponder",
+    "NSRunningApplication", "NSScreen", "NSTextField", "NSView",
+    "NSVisualEffectView", "NSWindow", "objc2-core-foundation", "objc2-quartz-core",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSObject", "NSString",
+] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = [
+    "std", "CALayer", "CATransaction", "objc2-core-foundation",
+] }

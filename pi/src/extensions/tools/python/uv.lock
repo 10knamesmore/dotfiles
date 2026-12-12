@@ -442,6 +442,21 @@ wheels = [
 ]
 
 [[package]]
+name = "computer-use-macos-sdk"
+version = "0.1.0"
+source = { directory = "packages/computer-use-macos" }
+dependencies = [
+    { name = "pillow" },
+    { name = "regex" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pillow" },
+    { name = "regex" },
+]
+
+[[package]]
 name = "computer-use-sdk"
 version = "0.1.0"
 source = { directory = "packages/computer-use" }
@@ -1497,6 +1512,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "browser-use-sdk" },
+    { name = "computer-use-macos-sdk", marker = "sys_platform == 'darwin'" },
     { name = "computer-use-sdk", marker = "sys_platform == 'linux'" },
     { name = "fabric" },
     { name = "matplotlib" },
@@ -1525,6 +1541,7 @@ dev = [
 requires-dist = [
     { name = "anthropic", specifier = ">=1.8.0" },
     { name = "browser-use-sdk", editable = "packages/browser-use" },
+    { name = "computer-use-macos-sdk", marker = "sys_platform == 'darwin'", directory = "packages/computer-use-macos" },
     { name = "computer-use-sdk", marker = "sys_platform == 'linux'", directory = "packages/computer-use" },
     { name = "fabric", specifier = ">=3.2.3" },
     { name = "matplotlib", specifier = ">=3.11.2" },

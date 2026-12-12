@@ -9,7 +9,6 @@ import signal
 import sys
 import threading
 import types
-from collections.abc import Callable
 from contextlib import ExitStack, chdir
 from dataclasses import dataclass
 from typing import Literal, cast, override
@@ -135,18 +134,15 @@ class CellRuntime:
 
     def __init__(self, interpreter: SessionInterpreter) -> None:
         """Load required SDKs before user imports and expose native REPL helpers."""
-        self.close_desktops: Callable[[], None] | None = None
         try:
+            from computer_use import _close_all
             from nvim_use import _configure_worker
             from pi_repl_tools import _make_summarize, _set_image_sink, display_image
 
             self.set_neovim_target = _configure_worker(
                 os.environ["PI_PYTHON_SESSION_ID"], os.environ["PI_PYTHON_SESSION_CWD"]
             )
-            if sys.platform == "linux":
-                from computer_use import _close_all
-
-                self.close_desktops = _close_all
+            self.close_desktops = _close_all
         except ImportError as error:
             reason = f"a required Python worker SDK is not importable: {error}"
             send_event({"type": "startup_error", "reason": reason})
@@ -200,7 +196,7 @@ class CellRuntime:
     def finish_cell(self, failed: bool) -> str | None:
         """Forget image ownership and report cleanup failure without replacing the cell outcome."""
         self.active_cell = None
-        if failed and self.close_desktops is not None:
+        if failed:
             try:
                 self.close_desktops()
             except BaseException as error:
@@ -324,6 +320,7 @@ def main() -> None:
     sys.path.insert(0, "")
     send_event({"type": "ready", "pid": os.getpid()})
     with ExitStack() as stack:
+        stack.callback(runtime.close_desktops)
         requests = stack.enter_context(os.fdopen(WORKER_REQUEST_FD, "rb"))
         for number, frame in enumerate(requests, start=1):
             request = cast(dict[str, object], json.loads(frame.decode("utf-8")))

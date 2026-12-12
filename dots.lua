@@ -48,6 +48,31 @@ dots.hook.before_sync({
   program = "uv",
   args = { "sync", "--locked" },
 })
+if dots.os == "macos" then
+  local python = dots.repo .. "/pi/src/extensions/tools/python"
+  dots.hook.before_sync({
+    name = "install PiPython",
+    cwd = python,
+    program = "uv",
+    args = { "run", "--no-sync", "--", "python", "macos/install.py" },
+  })
+  dots.hook.before_sync({
+    name = "install PiPython Setup",
+    cwd = python,
+    program = "uv",
+    args = { "run", "--no-sync", "--", "python", "packages/computer-use-macos/setup/install.py" },
+  })
+  dots.hook.before_sync({
+    name = "build Pi foreground control panel",
+    cwd = python,
+    program = "cargo",
+    args = {
+      "build", "--release", "--locked",
+      "--manifest-path", "packages/computer-use-macos/control/Cargo.toml",
+      "--target-dir", ".venv/pi-control",
+    },
+  })
+end
 -- Pi 启动只读清单；包版本在下次 sync 后更新。
 dots.hook.before_sync({
   name = "write Pi Python environment manifest",

@@ -1,0 +1,16 @@
+[package]
+name = "computer-use-macos-sdk"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+libc = "0.2"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFDictionary", "CFNumber", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "libc", "CGEvent", "CGEventTypes", "CGEventSource", "CGSession", "CGDirectDisplay", "CGError", "CGWindow", "CGRemoteOperation"] }
+pyo3 = { version = "=0.29.2", features = ["abi3-py312", "extension-module"] }
+pi-access = { path = "access" }
+pi-display = { path = "display" }

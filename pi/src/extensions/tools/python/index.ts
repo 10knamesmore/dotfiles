@@ -44,8 +44,9 @@ const EMPTY_ENVIRONMENT_NOTICE =
 const TERMINAL_USE_SKILL = fileURLToPath(
   new URL("./packages/terminal-use/skills/terminal-use/SKILL.md", import.meta.url),
 );
+const computerUsePackage = process.platform === "darwin" ? "computer-use-macos" : "computer-use";
 const COMPUTER_USE_SKILL = fileURLToPath(
-  new URL("./packages/computer-use/skills/computer-use/SKILL.md", import.meta.url),
+  new URL(`./packages/${computerUsePackage}/skills/computer-use/SKILL.md`, import.meta.url),
 );
 const BROWSER_USE_SKILL = fileURLToPath(new URL("./packages/browser-use/skills/browser-use/SKILL.md", import.meta.url));
 const NVIM_USE_SKILL = fileURLToPath(new URL("./packages/nvim-use/skills/nvim-use/SKILL.md", import.meta.url));
@@ -60,12 +61,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const { servers } = resources;
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
   pi.on("resources_discover", () => ({
-    skillPaths: [
-      TERMINAL_USE_SKILL,
-      BROWSER_USE_SKILL,
-      NVIM_USE_SKILL,
-      ...(process.platform === "linux" ? [COMPUTER_USE_SKILL] : []),
-    ],
+    skillPaths: [TERMINAL_USE_SKILL, BROWSER_USE_SKILL, NVIM_USE_SKILL, COMPUTER_USE_SKILL],
   }));
 
   let session: PythonSession | undefined;

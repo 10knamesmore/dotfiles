@@ -1,0 +1,30 @@
+[package]
+name = "pi-display"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+block2 = "0.6"
+dispatch2 = { version = "0.3", features = ["objc2"] }
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "NSGraphics", "NSScreen", "objc2-core-foundation",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std", "CFCGTypes", "CFData", "CFDate", "CFRunLoop", "CFString",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std", "libc", "CGDirectDisplay", "CGDisplayConfiguration", "CGError", "CGImage", "CGWindow",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSString", "NSValue",
+] }
+objc2-image-io = { version = "0.3.2", default-features = false, features = [
+    "std", "CGImageDestination", "objc2-core-graphics",
+] }
+objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "block2", "libc", "objc2-core-foundation", "objc2-core-graphics",
+    "SCShareableContent", "SCScreenshotManager", "SCStream",
+] }
+pyo3 = { version = "=0.29.2", features = ["abi3-py312", "extension-module"] }

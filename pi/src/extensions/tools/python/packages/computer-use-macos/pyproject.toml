@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin>=1,<2"]
+build-backend = "maturin"
+
+[project]
+name = "computer-use-macos-sdk"
+version = "0.1.0"
+description = "Window-directed AX, input and virtual displays for Pi on macOS"
+requires-python = ">=3.12"
+dependencies = ["pillow", "regex"]
+
+[tool.maturin]
+bindings = "pyo3"
+module-name = "computer_use._native"
+python-source = "python"
+locked = true
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "access/Cargo.toml" },
+    { file = "access/src/**/*.rs" },
+    { file = "display/Cargo.toml" },
+    { file = "display/src/**/*.rs" },
+    { file = "python/**/*.py" },
+]
