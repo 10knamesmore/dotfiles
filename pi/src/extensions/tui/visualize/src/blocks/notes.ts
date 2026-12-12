@@ -30,6 +30,7 @@ export const NOTEABLE = new Set([
   "InfraMap",
   "SequenceDiagram",
   "Timeline",
+  "Canvas",
 ]);
 /** Components whose whole body is one item: there is nothing finer to point at. */
 export const WHOLE_ONLY = new Set(["Text", "Markdown", "Callout", "CodeBlock", "Faq", "Metric", "Image"]);
@@ -181,6 +182,8 @@ export function itemWords(el: El, key: string): { where: string; short: string }
         return { where: `link ${q(from)} -> ${q(to)}`, short: `link ${quiet(key, 30)}` };
       }
       return { where: `pin ${q(key)}`, short: `pin ${quiet(key, 24)}` };
+    case "Canvas":
+      return { where: `region ${b(key)}`, short: `region ${quiet(key, 24)}` };
     case "BarChart":
       return { where: `bar ${q(key)}`, short: `bar ${quiet(key, 24)}` };
     case "PieChart": {

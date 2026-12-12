@@ -1,10 +1,22 @@
 import { foregroundColors } from "./colors.ts";
 
+export const callbackTypes = {
+  void: "() => void",
+  boolean: "(value: boolean) => void",
+  string: "(value: string) => void",
+  number: "(value: number) => void",
+  canvasHeight: "number | ((width: number) => number)",
+  canvasDraw: "(c: CanvasContext) => void",
+  canvasClick: "(id: string, point?: CanvasPoint) => void",
+  canvasHover: "(id: string | null) => void",
+  canvasDrag: "(event: CanvasDrag) => void",
+} as const;
+
 export type T =
   | "string"
   | "number"
   | "boolean"
-  | { callback: "void" | "boolean" | "string" | "number" }
+  | { callback: keyof typeof callbackTypes }
   | "cell"
   | "child"
   | "color"
@@ -33,6 +45,7 @@ export interface CompSpec {
 }
 
 export const LIMITS = {
+  rows: 1_500,
   /** characters of JSX in one reply block */
   source: 100_000,
   /** errors reported at once */
@@ -138,6 +151,17 @@ export const SPECS: CompSpec[] = [
       color,
     ],
     desc: "按可用列数折行显示文字，默认 `body`。文字和插入的数字共同组成一段；标题、次要说明和代码样式由 `variant` 指定。",
+  },
+  {
+    name: "Canvas",
+    params: [
+      p("height", { callback: "canvasHeight" }),
+      p("draw", { callback: "canvasDraw" }),
+      p("onClick", { callback: "canvasClick" }, true),
+      p("onHover", { callback: "canvasHover" }, true),
+      p("onDrag", { callback: "canvasDrag" }, true),
+    ],
+    desc: "用 `draw(c)` 在空白画布上绘制字符和 Braille 点阵。`c.width` 是父组件分配的列数，`height` 指定行数或按列数计算行数。用 `c.region` 给图中区域绑定 ID，在事件回调中更新 React 状态。",
   },
   {
     name: "Card",
@@ -589,6 +613,7 @@ export function tipTargets(el: El): string[] {
 
 export interface El {
   palette?: string[];
+  colorNames?: ReadonlyMap<string, string>;
   spans?: El[];
   type: string;
   instance?: number;

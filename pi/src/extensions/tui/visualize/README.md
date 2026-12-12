@@ -23,6 +23,7 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 | 命令                  | 用途                                                         |
 | --------------------- | ------------------------------------------------------------ |
 | `/visualize-gallery`     | 展示全部组件示例                                             |
+| `/visualize-gallery canvas` | 试用二进制编辑器和点阵画布，查看 [Canvas] 的点击、悬停和拖动写法 |
 | `/visualize-gallery dag` | 按前缀选择示例，如 `dag`、`table`、`tabs`、`choice`、`image` |
 
 在 Pi 的 fullscreen 模式中直接使用鼠标。regular 模式通过[终端链接]激活按钮、选项、排序和折叠等操作，Rex 用 ⌘+单击，Kitty 用 Ctrl+单击。悬停、拖动和滚轮缩放需要 fullscreen。
@@ -50,6 +51,7 @@ pnpm run typecheck
 
 [visualize skill]: skills/visualize/SKILL.md
 [FileLink]: skills/visualize/references/FileLink.md
+[Canvas]: skills/visualize/references/Canvas.md
 [组件参考页]: skills/visualize/references/
 [用法示例]: component-examples.ts
 [组件 spec]: src/lang/library.ts

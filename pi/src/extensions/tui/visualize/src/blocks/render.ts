@@ -1,8 +1,9 @@
 // Dispatcher: a compiled element tree -> a Block (rows of cells and mouse targets).
-import type { El } from "../lang/library.ts";
+import { LIMITS, type El } from "../lang/library.ts";
 import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
 import { errorBlock } from "./error.ts";
 import { barChart, lineArea, pieChart, radarChart } from "./charts.ts";
+import { canvasBlock } from "./canvas.ts";
 import { codeBlock } from "./code.ts";
 import { checkbox, numberControl, radioGroup } from "./controls.ts";
 import {
@@ -36,7 +37,7 @@ import { fromRows, textCells, vstack } from "./util.ts";
 import { COPIED_LABEL } from "@dotfiles/pi-ui/action-feedback";
 
 /** Most rows one widget may have. The validation limits keep a widget far below this; it is the backstop, not the plan. */
-export const MAX_ROWS = 1500;
+const MAX_ROWS = LIMITS.rows;
 
 function capRows(block: Block, warnings: string[]): Block {
   if (block.rows.length <= MAX_ROWS) return block;
@@ -58,8 +59,11 @@ export function renderTree(
   sendNotes = false,
 ): { block: Block; warnings: string[] } {
   const warnings: string[] = [];
-  const ctx: Ctx = { state, warnings, services, tabs: [], render: (el, w, path) => renderEl(el, w, path, ctx) };
   const w = Math.max(20, width);
+  const ctx: Ctx = {
+    state, warnings, services, tabs: [], canvasCells: w * MAX_ROWS,
+    render: (el, w, path) => renderEl(el, w, path, ctx),
+  };
   let base = capRows(renderEl(root, w, "0", ctx), warnings);
   // every Choice of the widget, also on tabs nobody opened, shares one bar under the widget (after the row cap, so it is never cut)
   const choices = collectChoices(root);
@@ -94,6 +98,8 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
       return vstack(p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)), 0, width);
     case "Text":
       return text(el, width);
+    case "Canvas":
+      return canvasBlock(el, width, path, ctx);
     case "Card":
       return card(el, width, ctx, path);
     case "Callout":

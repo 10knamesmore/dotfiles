@@ -79,6 +79,16 @@ export interface CodeBlockTarget {
   cells?: readonly (readonly [number, number])[];
 }
 
+export interface BlockPoint {
+  x: number;
+  y: number;
+}
+
+interface DragGesture {
+  startOn: "press" | "move";
+  handle(phase: "start" | "move" | "end" | "cancel", start: BlockPoint, current: BlockPoint): void;
+}
+
 export function targetAt<T extends CodeBlockTarget>(
   targets: readonly T[],
   x: number,
@@ -148,9 +158,11 @@ interface FrameOptions<T extends CodeBlockTarget> {
     /** A discrete action's identity within the current block. Drag-only targets have none. */
     linkId(target: T): string | undefined;
     busy(): boolean;
-    activate(target: T, shift: boolean, report?: ReportAction): void;
-    /** Called on press and captured horizontal motion. Return true to capture this track. */
-    drag?(target: T, fraction: number, pressed: T, deltaColumns: number): boolean;
+    /** Mouse coordinates are relative to the target. Terminal links provide no coordinates. */
+    activate(target: T, shift: boolean, report?: ReportAction, point?: BlockPoint): void;
+    hover?(previous?: T, current?: T): void;
+    /** Coordinates stay relative to the original target throughout capture. */
+    drag?(target: T): DragGesture | undefined;
     viewChanged(): void;
     viewNotice?(): string | undefined;
   };
@@ -227,7 +239,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private activationTimer?: ReturnType<typeof setTimeout>;
   private hovered: string | null = null;
   private hoverCell?: { x: number; y: number };
-  private dragTarget?: { pressed: T; startX: number; x: number };
+  private hoverTarget?: T;
+  private dragTarget?: { pressed: T; gesture: DragGesture; start: BlockPoint; current: BlockPoint; active: boolean };
   private width: number | undefined;
   private body: CodeBlockBody<T> | undefined;
   private bodyTop = 0;
@@ -257,6 +270,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private readonly leave = () => {
     this.hoverCell = undefined;
     this.hovered = null;
+    this.notifyHover();
     this.redraw();
   };
 
@@ -300,6 +314,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     const tui = this.options.pointer.tui;
     const regular = tui?.mode === "regular";
     if (this.width !== width || this.regular !== regular) {
+      this.cancelDrag();
+      this.clearHover();
       this.interacted = false;
       this.activated = undefined;
       clearTimeout(this.activationTimer);
@@ -550,6 +566,22 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     return isControl(target) || !!this.bindings.get(target.id) || !!this.options.interaction?.clickable(target);
   }
 
+  private notifyHover(current?: T): void {
+    const previous = this.hoverTarget;
+    this.hoverTarget = current;
+    if (!this.disposed && previous?.id !== current?.id) this.options.interaction?.hover?.(previous, current);
+  }
+
+  private point(target: T, event: BlockPoint): BlockPoint {
+    return { x: event.x - bodyInset(this.width!) - target.rect.x, y: event.y - this.bodyTop - target.rect.y };
+  }
+
+  private cancelDrag(): void {
+    const capture = this.dragTarget;
+    this.dragTarget = undefined;
+    if (capture?.active) capture.gesture.handle("cancel", capture.start, capture.current);
+  }
+
   private updateHover(cell: { x: number; y: number }, target = this.hit(cell.x, cell.y)): void {
     if (!target) return this.clearHover();
     this.options.pointer.hover(this.leave, this.clickable(target));
@@ -562,42 +594,44 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     try {
       // Several input reports can arrive before Pi paints the callbacks' new layout.
       if (!this.body && this.view === "rendered") this.render(this.width);
-      const drag = (t: T) => {
-        const offset = event.x - bodyInset(this.width!) - t.rect.x;
-        const fraction = Math.max(0, Math.min(1, offset / Math.max(1, t.rect.w - 1)));
-        const capture = this.dragTarget;
-        return this.options.interaction?.drag?.(
-          t,
-          fraction,
-          capture?.pressed ?? t,
-          capture ? event.x - capture.startX : 0,
-        );
-      };
-      if (event.type === "press" || event.type === "move") this.dragTarget = undefined;
-      if (this.dragTarget && (event.type === "drag" || event.type === "release" || event.type === "click")) {
-        const captured = this.bodyTargets.find((t) => t.id === this.dragTarget!.pressed.id);
-        if (captured && event.x !== this.dragTarget.x && event.type !== "click") {
-          this.dragTarget.x = event.x;
-          drag(captured);
+      if (event.type === "press" || event.type === "move") this.cancelDrag();
+      const capture = this.dragTarget;
+      if (capture && (event.type === "drag" || event.type === "release")) {
+        const { pressed, gesture, start, current } = capture;
+        const point = this.point(pressed, event);
+        if (point.x !== current.x || point.y !== current.y) {
+          if (!capture.active) {
+            capture.active = true;
+            gesture.handle("start", start, start);
+          }
+          capture.current = point;
+          gesture.handle("move", start, point);
         }
-        const previous = this.hovered;
-        this.updateHover(event);
-        if (previous !== this.hovered) this.redraw();
-        if (event.type === "click") this.dragTarget = undefined;
-        return { handled: true, render: true };
+        if (event.type === "release") {
+          this.dragTarget = undefined;
+          if (capture.active) gesture.handle("end", start, point);
+        }
       }
       const target = this.hit(event.x, event.y);
       if (event.type !== "wheel" && event.type !== "click") {
         const previous = this.hovered;
         this.updateHover(event, target);
+        this.notifyHover(target && !isControl(target) ? target : undefined);
         if (target && this.hovered !== previous) this.redraw();
       }
+      if (capture && (event.type === "drag" || event.type === "release")) return { handled: true, render: true };
       if (!target) return undefined;
       if (event.type === "move") return { handled: true, render: false };
       if (event.button !== "left" || !this.clickable(target)) return undefined;
-      if (event.type === "press" && !isControl(target) && drag(target)) {
-        this.dragTarget = { pressed: target, startX: event.x, x: event.x };
-        return { handled: true, capture: true, render: true };
+      if (event.type === "press" && !isControl(target)) {
+        const gesture = this.options.interaction?.drag?.(target);
+        if (gesture) {
+          const start = this.point(target, event);
+          const active = gesture.startOn === "press";
+          this.dragTarget = { pressed: target, gesture, start, current: start, active };
+          if (active) gesture.handle("start", start, start);
+          return { handled: true, capture: true, render: active };
+        }
       }
       const bound = !isControl(target) && this.bindings.get(target.id);
       if (bound) {
@@ -606,7 +640,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       }
       if (event.type === "press") return { handled: true, render: false };
       if (event.type === "click") {
-        this.activate(target, event.shift ?? false);
+        this.activate(target, event.shift ?? false, undefined, event);
         this.redraw();
         return { handled: true, render: true };
       }
@@ -616,9 +650,9 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     return undefined;
   }
 
-  private activate(target: T | CodeBlockControl, shift: boolean, report?: ReportAction): void {
+  private activate(target: T | CodeBlockControl, shift: boolean, report?: ReportAction, event?: BlockPoint): void {
     if (!isControl(target)) {
-      this.options.interaction?.activate(target, shift, report);
+      this.options.interaction?.activate(target, shift, report, event && this.point(target, event));
       return;
     }
     switch (target.kind) {
@@ -637,6 +671,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
         break;
     }
     if (target.kind !== "copy") {
+      this.cancelDrag();
+      this.clearHover();
       this.hovered = null;
       this.controls = [];
       this.bodyTargets = [];
@@ -673,6 +709,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.dragTarget = undefined;
     this.interacted = false;
     this.history?.preview.dispose();
     this.history = undefined;

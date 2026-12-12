@@ -6,7 +6,12 @@ import {
   FEEDBACK_DURATION_MS,
   type ReportAction,
 } from "@dotfiles/pi-ui/action-feedback";
-import { CodeBlockFrame, type CodeBlockBody, type CodeBlockBodyAppearance } from "@dotfiles/pi-ui/code-block";
+import {
+  CodeBlockFrame,
+  type BlockPoint,
+  type CodeBlockBody,
+  type CodeBlockBodyAppearance,
+} from "@dotfiles/pi-ui/code-block";
 import type { ReplyBlockHost, ReplyBlockScope } from "@dotfiles/pi-ui/prompt-editor";
 import { drawBubble } from "../blocks/bubble.ts";
 import { BADGE } from "../blocks/core.ts";
@@ -115,6 +120,16 @@ function requestRender(e: Entry): void {
   redraw(e);
 }
 
+function canvasPoint(region: NonNullable<Target["canvas"]>, point: BlockPoint): BlockPoint {
+  return { x: region.x + point.x, y: region.y + point.y };
+}
+
+function dispatch(e: Entry, action: number, ...args: unknown[]) {
+  if (!e.app || e.width === undefined) return;
+  update(e, e.width, action, ...args);
+  e.frame.invalidate();
+}
+
 // pi converts JPEG, GIF and WebP lazily after startup: when a picture becomes drawable, lay every widget out again
 imageService.onLate = () => {
   const renderHosts = new Set<() => void>();
@@ -164,23 +179,46 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
         busy: () => !!e.dialog,
         linkId: (target) => {
           if (target.slider || (target.timeline && !target.timeline.click)) return;
-          // React callback indices are local to a snapshot. A new layout can reuse the same index.
+          if (target.canvas && target.onClick === undefined) return;
           return `${e.version}:${target.kind}:${target.id}`;
         },
-        drag: (target, fraction) => {
-          const slider = target.slider;
-          if (!slider || !e.app || e.width === undefined) return false;
-          const value = sliderValue(slider, fraction);
-          if (value !== slider.value) {
-            update(e, e.width, slider.action, value);
-            e.frame.invalidate();
-          }
-          return true;
+        hover: (previous, current) => {
+          const before = previous?.canvas?.onHover;
+          const region = current?.canvas;
+          if (before !== undefined && before !== region?.onHover) dispatch(e, before, null);
+          if (region?.onHover !== undefined) dispatch(e, region.onHover, region.id);
         },
-        activate: (target, shift, report) => {
+        drag: (target) => {
+          const region = target.canvas;
+          if (region?.onDrag !== undefined) {
+            const action = region.onDrag;
+            return {
+              startOn: "move",
+              handle: (phase, start, current) => dispatch(e, action, {
+                id: region.id, phase, start: canvasPoint(region, start), current: canvasPoint(region, current),
+              }),
+            };
+          }
+          const slider = target.slider;
+          if (!slider) return;
+          let last = slider.value;
+          return {
+            startOn: "press",
+            handle(phase, _, { x }) {
+              if (phase !== "start" && phase !== "move") return;
+              const fraction = Math.max(0, Math.min(1, x / Math.max(1, target.rect.w - 1)));
+              const value = sliderValue(slider, fraction);
+              if (value === last) return;
+              last = value;
+              dispatch(e, slider.action, value);
+            },
+          };
+        },
+        activate: (target, shift, report, point) => {
+          if (target.slider || (target.canvas && target.onClick === undefined)) return;
           if (e.notice) setNotice(id, null);
           if (reveal(target, e.state)) e.version++;
-          perform(id, e, target, shift, report);
+          perform(id, e, target, shift, report, point);
           e.frame.invalidate();
         },
         viewChanged: () => {
@@ -239,9 +277,9 @@ function fail(e: Entry, error: unknown) {
   e.app = undefined;
 }
 
-function update(e: Entry, width: number, action?: number, value?: boolean | string | number) {
+function update(e: Entry, width: number, action?: number, ...args: unknown[]) {
   try {
-    const { root, actionFailed } = e.app!.render(width, action, value);
+    const { root, actionFailed } = e.app!.render(width, action, ...args);
     e.root = root;
     e.width = width;
     e.version++;
@@ -557,10 +595,12 @@ async function editOther(id: string, e: Entry, t: Target): Promise<void> {
   requestRender(e);
 }
 
-function perform(id: string, e: Entry, t: Target, shift: boolean, report?: ReportAction): void {
+function perform(id: string, e: Entry, t: Target, shift: boolean, report?: ReportAction, point?: BlockPoint): void {
   const callback = t.change?.action ?? t.onClick;
   if (callback !== undefined && e.app && e.width !== undefined) {
-    const ok = update(e, e.width, callback, t.change?.value);
+    const args: unknown[] = t.canvas ? [t.canvas.id] : t.change ? [t.change.value] : [];
+    if (t.canvas && point) args.push(canvasPoint(t.canvas, point));
+    const ok = update(e, e.width, callback, ...args);
     if (!report) return;
     if (!ok) return report("error", "Action failed");
     // A counter or checkbox label describes the new state only after layout.
@@ -654,7 +694,7 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
     e.root,
     Math.max(24, width),
     e.state,
-    { images: imageService },
+    { images: imageService, drawCanvas: e.app?.drawCanvas },
     !!overlayOf(e),
   );
   let block = rendered;

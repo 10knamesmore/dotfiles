@@ -26,6 +26,7 @@ export function isLive(t: Target, notes: boolean): boolean {
 }
 
 export function isClickable(t: Target, state: WState): boolean {
+  if (t.canvas) return t.onClick !== undefined || t.canvas.onDrag !== undefined;
   if (t.image || revealOffset(t, state) !== undefined) return true;
   if (t.kind === "node" || t.kind === "image" || t.kind === "tip") return hasDetails(t);
   if (t.kind === "button") return state.delivery[t.id] !== "sending" && state.delivery[t.id] !== "queued";

@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { JSException, QuickJS } from "quickjs-wasi";
 import { compile } from "./compile.ts";
-import { SPECS, type El } from "../lang/library.ts";
+import { LIMITS, SPECS, type El } from "../lang/library.ts";
+import { textWidth } from "../diagram/canvas.ts";
 import { validateTree } from "../lang/validate.ts";
 import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
 
@@ -27,6 +28,7 @@ const bootstrap = `
   const Reconciler = ((console) => ${productionModule("react-reconciler")})({error() {}});
   const {LegacyRoot, DefaultEventPriority} = ${productionModule("react-reconciler", "react-reconciler-constants")};
   const ERROR_ELEMENT = ${JSON.stringify(ERROR_ELEMENT)};
+  const MAX_ROWS = ${LIMITS.rows};
   ${readFileSync(new URL("./renderer.js", import.meta.url), "utf8")}
   const components = Object.fromEntries(${JSON.stringify(SPECS)}.map(s => [s.name, component(s)]));
   const hosts = new Set(Object.values(components));
@@ -103,6 +105,10 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
     }
   }
   try {
+    vm.newFunction("measureText", (text) => {
+      if (!text?.isString) throw Error("measure expects a string");
+      return vm.newNumber(textWidth(text.toString()));
+    }).consume((fn) => vm.global.setProp("measureText", fn));
     vm.newFunction("readFile", (path) => {
       if (!path?.isString) throw Error("expected a file path string");
       return vm.newString(readFile(path.toString()));
@@ -110,10 +116,12 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
       return exports.default ?? App; })(replyReact), ${JSON.stringify(cwd)});`);
     return {
-      render(width: number, action?: number, value?: boolean | string | number): { root: El; actionFailed: boolean } {
-        const args = value === undefined ? "" : `, ${JSON.stringify(value)}`;
-        const { root, actionFailed } = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)}${args})`));
+      render(width: number, action?: number, ...args: unknown[]): { root: El; actionFailed: boolean } {
+        const { root, actionFailed } = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)}, ${JSON.stringify(args)})`));
         return { root: validateTree(root, imageError), actionFailed };
+      },
+      drawCanvas(width: number, height: number, draw: number): { height: number; commands: unknown[][] } {
+        return JSON.parse(evaluate(`renderReply.draw(${width}, ${height}, ${draw})`));
       },
       dispose: () => vm.dispose(),
     };

@@ -30,6 +30,7 @@ export async function renderPreview(source: string, { width, cwd }: { width: num
   try {
     const { root } = app.render(width);
     const { block, warnings } = renderTree(root, width, newState(), {
+      drawCanvas: app.drawCanvas,
       images: { describe: imageService.describe, place: () => null },
     });
     const errors = new Set(validationErrors(root));

@@ -3,6 +3,39 @@ import { componentExamples, exampleSource } from "../../component-examples.ts";
 
 export const samples = [
   {
+    key: "canvas-bits",
+    title: "八位二进制编辑器",
+    source: exampleSource(componentExamples.find(e => e.components.includes("Canvas"))!),
+  },
+  {
+    key: "canvas-line",
+    title: "拖动绘制线段",
+    source: `function App() {
+  const [line, setLine] = React.useState(null);
+  const [hover, setHover] = React.useState(null);
+  const point = p => "(" + p.x + ", " + p.y + ")";
+  return <Card title="拖动绘制线段">
+    <Canvas height={w => Math.min(10, Math.ceil(w / 5))}
+      onHover={setHover}
+      onClick={(_, p) => setLine(p ? { start: p, current: p } : null)}
+      onDrag={event => setLine(event.phase === "cancel" ? null : event)}
+      draw={c => {
+        const d = c.dots;
+        d.rect(0, 0, d.width, d.height, hover ? "accent" : "dim");
+        c.region("画布", { x: 0, y: 0, w: c.width, h: c.height });
+        if (!line) return;
+        const { start, current } = line;
+        d.line(start.x * 2, start.y * 4, current.x * 2, current.y * 4, "success");
+        c.set(start.x, start.y, "●", "accent");
+        c.set(current.x, current.y, "●", "success");
+      }} />
+    <Text>{line ? point(line.start) + " → " + point(line.current)
+      : hover ? "按住左键拖动" : "在 fullscreen 中单击定位或拖动连线"}</Text>
+    <Button onClick={() => setLine(null)}>清除</Button>
+  </Card>;
+}`,
+  },
+  {
     key: "timeline-branches",
     title: "解码分支与发布区间",
     source: exampleSource(componentExamples.find(e => e.components.includes("Timeline"))!),

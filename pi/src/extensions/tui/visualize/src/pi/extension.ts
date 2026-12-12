@@ -48,6 +48,7 @@ export default function (pi: ExtensionAPI) {
       "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are in scope.",
       'In components, useFile(path) returns UTF-8 text and useJson(path) returns parsed JSON. To run a trusted local JSX file defining App, put only useFile("report.jsx") in the fence. Relative paths resolve from cwd.',
       'Use <Button onClick={...}> for local state and <Button send="..."> for a conversation follow-up.',
+      "For custom graphics use Canvas with a height and a draw(c) callback. Use c.width for layout, c.dots for Braille and c.region for interaction.",
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");
     if (skill) guidance.push(`See \`${skill.filePath}\` for scenarios and links to individual component references.`);
@@ -114,7 +115,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("visualize-gallery", {
     description:
-      "Render React TUI examples. Select by prefix (counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
+      "Render React TUI examples. Select by prefix (canvas, counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
     handler: async (args, ctx) => {
       const matches = samples.filter((s) => s.key.startsWith(args.trim()));
       if (!matches.length) ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");

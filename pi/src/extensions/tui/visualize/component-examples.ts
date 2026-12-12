@@ -1,6 +1,31 @@
 /** JSX expressions for component reference pages. Helpers share the example that places them in their parent's prop. */
 export const componentExamples = [
   {
+    components: ["Canvas"],
+    caption: "点击一格翻转对应的位。第 0 位的权重为 1，点它会把 178 改成 179。悬停时显示该位的权重。少于 40 列时分两行显示，第 0 位在右下角。",
+    state: `const [value, setValue] = React.useState(0b10110010);
+const columns = width => width >= 40 ? 8 : 4;`,
+    jsx: `<Stack gap="s">
+  <Canvas height={width => 3 * (8 / columns(width))}
+    onClick={id => setValue(v => v ^ (1 << Number(id)))}
+    draw={c => {
+      const cols = columns(c.width);
+      const w = Math.min(7, Math.floor(c.width / cols));
+      for (let i = 0; i < 8; i++) {
+        const bit = 7 - i;
+        const on = (value >> bit) & 1;
+        const x = (i % cols) * w;
+        const y = Math.floor(i / cols) * 3;
+        c.rect(x, y, w, 3, on ? "accent" : "dim");
+        c.text(x + Math.floor(w / 2), y + 1, String(on), on ? "success" : "muted");
+        c.region(String(bit), { x, y, w, h: 3, hint: "权重 " + (1 << bit) });
+      }
+    }} />
+  <Text>十进制：{value} · 0x{value.toString(16).toUpperCase().padStart(2, "0")}</Text>
+  <Button onClick={() => setValue(0)}>清零</Button>
+</Stack>`,
+  },
+  {
     components: ["Theme", "Span"],
     caption: "缓存读取的柱子是青色，回源查询的柱子是紫色。句中的「回源查询」通过 `Span` 复用同一种紫色。",
     jsx: `<Theme colors={{ cache: "#56b6c2", origin: "#c678dd" }} palette={["cache", "origin"]}>

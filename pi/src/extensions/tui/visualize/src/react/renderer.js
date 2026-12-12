@@ -67,6 +67,8 @@ function component(spec) {
         slots.push(
           React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)),
         );
+      } else if (t.callback === "canvasHeight" && typeof value === "number") {
+        callbacks[name] = () => value;
       } else if (t.callback) {
         if (typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
         callbacks[name] = value;
@@ -76,6 +78,38 @@ function component(spec) {
   }
   TerminalComponent.displayName = spec.name;
   return TerminalComponent;
+}
+
+function drawCanvas(width, heightForWidth, draw) {
+  const height = heightForWidth(width);
+  if (!Number.isSafeInteger(height) || height < 1 || height > MAX_ROWS)
+    throw Error(`height must be an integer from 1 to ${MAX_ROWS}`);
+  const commands = [];
+  const record = name => (...args) => {
+    commands.push([name, ...args]);
+  };
+  const result = draw(Object.freeze({
+    width, height,
+    measure: measureText,
+    set: record("set"),
+    text: record("text"),
+    line: record("line"),
+    rect: record("rect"),
+    fillRect: record("fillRect"),
+    region(id, { x, y, w, h, hint }) {
+      commands.push(["region", x, y, w, h, id, hint]);
+    },
+    dots: Object.freeze({
+      width: width * 2, height: height * 4,
+      set: record("dots.set"),
+      line: record("dots.line"),
+      rect: record("dots.rect"),
+      fillRect: record("dots.fillRect"),
+      circle: record("dots.circle"),
+    }),
+  }));
+  if (result?.then) throw Error("draw must be synchronous");
+  return JSON.stringify({ height, commands });
 }
 
 function mountTerminal(App, cwd) {
@@ -133,7 +167,8 @@ function mountTerminal(App, cwd) {
     },
     null,
   );
-  let actions = [];
+  const actions = new Map();
+  let nextAction = 0;
   function snapshot(node, checkSerialization) {
     if ("text" in node) return { type: "Text", line: 0, props: { text: node.text } };
     const { line = 0 } = node.props;
@@ -149,16 +184,11 @@ function mountTerminal(App, cwd) {
       const props = { ...node.props.values };
       if (checkSerialization) JSON.stringify(props);
       for (const [name, callback] of Object.entries(node.props.callbacks ?? {})) {
-        props[name] =
-          actions.push((...args) => {
-            try {
-              callback(...args);
-              node.actionError = undefined;
-            } catch (error) {
-              node.actionError = `${origin}: ${String(error)}`;
-            }
-            return node.actionError !== undefined;
-          }) - 1;
+        // Captured gestures can outlive a snapshot. Keep the ID tied to the mounted prop.
+        node.actionIds ??= {};
+        const id = node.actionIds[name] ??= nextAction++;
+        props[name] = id;
+        actions.set(id, { callback, node, origin });
       }
       for (const slot of node.children) {
         if (slot.props.text) {
@@ -189,15 +219,27 @@ function mountTerminal(App, cwd) {
       return diagnostic(error);
     }
   }
-  return (width, action, ...args) => {
+  function render(width, action, args) {
     let actionFailed = false;
     renderer.flushSync(() => {
-      if (action !== undefined) actionFailed = actions[action](...args);
-      else renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
+      if (action === undefined) {
+        renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
+        return;
+      }
+      const entry = actions.get(action);
+      if (!entry) return;
+      const { callback, node, origin } = entry;
+      try {
+        callback(...args);
+        node.actionError = undefined;
+      } catch (error) {
+        node.actionError = `${origin}: ${String(error)}`;
+        actionFailed = true;
+      }
     });
     while (scheduled.length) scheduled.shift()();
     function serialize(checkSerialization) {
-      actions = [];
+      actions.clear();
       const children = container.children.map((child) => snapshot(child, checkSerialization));
       const root = children.length === 1 ? children[0] : { type: "Stack", props: { children, gap: "none" }, line: 0 };
       return JSON.stringify({ root, actionFailed });
@@ -207,5 +249,7 @@ function mountTerminal(App, cwd) {
     } catch {
       return serialize(true);
     }
-  };
+  }
+  render.draw = (width, height, draw) => drawCanvas(width, actions.get(height).callback, actions.get(draw).callback);
+  return render;
 }

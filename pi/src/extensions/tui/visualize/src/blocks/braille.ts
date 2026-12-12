@@ -6,6 +6,10 @@ const BITS = [
   [0x08, 0x10, 0x20, 0x80],
 ];
 
+export function dotBit(x: number, y: number): number {
+  return BITS[x & 1][y & 3];
+}
+
 export class Dots {
   readonly cols: number;
   readonly rows: number;
@@ -26,7 +30,7 @@ export class Dots {
     y = Math.round(y);
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
     const c = (y >> 2) * this.cols + (x >> 1);
-    this.bits[c] |= BITS[x & 1][y & 3];
+    this.bits[c] |= dotBit(x, y);
     this.owner[c] = owner;
   }
   line(x0: number, y0: number, x1: number, y1: number, owner: number): void {

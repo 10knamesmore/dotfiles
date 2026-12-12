@@ -32,6 +32,7 @@ export type TargetKind =
   | "slider"
   | "node"
   | "timeline"
+  | "canvas"
   | "copy"
   | "tip"
   | "image"
@@ -75,6 +76,7 @@ export interface Target {
   rect: Rect;
   label: string;
   tip?: Tip;
+  canvas?: { id: string; x: number; y: number; onHover?: number; onDrag?: number };
   file?: { path: string; line?: number };
   timeline?: { click?(): void; drag?(deltaColumns: number): void };
   /** text sent to the assistant when activated */
@@ -159,9 +161,11 @@ export interface ImageService {
 
 export interface Services {
   images?: ImageService;
+  drawCanvas?(width: number, height: number, draw: number): { height: number; commands: unknown[][] };
 }
 
 export interface Ctx {
+  canvasCells: number;
   state: WState;
   warnings: string[];
   services: Services;

@@ -112,6 +112,7 @@ JSX
 |---|---|
 | 查具体值、比较数量、看单项指标 | [Table] 可以排序、查看单元格和复制 CSV；[BarChart] 比较同单位的数量；[Metric] 显示一个数值及其变化。 |
 | 趋势、构成、多维差异 | [LineChart] 比较各条趋势；[AreaChart] 堆叠可相加的量；[PieChart] 表示同一个整体的构成；[RadarChart] 对照同尺度的多个指标。折线、面积和雷达图用 [Series] 传入每组数据。 |
+| 自定义图形、位布局、热力图、按坐标点击或拖动 | [Canvas] 在 `draw(c)` 中用 `c.width` 排布文字和方框，用 `c.dots` 画 Braille 点阵。`c.region` 声明交互区域，事件回调更新 React 状态。 |
 | 步骤依赖、并行、汇合、源码导览 | [Dag] 用箭头连接 [DagNode] 的 ID，节点状态可标出失败或等待的位置。用 `links` 中的 [FileLink] 将节点绑定到已核对的文件和行号，点击打开源码。 |
 | 哪些事件同时发生、某个范围覆盖哪些节点 | [Timeline] 让多条轨道共用时间轴或顺序轴。点线详图展示名称、tag、标识和摘要；密集数据用 Braille 总览拖选视窗。同一批次用同一个 `group`。 |
 | 一次调用里谁先做什么 | [SequenceDiagram] 每个 [SeqParticipant] 占一列，沿列从上往下读。[SeqMessage] 用箭头表示调用与返回；[SeqGroup] 给条件或循环加框；[SeqNote] 解释某一步。 |
@@ -134,6 +135,7 @@ JSX
 [Button]: references/Button.md
 [Callout]: references/Callout.md
 [Card]: references/Card.md
+[Canvas]: references/Canvas.md
 [Choice]: references/Choice.md
 [Checkbox]: references/Checkbox.md
 [RadioGroup]: references/RadioGroup.md

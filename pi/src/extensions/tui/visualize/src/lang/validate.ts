@@ -104,6 +104,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         colors = { ...colors, palette: el.props.palette };
     }
     const errors: string[] = [];
+    if (el.type === "Canvas") el.colorNames = colors.names;
     if (colors.palette && el.type.endsWith("Chart")) el.palette = colors.palette;
     crossCheck(el, errors);
     if (errors.length) throw Error(errors.slice(0, LIMITS.errors).join("\n"));
