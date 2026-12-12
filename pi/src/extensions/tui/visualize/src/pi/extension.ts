@@ -45,7 +45,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
     if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
     const guidance = [
-      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React, terminal components and useJson(path) are in scope.",
+      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are in scope.",
+      'In components, useFile(path) returns UTF-8 text and useJson(path) returns parsed JSON. To run a trusted local JSX file defining App, put only useFile("report.jsx") in the fence. Relative paths resolve from cwd.',
       'Use <Button onClick={...}> for local state and <Button send="..."> for a conversation follow-up.',
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");

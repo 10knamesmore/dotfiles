@@ -22,7 +22,8 @@ interface MainRequest {
 const SIDE_INSTRUCTIONS = [
   "Answer the current side question in Markdown. Use the main conversation above as context; previousSideExchanges belong to this separate thread.",
   "Tools are unavailable. If you need information that the conversation does not provide, say what is missing.",
-  "When a visual helps, use a top-level `visualize` fence. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React, useJson(path) and terminal components are available. Button onClick updates local state; Button send and submitted Choices send follow-ups to the side conversation.",
+  "When a visual helps, use a top-level `visualize` fence. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are available. Button onClick updates local state; Button send and submitted Choices send follow-ups to the side conversation.",
+  'In components, useFile(path) returns UTF-8 text and useJson(path) returns parsed JSON. To run a trusted local JSX file defining App, put only useFile("report.jsx") in the fence. Relative paths resolve from cwd.',
   `For example:
 \`\`\`visualize
 function App() {

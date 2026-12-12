@@ -1,4 +1,20 @@
+import { parse } from "acorn";
 import ts from "typescript";
+import { LIMITS } from "../lang/library.ts";
+
+/** Only a standalone literal reference selects an entry file. Calls inside components are hooks. */
+function entryFile(source: string): string | undefined {
+  if (!/^\s*useFile\s*\(/.test(source)) return;
+  const { body } = parse(source, { ecmaVersion: "latest" });
+  const call = body[0]?.type === "ExpressionStatement" ? body[0].expression : undefined;
+  const path = call?.type === "CallExpression" && call.arguments.length === 1 ? call.arguments[0] : undefined;
+  if (
+    body.length !== 1 || call?.type !== "CallExpression" ||
+    call.callee.type !== "Identifier" || call.callee.name !== "useFile" ||
+    path?.type !== "Literal" || typeof path.value !== "string"
+  ) throw Error('For an external JSX entry, use only useFile("path/to/App.jsx") in the block');
+  return path.value;
+}
 
 /** JSX evaluates tags and props in the parent before React can enter a child's error boundary. */
 const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) => {
@@ -32,7 +48,24 @@ const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =
   return f.updateSourceFile(body, [binding, ...body.statements]);
 };
 
-export function compile(source: string): string {
+function checkSize(source: string) {
+  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
+}
+
+export function compile(source: string, readFile: (path: string) => string): string {
+  checkSize(source);
+  const path = entryFile(source);
+  if (path === undefined) return transpile(source);
+  try {
+    const jsx = readFile(path);
+    checkSize(jsx);
+    return transpile(jsx);
+  } catch (error) {
+    throw Error(`useFile(${path}): ${(error as Error).message}`);
+  }
+}
+
+function transpile(source: string): string {
   const { outputText, diagnostics } = ts.transpileModule(source, {
     fileName: "reply.tsx",
     reportDiagnostics: true,

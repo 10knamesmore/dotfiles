@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { JSException, QuickJS } from "quickjs-wasi";
 import { compile } from "./compile.ts";
-import { LIMITS, SPECS, type El } from "../lang/library.ts";
+import { SPECS, type El } from "../lang/library.ts";
 import { validateTree } from "../lang/validate.ts";
 import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
 
@@ -46,39 +46,43 @@ const bootstrap = `
     return React.createElement(protectedType(type), props, ...children);
   }};
   modules.set("react", replyReact);
-  function useJson(path) { return React.useMemo(() => JSON.parse(readJson(path)), [path]); }
+  function useLocalFile(path, hook, parse) {
+    return React.useMemo(() => {
+      try {
+        const text = readFile(path);
+        return parse ? parse(text) : text;
+      } catch (error) {
+        throw Error(hook + "(" + path + "): " + error.message);
+      }
+    }, [path, parse]);
+  }
+  function useFile(path) { return useLocalFile(path, "useFile"); }
+  function useJson(path) { return useLocalFile(path, "useJson", JSON.parse); }
 `;
 let wasm: Promise<WebAssembly.Module> | undefined;
 
-function readJson(cwd: string, name: string): string {
-  const path = resolve(cwd, name);
+function readText(path: string): string {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const stat = fstatSync(fd);
-      if (!stat.isFile()) throw Error("expected a regular JSON file");
-      if (stat.size > 4 * 1024 * 1024) throw Error("file exceeds the 4 MiB reply limit");
-      const bytes = Buffer.alloc(stat.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        const n = readSync(fd, bytes, offset, bytes.length - offset, null);
-        if (!n) break;
-        offset += n;
-      }
-      const json = bytes.toString("utf8", 0, offset);
-      JSON.parse(json);
-      return json;
-    } finally {
-      closeSync(fd);
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw Error("expected a regular file");
+    if (stat.size > 4 * 1024 * 1024) throw Error("file exceeds the 4 MiB reply limit");
+    const bytes = Buffer.alloc(stat.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const n = readSync(fd, bytes, offset, bytes.length - offset, null);
+      if (!n) break;
+      offset += n;
     }
-  } catch (error) {
-    throw Error(`useJson(${path}): ${(error as Error).message}`);
+    return bytes.toString("utf8", 0, offset);
+  } finally {
+    closeSync(fd);
   }
 }
 
 export async function mount(source: string, cwd: string, imageError?: (src: string) => string | undefined) {
-  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
-  const outputText = compile(source);
+  const readFile = (path: string) => readText(resolve(cwd, path));
+  const outputText = compile(source, readFile);
   wasm ??= WebAssembly.compile(readFileSync(require.resolve("quickjs-wasi/quickjs.wasm")));
   let until = Infinity;
   const vm = await QuickJS.create({
@@ -99,10 +103,10 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
     }
   }
   try {
-    vm.newFunction("readJson", (path) => {
-      if (!path?.isString) throw Error("useJson expects a path string");
-      return vm.newString(readJson(cwd, path.toString()));
-    }).consume((fn) => vm.global.setProp("readJson", fn));
+    vm.newFunction("readFile", (path) => {
+      if (!path?.isString) throw Error("expected a file path string");
+      return vm.newString(readFile(path.toString()));
+    }).consume((fn) => vm.global.setProp("readFile", fn));
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
       return exports.default ?? App; })(replyReact), ${JSON.stringify(cwd)});`);
     return {

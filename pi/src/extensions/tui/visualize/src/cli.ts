@@ -6,7 +6,7 @@ import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./preview.ts";
 
 const usage = `用法：visualize-preview [--width 列数] [文件.jsx | - | --example 组件名]
 省略文件或传入 - 时从 stdin 读取 JSX。--example 使用组件参考页中的示例。
---width 指定内容宽度（24–4096 列，默认 ${DEFAULT_PREVIEW_WIDTH}）。useJson 的相对路径从当前目录解析。`;
+--width 指定内容宽度（24–4096 列，默认 ${DEFAULT_PREVIEW_WIDTH}）。useFile 和 useJson 的相对路径从当前目录解析。`;
 
 async function main() {
   const { values, positionals } = parseArgs({

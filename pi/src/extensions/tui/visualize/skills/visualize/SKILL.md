@@ -5,7 +5,7 @@ description: 在 Pi 回复中解释调用流程、比较数据或让读者调整
 
 # 在 Pi 回复中做可视化
 
-把 `function App({ width, cwd })` 写在回复的顶层 `visualize` 围栏中。`cwd` 是会话工作目录，也是 `useJson` 解析相对路径的基准。`width` 是可用列数：并排的内容放不下时，可切换 `Stack` 的方向或让按钮换行。每块独立运行 React，`React`、终端组件和 `useJson` 可直接使用；也可以定义函数组件来组合它们。多个视图要共享选择时，把状态放在它们共同的父组件里。
+把 `function App({ width, cwd })` 写在回复的顶层 `visualize` 围栏中。`cwd` 是会话工作目录，`useFile` 和 `useJson` 都从这里解析相对路径。`width` 是可用列数：并排的内容放不下时，可切换 `Stack` 的方向或让按钮换行。每块独立运行 React，`React`、终端组件和文件 Hook 可直接使用；也可以定义函数组件来组合它们。多个视图要共享选择时，把状态放在它们共同的父组件里。
 
 用任务里的名称和数据，中文标注含义与单位。默认视图就应能回答读者的问题；交互用来改变条件、核对数值或查看某处的细节。图旁的说明指出一个值得看的差异或原因。
 
@@ -52,7 +52,9 @@ function App() {
 }
 ```
 
-**数据已经在文件里，怎样核对原值？** 先确认文件结构。例如会话工作目录的 `timings.json` 内容为 `[{"service":"搜索","ms":210},{"service":"详情","ms":76}]`，可直接生成可排序、可复制的表：
+## 读取本地数据和 JSX
+
+**JSON 数据。** `useJson(path)` 返回解析后的值。例如会话工作目录的 `timings.json` 内容为 `[{"service":"搜索","ms":210},{"service":"详情","ms":76}]`，可直接生成可排序、可复制的表：
 
 ```visualize
 function App() {
@@ -61,7 +63,28 @@ function App() {
 }
 ```
 
-`useJson(path)` 在挂载或路径变化时返回解析后的 JSON 值，单文件上限 4 MiB。点击、排序和调整宽度复用快照；恢复会话会重读文件，块内交互状态重置。
+**自定义文本格式。** `useFile(path)` 在组件中返回 UTF-8 字符串，保留空白和换行。例如 `timings.tsv` 每行是服务名和毫秒数，用制表符分隔，无表头：
+
+```visualize
+function App() {
+  const text = useFile("timings.tsv");
+  const rows = text.split(/\r?\n/).filter(Boolean).map(line => {
+    const [service, ms] = line.split("\t");
+    return [service, Number(ms)];
+  });
+  return <Table columns={["服务", "耗时 (ms)"]} rows={rows} />;
+}
+```
+
+两个 Hook 都在挂载或路径变化时读取普通文件，单文件上限 4 MiB。点击、排序和调整宽度复用快照。
+
+**整份 JSX 已经在文件里。** 例如把上面的 `App` 保存为 `report.jsx`，在顶层 `visualize` 围栏里单独写这一行：
+
+```visualize
+useFile("report.jsx")
+```
+
+这种写法会编译并执行文件，只引用可信的 JSX。路径写成字符串字面量。入口文件和内联 JSX 同样限 100,000 字符。文件内的相对路径仍从会话 `cwd` 解析。会话只保存围栏内容，恢复时会重读外部 JSX 和数据，块内交互状态重置。
 
 ## 在终端预览
 
@@ -77,7 +100,7 @@ function App({ width }) {
 JSX
 ```
 
-默认宽度为 60 列。从会话工作目录运行，`useJson` 就能读到相同的数据。stdout 显示初始画面，stderr 给出诊断；组件出错时命令返回非零，画面保留可渲染的部分。
+默认宽度为 60 列。从会话工作目录运行，`useFile` 和 `useJson` 就能读到相同的文件。stdout 显示初始画面，stderr 给出诊断；组件出错时命令返回非零，画面保留可渲染的部分。
 
 ## 按问题查组件
 
