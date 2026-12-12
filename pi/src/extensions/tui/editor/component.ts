@@ -19,7 +19,7 @@ import {
   sanitizeFooterText,
 } from "@dotfiles/pi-ui/status-format";
 import { palette, separator } from "@dotfiles/pi-ui/palette";
-import type { EditorStatus, InputNavigation } from "@dotfiles/pi-ui/prompt-editor";
+import type { EditorStatus, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import { createActivityLabel } from "./activity-label.js";
 
 const FAST_MODE_ICONS: Record<FastMode, string> = {
@@ -37,7 +37,7 @@ export class PromptEditor extends CustomEditor {
     private readonly status: () => EditorStatus | undefined,
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
-    private readonly neovimLocation: () => string | undefined,
+    private readonly neovimLocation: () => NeovimIndicator | undefined,
   ) {
     super(tui, theme, keybindings);
     this.inputKeybindings = keybindings;
@@ -124,10 +124,17 @@ export class PromptEditor extends CustomEditor {
     ];
   }
 
-  private neovimLabel(width: number): string {
-    const location = sanitizeFooterText(this.neovimLocation() ?? "");
+  private neovimLabel(available: number, maxWidth: number): string {
+    const location = this.neovimLocation();
     if (!location) return "";
-    return palette.lavender(`◆ ${fitPath(location, width - 2)}`);
+    const { file, position, mode, modified } = location;
+    const prefix = mode ? `◆ ${mode} ` : "◆ ";
+    const suffix = modified ? palette.peach(" [+]") : "";
+    const fixed = visibleWidth(prefix) + visibleWidth(suffix) + visibleWidth(position) + 1;
+    const width = Math.min(maxWidth, Math.max(available, fixed + 8));
+    const path = fitPath(sanitizeFooterText(file), width - fixed);
+    const label = path ? `${path}:${position}` : truncateToWidth(position, width - visibleWidth(prefix + suffix), "…");
+    return palette.lavender(prefix + label) + suffix;
   }
 
   private contextLabel(ctx: ExtensionContext): string {
@@ -174,7 +181,8 @@ export class PromptEditor extends CustomEditor {
     if (left === "╭" && width >= 18) {
       rightLabel = truncateToWidth(actionLabel(this.tui) ?? "", Math.floor((width - 6) * 0.48), palette.overlay2("…"));
     } else if (left === "╰" && width >= 32) {
-      rightLabel = this.neovimLabel(Math.max(12, width - visibleWidth(prefix) - visibleWidth(text) - 6));
+      const space = width - visibleWidth(prefix) - 6;
+      rightLabel = this.neovimLabel(space - visibleWidth(text), space);
     }
     const rightWidth = visibleWidth(rightLabel);
     const budget = Math.max(0, width - visibleWidth(prefix) - (rightLabel ? rightWidth + 6 : 3));

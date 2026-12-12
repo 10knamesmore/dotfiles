@@ -3,7 +3,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, isAbsolute, relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { NEOVIM_LOCATION_CHANGED } from "@dotfiles/pi-ui/prompt-editor";
+import { NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import { REQUEST_NEOVIM_TARGET, type NeovimTarget } from "./api.js";
 import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
 import { chooseInstance } from "./picker.js";
@@ -27,6 +27,23 @@ function metadata(pi: ExtensionAPI, ctx: ExtensionContext) {
   };
 }
 
+function indicator(cwd: string, { path, line, modified, selection }: NeovimLocation): NeovimIndicator {
+  const file = isAbsolute(path) ? relative(cwd, path) || "." : path || "[No Name]";
+  if (!selection) return { file, modified, position: String(line) };
+
+  const first = Math.min(selection.anchor, line);
+  const last = Math.max(selection.anchor, line);
+  const lines = first === last ? String(first) : `${first}–${last}`;
+  if (selection.kind === "line") return { file, modified, mode: "V", position: lines };
+
+  const { start_col: a, end_col: b } = selection;
+  const columns = a === b ? String(a) : `${Math.min(a, b)}–${Math.max(a, b)}`;
+  if (selection.kind === "block") return { file, modified, mode: "^V", position: `${lines}:${columns}` };
+  const [start, end] = selection.anchor <= line ? [a, b] : [b, a];
+  const position = first === last ? `${first}:${columns}` : `${first}:${start}–${last}:${end}`;
+  return { file, modified, mode: "v", position };
+}
+
 function session(pi: ExtensionAPI, ctx: ExtensionContext) {
   const block = ctx.mode === "tui" ? process.env.REX_BLOCK : undefined;
   const sessionId = ctx.sessionManager.getSessionId();
@@ -37,9 +54,8 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
   let closed = false;
   let queue = Promise.resolve();
 
-  function showLocation({ path, line }: NeovimLocation) {
-    const file = isAbsolute(path) ? relative(ctx.cwd, path) || "." : path || "[No Name]";
-    pi.events.emit(NEOVIM_LOCATION_CHANGED, `${file}:${line}`);
+  function showLocation(location: NeovimLocation) {
+    pi.events.emit(NEOVIM_LOCATION_CHANGED, indicator(ctx.cwd, location));
   }
 
   async function pair(candidate: Candidate, automatic: boolean) {

@@ -11,6 +11,9 @@ export interface Instance {
 export interface NeovimLocation {
   path: string;
   line: number;
+  modified: boolean;
+  selection?:
+    { kind: "line"; anchor: number } | { kind: "char" | "block"; anchor: number; start_col: number; end_col: number };
 }
 
 type Reply = (error: Error | null, result?: unknown) => void;

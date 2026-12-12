@@ -9,6 +9,7 @@ import {
   REPLY_BLOCKS_CONFIGURE,
   type EditorStatus,
   type InputNavigation,
+  type NeovimIndicator,
   type PromptEditorApi,
   type RegisterReplyBlock,
   type ReplyBlockRegistration,
@@ -27,7 +28,7 @@ type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorCom
 export default function registerPromptEditor(pi: ExtensionAPI): void {
   const installDraftStashShortcut = registerDraftStash(pi);
   let currentContext: ExtensionContext | undefined;
-  let neovimLocation: string | undefined;
+  let neovimLocation: NeovimIndicator | undefined;
   let requestRender: (() => void) | undefined;
   let installedFactory: EditorFactory | undefined;
   let removeFileLinks: (() => void) | undefined;
@@ -36,7 +37,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.registerMarkdownTransformer(replyMarkdown.transform);
 
   pi.events.on(NEOVIM_LOCATION_CHANGED, (location) => {
-    neovimLocation = typeof location === "string" ? location : undefined;
+    neovimLocation = location as NeovimIndicator | undefined;
     requestRender?.();
   });
 

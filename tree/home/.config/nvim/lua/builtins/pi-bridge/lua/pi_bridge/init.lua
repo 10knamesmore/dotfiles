@@ -187,8 +187,33 @@ function M.details(_, instance_id)
   }
 end
 
+local function current_selection()
+  local mode = vim.fn.mode()
+  if mode == "V" or mode == "S" then
+    return { kind = "line", anchor = vim.fn.line("v") }
+  end
+  if mode == "v" or mode == "s" then
+    return { kind = "char", anchor = vim.fn.line("v"), start_col = vim.fn.charcol("v"), end_col = vim.fn.charcol(".") }
+  end
+  if mode == "\22" or mode == "\19" then -- Ctrl-V / Ctrl-S
+    local anchor = vim.fn.virtcol("v", true)
+    local cursor = vim.fn.virtcol(".", true)
+    return {
+      kind = "block",
+      anchor = vim.fn.line("v"),
+      start_col = math.min(anchor[1], cursor[1]),
+      end_col = math.max(anchor[2], cursor[2]),
+    }
+  end
+end
+
 local function current_location()
-  return { path = vim.api.nvim_buf_get_name(0), line = vim.api.nvim_win_get_cursor(0)[1] }
+  return {
+    path = vim.api.nvim_buf_get_name(0),
+    line = vim.api.nvim_win_get_cursor(0)[1],
+    modified = vim.bo.modified,
+    selection = current_selection(),
+  }
 end
 
 local function notify_location()
@@ -196,7 +221,7 @@ local function notify_location()
     return
   end
   local location = current_location()
-  if location.path == pairing.location.path and location.line == pairing.location.line then
+  if vim.deep_equal(location, pairing.location) then
     return
   end
   pairing.location = location
@@ -380,7 +405,15 @@ local function setup()
   registry_path = directory .. "/" .. id .. ".json"
   monitor = assert(uv.new_timer())
   local group = vim.api.nvim_create_augroup("PiBridge", { clear = true })
-  vim.api.nvim_create_autocmd({ "BufEnter", "BufFilePost", "WinEnter", "CursorMoved", "CursorMovedI" }, {
+  vim.api.nvim_create_autocmd({
+    "BufEnter",
+    "BufFilePost",
+    "WinEnter",
+    "CursorMoved",
+    "CursorMovedI",
+    "ModeChanged",
+    "BufModifiedSet",
+  }, {
     group = group,
     callback = notify_location,
   })
