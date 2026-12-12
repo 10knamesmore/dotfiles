@@ -56,6 +56,8 @@ export interface SourceRow {
   line: SourceLine;
   offset: number;
   end: number;
+  /** Wrapped cells share a logical table row. Only selected fragments participate in reading order. */
+  cell?: { row: object; column: number };
 }
 
 /** Ordered, disjoint runs per local row. An empty list is decoration; absent rows use visible text. */

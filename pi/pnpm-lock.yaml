@@ -94,6 +94,8 @@ importers:
 
   src/extensions/tools/apply-patch: {}
 
+  src/extensions/tools/bash: {}
+
   src/extensions/tools/design/react:
     devDependencies:
       '@types/node':
@@ -151,6 +153,8 @@ importers:
   src/extensions/tui/editor: {}
 
   src/extensions/tui/visualize: {}
+
+  src/extensions/workflow/todo: {}
 
   src/native:
     devDependencies:

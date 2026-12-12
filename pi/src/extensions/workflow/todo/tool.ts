@@ -1,10 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
-import { sanitizeTodoDisplayLine, sanitizeTodoDisplayText } from "./display.js";
+import { todoCall, todoResult } from "#todo-view";
+import { sanitizeTodoDisplayLine } from "./display.js";
 import { applyTodoMutation } from "./mutation.js";
-import { isClosedTodo, parseTodoPhases, type TodoPhase } from "./model.js";
+import { type TodoPhase } from "./model.js";
 import { TodoPresentation } from "./presentation.js";
-import { selectTodoPreview } from "./preview.js";
 import { TodoParameters, type TodoOperation } from "./schema.js";
 import { TodoSessionStore, TODO_STATE_VERSION } from "./session-store.js";
 import { formatTodoSummary } from "./summary.js";
@@ -26,39 +25,6 @@ export interface TodoToolDetails {
 
 function errorMessage(error: unknown): string {
   return sanitizeTodoDisplayLine(error instanceof Error ? error.message : String(error));
-}
-
-function taskTree(phases: readonly TodoPhase[], expanded: boolean): string {
-  const selected = expanded ? undefined : selectTodoPreview(phases, 8);
-  let hidden = 0;
-  const lines: string[] = [];
-  for (const phase of phases) {
-    const phaseLines: string[] = [];
-    for (const task of phase.tasks) {
-      if (selected !== undefined && !selected.has(task)) {
-        hidden += 1;
-        continue;
-      }
-      const marker =
-        task.status === "in_progress"
-          ? "→"
-          : task.status === "completed"
-            ? "✓"
-            : task.status === "abandoned"
-              ? "-"
-              : task.status === "blocked"
-                ? "!"
-                : "○";
-      const reason = task.reason ? ` — ${task.reason}` : "";
-      phaseLines.push(`  ${marker} ${task.content}${reason}`);
-    }
-    if (phaseLines.length > 0 || expanded) {
-      const closed = phase.tasks.filter(isClosedTodo).length;
-      lines.push(`${phase.name} (${closed}/${phase.tasks.length}):`, ...phaseLines);
-    }
-  }
-  if (hidden > 0) lines.push(`… ${hidden} more`);
-  return lines.join("\n");
 }
 
 /** Register the parent-owned model-facing todo tool. */
@@ -108,28 +74,13 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
       };
     },
 
-    renderCall(args, theme) {
-      const op = typeof args.op === "string" ? sanitizeTodoDisplayLine(args.op) : "…";
-      let target = "";
-      if (typeof args.task === "string") target = ` ${JSON.stringify(sanitizeTodoDisplayLine(args.task))}`;
-      else if (typeof args.phase === "string") target = ` ${JSON.stringify(sanitizeTodoDisplayLine(args.phase))}`;
-      return new Text(theme.fg("toolTitle", theme.bold("todo ")) + theme.fg("muted", `${op}${target}`), 0, 0);
+    renderCall(args, theme, context) {
+      return todoCall(args, theme, context.toolCallId);
     },
 
-    renderResult(result, { expanded }, theme) {
-      const phases = parseTodoPhases(result.details?.phases);
-      if (phases === undefined) {
-        const first = result.content[0];
-        return new Text(first?.type === "text" ? sanitizeTodoDisplayText(first.text) : "", 0, 0);
-      }
-      const tree = taskTree(phases, expanded);
-      const rawWarning: unknown = result.details?.uiWarning;
-      const warning =
-        typeof rawWarning === "string" && rawWarning.length > 0
-          ? `\n${theme.fg("warning", sanitizeTodoDisplayLine(rawWarning))}`
-          : "";
-      const title = result.details?.op === "view" ? "Todo" : "✓ Todo updated";
-      return new Text(`${theme.fg("success", title)}${tree ? `\n${tree}` : ""}${warning}`, 0, 0);
+    renderResult(result, { expanded }, theme, context) {
+      const first = result.content[0];
+      return todoResult(result.details, first?.type === "text" ? first.text : "", expanded, theme, context.toolCallId);
     },
   });
 }

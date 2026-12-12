@@ -1,0 +1,20 @@
+{
+  "name": "@dotfiles/pi-todo",
+  "private": true,
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "imports": {
+    "#todo-view": {
+      "types": "./tool-view.tsx",
+      "default": "./dist/tool-view.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  }
+}

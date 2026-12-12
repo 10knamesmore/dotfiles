@@ -1,3 +1,11 @@
+import type { BashToolDetails } from "@earendil-works/pi-coding-agent";
+
+export interface BashResultDetails extends BashToolDetails {
+  background?: BackgroundProcess;
+  emptyOutput?: boolean;
+  exitCode?: number;
+}
+
 /** A background shell command and the output-file lifecycle observed by the footer and browser. */
 export interface BackgroundProcess {
   pid: number;

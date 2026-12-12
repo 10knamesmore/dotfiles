@@ -8,6 +8,10 @@
     ]
   },
   "imports": {
+    "#markdown-layout": {
+      "types": "./markdown-layout.tsx",
+      "default": "./dist/markdown-layout.js"
+    },
     "#ordinary-code": {
       "types": "./ordinary-code.tsx",
       "default": "./dist/ordinary-code.js"

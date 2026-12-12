@@ -19,6 +19,7 @@ export interface Columns {
 export type RowColumns = (line: string, row: number) => Columns;
 
 function sameRun(a: SourceRow, b: SourceRow) {
+  if (a.cell?.column !== b.cell?.column) return false;
   if (a.column !== b.column || a.width !== b.width || a.offset !== b.offset || a.end !== b.end) return false;
   if (a.line === b.line) return true;
   const left = a.line.origin;
@@ -75,17 +76,35 @@ export class SelectionLayout {
     return this.rows.get(row) ?? (fallback && line && !isImageLine(line) ? visibleRuns(line) : []);
   }
 
-  ranges(row: number, columns: RowColumns) {
+  ranges(row: number, columns: RowColumns, includeEmptyCells = false) {
     const line = this.lines[row];
-    const ranges: (Columns & { run: SourceRow })[] = [];
+    const ranges: (Columns & { run: SourceRow; row: number })[] = [];
     if (!line || isImageLine(line)) return ranges;
     const bounds = columns(line, row);
     for (const run of this.runs(row)) {
       const start = Math.max(bounds.start, run.column);
       const end = Math.min(bounds.end, run.column + run.width);
-      if (start < end) ranges.push({ start, end, run });
+      // A selected empty cell contributes a field separator but never a highlight.
+      if (start < end || (includeEmptyCells && run.cell && !run.line.text && start === end && end < bounds.end))
+        ranges.push({ start, end, run, row });
     }
     return ranges;
+  }
+
+  /** Highlight in screen order, but read each selected table cell downwards before moving right. */
+  readingOrder(row: number, last: number, columns: RowColumns) {
+    const fragments = this.ranges(row, columns, true);
+    const group = fragments[0]?.run.cell?.row;
+    if (group && fragments.every((f) => f.run.cell?.row === group)) {
+      while (row < last) {
+        const next = this.rows.get(row + 1);
+        if (!next?.length || !next.every((run) => run.cell?.row === group)) break;
+        row++;
+        for (const range of this.ranges(row, columns, true)) fragments.push(range);
+      }
+      fragments.sort((a, b) => a.run.cell!.column - b.run.cell!.column);
+    }
+    return { fragments, lastRow: row };
   }
 
   extract(
@@ -100,6 +119,7 @@ export class SelectionLayout {
     let paragraphBreak = false;
     let previousRow = -1;
     let previousEnd = 0;
+    let previousCell: SourceRow["cell"];
     const flush = () => {
       if (!pending) return;
       const { line, start, end, before } = pending;
@@ -111,8 +131,8 @@ export class SelectionLayout {
     for (let row = first; row <= last; row++) {
       const line = this.lines[row] ?? "";
       const runs = this.rows.get(row);
-      const ranges = this.ranges(row, columns);
-      if (!ranges.length) {
+      const { fragments, lastRow } = this.readingOrder(row, last, columns);
+      if (!fragments.length) {
         if (runs?.length === 0) continue;
         const blank = runs?.length === 1 ? runs[0] : undefined;
         if (blank?.width === 0 && blank.line.contentEnd > 0) {
@@ -135,38 +155,43 @@ export class SelectionLayout {
         }
         continue;
       }
-      for (const { run, start, end } of ranges) {
-        const from = offsetAt(line, run, start);
+      row = lastRow;
+      for (const { run, start, end, row: y } of fragments) {
+        const display = this.lines[y]!;
+        const from = offsetAt(display, run, start);
         // Join only soft wraps. A clipped or unselected interval must never reappear in the copy.
         if (
           pending &&
-          previousRow !== row &&
+          previousRow !== y &&
           pending.line === run.line &&
           from >= pending.end &&
           !run.line.expanded.slice(pending.end, from).trim()
         ) {
-          pending.end = offsetAt(line, run, end);
+          pending.end = offsetAt(display, run, end);
         } else {
           flush();
           const before = !parts.length
             ? ""
             : paragraphBreak
               ? "\n\n"
-              : previousRow !== row
-                ? "\n"
-                : previousEnd === start
-                  ? ""
-                  : " ";
+              : previousCell && run.cell && previousCell.row === run.cell.row && previousCell.column < run.cell.column
+                ? "\t".repeat(run.cell.column - previousCell.column)
+                : previousRow !== y
+                  ? "\n"
+                  : previousEnd === start
+                    ? ""
+                    : " ";
           pending = {
-            row,
+            row: y,
             line: run.line,
             start: selectedIndent === run.line ? 0 : from,
-            end: offsetAt(line, run, end),
+            end: offsetAt(display, run, end),
             before,
           };
         }
         paragraphBreak = false;
-        previousRow = row;
+        previousCell = run.cell;
+        previousRow = y;
         previousEnd = end;
       }
     }

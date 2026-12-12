@@ -2,6 +2,7 @@ import { highlightCode, type Theme } from "@earendil-works/pi-coding-agent";
 import {
   Container,
   hyperlink,
+  stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
@@ -24,6 +25,7 @@ import {
 } from "./selection.ts";
 
 export type { SourceFile };
+export { Table } from "./table.ts";
 
 type Child = Component | null | undefined | false;
 type Children = Child | readonly Child[];
@@ -32,10 +34,17 @@ function items(children: Children): Component[] {
   return (Array.isArray(children) ? children : [children]).filter(Boolean);
 }
 
-export function Stack({ children }: { children: Children }): Component {
+export function Stack({ children }: { children: Children }): Selectable {
   const stack = new Container();
   for (const child of items(children)) stack.addChild(child);
-  return stack;
+  // A compiled TSX extension may load its own pi-tui. Traverse the container where it
+  // was created so an editor from a different module instance only needs Selectable.
+  return {
+    render: (width) => stack.render(width),
+    selectionRows: (first, last) => collectRows(stack, 0, first, last),
+    handleMouse: (event) => stack.handleMouse(event),
+    invalidate: () => stack.invalidate(),
+  };
 }
 
 export function Spacer(): Selectable {
@@ -119,21 +128,28 @@ export function Source({ text, theme, language, file, firstLine, sourceId }: Sou
 interface TextProps extends Origin {
   children: string;
   selectable?: boolean;
+  /** Decorations wrap with the text but have no source offsets. */
+  prefix?: string;
+  suffix?: string;
 }
 
 /** Styled terminal text. Source locations follow explicit newlines, never soft breaks. */
-export function Text({ children, selectable = true, ...origin }: TextProps): Selectable {
+export function Text({ children, selectable = true, prefix = "", suffix = "", ...origin }: TextProps): Selectable {
   const lines = children
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((styled, i) => ({
-      styled: styled.replaceAll("\t", expandedTab),
-      line: sourceLine(styled, {
+    .map((styled, i, all) => {
+      const left = i === 0 ? prefix : "";
+      const right = i === all.length - 1 ? suffix : "";
+      const line = sourceLine(styled, {
         ...origin,
         sourceLine: (origin.sourceLine ?? 1) + i,
         location: origin.location?.line ? { ...origin.location, line: origin.location.line + i } : origin.location,
-      }),
-    }));
+      });
+      const display = (left + styled + right).replaceAll("\t", expandedTab);
+      const start = stripTerminalSequences(left).replaceAll("\t", expandedTab).length;
+      return { styled: display, line, layout: left || right ? sourceLine(display) : line, start };
+    });
   let cache: { width: number; lines: string[]; rows: Map<number, SourceRow[]> } | undefined;
   return {
     selectionRows: () => cache?.rows ?? new Map(),
@@ -141,11 +157,26 @@ export function Text({ children, selectable = true, ...origin }: TextProps): Sel
       if (cache?.width === width) return cache.lines;
       const output: string[] = [];
       const rows = new Map<number, SourceRow[]>();
-      for (const { styled, line } of lines) {
+      for (const { styled, line, layout, start } of lines) {
         let offset = 0;
         for (const segment of width < 2 ? [truncateToWidth(styled, width, "…")] : wrapTextWithAnsi(styled, width)) {
-          const run = sourceRow(line, offset, segment, 0);
-          rows.set(output.length, selectable ? [run] : []);
+          const run = sourceRow(layout, offset, segment, 0);
+          const lo = Math.max(start, run.offset);
+          const hi = Math.min(start + line.expanded.length, run.end);
+          let parts: SourceRow[] = [];
+          if (selectable && layout === line) parts = [run];
+          else if (selectable && run.line === layout && lo < hi) {
+            parts = [
+              {
+                line,
+                offset: lo - start,
+                end: hi - start,
+                column: visibleWidth(layout.expanded.slice(run.offset, lo)),
+                width: visibleWidth(layout.expanded.slice(lo, hi)),
+              },
+            ];
+          }
+          rows.set(output.length, parts);
           output.push(segment);
           offset = run.end;
         }

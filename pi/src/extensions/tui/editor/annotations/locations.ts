@@ -120,10 +120,13 @@ export class Locations {
     const map = new SelectionLayout(this.document, this.lines, 0, before - 1);
     const chunks: { regionIndex: number; row: number; run: SourceRow; offset: number }[] = [];
     let text = "";
+    const entireRow = () => ({ start: 0, end: Infinity });
     for (const [regionIndex, region] of this.owners.entries()) {
       if (region.start >= before) break;
-      for (let row = region.start; row < region.end; row++) {
-        for (const run of map.runs(row)) {
+      for (let y = region.start; y < region.end; y++) {
+        const { fragments, lastRow } = map.readingOrder(y, region.end - 1, entireRow);
+        y = lastRow;
+        for (const { run, row } of fragments) {
           const value = run.line.expanded.slice(run.offset, run.end).replace(/\s/g, "");
           if (!value) continue;
           chunks.push({ regionIndex, row, run, offset: text.length });
@@ -155,12 +158,30 @@ export class Locations {
       let pos = units[index - chunk.offset]! + Number(end);
       const spaces = (end ? /\s*$/ : /^\s*/).exec(quote.text)![0].replaceAll("\t", expandedTab).length;
       pos = Math.max(0, Math.min(segment.length, pos + (end ? spaces : -spaces)));
-      return { row, regionIndex: chunk.regionIndex, col: run.column + visibleWidth(segment.slice(0, pos)) };
+      return {
+        row,
+        chunkIndex: low,
+        regionIndex: chunk.regionIndex,
+        col: run.column + visibleWidth(segment.slice(0, pos)),
+      };
     };
     let unique: Anchor[] | undefined;
     for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) {
       const left = endpoint(at, false);
       const right = endpoint(at + needle.length - 1, true);
+      // The last cell in reading order may finish above an earlier wrapped column.
+      // Recover the physical extent of the drag, then verify it with the usual extractor.
+      for (let i = left.chunkIndex; i <= right.chunkIndex; i++) {
+        const { run, row } = chunks[i]!;
+        if (row < left.row || (row === left.row && i !== left.chunkIndex && run.column < left.col)) {
+          left.row = row;
+          left.col = run.column;
+        }
+        if (row > right.row || (row === right.row && i !== right.chunkIndex && run.column + run.width > right.col)) {
+          right.row = row;
+          right.col = run.column + run.width;
+        }
+      }
       const found = captureRange(
         map,
         (line, row) => ({

@@ -1,0 +1,20 @@
+{
+  "name": "@dotfiles/pi-bash",
+  "private": true,
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "imports": {
+    "#bash-view": {
+      "types": "./tool-view.tsx",
+      "default": "./dist/tool-view.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  }
+}

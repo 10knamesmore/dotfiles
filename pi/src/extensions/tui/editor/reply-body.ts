@@ -3,6 +3,7 @@ import {
   ExtensionEditorComponent,
   getMarkdownTheme,
   ToolExecutionComponent,
+  UserMessageComponent,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
@@ -22,12 +23,14 @@ import type {
   StreamingReplyBlock,
 } from "@dotfiles/pi-ui/prompt-editor";
 import { ordinaryCode } from "#ordinary-code";
+import { markdownLayout } from "#markdown-layout";
 import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.js";
 import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
 
 let nextReplyBlockId = 0;
+let nextProseId = 0;
 type BlockIdentity = Pick<ReplyCodeBlock, "key" | "occurrence">;
 type BlockResult =
   ReturnType<ReplyBlockRenderer> | { component: StreamingReplyBlock; input: StreamingBlockInput | undefined };
@@ -90,6 +93,8 @@ function nestedCode(
 
 export class ReplyBody extends Container {
   private sourceLines?: readonly string[];
+  private readonly proseId = `reply:${++nextProseId}`;
+  private prose: Selectable;
   private readonly blockCache = new Map<string, MountedBlock>();
   private inlineBlocks: PlacedBlock[] = [];
   private highlight?: CodeHighlight;
@@ -105,7 +110,7 @@ export class ReplyBody extends Container {
     private readonly scope?: ReplyBlockScope,
   ) {
     super();
-    markdown.invalidate();
+    this.prose = markdownLayout(markdown, true, this.proseId);
   }
 
   bindTranscript(markdown: Markdown, transcript: TranscriptText): void {
@@ -117,6 +122,7 @@ export class ReplyBody extends Container {
       // Trimmed Markdown can stay identical while the fence gains a newline or the reply ends.
       markdown.setText(transcript.text.trim());
     }
+    if (this.markdown !== markdown) this.prose = markdownLayout(markdown, true, this.proseId);
     this.markdown = markdown;
     this.transcript = transcript;
   }
@@ -187,18 +193,25 @@ export class ReplyBody extends Container {
         return { slot, height: nested?.lines.length ?? 1 };
       },
       this.transcript?.text,
-      () => this.markdown.render(width),
+      () => this.prose.render(width),
     );
     if (lines !== this.sourceLines) {
       for (const [key, block] of this.blockCache) if (!usedKeys.has(key)) this.unmount(key, block);
       this.sourceLines = lines;
       this.inlineBlocks = nextBlocks;
       this.clear();
+      const proseRows = this.prose.selectionRows();
       let start = 0;
       const flush = (end: number) => {
         if (start >= end) return;
         const part = lines.slice(start, end);
-        this.addChild({ render: () => part, invalidate() {} });
+        const rows = new Map<number, readonly SourceRow[]>();
+        for (let y = start; y < end; y++) {
+          const runs = proseRows.get(y);
+          if (runs) rows.set(y - start, runs);
+        }
+        const prose: Selectable = { render: () => part, selectionRows: () => rows, invalidate() {} };
+        this.addChild(prose);
       };
       for (let row = 0; row < lines.length; row++) {
         const line = lines[row]!;
@@ -376,6 +389,15 @@ export function createReplyBodies(
   const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
   let selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
+  const users = new Map<UserMessageComponent, { original: Markdown; layout: Selectable }>();
+  const detachUser = (user: UserMessageComponent) => {
+    const entry = users.get(user);
+    if (entry && user.children[0] === entry.layout) {
+      entry.original.invalidate();
+      user.children[0] = entry.original;
+    }
+    users.delete(user);
+  };
 
   const attach = (reply: AssistantMessageComponent) => {
     const content = reply.children[0];
@@ -432,12 +454,21 @@ export function createReplyBodies(
       selection.invalidate();
       if (!(document instanceof Container)) return [];
       const removed = new Set(replies.keys());
+      const removedUsers = new Set(users.keys());
       const tools = new Set<string>();
       const visit = (parent: Container) => {
         for (const child of parent.children) {
           if (child instanceof AssistantMessageComponent) {
             removed.delete(child);
             attach(child);
+          } else if (child instanceof UserMessageComponent) {
+            removedUsers.delete(child);
+            const original = child.children[0];
+            if (original instanceof Markdown) {
+              const layout = markdownLayout(original, false);
+              users.set(child, { original, layout });
+              child.children[0] = layout;
+            }
           } else if (child instanceof ToolExecutionComponent) {
             tools.add(child["toolCallId"]);
           } else if (child instanceof Container) {
@@ -448,6 +479,7 @@ export function createReplyBodies(
       visit(document);
       actions.beginFrame(tools);
       for (const reply of removed) detach(reply, replies.get(reply)!.bodies);
+      for (const user of removedUsers) detachUser(user);
       return [];
     },
     invalidate() {},
@@ -472,6 +504,7 @@ export function createReplyBodies(
       selection.dispose();
       detachPointer();
       if (document instanceof Container) document.removeChild(reconcile);
+      for (const user of users.keys()) detachUser(user);
       for (const [reply, { bodies }] of replies) detach(reply, bodies);
     },
   };
