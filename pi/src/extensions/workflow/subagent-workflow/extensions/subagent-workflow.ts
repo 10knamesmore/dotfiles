@@ -340,7 +340,6 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
   });
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (requested) => {
     const editor = requested as PromptEditorApi;
-    editor.useWorkflowUsage(() => usageFooter.statusText());
     editor.useAgentNavigation({
       selectNext: () => widget.selectRun(1),
       selectPrevious: () => widget.selectRun(-1),

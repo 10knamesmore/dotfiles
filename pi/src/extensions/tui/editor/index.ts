@@ -39,7 +39,6 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     const footerNavigation = new Map<string, InputNavigation>();
     let readStatus: (() => EditorStatus) | undefined;
     let readFastMode: (() => FastMode | undefined) | undefined;
-    let readWorkflowUsage: (() => string | undefined) | undefined;
     const blockRenderers = new Map<string, ReplyBlockRegistration>();
     const registerReplyBlock: RegisterReplyBlock = (language, registration) => {
       blockRenderers.set(language.toLowerCase(), registration);
@@ -61,9 +60,6 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       useFastMode: (contribution) => {
         readFastMode = contribution;
       },
-      useWorkflowUsage: (contribution) => {
-        readWorkflowUsage = contribution;
-      },
       createReplyBody: (options) =>
         createReplyBody(options, ctx.ui, replyMarkdown, blockRenderers, pointer, pi.getSettings().outputPad ?? 1),
     };
@@ -81,7 +77,6 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         () => readStatus?.(),
         () => currentContext,
         () => readFastMode?.(),
-        () => readWorkflowUsage?.(),
       ));
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);

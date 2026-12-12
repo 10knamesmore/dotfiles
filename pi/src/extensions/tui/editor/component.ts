@@ -36,7 +36,6 @@ export class PromptEditor extends CustomEditor {
     private readonly status: () => EditorStatus | undefined,
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
-    private readonly workflowUsage: () => string | undefined = () => undefined,
   ) {
     super(tui, theme, keybindings);
     this.inputKeybindings = keybindings;
@@ -116,18 +115,10 @@ export class PromptEditor extends CustomEditor {
     const sides = [...lines.slice(1, bottom), ...lines.slice(bottom + 1)].map(
       (line) => `${this.borderColor("│")}${line}${this.borderColor("│")}`,
     );
-    const workflow = this.workflowUsage();
     return [
       this.frameBorder(lines[0] ?? "", top, width, "╭", "╮", actionLabel(this.tui)),
       ...sides,
-      this.frameBorder(
-        lines[bottom]!,
-        modelAndContext,
-        width,
-        "╰",
-        "╯",
-        workflow && palette.lavender(sanitizeFooterText(workflow)),
-      ),
+      this.frameBorder(lines[bottom]!, modelAndContext, width, "╰", "╯"),
     ];
   }
 

@@ -22,7 +22,6 @@ export interface PromptEditorApi {
   useFooterNavigation(key: string, navigation: InputNavigation): void;
   useStatus(readStatus: () => EditorStatus): void;
   useFastMode(readFastMode: () => FastMode | undefined): void;
-  useWorkflowUsage(readWorkflowUsage: () => string | undefined): void;
   createReplyBody(options: ReplyBodyOptions): ReplyBodyComponent;
 }
 
