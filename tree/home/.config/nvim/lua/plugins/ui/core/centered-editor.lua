@@ -4,6 +4,7 @@ return {
   "shortcuts/no-neck-pain.nvim",
   version = "*",
   lazy = false,
+  enabled = false,
   opts = {
     -- 编辑区域占总宽度的比例，包含行号和 sign column。
     width = math.floor(vim.o.columns * width_ratio),

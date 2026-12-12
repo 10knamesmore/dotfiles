@@ -47,7 +47,7 @@ return {
           treesitter = { enabled = true },
           preview = {
             layout = "flex",
-            scrollbar = "border",
+            scrollbar = false,
             delay = 50,
           },
         },
