@@ -19,6 +19,8 @@ import {
   type RegisterReplyBlock,
   type ReplyBlockRegistration,
 } from "@dotfiles/pi-ui/prompt-editor";
+import { installAnnotations, openDraft, saveDraft } from "./annotations/editor.js";
+import { historyPreview, type Annotations } from "./annotations/draft.js";
 import { PromptEditor } from "./component.js";
 import { installCopyCommand } from "./copy.js";
 import { registerDraftStash } from "./draft-stash.js";
@@ -33,7 +35,8 @@ type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorCom
 
 /** Sole owner of the prompt Editor: other extensions contribute behavior, not replacements. */
 export default function registerPromptEditor(pi: ExtensionAPI): void {
-  const installDraftStashShortcut = registerDraftStash(pi);
+  let draft: Annotations | undefined;
+  const installDraftStashShortcut = registerDraftStash(pi, () => draft);
   let currentContext: ExtensionContext | undefined;
   let neovimLocation: NeovimIndicator | undefined;
   let requestRender: (() => void) | undefined;
@@ -45,7 +48,13 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let previewRenderer: PreviewRenderer | undefined;
   let sessionActions: EditorActions | undefined;
   const replyMarkdown = createReplyMarkdown();
-  pi.registerMarkdownTransformer(replyMarkdown.transform);
+  pi.registerMarkdownTransformer((markdown, context) =>
+    context.messageType === "user" &&
+    currentContext?.mode === "tui" &&
+    sessionActions?.host.pointer.tui?.mode === "fullscreen"
+      ? historyPreview(markdown, context.availableWidth)
+      : replyMarkdown.transform(markdown, context),
+  );
 
   onSessionActivity(pi, (next) => {
     if (currentContext?.mode !== "tui") return;
@@ -67,6 +76,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     currentContext = ctx;
+    const annotations = openDraft(ctx.sessionManager.getSessionId());
+    draft = annotations;
     ctx.ui.setWorkingVisible(false);
     const renderer = new PreviewRenderer();
     previewRenderer = renderer;
@@ -168,6 +179,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx, pointer);
+    installAnnotations(editor, annotations);
     const warn = (error: Error) => ctx.ui.notify(`Terminal links: ${error.message}`, "warning");
     const links = await createTerminalLinks(ctx.cwd, warn).catch(warn);
     terminalLinks = links || undefined;
@@ -176,7 +188,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       if (links) links.attach(tui);
       removeFileLinks?.();
       removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
-      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions));
+      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions, annotations));
     });
   });
 
@@ -186,7 +198,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("thinking_level_select", (_event, ctx) => {
     currentContext = ctx;
   });
-  pi.on("session_shutdown", async (_event, ctx) => {
+  pi.on("session_shutdown", async (event, ctx) => {
+    if (draft && event.reason === "reload") saveDraft(ctx.sessionManager.getSessionId(), draft);
+    draft = undefined;
     clearInterval(animation);
     animation = undefined;
     activity = IDLE_ACTIVITY;

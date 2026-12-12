@@ -70,12 +70,17 @@ export class SelectionLayout {
     return false;
   }
 
+  runs(row: number, fallback = true) {
+    const line = this.lines[row];
+    return this.rows.get(row) ?? (fallback && line && !isImageLine(line) ? visibleRuns(line) : []);
+  }
+
   ranges(row: number, columns: RowColumns) {
     const line = this.lines[row];
     const ranges: (Columns & { run: SourceRow })[] = [];
     if (!line || isImageLine(line)) return ranges;
     const bounds = columns(line, row);
-    for (const run of this.rows.get(row) ?? visibleRuns(line)) {
+    for (const run of this.runs(row)) {
       const start = Math.max(bounds.start, run.column);
       const end = Math.min(bounds.end, run.column + run.width);
       if (start < end) ranges.push({ start, end, run });
@@ -83,9 +88,14 @@ export class SelectionLayout {
     return ranges;
   }
 
-  extract(first: number, last: number, columns: RowColumns): SelectionSnapshot | undefined {
+  extract(
+    first: number,
+    last: number,
+    columns: RowColumns,
+    onPart?: (row: number, line: SourceLine, part: SelectionPart) => void,
+  ): SelectionSnapshot | undefined {
     const parts: SelectionPart[] = [];
-    let pending: { line: SourceLine; start: number; end: number; before: string } | undefined;
+    let pending: { row: number; line: SourceLine; start: number; end: number; before: string } | undefined;
     let selectedIndent: SourceLine | undefined;
     let paragraphBreak = false;
     let previousRow = -1;
@@ -93,7 +103,9 @@ export class SelectionLayout {
     const flush = () => {
       if (!pending) return;
       const { line, start, end, before } = pending;
-      parts.push({ ...line.origin, text: sourceSlice(line, start, end), start, end, before });
+      const part = { ...line.origin, text: sourceSlice(line, start, end), start, end, before };
+      parts.push(part);
+      onPart?.(pending.row, line, part);
       pending = undefined;
     };
     for (let row = first; row <= last; row++) {
@@ -119,6 +131,7 @@ export class SelectionLayout {
             end: blank.line.expanded.length,
             before: parts.length ? "\n" : "",
           });
+          onPart?.(row, blank.line, parts.at(-1)!);
         }
         continue;
       }
@@ -145,6 +158,7 @@ export class SelectionLayout {
                   ? ""
                   : " ";
           pending = {
+            row,
             line: run.line,
             start: selectedIndent === run.line ? 0 : from,
             end: offsetAt(line, run, end),

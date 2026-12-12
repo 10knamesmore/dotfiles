@@ -23,6 +23,8 @@ import type {
 } from "@dotfiles/pi-ui/prompt-editor";
 import { ordinaryCode } from "#ordinary-code";
 import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.js";
+import type { Annotations } from "./annotations/draft.js";
+import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
 
 let nextReplyBlockId = 0;
@@ -366,11 +368,13 @@ export function createReplyBodies(
   renderer: ReplyMarkdown,
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
   actions: EditorActions,
+  draft: Annotations,
 ) {
   const { pointer } = actions.host;
   let pointerRendererChildren = tui.children;
   let detachPointer = pointer.attach(tui);
-  let selection = attachSelection(tui, ctx.ui.theme, pointer);
+  const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
+  let selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
 
   const attach = (reply: AssistantMessageComponent) => {
@@ -451,18 +455,20 @@ export function createReplyBodies(
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
     currentSelection: () => selection.current(),
-    render: () => {
+    render: (width: number) => {
       if (tui.children !== pointerRendererChildren) {
         selection.dispose();
         detachPointer();
         pointerRendererChildren = tui.children;
         detachPointer = pointer.attach(tui);
-        selection = attachSelection(tui, ctx.ui.theme, pointer);
+        selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
       }
-      return [];
+      return annotations.panel.render(width);
     },
     invalidate() {},
+    handleMouse: annotations.panel.handleMouse.bind(annotations.panel),
     dispose() {
+      annotations.dispose();
       selection.dispose();
       detachPointer();
       if (document instanceof Container) document.removeChild(reconcile);

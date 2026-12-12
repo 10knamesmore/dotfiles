@@ -16,6 +16,9 @@ import { getScrollViewBox, getScrollViewsAt, type LayoutFrame } from "@earendil-
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { Highlights } from "../annotations/highlights.js";
+import { capture } from "../annotations/locations.js";
+import type { AnnotationView } from "../annotations/view.js";
 import { SelectionLayout, type Columns } from "./layout.js";
 
 interface Point {
@@ -59,7 +62,15 @@ interface Viewport extends Pick<
   getActiveSelectionText(): string | undefined;
 }
 
-const buttonWidth = visibleWidth(COPY_LABEL);
+type Tool = "copy" | "quote" | "comment";
+interface Button {
+  x: number;
+  y: number;
+  width: number;
+  tool: Tool;
+}
+const labels = { copy: COPY_LABEL, quote: "-[quote]-", comment: "-[comment]-" };
+const tools = ["copy", "quote", "comment"] as const;
 const feedbackLabels = { pending: "-[wait]-", success: COPIED_LABEL, error: "-[fail]-" };
 type CopyFeedback = { state: keyof typeof feedbackLabels; timer?: NodeJS.Timeout };
 
@@ -80,7 +91,7 @@ function visibleRuns(obstacles: readonly OverlayBounds[], row: number, start: nu
   return runs;
 }
 
-export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointer) {
+export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointer, annotations: AnnotationView) {
   if (tui.mode !== "fullscreen") return { dispose() {}, invalidate() {}, current: () => undefined };
   // Pi's stable proxy binds method calls to the live renderer. Capture that instance for disposal.
   const view = tui.valueOf() as Viewport;
@@ -88,12 +99,12 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   const { handleMouseEvent, getSelectionPoint, applySelection, getActiveSelectionText } = view;
   let cached: SelectionLayout | undefined;
   let dirty = false;
-  let button: { x: number; y: number } | undefined;
+  let buttons: Button[] = [];
   let feedback: CopyFeedback | undefined;
-  let pressing = false;
-  let hovered = false;
+  let pressing: Tool | undefined;
+  let hovered: Tool | undefined;
   const leave = () => {
-    hovered = false;
+    hovered = undefined;
     view.requestRender();
   };
 
@@ -152,6 +163,8 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     return { bounds, scroll, box, map: cached, columns };
   }
 
+  const highlights = new Highlights(tui, theme, pointer, annotations);
+  annotations.locate = (note) => highlights.locate(() => view.currentLayout, note);
   view.setCopyOnSelect(false);
   view.getSelectionPoint = (event, scroll) => {
     // Pi skips the scroll-view lookup whenever any overlay is visible, even a corner Todo panel.
@@ -170,6 +183,11 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     return getSelectionPoint.call(view, event, scroll);
   };
   view.handleMouseEvent = (event) => {
+    if (annotations.dialog.active) {
+      // Preserve a release captured inside the dialog, but never start a second edit underneath it.
+      if (event.release || annotations.dialog.contains(event)) handleMouseEvent.call(view, event);
+      return;
+    }
     const anchor = view.selectionAnchor;
     const left = (event.button & 3) === 0;
     const motion = (event.button & 32) !== 0;
@@ -185,30 +203,45 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       view.handleSelectionMouseEvent(event);
       return;
     }
-    const hit = button && event.y === button.y && event.x >= button.x && event.x < button.x + buttonWidth;
+    const hit = buttons.find((b) => event.y === b.y && event.x >= b.x && event.x < b.x + b.width);
     if (hit && motion && !left) {
       pointer.hover(leave, true);
-      if (!hovered) {
-        hovered = true;
+      if (hovered !== hit.tool) {
+        hovered = hit.tool;
         view.requestRender();
       }
       return;
     }
     if (pressing && (motion || event.release)) {
       if (event.release) {
-        pressing = false;
-        const text = hit && view.getActiveSelectionText();
-        if (text) void copy(text);
+        const tool = pressing;
+        pressing = undefined;
+        if (hit?.tool !== tool) return;
+        if (tool === "copy") {
+          const text = view.getActiveSelectionText();
+          if (text) void copy(text);
+        } else {
+          const selected = transcript(view.currentLayout);
+          if (!selected) return;
+          const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
+          if (!quote) return;
+          clearFeedback();
+          buttons = [];
+          pointer.leave(leave);
+          view.resetTextSelection();
+          annotations.add(quote, hit, tool === "comment");
+        }
       }
       return;
     }
     if (!motion && !event.release) {
-      pressing = !!hit && left;
+      pressing = left ? hit?.tool : undefined;
       if (pressing) return;
       clearFeedback();
-      button = undefined;
+      buttons = [];
       cached = undefined;
     }
+    if (!hit && !view.isOverlayFocused() && highlights.mouse(event)) return;
     handleMouseEvent.call(view, event);
   };
 
@@ -225,15 +258,21 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   };
 
   view.applySelection = (screen, frame) => {
-    button = undefined;
+    buttons = [];
     const selection = transcript(frame);
-    if (!selection) return applySelection.call(view, screen, frame);
-    const { map, bounds, scroll, box, columns } = selection;
     // Pi has already composited these panels into the screen. Keep them out of both highlight and Copy.
     const obstacles = [...view.renderedOverlayLayouts];
     const indicator = view.scrollToEndIndicatorRect;
     if (indicator) obstacles.push({ row: indicator.row, col: indicator.column, width: indicator.width, height: 1 });
     obstacles.sort((a, b) => a.col - b.col);
+    screen = highlights.paint(
+      screen,
+      frame,
+      (y, start, end) => visibleRuns(obstacles, y, start, end),
+      !!selection || view.selectionPressActive,
+    );
+    if (!selection) return applySelection.call(view, screen, frame);
+    const { map, bounds, scroll, box, columns } = selection;
     const top = box.rect.y - scroll.scrollTop;
     const bottom = box.clip.y + box.clip.height;
     const first = Math.max(box.clip.y, bounds.start.row + top);
@@ -261,20 +300,36 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       endRow = y;
       endColumn = cursor;
     }
-    if (startRow !== undefined && !view.selectionPressActive && box.clip.width >= buttonWidth) {
-      for (const y of [endRow + 1, startRow - 1, startRow]) {
-        if (y < box.clip.y || y >= bottom || isImageLine(result[y]!)) continue;
-        const space = visibleRuns(obstacles, y, box.clip.x, box.clip.x + box.clip.width).find(
-          (run) => run.end - run.start >= buttonWidth,
-        );
-        if (!space) continue;
-        const x = Math.max(space.start, Math.min(endColumn, space.end - buttonWidth));
-        button = { x, y };
-        const label = feedback
-          ? theme.style(feedbackLabels[feedback.state], ACTION_STYLES[feedback.state])
-          : theme.style(COPY_LABEL, hovered ? ACTION_STYLES.active : ACTION_STYLES.idle);
-        result[y] = compositeTuiLine(result[y]!, label, x, buttonWidth, frame.width);
-        break;
+    if (startRow !== undefined && !view.selectionPressActive && !annotations.dialog.active) {
+      const variants = [
+        labels,
+        { copy: COPY_LABEL, quote: "[quote]", comment: "[comment]" },
+        { copy: "[C]", quote: "[Q]", comment: "[M]" },
+      ];
+      place: for (const names of variants) {
+        const width = visibleWidth(tools.map((tool) => names[tool]).join(" "));
+        for (const y of [endRow + 1, startRow - 1, startRow]) {
+          if (y < box.clip.y || y >= bottom || isImageLine(result[y]!)) continue;
+          const space = visibleRuns(obstacles, y, box.clip.x, box.clip.x + box.clip.width).find(
+            (run) => run.end - run.start >= width,
+          );
+          if (!space) continue;
+          let x = Math.max(space.start, Math.min(endColumn, space.end - width));
+          for (const tool of tools) {
+            const size = visibleWidth(names[tool]);
+            const state = tool === "copy" ? feedback?.state : undefined;
+            const name = state
+              ? size === 3
+                ? { pending: "[…]", success: "[✓]", error: "[!]" }[state]
+                : feedbackLabels[state]
+              : names[tool];
+            const label = theme.style(name, ACTION_STYLES[state ?? (hovered === tool ? "active" : "idle")]);
+            buttons.push({ tool, x, y, width: size });
+            result[y] = compositeTuiLine(result[y]!, label, x, size, frame.width);
+            x += size + 1;
+          }
+          break place;
+        }
       }
     }
     return result;
@@ -294,7 +349,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     // An empty, decoration-only drag must not fall through to copying the last assistant reply.
     if (getKeybindings().matches(data, "app.message.copy")) {
       const text = view.getActiveSelectionText();
-      if (text && !button) return;
+      if (text && !buttons.length) return;
       if (text) void copy(text);
       return { consume: true };
     }
@@ -306,6 +361,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   });
   function dispose() {
     clearFeedback();
+    highlights.dispose();
     removeInput();
     pointer.leave(leave);
     view.setCopyOnSelect(copyOnSelect);
@@ -319,6 +375,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     dispose,
     invalidate() {
       dirty = true;
+      highlights.invalidate();
     },
   };
 }
