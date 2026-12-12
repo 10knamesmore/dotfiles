@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
+import { openBrowser } from "@dotfiles/pi-ui/open-browser";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { designContext, isNewDesignRequest, newDesignRequest } from "./context.js";
 import { registerDesignStatus, selectDesign } from "./selector.js";
-import { DesignService, openBrowser } from "./service.js";
+import { DesignService } from "./service.js";
 import type { DesignProject, DesignState } from "./types.js";
 import { registerDesignUserCells } from "./user-cell.js";
 

@@ -2,6 +2,7 @@ mod actor;
 mod documents;
 mod history;
 mod preview;
+mod proxy;
 mod registry;
 mod sdk;
 mod service;

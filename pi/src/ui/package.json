@@ -13,6 +13,7 @@
     "./components": "./components.ts",
     "./expandable-message": "./expandable-message.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
+    "./open-browser": "./open-browser.ts",
     "./prompt-editor": "./prompt-editor.ts",
     "./selection": "./selection.ts",
     "./session-activity": "./session-activity.ts",

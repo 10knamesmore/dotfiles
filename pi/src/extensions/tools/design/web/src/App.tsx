@@ -11,7 +11,8 @@ import { IconButton } from "./ui";
 
 export function App() {
   const connection = useMemo(
-    () => new DesignConnection(new URLSearchParams(location.search).get("service") ?? location.origin),
+    () =>
+      new DesignConnection(new URLSearchParams(location.search).get("service") ?? location.origin + location.pathname),
     [],
   );
   const snapshot = useSyncExternalStore(connection.subscribe, connection.getSnapshot);

@@ -5,14 +5,12 @@ import { IconButton } from "./ui";
 
 export function ArtboardFrame({
   board,
-  previewUrl,
   endpoint,
   mode,
   selected,
   onMessage,
 }: {
   board: Artboard;
-  previewUrl: string;
   endpoint: string;
   mode: Mode;
   selected: string | null;
@@ -26,11 +24,12 @@ export function ArtboardFrame({
   const current = useRef({ mode, selected, onMessage });
   current.current = { mode, selected, onMessage };
   const src = useMemo(() => {
-    const url = new URL(board.route || "/", `${previewUrl.replace(/\/$/, "")}/`);
+    // A port forward can change the origin seen by the browser.
+    const url = new URL(board.route || "/", new URL(endpoint).origin);
     url.searchParams.set("__pi_design", endpoint);
     url.searchParams.set("__pi_artboard", board.id);
     return url.href;
-  }, [board.route, board.id, endpoint, previewUrl]);
+  }, [board.route, board.id, endpoint]);
   const origin = new URL(src).origin;
 
   useEffect(() => {

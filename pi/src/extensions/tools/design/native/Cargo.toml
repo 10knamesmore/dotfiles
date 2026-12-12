@@ -14,6 +14,8 @@ anyhow = "1"
 async-stream = "0.3"
 axum = { version = "0.8", features = ["json", "query"] }
 fs2 = "0.4"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 json-patch = "4"
 notify = "8"
 nix = { version = "0.31", features = ["signal", "process"] }
@@ -38,7 +40,7 @@ tokio = { version = "1", features = [
     "io-util",
 ] }
 tower-http = { version = "0.6", features = ["fs", "cors"] }
-uuid = { version = "1", features = ["v5"] }
+uuid = { version = "1", features = ["v4", "v5"] }
 
 [features]
 default = ["python-extension"]

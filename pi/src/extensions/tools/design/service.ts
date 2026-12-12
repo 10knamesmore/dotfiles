@@ -119,16 +119,3 @@ export class DesignService {
     }
   }
 }
-
-export async function openBrowser(url: string): Promise<void> {
-  const child = spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], {
-    stdio: "ignore",
-  });
-  await new Promise<void>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Could not open ${url} (exit ${code}).`));
-    });
-  });
-}

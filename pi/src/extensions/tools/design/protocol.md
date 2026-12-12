@@ -67,15 +67,22 @@ Project IDs are stable for a canonical directory.
 The native module exposes
 `serve(agent_dir, web_dir, session_id)` for the extension's child process.
 It binds an ephemeral loopback port, writes
-`<agent-dir>/design/sessions/<session-id>.json` with `{ "url": "http://127.0.0.1:..." }`,
+`<agent-dir>/design/sessions/<session-id>.json` with
+`{ "url": "http://127.0.0.1:<port>/__pi_design/<instance>" }`,
 and prints the same object as one flushed stdout line when ready.
 The parent closes stdin to shut down the service and its preview process.
+
+The URL identifies this run of the service. Opening it redirects to the editor
+with a trailing slash. Requests under `/__pi_design/` with a different instance
+ID return 404, even if the OS assigned a previous service's port to this run.
+Each session owns its active project, preview, selection and history. Sessions
+that open the same directory share the files on disk.
 
 The Python SDK locates that endpoint using `PI_PYTHON_SESSION_ID` and
 `PI_DESIGN_AGENT_DIR` (default `~/.pi/agent`). An explicit `endpoint` argument
 allows standalone inspection. Python JSON results are native dict/list objects.
 
-HTTP routes:
+HTTP routes relative to the service URL (append the path to `url`):
 
 | Method | Route                  | Body / result                                                             |
 | ------ | ---------------------- | ------------------------------------------------------------------------- |
@@ -205,10 +212,16 @@ empty elements/parameters and one default artboard. It does not scaffold React.
 If `package.json` exists and `start_preview` is true, the service launches
 `pnpm exec vite --host 127.0.0.1 --port <free-port> --strictPort` in the project.
 The preview process belongs to the service. Switching or disconnecting stops it.
+While it runs, `preview_url` is the service's loopback origin without the editor
+path. Requests outside `/__pi_design` go to the active Vite process, including
+WebSocket upgrades for HMR. Without a preview those requests return 404.
 
 ## Browser bridge
 
-The editor renders the project in iframes. It appends `__pi_design=<service-url>`
+The editor resolves artboard paths at the origin of the service URL as seen
+by the browser, so the editor, its API, Vite assets and HMR work through one
+port forward even when the client port changes. The editor renders the project
+in iframes. It appends `__pi_design=<service-url>`
 and `__pi_artboard=<id>` query parameters. The React runtime reads those once,
 connects to the service for state updates, and uses `window.parent.postMessage`
 for editor interactions. Outside the editor it renders from the imported

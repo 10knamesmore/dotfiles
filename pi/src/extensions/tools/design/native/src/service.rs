@@ -8,7 +8,7 @@ use axum::{
     extract::{Query, State},
     http::{HeaderMap, Method, StatusCode},
     response::{
-        IntoResponse, Response,
+        IntoResponse, Redirect, Response,
         sse::{Event as SseEvent, KeepAlive, Sse},
     },
     routing::{get, post},
@@ -27,6 +27,7 @@ use tower_http::{
     cors::{AllowOrigin, Any, CorsLayer},
     services::ServeDir,
 };
+use uuid::Uuid;
 
 #[derive(Clone)]
 struct HttpState {
@@ -207,6 +208,25 @@ fn sse_event(event: Event) -> SseEvent {
         .data(event.value.to_string())
 }
 
+async fn preview(
+    State(state): State<HttpState>,
+    request: axum::extract::Request,
+) -> Result<Response, StatusCode> {
+    let (reply, response) = oneshot::channel();
+    state
+        .actor
+        .send(Message::Preview(reply))
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let proxy = response
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    proxy.forward(request).await.map_err(|error| {
+        eprintln!("Vite proxy: {error:#}");
+        StatusCode::BAD_GATEWAY
+    })
+}
+
 pub fn serve(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result<()> {
     if session_id.is_empty()
         || session_id.contains(['/', '\\'])
@@ -226,7 +246,11 @@ pub fn serve(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result
 
 async fn run(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let url = format!("http://{}", listener.local_addr()?);
+    let origin = format!("http://{}", listener.local_addr()?);
+    // A previous tab may reconnect after its port has been reused by another service.
+    let instance = Uuid::new_v4();
+    let editor_path = format!("/__pi_design/{instance}");
+    let url = format!("{origin}{editor_path}");
     let sessions = agent_dir.join("design/sessions");
     fs::create_dir_all(&sessions)?;
     let endpoint_file = sessions.join(format!("{session_id}.json"));
@@ -239,6 +263,7 @@ async fn run(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result
     let actor = tokio::spawn(
         Actor::new(
             agent_dir,
+            origin,
             sender.clone(),
             receiver,
             events_sender.clone(),
@@ -246,7 +271,12 @@ async fn run(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result
         )
         .run(),
     );
-    let router = Router::new()
+    let state = HttpState {
+        actor: sender.clone(),
+        events: events_sender,
+        shutdown: shutdown_receiver.clone(),
+    };
+    let editor = Router::new()
         .route("/api/projects", get(projects))
         .route("/api/preferences", get(preferences).post(set_theme))
         .route("/api/open", post(open))
@@ -278,11 +308,18 @@ async fn run(agent_dir: PathBuf, web_dir: PathBuf, session_id: String) -> Result
                 .allow_methods([Method::GET, Method::POST])
                 .allow_headers(Any),
         )
-        .with_state(HttpState {
-            actor: sender.clone(),
-            events: events_sender,
-            shutdown: shutdown_receiver.clone(),
-        });
+        .with_state(state.clone());
+    // Reserve the entire editor namespace so an expired URL never falls through to Vite.
+    let design = Router::new()
+        .route(
+            &format!("/{instance}"),
+            get(move || async move { Redirect::temporary(&format!("{editor_path}/")) }),
+        )
+        .nest_service(&format!("/{instance}/"), editor);
+    let router = Router::new()
+        .nest_service("/__pi_design", design)
+        .fallback(preview)
+        .with_state(state);
     let mut server_shutdown = shutdown_receiver;
     let server = tokio::spawn(async move {
         axum::serve(listener, router)

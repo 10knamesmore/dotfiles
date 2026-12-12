@@ -12,6 +12,10 @@
 
 自定义渲染器为每个围栏创建一个 `CodeBlockFrame`，通过 `source()` 提供原文、`renderBody(width)` 提供正文。`width` 已扣除外框留白。正文可提供 `copyText` 以保留原始排版；有交互的正文还可提供点击区域。流式更新时复用同一外框并调用 `invalidate()`，源码视图与折叠状态就能跨帧保留。
 
+## 在 Rex 中打开网页
+
+在 Rex 客户端的 **Settings > General > Client Info** 中开启 **Remote Control**。在 Pi fullscreen 模式下，单击 Markdown 中的 HTTP(S) 链接，`rex open` 会在当前客户端打开网页，并自动转发远端的 `localhost` 端口。打开失败时，Pi 会显示原因和原始 URL。
+
 ## 在 regular 模式下操作
 
 [tlink] 将文件位置和按钮编码为终端链接。在 Rex 中用 ⌘+单击，在 Kitty 中用 Ctrl+单击。Pi 收到操作后，当前屏幕中的按钮会短暂高亮。输入框右上角显示最近一次操作：`▸` 表示已激活，`…` 表示等待，`✓` 表示完成，`✗` 提示出错。复制按钮和 `/copy` 都在 Pi 的剪贴板操作返回成功后显示 `✓ Copied`。远端通过 OSC 52 复制时，Pi 无法确认本机终端是否接受了写入。

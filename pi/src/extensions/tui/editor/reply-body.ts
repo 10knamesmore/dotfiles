@@ -28,6 +28,7 @@ import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type Reply
 import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
+import { attachWebLinks } from "./web-links.js";
 
 let nextReplyBlockId = 0;
 let nextProseId = 0;
@@ -384,10 +385,22 @@ export function createReplyBodies(
   draft: Annotations,
 ) {
   const { pointer } = actions.host;
-  let pointerRendererChildren = tui.children;
-  let detachPointer = pointer.attach(tui);
   const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
-  let selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
+  function attachRenderer() {
+    const detachPointer = pointer.attach(tui);
+    const selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
+    const detachWebLinks = attachWebLinks(tui, actions.host.error);
+    return {
+      view: tui.valueOf(),
+      selection,
+      dispose() {
+        detachWebLinks?.();
+        selection.dispose();
+        detachPointer();
+      },
+    };
+  }
+  let mounted = attachRenderer();
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
   const users = new Map<UserMessageComponent, { original: Markdown; layout: Selectable }>();
   const detachUser = (user: UserMessageComponent) => {
@@ -451,7 +464,7 @@ export function createReplyBodies(
   const document = tui.children[0];
   const reconcile: Component = {
     render(): string[] {
-      selection.invalidate();
+      mounted.selection.invalidate();
       if (!(document instanceof Container)) return [];
       const removed = new Set(replies.keys());
       const removedUsers = new Set(users.keys());
@@ -486,14 +499,11 @@ export function createReplyBodies(
   };
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
-    currentSelection: () => selection.current(),
+    currentSelection: () => mounted.selection.current(),
     render: (width: number) => {
-      if (tui.children !== pointerRendererChildren) {
-        selection.dispose();
-        detachPointer();
-        pointerRendererChildren = tui.children;
-        detachPointer = pointer.attach(tui);
-        selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
+      if (tui.valueOf() !== mounted.view) {
+        mounted.dispose();
+        mounted = attachRenderer();
       }
       return annotations.panel.render(width);
     },
@@ -501,8 +511,7 @@ export function createReplyBodies(
     handleMouse: annotations.panel.handleMouse.bind(annotations.panel),
     dispose() {
       annotations.dispose();
-      selection.dispose();
-      detachPointer();
+      mounted.dispose();
       if (document instanceof Container) document.removeChild(reconcile);
       for (const user of users.keys()) detachUser(user);
       for (const [reply, { bodies }] of replies) detach(reply, bodies);

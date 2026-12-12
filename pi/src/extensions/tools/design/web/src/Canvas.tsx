@@ -311,7 +311,6 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
                   <ArtboardFrame
                     key={`${projectId}:${board.id}:${board.route}:${state.preview_url}`}
                     board={board}
-                    previewUrl={state.preview_url}
                     endpoint={connection.endpoint}
                     mode={mode}
                     selected={activeBoard === board.id ? state.selection.element : null}

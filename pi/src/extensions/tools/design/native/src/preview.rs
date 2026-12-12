@@ -1,3 +1,4 @@
+use crate::proxy::ViteProxy;
 use anyhow::{Context, Result, bail};
 use nix::{
     errno::Errno,
@@ -10,7 +11,7 @@ use tokio::{net::TcpStream, process::Child, sync::watch, time};
 pub struct Preview {
     child: Child,
     process_group: Option<Pid>,
-    pub url: String,
+    pub proxy: ViteProxy,
 }
 
 impl Preview {
@@ -40,7 +41,7 @@ impl Preview {
         let mut preview = Self {
             child,
             process_group: Some(process_group),
-            url: format!("http://127.0.0.1:{port}"),
+            proxy: ViteProxy::new(port),
         };
         let deadline = time::Instant::now() + Duration::from_secs(20);
         loop {

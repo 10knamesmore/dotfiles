@@ -2,6 +2,7 @@ use crate::{
     documents::{self, Documents, Edit, LoadedDocuments},
     history::{Snapshot, describe_change},
     preview::Preview,
+    proxy::ViteProxy,
     registry::{self, Project},
 };
 use anyhow::{Context, Result, bail};
@@ -51,6 +52,7 @@ pub enum Message {
         reply: oneshot::Sender<Result<Value>>,
     },
     FilesChanged(notify::Result<()>),
+    Preview(oneshot::Sender<Option<ViteProxy>>),
     Shutdown(oneshot::Sender<Result<()>>),
 }
 
@@ -83,6 +85,7 @@ pub struct Actor {
     receiver: mpsc::UnboundedReceiver<Message>,
     events: broadcast::Sender<Event>,
     active: Option<ActiveProject>,
+    preview_origin: String,
     preview: Option<Preview>,
     selection: Value,
     revision: u64,
@@ -94,6 +97,7 @@ pub struct Actor {
 impl Actor {
     pub fn new(
         agent_dir: PathBuf,
+        preview_origin: String,
         sender: Sender,
         receiver: mpsc::UnboundedReceiver<Message>,
         events: broadcast::Sender<Event>,
@@ -105,6 +109,7 @@ impl Actor {
             receiver,
             events,
             active: None,
+            preview_origin,
             preview: None,
             selection: json!({"artboard": null, "element": null}),
             revision: 0,
@@ -125,6 +130,9 @@ impl Actor {
                             self.emit_error(error);
                         }
                         let _ = reply.send(result);
+                    }
+                    Some(Message::Preview(reply)) => {
+                        let _ = reply.send(self.preview.as_ref().map(|preview| preview.proxy.clone()));
                     }
                     Some(Message::FilesChanged(result)) => {
                         let result = result.map_err(anyhow::Error::from).and_then(|_| self.reload());
@@ -471,7 +479,7 @@ impl Actor {
         json!({
             "project": project, "revision": self.revision, "design": design, "workspace": workspace,
             "opened_revision": self.active.as_ref().map(|active| active.opened_revision),
-            "selection": self.selection, "preview_url": self.preview.as_ref().map(|preview| &preview.url),
+            "selection": self.selection, "preview_url": self.preview.as_ref().map(|_| &self.preview_origin),
             "can_undo": can_undo, "can_redo": can_redo, "history": history
         })
     }
