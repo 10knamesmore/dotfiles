@@ -1,5 +1,14 @@
+import { beginAction } from "@dotfiles/pi-ui/action-feedback";
+import { LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import {
+  hyperlink,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+  type TUI,
+  type TuiMouseEvent,
+} from "@earendil-works/pi-tui";
 import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase, type TodoStatus } from "./model.js";
 import { selectTodoPreview } from "./preview.js";
 
@@ -10,7 +19,7 @@ interface TodoPanelOptions {
   readPhases: () => readonly TodoPhase[];
   isCollapsed: () => boolean;
   toggleCollapsed: () => void;
-  terminalRows: () => number;
+  tui: TUI;
 }
 
 function taskMarker(status: TodoStatus): string {
@@ -98,20 +107,31 @@ function contentLine(content: string, width: number, theme: Theme): string {
 }
 
 export class TodoPanel {
+  private readonly links: LinkScope;
+
   public constructor(
     private readonly theme: Theme,
     private readonly options: TodoPanelOptions,
-  ) {}
+  ) {
+    this.links = new LinkScope(options.tui);
+  }
 
   public render(width: number): string[] {
     const phases = this.options.readPhases();
     const tasks = phases.flatMap((phase) => phase.tasks);
-    if (tasks.length === 0) return [];
-
     const closed = tasks.filter(isClosedTodo).length;
     const completed = closed === tasks.length;
     const collapsed = this.options.isCollapsed();
-    const bodyBudget = Math.max(1, Math.floor(this.options.terminalRows() * PANEL_MAX_HEIGHT_RATIO) - 2);
+    const action = collapsed ? "expand" : "collapse";
+    const url =
+      this.options.tui.mode === "regular" && !completed
+        ? this.links.url(action, () => {
+            if (this.options.tui.mode === "regular" && this.options.isCollapsed() === collapsed) this.activate();
+          })
+        : undefined;
+    this.links.retain(new Set(url ? [action] : []));
+    if (!tasks.length) return [];
+    const bodyBudget = Math.max(1, Math.floor(this.options.tui.terminal.rows * PANEL_MAX_HEIGHT_RATIO) - 2);
     const bodyWidth = Math.max(1, width - 4);
     const body = completed
       ? [this.theme.fg("success", `✓ ${closed}/${tasks.length} all closed`)]
@@ -121,31 +141,39 @@ export class TodoPanel {
     const title = this.title(closed, tasks.length, completed);
     const marker = completed ? "✓" : collapsed ? "▸" : "▾";
 
-    return [
-      topBorder(width, title, marker, this.theme),
+    const header = topBorder(width, title, marker, this.theme);
+    const lines = [
+      url ? hyperlink(header, url) : header,
       ...body.map((line) => contentLine(line, width, this.theme)),
       bottomBorder(width, this.theme),
     ];
+    return width < 4 ? lines.map((line) => truncateToWidth(line, width)) : lines;
   }
 
   public handleMouse(event: TuiMouseEvent): { handled: boolean } | undefined {
     if (event.button !== "left") return undefined;
     if (event.type === "press") return { handled: true };
     if (event.type !== "click") return undefined;
-    if (!this.isCompleted()) this.options.toggleCollapsed();
+    this.activate();
     return { handled: true };
   }
 
   public invalidate(): void {}
+
+  public dispose(): void {
+    this.links.dispose();
+  }
 
   private title(closed: number, total: number, completed: boolean): string {
     const count = completed ? "" : ` ${closed}/${total}`;
     return ` ${this.theme.fg("accent", this.theme.bold("todo"))}${this.theme.fg("muted", count)} `;
   }
 
-  private isCompleted(): boolean {
-    const tasks = this.options.readPhases().flatMap((phase) => phase.tasks);
-    return tasks.length > 0 && tasks.every(isClosedTodo);
+  private activate(): void {
+    if (this.options.readPhases().some((phase) => phase.tasks.some((task) => !isClosedTodo(task)))) {
+      this.options.toggleCollapsed();
+      beginAction(this.options.tui)?.("success", this.options.isCollapsed() ? "Todo collapsed" : "Todo expanded");
+    }
   }
 
   private collapsedBody(phases: readonly TodoPhase[]): string[] {

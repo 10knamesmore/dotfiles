@@ -11,11 +11,17 @@
     "./expandable-message": "./expandable-message.ts",
     "./prompt-editor": "./prompt-editor.ts",
     "./status-format": "./status-format.ts",
+    "./terminal-links": "./terminal-links.ts",
     "./terminal-output": "./terminal-output.ts",
     "./palette": "./palette.ts"
   },
+  "dependencies": {
+    "@dotfiles/tlink": "link:../../../cli/programs/tlink/sdk/typescript"
+  },
   "devDependencies": {
-    "@dotfiles/pi-config": "workspace:*"
+    "@dotfiles/pi-config": "workspace:*",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@earendil-works/pi-tui": "catalog:"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",

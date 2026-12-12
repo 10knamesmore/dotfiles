@@ -7,6 +7,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import {
   Container,
+  getOsc8LinkAtColumn,
+  hyperlink,
   Markdown,
   sliceByColumn,
   truncateToWidth,
@@ -22,8 +24,17 @@ import {
   type ReplyCodeBlock,
   type ReplyMarkdown,
 } from "./reply-markdown.js";
-import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
-import { PaddedCodeBlock, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import {
+  ACTION_STYLES,
+  ACTIVATION_DURATION_MS,
+  beginAction,
+  COPIED_LABEL,
+  copyWithFeedback,
+  COPY_LABEL,
+  FEEDBACK_DURATION_MS,
+} from "@dotfiles/pi-ui/action-feedback";
+import { inScrollback, PaddedCodeBlock, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import type {
   ReplyBlock,
   ReplyBlockHost,
@@ -46,6 +57,7 @@ interface CopyButton {
 interface ButtonReference {
   owner: CodeButtons;
   index: number;
+  url?: string;
 }
 
 interface ButtonFeedback {
@@ -56,25 +68,55 @@ interface ButtonFeedback {
   style(label: string, copied: boolean): string;
 }
 
+type CopyLink = (code: string, activate: () => void) => string | undefined;
+
 class CodeButtons implements Component {
-  private readonly displayLines: string[];
+  private displayLines: string[];
   private readonly buttons: CopyButton[] = [];
 
   constructor(
     lines: readonly string[],
     private readonly feedback: ButtonFeedback,
+    link?: CopyLink,
   ) {
-    this.displayLines = lines.map((line, row) =>
-      line.replace(CODE_COPY_MARKER, (_marker, columns: string, encoded: string, offset: number) => {
-        this.buttons.push({
-          row,
-          column: visibleWidth(line.slice(0, offset)),
-          width: Number(columns),
-          code: Buffer.from(encoded, "base64").toString("utf8"),
-        });
-        return "";
-      }),
+    this.displayLines = lines.map((line, row) => {
+      let display = "";
+      let start = 0;
+      for (const marker of line.matchAll(CODE_COPY_MARKER)) {
+        const column = visibleWidth(line.slice(0, marker.index));
+        const width = Number(marker[1]);
+        const code = Buffer.from(marker[2]!, "base64").toString("utf8");
+        const index = this.buttons.push({ row, column, width, code }) - 1;
+        display += line.slice(start, marker.index);
+        start = marker.index + marker[0].length;
+        if (!link || !width || getOsc8LinkAtColumn(line, column)) continue;
+        // Keep Pi's SGR, syntax highlighting and any surrounding Markdown links byte-for-byte.
+        const label = COPY_LABEL.slice(0, width);
+        const at = line.indexOf(label, start);
+        if (at < 0 || visibleWidth(line.slice(start, at)) !== 0) continue;
+        const url = link(code, () => void feedback.copy({ owner: this, index, url }, code));
+        if (url) {
+          display += line.slice(start, at) + hyperlink(label, url);
+          start = at + label.length;
+        }
+      }
+      return display + line.slice(start);
+    });
+  }
+
+  flash(index: number, url: string, tui: TUI): (() => void) | undefined {
+    if (inScrollback(tui, url, 0)) return;
+    const { row, width } = this.buttons[index]!;
+    const label = COPY_LABEL.slice(0, width);
+    const original = this.displayLines;
+    this.displayLines = [...original];
+    this.displayLines[row] = original[row]!.replace(
+      hyperlink(label, url),
+      hyperlink(this.feedback.style(label, false), url),
     );
+    return () => {
+      if (!inScrollback(tui, url, 0)) this.displayLines = original;
+    };
   }
 
   render(): string[] {
@@ -139,6 +181,9 @@ export class ReplyBody extends Container {
   private highlight: CodeHighlight | undefined;
   private paint: CodeHighlight["paint"] | undefined;
   private transcript: TranscriptText | undefined;
+  private links?: LinkScope;
+  private copyTargets: { id: string; code: string; streaming: boolean }[] = [];
+  private nextCopyId = 0;
   private disposed = false;
 
   constructor(
@@ -168,6 +213,8 @@ export class ReplyBody extends Container {
 
   override render(width: number): readonly string[] {
     if (this.disposed) return [];
+    const tui = this.host.pointer.tui;
+    const regular = tui?.mode === "regular";
     const nextBlocks: typeof this.inlineBlocks = [];
     const usedKeys = new Set<string>();
     const lines = this.renderer.renderBody(
@@ -224,12 +271,24 @@ export class ReplyBody extends Container {
       this.sourceLines = lines;
       this.inlineBlocks = nextBlocks;
       this.clear();
+      const targets: typeof this.copyTargets = [];
+      const copyLink: CopyLink = (code, activate) => {
+        const previous = this.copyTargets[targets.length];
+        // The header of a long streaming fence can enter scrollback before the fence closes.
+        const same = previous && (previous.code === code || (previous.streaming && code.startsWith(previous.code)));
+        const id = same ? previous.id : String(++this.nextCopyId);
+        targets.push({ id, code, streaming: this.transcript?.isStreaming ?? false });
+        this.links ??= new LinkScope(tui!);
+        return this.links.url(id, activate);
+      };
+      const addLines = (lines: readonly string[]) =>
+        this.addChild(new CodeButtons(lines, this.feedback, regular ? copyLink : undefined));
       let start = 0;
       lines.forEach((line, row) => {
         const marker = REPLY_BLOCK_MARKER.exec(line);
         const block = marker && nextBlocks[Number(marker[1])];
         if (!marker || !block) return;
-        if (start < row) this.addChild(new CodeButtons(lines.slice(start, row), this.feedback));
+        if (start < row) addLines(lines.slice(start, row));
         const highlight = this.highlight;
         const { key, occurrence } = block.identity;
         const paint = highlight?.key === key && highlight.occurrence === occurrence ? highlight.paint : undefined;
@@ -237,7 +296,11 @@ export class ReplyBody extends Container {
         this.addChild(new PaddedCodeBlock(block.component, paddingX, paint));
         start = row + 1;
       });
-      if (start < lines.length) this.addChild(new CodeButtons(lines.slice(start), this.feedback));
+      if (start < lines.length) addLines(lines.slice(start));
+      if (regular) {
+        this.copyTargets = targets;
+        this.links?.retain(new Set(targets.map(({ id }) => id)));
+      }
     }
     const rendered = super.render(width);
     return this.paint ? rendered.map(this.paint) : rendered;
@@ -272,6 +335,8 @@ export class ReplyBody extends Container {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.links?.dispose();
+    this.copyTargets = [];
     for (const block of this.blockCache.values()) {
       if ("component" in block) block.component.dispose?.();
     }
@@ -284,6 +349,7 @@ export class ReplyBody extends Container {
 function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["ui"], pointer: CodeBlockPointer) {
   let disposed = false;
   let resetCopied: ReturnType<typeof setTimeout> | undefined;
+  let clearFlash: (() => void) | undefined;
   const leave = () => {
     feedback.hovered = undefined;
     if (!disposed) requestRender();
@@ -299,6 +365,25 @@ function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["u
       requestRender();
     },
     async copy(button, code) {
+      const tui = pointer.tui;
+      const report = beginAction(tui);
+      if (report && tui && button.url) {
+        clearFlash?.();
+        clearFlash = undefined;
+        const restore = button.owner.flash(button.index, button.url, tui);
+        if (restore) {
+          const timer = setTimeout(() => {
+            restore();
+            clearFlash = undefined;
+            requestRender();
+          }, ACTIVATION_DURATION_MS).unref();
+          clearFlash = () => {
+            clearTimeout(timer);
+            restore();
+          };
+        }
+        return copyWithFeedback(report, () => copyToClipboard(code));
+      }
       try {
         await copyToClipboard(code);
         if (disposed) return;
@@ -320,6 +405,7 @@ function createButtonFeedback(requestRender: () => void, ui: ExtensionContext["u
     feedback,
     dispose() {
       disposed = true;
+      clearFlash?.();
       pointer.leave(leave);
       if (resetCopied) clearTimeout(resetCopied);
       feedback.hovered = undefined;
@@ -371,7 +457,9 @@ export function createReplyBody(
       if (!disposed) options.requestRender();
     },
     sendFollowUp: (text) => !disposed && options.sendFollowUp(text),
-    pasteToEditor: (text) => { if (!disposed) options.pasteToEditor(text); },
+    pasteToEditor: (text) => {
+      if (!disposed) options.pasteToEditor(text);
+    },
     prompt: (title, initial, cancelled) =>
       options.prompt ? options.prompt(title, initial, cancelled) : promptInOverlay(ui, title, initial, cancelled),
   };

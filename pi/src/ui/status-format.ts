@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { palette } from "./palette.js";
+import { palette } from "./palette.ts";
 
 /** Remove terminal control sequences and normalize untrusted text to one display line. */
 export function sanitizeFooterText(value: string): string {

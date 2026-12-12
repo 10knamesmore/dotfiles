@@ -8,6 +8,9 @@
     "./openai-service-tier": "./openai-service-tier.ts",
     "./python-environment": "./python-environment.ts"
   },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "typebox": "*"

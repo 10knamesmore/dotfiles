@@ -112,7 +112,7 @@ export interface Block {
 export interface WState {
   timelines: Map<string, TimelineState>;
   tableSort: Record<string, TableSort>;
-  delivery: Record<string, "sending" | "queued" | "sent" | "failed">;
+  delivery: Record<string, "sending" | "queued" | "sent" | "echoed" | "failed">;
   tab: Record<string, number>;
   expanded: Record<string, boolean>;
   /** what the user has staged for each Choice, by question key. Nothing is sent until Send answers. */

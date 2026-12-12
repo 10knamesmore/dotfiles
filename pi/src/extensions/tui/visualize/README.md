@@ -6,7 +6,7 @@
 
 标题栏的 `source` / `rendered` 切换 JSX 与渲染结果。`copy` 复制当前视图；`/copy` 选择此块时复制渲染文本。`hide` 收起内容；收起时，`show` 恢复先前视图，`source` 直接打开源码。React 状态、排序、选项和批注随视图切换保留。
 
-复制按钮与正文代码框共享[反馈样式]：悬停时使用 accent 色、加粗和下划线；剪贴板写入成功后显示绿色 `-[✓ ok]-`，1.5 秒后恢复。发送按钮显示发送中、排队、已发送或失败；已发送表示 Pi 已接收消息。失败可重试。
+复制按钮与正文代码框共享[反馈样式]。fullscreen 下悬停时使用 accent 色、加粗和下划线；剪贴板写入成功后显示绿色 `-[✓ ok]-`，1.5 秒后恢复。regular 下按钮短暂高亮，操作反馈显示在输入框右上角或历史预览底栏。`… Queued` 表示消息正在排队，`✓ Sent` 表示 Pi 已接收消息；Gallery 的 `✓ Echoed locally` 表示仅在本地回显。
 
 Table 支持列头升序／降序排序、点击单元格查看并复制完整原文，以及按当前显示顺序复制含列头的 CSV。CSV 保留单元格空白和换行，使用逗号分隔、双引号转义及 CRLF 行分隔。排序不改变 tooltip 与批注使用的原始行编号。代码和单元格原文在查看时折行，复制不包含视觉折行。
 
@@ -23,7 +23,9 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 | `/visualize-gallery`     | 展示全部组件示例                                             |
 | `/visualize-gallery dag` | 按前缀选择示例，如 `dag`、`table`、`tabs`、`choice`、`image` |
 
-在 Pi 的 fullscreen 模式中使用鼠标操作 widget。正文 widget 的按钮发送后续用户消息；Gallery 中的按钮只在本地回显。宽表格和图表可点击底部的 `‹` / `›` 横向移动。图片需要支持 Kitty graphics protocol 的终端。
+在 Pi 的 fullscreen 模式中直接使用鼠标。regular 模式通过[终端链接]激活按钮、选项、排序和折叠等操作，Rex 用 ⌘+单击，Kitty 用 Ctrl+单击。悬停、拖动和滚轮缩放需要 fullscreen。
+
+正文 widget 的按钮发送后续用户消息；Gallery 中的按钮只在本地回显。宽表格和图表可点击底部的 `‹` / `›` 横向移动。图片需要支持 Kitty graphics protocol 的终端。
 
 点击 `[ notes ]` 进入批注模式，再点击要批注的元素；Shift+点击可选中上一级元素。再次点击 `[ notes ]` 离开批注模式。点击批注行可编辑，保存空文本可删除该条批注。主会话的批注先汇入消息框供用户审阅和发送；侧边对话的批注可直接发送为后续消息。
 
@@ -48,6 +50,7 @@ pnpm run typecheck
 [组件 spec]: src/lang/library.ts
 [JSX 类型]: reply.d.ts
 [editor]: ../editor/README.md
+[终端链接]: ../editor/README.md#L15
 [入口]: index.ts
 [类型配置]: tsconfig.json
 [反馈样式]: ../../../ui/action-feedback.ts

@@ -64,7 +64,9 @@ function component(spec) {
       const value = props[name === spec.children ? "children" : name];
       if (value == null) continue;
       if (t?.arr === "child" || t?.arr?.comp || name === spec.children) {
-        slots.push(React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)));
+        slots.push(
+          React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)),
+        );
       } else if (t.callback) {
         if (typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
         callbacks[name] = value;
@@ -147,14 +149,16 @@ function mountTerminal(App, cwd) {
       const props = { ...node.props.values };
       if (checkSerialization) JSON.stringify(props);
       for (const [name, callback] of Object.entries(node.props.callbacks ?? {})) {
-        props[name] = actions.push((...args) => {
-          try {
-            callback(...args);
-            node.actionError = undefined;
-          } catch (error) {
-            node.actionError = `${origin}: ${String(error)}`;
-          }
-        }) - 1;
+        props[name] =
+          actions.push((...args) => {
+            try {
+              callback(...args);
+              node.actionError = undefined;
+            } catch (error) {
+              node.actionError = `${origin}: ${String(error)}`;
+            }
+            return node.actionError !== undefined;
+          }) - 1;
       }
       for (const slot of node.children) {
         if (slot.props.text) {
@@ -166,16 +170,19 @@ function mountTerminal(App, cwd) {
               return child.text;
             })
             .join("");
-        } else if (node.type === "Text" && slot.children.every(child => "text" in child)) {
-          props[slot.props.name] = slot.children.map(child => child.text).join("");
+        } else if (node.type === "Text" && slot.children.every((child) => "text" in child)) {
+          props[slot.props.name] = slot.children.map((child) => child.text).join("");
         } else if (node.type === "Text") {
-          props[slot.props.name] = slot.children.map((child) => "text" in child
-            ? { type: "Span", props: { text: child.text }, line }
-            : snapshot(child, checkSerialization));
+          props[slot.props.name] = slot.children.map((child) =>
+            "text" in child ? { type: "Span", props: { text: child.text }, line } : snapshot(child, checkSerialization),
+          );
         } else props[slot.props.name] = slot.children.map((child) => snapshot(child, checkSerialization));
       }
       return {
-        type: node.type, props, line, instance: node.instance,
+        type: node.type,
+        props,
+        line,
+        instance: node.instance,
         diagnostics: node.actionError ? [node.actionError] : undefined,
       };
     } catch (error) {
@@ -183,17 +190,17 @@ function mountTerminal(App, cwd) {
     }
   }
   return (width, action, ...args) => {
+    let actionFailed = false;
     renderer.flushSync(() => {
-      if (action !== undefined) actions[action](...args);
+      if (action !== undefined) actionFailed = actions[action](...args);
       else renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
     });
     while (scheduled.length) scheduled.shift()();
     function serialize(checkSerialization) {
       actions = [];
       const children = container.children.map((child) => snapshot(child, checkSerialization));
-      return JSON.stringify(
-        children.length === 1 ? children[0] : { type: "Stack", props: { children, gap: "none" }, line: 0 },
-      );
+      const root = children.length === 1 ? children[0] : { type: "Stack", props: { children, gap: "none" }, line: 0 };
+      return JSON.stringify({ root, actionFailed });
     }
     try {
       return serialize(false);

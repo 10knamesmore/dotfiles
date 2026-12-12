@@ -1,5 +1,6 @@
 import type { FastMode } from "@dotfiles/pi-config";
 import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -17,7 +18,7 @@ import { registerDraftStash } from "./draft-stash.js";
 import { chainInputNavigation } from "./navigation.js";
 import { createReplyMarkdown } from "./reply-markdown.js";
 import { createReplyBody, createReplyBodies } from "./reply-body.js";
-import { createRexFileLinkTransform } from "./rex-file-links.js";
+import { createFileLinkTransform } from "./file-links.js";
 
 type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
 
@@ -26,7 +27,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   const installDraftStashShortcut = registerDraftStash(pi);
   let currentContext: ExtensionContext | undefined;
   let installedFactory: EditorFactory | undefined;
-  let removeRexFileLinks: (() => void) | undefined;
+  let removeFileLinks: (() => void) | undefined;
+  let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
 
@@ -83,13 +85,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       ));
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
-    installCopyCommand(editor, ctx);
-    const rexLinks = await createRexFileLinkTransform(pi, () => currentContext?.cwd ?? ctx.cwd).catch((error) => {
-      ctx.ui.notify(`Rex file links unavailable: ${error.message}`, "warning");
-    });
+    installCopyCommand(editor, ctx, pointer);
+    const warn = (error: Error) => ctx.ui.notify(`Terminal links: ${error.message}`, "warning");
+    const links = await createTerminalLinks(ctx.cwd, warn).catch(warn);
+    terminalLinks = links || undefined;
+    const transform = links && createFileLinkTransform(links.file, () => currentContext?.cwd ?? ctx.cwd);
     ctx.ui.setWidget("reply-bodies", (tui) => {
-      removeRexFileLinks?.();
-      removeRexFileLinks = rexLinks ? transformTerminalOutput(tui.terminal, rexLinks) : undefined;
+      if (links) links.attach(tui);
+      removeFileLinks?.();
+      removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
       return createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, pointer);
     });
   });
@@ -100,12 +104,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("thinking_level_select", (_event, ctx) => {
     currentContext = ctx;
   });
-  pi.on("session_shutdown", (_event, ctx) => {
-    removeRexFileLinks?.();
-    removeRexFileLinks = undefined;
+  pi.on("session_shutdown", async (_event, ctx) => {
+    removeFileLinks?.();
+    removeFileLinks = undefined;
     ctx.ui.setWidget("reply-bodies", undefined);
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
     installedFactory = undefined;
     currentContext = undefined;
+    const links = terminalLinks;
+    terminalLinks = undefined;
+    await links?.close();
   });
 }

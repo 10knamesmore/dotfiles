@@ -179,13 +179,13 @@ export function button(el: El, width: number, path: string, ctx: Ctx, inline = f
   const id = `btn:${path}`;
   const delivery = ctx.state.delivery[id];
   const copied = ctx.state.copied === id;
-  const feedback = copied ? "✓ ok" : delivery === "sent" ? "✓ sent" : delivery === "failed" ? "failed" : delivery;
+  const feedback = copied ? "✓ ok" : delivery === "sent" ? "✓ sent" : delivery === "echoed" ? "✓ local" : delivery;
   const room = inline
     ? Math.min(width, textWidth(feedback ?? label))
     : Math.min(Math.max(7, textWidth(label)), Math.max(1, width - 4));
   const shown = truncateText(feedback ?? label, room);
   const role =
-    copied || delivery === "sent"
+    copied || delivery === "sent" || delivery === "echoed"
       ? "action.success"
       : delivery === "failed"
         ? "action.error"
@@ -271,7 +271,10 @@ export function answerBar(choices: Choice[], state: WState, title: string, width
             state.delivery.send === "queued" ? "Queued for the assistant." : "Sending to the assistant…",
             "action.pending",
           )
-        : textCells("✓ Sent to the assistant.", "action.success"),
+        : textCells(
+            state.delivery.send === "echoed" ? "✓ Echoed locally." : "✓ Sent to the assistant.",
+            "action.success",
+          ),
     ]);
   const { answered, total } = progress(choices, state.answers);
   const staged = Object.values(state.answers).some((a) => a.picks.length > 0 || a.other);

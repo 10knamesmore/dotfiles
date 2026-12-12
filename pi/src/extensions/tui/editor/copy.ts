@@ -1,3 +1,5 @@
+import { beginAction, copyWithFeedback } from "@dotfiles/pi-ui/action-feedback";
+import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { copyToClipboard, type CustomEditor, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SelectList, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { highlightCopySource, type CopyTarget } from "./copy-highlight.js";
@@ -11,7 +13,7 @@ interface CopyChoice {
 }
 
 /** Install after Pi wires onSubmit: built-in /copy runs before extension commands. */
-export function installCopyCommand(editor: CustomEditor, ctx: ExtensionContext): void {
+export function installCopyCommand(editor: CustomEditor, ctx: ExtensionContext, pointer: CodeBlockPointer): void {
   const submit = editor.onSubmit;
   editor.onSubmit = async (text) => {
     if (text.trim() !== "/copy") {
@@ -19,11 +21,11 @@ export function installCopyCommand(editor: CustomEditor, ctx: ExtensionContext):
       return;
     }
     editor.setText("");
-    await copyLastResponse(ctx);
+    await copyLastResponse(ctx, pointer);
   };
 }
 
-async function copyLastResponse(ctx: ExtensionContext): Promise<void> {
+async function copyLastResponse(ctx: ExtensionContext, pointer: CodeBlockPointer): Promise<void> {
   const lastResponse = findLastResponse(ctx);
   if (lastResponse === undefined) {
     ctx.ui.notify("No assistant response to copy yet.", "info");
@@ -31,6 +33,8 @@ async function copyLastResponse(ctx: ExtensionContext): Promise<void> {
   }
   const choice = await selectCopyChoice(ctx, lastResponse);
   if (choice === undefined) return;
+  const report = beginAction(pointer.tui);
+  if (report) return copyWithFeedback(report, () => copyToClipboard(choice.text));
   try {
     await copyToClipboard(choice.text);
     ctx.ui.notify("Copied.", "info");

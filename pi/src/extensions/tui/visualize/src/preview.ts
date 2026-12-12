@@ -28,7 +28,7 @@ export async function renderPreview(source: string, { width, cwd }: { width: num
     return "error" in image ? image.error : undefined;
   });
   try {
-    const root = app.render(width);
+    const { root } = app.render(width);
     const { block, warnings } = renderTree(root, width, newState(), {
       images: { describe: imageService.describe, place: () => null },
     });

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { CodeBlockPointer, PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Container } from "@earendil-works/pi-tui";
 import {
   PROMPT_EDITOR_CONFIGURE,
   REPLY_BLOCKS_CONFIGURE,
@@ -53,6 +54,24 @@ export default function (pi: ExtensionAPI) {
   });
 
   let renderGallery: (() => void) | undefined;
+  const gallery = new Map<string, ReactWidget>();
+  const retireRemovedWidgets = (document: Container) => {
+    if (!gallery.size) return;
+    const removed = new Set(gallery.values());
+    const visit = (parent: Container) => {
+      for (const child of parent.children) {
+        if (!removed.size) break;
+        if (child instanceof ReactWidget) removed.delete(child);
+        else if (child instanceof Container) visit(child);
+      }
+    };
+    visit(document);
+    for (const [id, widget] of gallery) {
+      if (!removed.has(widget)) continue;
+      gallery.delete(id);
+      widget.dispose();
+    }
+  };
   let galleryPointer = new CodeBlockPointer();
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (data) => {
     galleryPointer = (data as PromptEditorApi).blockPointer;
@@ -61,16 +80,25 @@ export default function (pi: ExtensionAPI) {
   pi.registerMessageRenderer<GalleryDetails>("visualize-widget", (message, options, theme) => {
     const details = message.details;
     if (!details) return undefined;
-    const widget = new ReactWidget(
-      details.id,
-      cwd,
-      { theme, pointer: galleryPointer },
-      {
-        mode: details.mode === "live" ? "live" : "echo",
-        requestRender: requestGalleryRender,
-      },
-      details.source,
-    );
+    const widget =
+      gallery.get(details.id) ??
+      new ReactWidget(
+        details.id,
+        cwd,
+        {
+          theme,
+          // Pi can restore Gallery messages before the new editor attaches during /reload.
+          get pointer() {
+            return galleryPointer;
+          },
+        },
+        {
+          mode: details.mode === "live" ? "live" : "echo",
+          requestRender: requestGalleryRender,
+        },
+        details.source,
+      );
+    gallery.set(details.id, widget);
     return new PaddedCodeBlock(widget, options.outputPad);
   });
 
@@ -87,7 +115,7 @@ export default function (pi: ExtensionAPI) {
     description:
       "Render React TUI examples. Select by prefix (counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
     handler: async (args, ctx) => {
-      const matches = samples.filter(s => s.key.startsWith(args.trim()));
+      const matches = samples.filter((s) => s.key.startsWith(args.trim()));
       if (!matches.length) ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");
       for (const s of matches) draw(s.source, s.title);
     },
@@ -112,18 +140,29 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     cwd = ctx.sessionManager.getCwd() || ctx.cwd;
-    ctx.ui.setWidget(RENDER_HOST, tui => {
-      renderGallery = () => tui.requestRender();
-      const disposeTransport = installImageTransport(tui);
-      return {
-        render: () => [],
-        invalidate() {},
-        dispose() {
-          disposeTransport();
-          renderGallery = undefined;
-        },
-      };
-    }, { placement: "belowEditor" });
+    ctx.ui.setWidget(
+      RENDER_HOST,
+      (tui) => {
+        renderGallery = () => tui.requestRender();
+        const disposeTransport = installImageTransport(tui);
+        return {
+          render: () => {
+            // Pi can rebuild a custom message without disposing the previous renderer.
+            const document = tui.children[0];
+            if (document instanceof Container) retireRemovedWidgets(document);
+            return [];
+          },
+          invalidate() {},
+          dispose() {
+            disposeTransport();
+            for (const widget of gallery.values()) widget.dispose();
+            gallery.clear();
+            renderGallery = undefined;
+          },
+        };
+      },
+      { placement: "belowEditor" },
+    );
     hooks.queued = () => {
       try {
         return !!ctx.hasPendingMessages();

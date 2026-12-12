@@ -29,7 +29,7 @@ export class TodoPresentation {
       } else if (this.tui) {
         this.tui.requestRender();
       } else {
-        ctx.ui.setWidget(WIDGET_KEY, (tui, theme) => this.createWidget(ctx, tui, theme));
+        ctx.ui.setWidget(WIDGET_KEY, (tui, theme) => this.createWidget(ctx, tui, theme), { placement: "aboveEditor" });
       }
     } catch (error) {
       const message = sanitizeTodoDisplayLine(error instanceof Error ? error.message : String(error));
@@ -49,7 +49,7 @@ export class TodoPresentation {
       readPhases: () => this.phases,
       isCollapsed: () => this.collapsed,
       toggleCollapsed: () => this.toggleCollapsed(),
-      terminalRows: () => tui.terminal.rows,
+      tui,
     });
     const floatWidth = () => {
       const compact = this.collapsed || this.phases.every((phase) => phase.tasks.every(isClosedTodo));
@@ -89,6 +89,7 @@ export class TodoPresentation {
       dispose: () => {
         unsubscribe();
         closeFloat();
+        panel.dispose();
         this.tui = undefined;
       },
     };

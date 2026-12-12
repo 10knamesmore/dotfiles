@@ -3,7 +3,7 @@ import type { Terminal } from "@earendil-works/pi-tui";
 type Transform = (data: string) => string;
 const outputs = new WeakMap<Terminal, { write: Terminal["write"]; transforms: Set<Transform> }>();
 
-/** The Rex link and image transforms may be disposed in either order on /reload. */
+/** File link and image transforms may be disposed in either order on /reload. */
 export function transformTerminalOutput(terminal: Terminal, transform: Transform): () => void {
   let output = outputs.get(terminal);
   if (!output) {

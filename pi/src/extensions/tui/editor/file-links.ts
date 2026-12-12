@@ -1,10 +1,9 @@
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const hyperlinkStart = /(\x1b\]8;[^\x00-\x1f;]*;)([^\x00-\x1f]+)(\x1b\\|\x07)/g;
-const lineFragment = /#[Ll]([1-9][0-9]*)$/u;
+const lineFragment = /#[Ll]?([1-9][0-9]*)$/u;
 
 function fileTarget(href: string, cwd: string): { path: string; line?: string } | undefined {
   try {
@@ -26,22 +25,17 @@ function fileTarget(href: string, cwd: string): { path: string; line?: string } 
   }
 }
 
-export async function createRexFileLinkTransform(pi: ExtensionAPI, cwd: () => string) {
-  const { TERM_PROGRAM: term, REX_BLOCK: block } = process.env;
-  if (term !== "rex" || !block) return;
-
-  const result = await pi.exec("rex", ["whoami", "--json"]);
-  if (result.code !== 0) throw new Error(result.stderr.trim() || "rex whoami failed");
-  const endpoint: unknown = JSON.parse(result.stdout).tailscale?.https?.url;
-  if (typeof endpoint !== "string" || !endpoint) throw new Error("Rex has no Tailscale HTTPS endpoint");
-
+export function createFileLinkTransform(
+  file: (path: string, options: { cwd: string; line?: number }) => string,
+  cwd: () => string,
+) {
   return (data: string) =>
     data.replace(hyperlinkStart, (sequence: string, prefix: string, href: string, end: string) => {
       const directory = cwd();
       const target = fileTarget(href, directory);
-      if (!target) return sequence;
-      const params = new URLSearchParams({ endpoint, block, cwd: directory, path: target.path });
-      if (target.line) params.set("line", target.line);
-      return `${prefix}pi-rex-file://open?${params.toString().replaceAll("+", "%20")}${end}`;
+      if (!target || target.path.includes("\0")) return sequence;
+      const line = target.line ? Number(target.line) : undefined;
+      if (line && line > 0xffff_ffff) return sequence;
+      return `${prefix}${file(target.path, { cwd: directory, line })}${end}`;
     });
 }

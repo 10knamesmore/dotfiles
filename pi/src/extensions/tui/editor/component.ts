@@ -1,4 +1,5 @@
 import type { FastMode } from "@dotfiles/pi-config";
+import { actionLabel } from "@dotfiles/pi-ui/action-feedback";
 import { CustomEditor, type ExtensionContext, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import {
   CURSOR_MARKER,
@@ -95,7 +96,7 @@ export class PromptEditor extends CustomEditor {
     const lines = super.render(width - 2);
     let bottom = -1;
     for (let index = lines.length - 1; index > 0; index -= 1) {
-      if (!/^(?:─+|─── ↓.*|─*\.{1,3})$/u.test(stripTerminalSequences(lines[index]!))) continue;
+      if (!/^(?:─+|─+ ↓.*|─*\.{1,3})$/u.test(stripTerminalSequences(lines[index]!))) continue;
       bottom = index;
       break;
     }
@@ -115,10 +116,18 @@ export class PromptEditor extends CustomEditor {
     const sides = [...lines.slice(1, bottom), ...lines.slice(bottom + 1)].map(
       (line) => `${this.borderColor("│")}${line}${this.borderColor("│")}`,
     );
+    const workflow = this.workflowUsage();
     return [
-      this.frameBorder(lines[0] ?? "", top, width, "╭", "╮"),
+      this.frameBorder(lines[0] ?? "", top, width, "╭", "╮", actionLabel(this.tui)),
       ...sides,
-      this.frameBorder(lines[bottom]!, modelAndContext, width, "╰", "╯", this.workflowUsage()),
+      this.frameBorder(
+        lines[bottom]!,
+        modelAndContext,
+        width,
+        "╰",
+        "╯",
+        workflow && palette.lavender(sanitizeFooterText(workflow)),
+      ),
     ];
   }
 
@@ -175,12 +184,12 @@ export class PromptEditor extends CustomEditor {
         ? Math.min(rightBudget, Math.max(0, width - visibleWidth(prefix) - visibleWidth(text) - 6))
         : rightBudget;
     const rightLabel =
-      rightStatus && width >= 32
-        ? truncateToWidth(palette.lavender(sanitizeFooterText(rightStatus)), availableRight, palette.overlay2("…"))
+      rightStatus && width >= (left === "╭" ? 18 : 32)
+        ? truncateToWidth(rightStatus, availableRight, palette.overlay2("…"))
         : "";
     const rightWidth = visibleWidth(rightLabel);
     const budget = Math.max(0, width - visibleWidth(prefix) - (rightLabel ? rightWidth + 6 : 3));
-    const scroll = /^─── ([↑↓]) (\d+) more /u.exec(stripTerminalSequences(original));
+    const scroll = /^─+ ([↑↓]) (\d+) more /u.exec(stripTerminalSequences(original));
     const hint = scroll ? `${scroll[1]}${scroll[2]}` : "";
     const textWidth = hint && visibleWidth(hint) + 1 < budget ? budget - visibleWidth(hint) - 1 : budget;
     const label = truncateToWidth(text, textWidth, palette.overlay2("…")) + (textWidth < budget ? ` ${hint}` : "");

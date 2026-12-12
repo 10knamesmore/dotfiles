@@ -35,10 +35,10 @@ dots.hook.before_sync({
 })
 if dots.os == "macos" then
   dots.hook.before_sync({
-    name = "install Pi Rex file link handler",
-    cwd = dots.repo .. "/cli/programs/pi-rex-links",
+    name = "register tlink URL handler",
+    cwd = dots.repo .. "/cli/programs/tlink",
     program = "sh",
-    args = { "./install.sh", dots.repo .. "/.gen/pi/Pi Rex Links.app" },
+    args = { "./macos/install.sh", dots.repo .. "/.gen/tlink/Tlink.app" },
   })
 end
 -- 安装 Python SDK 与本地原生扩展。
@@ -157,6 +157,14 @@ dots.install.cargo({
   source = {
     path = "cli/programs/mermaid-text",
     binary = "mermaid-text",
+  },
+  root = "~/.local",
+})
+
+dots.install.cargo({
+  source = {
+    path = "cli/programs/tlink",
+    binary = "tlink",
   },
   root = "~/.local",
 })

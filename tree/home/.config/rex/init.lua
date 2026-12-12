@@ -9,7 +9,7 @@ rex.bind("ctrl+shift+]", "pane.focus_next")
 rex.bind("ctrl+shift+n", "client.window.new")
 rex.bind("alt+backspace", "pane.send_key", { key = "delete" })
 
-require("pi-open-file")
+require("open-file")
 
 local function active_window(view)
   for _, window in ipairs(view.windows or {}) do

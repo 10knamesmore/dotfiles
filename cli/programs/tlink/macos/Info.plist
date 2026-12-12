@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>local.dotfiles.pi-rex-links</string>
+    <string>local.dotfiles.tlink</string>
     <key>CFBundleName</key>
-    <string>Pi Rex Links</string>
+    <string>Tlink</string>
     <key>CFBundleExecutable</key>
-    <string>pi-rex-links</string>
+    <string>tlink</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
     <string>1</string>
-    <key>LSUIElement</key>
+    <key>LSBackgroundOnly</key>
     <true/>
     <key>CFBundleURLTypes</key>
     <array>
@@ -21,7 +21,7 @@
             <string>Viewer</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>pi-rex-file</string>
+                <string>tlink</string>
             </array>
         </dict>
     </array>

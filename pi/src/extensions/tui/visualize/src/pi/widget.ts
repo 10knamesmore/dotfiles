@@ -1,6 +1,11 @@
 import { parseColor, truncateToWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { copyToClipboard, type Theme } from "@earendil-works/pi-coding-agent";
-import { ACTION_STYLES, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
+import {
+  ACTION_STYLES,
+  copyWithFeedback,
+  FEEDBACK_DURATION_MS,
+  type ReportAction,
+} from "@dotfiles/pi-ui/action-feedback";
 import { CodeBlockFrame, type CodeBlockBody, type CodeBlockBodyAppearance } from "@dotfiles/pi-ui/code-block";
 import type { ReplyBlockHost, ReplyBlockScope } from "@dotfiles/pi-ui/prompt-editor";
 import { drawBubble } from "../blocks/bubble.ts";
@@ -19,6 +24,7 @@ import { LIMITS, type El } from "../lang/library.ts";
 import { errorElement } from "../lang/diagnostic.ts";
 import type { ReplyApp } from "../react/runtime.ts";
 import { imageService, loadImage, type Placement } from "./images.ts";
+import { rowRenderer } from "./linked-rows.ts";
 
 const CHIP = "notes:chip";
 const sgr = (open: string, close: string) => (s: string) => `\x1b[${open}m${s}\x1b[${close}m`;
@@ -77,7 +83,7 @@ interface Entry {
   notice: { text: string; tone: "info" | "error" } | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
   /** Messages awaiting Pi's acceptance, keyed by the button or answer bar that sent them. */
-  pending: Map<string, { text: string; timer: ReturnType<typeof setTimeout> | null }>;
+  pending: Map<string, { text: string; timer: ReturnType<typeof setTimeout> | null; report?: ReportAction }>;
   feedbackTimers: Map<string, ReturnType<typeof setTimeout>>;
 }
 
@@ -118,15 +124,10 @@ imageService.onLate = () => {
   for (const render of renderHosts) render();
 };
 
-function getEntry(
-  id: string,
-  cwd: string,
-  { theme, pointer }: WidgetHost,
-  destination: WidgetDestination,
-  source: string,
-): Entry {
+function getEntry(id: string, cwd: string, host: WidgetHost, destination: WidgetDestination, source: string): Entry {
   const existing = entries.get(id);
   if (existing) return existing;
+  const { theme } = host;
   const e: Entry = {
     theme,
     palette: undefined,
@@ -136,7 +137,9 @@ function getEntry(
         return title ? `Visualize · ${title}` : "Visualize";
       },
       theme,
-      pointer,
+      get pointer() {
+        return host.pointer;
+      },
       source: () => source,
       copy: (text) => {
         if (e.notice) {
@@ -154,6 +157,12 @@ function getEntry(
       interaction: {
         enabled: (target) => isLive(target, e.state.noteMode),
         clickable: (target) => isClickable(target, e.state),
+        busy: () => !!e.dialog,
+        linkId: (target) => {
+          if (target.slider || (target.timeline && !target.timeline.click)) return;
+          // React callback indices are local to a snapshot. A new layout can reuse the same index.
+          return `${e.version}:${target.kind}:${target.id}`;
+        },
         drag: (target, fraction) => {
           const slider = target.slider;
           if (!slider || !e.app || e.width === undefined) return false;
@@ -164,10 +173,10 @@ function getEntry(
           }
           return true;
         },
-        activate: (target, shift) => {
+        activate: (target, shift, report) => {
           if (e.notice) setNotice(id, null);
           if (reveal(target, e.state)) e.version++;
-          perform(id, e, target, shift);
+          perform(id, e, target, shift, report);
           e.frame.invalidate();
         },
         viewChanged: () => {
@@ -228,11 +237,14 @@ function fail(e: Entry, error: unknown) {
 
 function update(e: Entry, width: number, action?: number, value?: boolean | string | number) {
   try {
-    e.root = e.app!.render(width, action, value);
+    const { root, actionFailed } = e.app!.render(width, action, value);
+    e.root = root;
     e.width = width;
     e.version++;
+    return !actionFailed;
   } catch (error) {
     fail(e, error);
+    return false;
   }
 }
 
@@ -247,30 +259,40 @@ function sendFollowUp(id: string, e: Entry, overlay: ReplyBlockScope, text: stri
   return false;
 }
 
-function envFor(id: string, e: Entry): Env {
+function envFor(id: string, e: Entry, report?: ReportAction): Env {
   return {
     send: (t, o) => {
       const targetId = o?.targetId ?? "send";
       const destination = e.destination;
       if (!("mode" in destination)) {
-        if (!sendFollowUp(id, e, destination, t)) return false;
+        if (!sendFollowUp(id, e, destination, t)) {
+          report?.("error", "Send failed");
+          return false;
+        }
+        report?.("success", "Follow-up started");
         if (o?.confirm && entries.get(id) === e) markDelivered(e, targetId);
         return true;
       }
       if (destination.mode === "echo") {
         hooks.sendEcho(t);
-        if (o?.targetId) markDelivered(e, targetId);
+        report?.("success", "Echoed locally");
+        markDelivered(e, targetId, "echoed");
         return true;
       }
-      if (o?.confirm) watchDelivery(id, e, t, targetId);
-      hooks.sendLive(t);
-      if (e.pending.has(targetId) && hooks.queued()) {
-        e.state.delivery[targetId] = "queued";
-        e.version++;
+      if (o?.confirm) watchDelivery(id, e, t, targetId, report);
+      try {
+        hooks.sendLive(t);
+      } catch {
+        failDelivery(id, e, targetId, "Send failed");
+        return false;
       }
+      if (e.pending.has(targetId) && hooks.queued()) markQueued(e, targetId);
       return true;
     },
-    copy: (text, targetId) => void copyTarget(id, e, targetId, text),
+    copy: (text, targetId) => {
+      if (report) void copyWithFeedback(report, () => hooks.copy(text));
+      else void copyTarget(id, e, targetId, text);
+    },
     note: (t) => setNotice(id, t),
   };
 }
@@ -318,12 +340,11 @@ async function copyTarget(id: string, e: Entry, targetId: string, text: string) 
   requestRender(e);
 }
 
-function markDelivered(e: Entry, targetId: string) {
+function markDelivered(e: Entry, targetId: string, status: "sent" | "echoed" = "sent") {
+  e.state.delivery[targetId] = status;
   if (targetId === "send") {
     e.state.sending = false;
-    e.state.delivery.send = "sent";
   } else {
-    e.state.delivery[targetId] = "sent";
     resetFeedback(e, targetId, () => {
       delete e.state.delivery[targetId];
     });
@@ -334,11 +355,35 @@ function markDelivered(e: Entry, targetId: string) {
 
 // ---------- delivery ----------
 
+function markQueued(e: Entry, targetId: string) {
+  if (e.state.delivery[targetId] === "queued") return;
+  e.pending.get(targetId)?.report?.("pending", "Queued");
+  e.state.delivery[targetId] = "queued";
+  e.version++;
+  requestRender(e);
+}
+
+function failDelivery(id: string, e: Entry, targetId: string, message: string) {
+  const pending = e.pending.get(targetId);
+  if (!pending) return;
+  if (pending.timer) clearTimeout(pending.timer);
+  e.pending.delete(targetId);
+  e.state.delivery[targetId] = "failed";
+  if (targetId === "send") {
+    e.state.sent = false;
+    e.state.sending = false;
+  }
+  e.version++;
+  if (pending.report) pending.report("error", message);
+  else setNotice(id, "Pi did not accept the message. Fix what it says above, then send again.", "error");
+  requestRender(e);
+}
+
 /**
  * sendUserMessage has no delivery receipt. message_start confirms acceptance; until then the action stays pending.
  * Wait while Pi holds queued messages. Otherwise report the failed delivery and allow another attempt.
  */
-function watchDelivery(id: string, e: Entry, text: string, targetId: string): void {
+function watchDelivery(id: string, e: Entry, text: string, targetId: string, report?: ReportAction): void {
   const previous = e.pending.get(targetId);
   if (previous?.timer) clearTimeout(previous.timer);
   clearTimeout(e.feedbackTimers.get(targetId));
@@ -346,7 +391,8 @@ function watchDelivery(id: string, e: Entry, text: string, targetId: string): vo
   if (targetId === "send") e.state.sending = true;
   e.state.delivery[targetId] = "sending";
   e.version++;
-  const pending = { text, timer: null as ReturnType<typeof setTimeout> | null };
+  report?.("pending", "Sending");
+  const pending = { text, report, timer: null as ReturnType<typeof setTimeout> | null };
   e.pending.set(targetId, pending);
   const check = () => {
     if (e.pending.get(targetId) !== pending) return;
@@ -357,21 +403,11 @@ function watchDelivery(id: string, e: Entry, text: string, targetId: string): vo
       /* pi's context went stale: treat it as not held */
     }
     if (held) {
-      e.state.delivery[targetId] = "queued";
-      e.version++;
-      requestRender(e);
+      markQueued(e, targetId);
       pending.timer = later(check);
       return;
     }
-    e.pending.delete(targetId);
-    e.state.delivery[targetId] = "failed";
-    if (targetId === "send") {
-      e.state.sent = false;
-      e.state.sending = false;
-    }
-    e.version++;
-    setNotice(id, "Pi did not accept the message. Fix what it says above, then send again.", "error");
-    requestRender(e);
+    failDelivery(id, e, targetId, "Send unconfirmed");
   };
   pending.timer = later(check);
 }
@@ -391,6 +427,7 @@ export function confirmDelivery(text: string): boolean {
       if (pending.text.trim() !== want) continue;
       if (pending.timer) clearTimeout(pending.timer);
       e.pending.delete(targetId);
+      pending.report?.("success", "Sent");
       markDelivered(e, targetId);
       return true;
     }
@@ -516,7 +553,20 @@ async function editOther(id: string, e: Entry, t: Target): Promise<void> {
   requestRender(e);
 }
 
-function perform(id: string, e: Entry, t: Target, shift: boolean): void {
+function perform(id: string, e: Entry, t: Target, shift: boolean, report?: ReportAction): void {
+  const callback = t.change?.action ?? t.onClick;
+  if (callback !== undefined && e.app && e.width !== undefined) {
+    const ok = update(e, e.width, callback, t.change?.value);
+    if (!report) return;
+    if (!ok) return report("error", "Action failed");
+    // A counter or checkbox label describes the new state only after layout.
+    const body = layout(e, e.width);
+    const current = "targets" in body && body.targets.find((item) => item.kind === t.kind && item.id === t.id);
+    const fallback = typeof t.change?.value === "string" ? t.change.value : t.label;
+    report("active", (current && current.label) || fallback || "Visualize");
+    return;
+  }
+  report?.("active", t.label || "Visualize");
   switch (t.kind) {
     case "image":
       if (t.image && !shift) {
@@ -538,21 +588,12 @@ function perform(id: string, e: Entry, t: Target, shift: boolean): void {
         return;
       }
       break;
-    case "change":
-      if (t.change && e.app && e.width !== undefined) update(e, e.width, t.change.action, t.change.value);
-      return;
     case "error": {
       const overlay = overlayOf(e);
       if (overlay) overlay.pasteToEditor(t.error!);
       else hooks.toEditor(t.error!);
       return;
     }
-    case "button":
-      if (t.onClick !== undefined && e.app && e.width !== undefined) {
-        update(e, e.width, t.onClick);
-        return;
-      }
-      break;
     case "notes":
       setMode(id, e, !e.state.noteMode);
       return;
@@ -578,7 +619,7 @@ function perform(id: string, e: Entry, t: Target, shift: boolean): void {
       }
       break;
   }
-  if (activate(t, e.state, envFor(id, e))) e.version++;
+  if (activate(t, e.state, envFor(id, e, report))) e.version++;
 }
 
 // ---------- the component ----------
@@ -641,7 +682,7 @@ function draw(
   block: Block,
   warnings: string[],
   width: number,
-  { hovered, control }: CodeBlockBodyAppearance<Target>,
+  { hovered, activated, control, link }: CodeBlockBodyAppearance<Target>,
 ) {
   const notes = e.state.noteMode;
   // Each cell belongs to the cached layout. Paint by replacing cells in a copy of the rows.
@@ -663,7 +704,7 @@ function draw(
       for (let x = Math.max(0, t.rect.x); x < Math.min(block.w, t.rect.x + t.rect.w); x++)
         if (rows[y]?.[x]) markHovered(rows[y], x);
   };
-  paintHover(hovered);
+  paintHover(activated ?? hovered);
   if (hovered?.tip?.hint && !notes) drawBubble(rows, block.w, hovered);
 
   const footerCells = (): Cell[] => {
@@ -676,6 +717,7 @@ function draw(
     if (hovered)
       return [...textCells("▸ ", "foot.mark"), ...textCells(describe(hovered, !!overlayOf(e), notes), "foot.text")];
     if (notes) return textCells("Click an element to add a note.", "foot.text");
+    if (link) return [];
     const tips = new Set(block.targets.flatMap((x) => (x.tip ? [x.tip] : []))).size;
     if (tips)
       return [
@@ -702,16 +744,17 @@ function draw(
 
   const th = e.theme;
   const palette = (e.palette ??= themePalette(th));
-  const lines = rowsToLines(rows, palette);
+  const renderRow = rowRenderer(rows, palette, width, block.targets, notes, link);
+  const lines = rows.map((_, y) => renderRow(y));
   const imageRows = new Set<number>();
   for (const t of block.targets) {
     if (t.kind !== "image" || !t.image) continue;
     const seq = imageService.placement(t.image.key)?.sequence;
     const row = rows[t.rect.y];
     if (!seq || !row || t.rect.x < 0 || t.rect.x + t.image.cols > width) continue;
-    const left = rowsToLines([row.slice(0, t.rect.x)], palette, false)[0] ?? "";
+    const left = renderRow(t.rect.y, 0, t.rect.x, false);
     const rightX = t.rect.x + t.image.cols;
-    const right = truncateToWidth(rowsToLines([row.slice(rightX)], palette)[0] ?? "", width - rightX, "…", true);
+    const right = truncateToWidth(renderRow(t.rect.y, rightX), width - rightX, "…", true);
     // Kitty leaves the cursor at the image's origin: step over it before drawing the rest of the row.
     lines[t.rect.y] = left + seq + `\x1b[${t.image.cols}C` + right;
     imageRows.add(t.rect.y);
@@ -756,7 +799,8 @@ export class ReactWidget {
     e.frame.invalidate();
     if (!e.block?.targets.some((target) => target.kind === "image")) return;
     imageService.reset();
-    e.version++;
+    // Rebuild image placements without changing OSC 8 tokens in the restored main screen.
+    e.body = undefined;
   }
 }
 

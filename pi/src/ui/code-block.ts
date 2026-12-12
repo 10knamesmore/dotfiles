@@ -1,6 +1,7 @@
 import { copyToClipboard, type Theme } from "@earendil-works/pi-coding-agent";
 import {
   Container,
+  hyperlink,
   mixColors,
   replaceControlCharacters,
   rgbColor,
@@ -12,9 +13,19 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
-import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "./action-feedback.ts";
-import type { CodeBlockPointer } from "./code-block-pointer.ts";
-export { CodeBlockPointer } from "./code-block-pointer.ts";
+import {
+  ACTION_STYLES,
+  ACTIVATION_DURATION_MS,
+  beginAction,
+  COPIED_LABEL,
+  copyWithFeedback,
+  COPY_LABEL,
+  FEEDBACK_DURATION_MS,
+  type ReportAction,
+} from "./action-feedback.ts";
+import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.js";
+import { LinkScope } from "./terminal-links.js";
+export { CodeBlockPointer, inScrollback } from "./block-terminal.js";
 
 /** Apply Pi's Markdown margin without measuring or padding over Kitty image placements. */
 export class PaddedCodeBlock extends Container {
@@ -93,7 +104,9 @@ type CodeBlockView = OpenView | "hidden";
 
 export interface CodeBlockBodyAppearance<T extends CodeBlockTarget> {
   hovered: T | undefined;
+  activated?: T;
   control: CodeBlockControl | undefined;
+  link?: (target: T) => string | undefined;
 }
 
 interface BodyLines {
@@ -119,7 +132,10 @@ interface FrameOptions<T extends CodeBlockTarget> {
   interaction?: {
     enabled(target: T): boolean;
     clickable(target: T): boolean;
-    activate(target: T, shift: boolean): void;
+    /** A discrete action's identity within the current block. Drag-only targets have none. */
+    linkId(target: T): string | undefined;
+    busy(): boolean;
+    activate(target: T, shift: boolean, report?: ReportAction): void;
     /** Called on press and captured horizontal motion. Return true to capture this track. */
     drag?(target: T, fraction: number, pressed: T, deltaColumns: number): boolean;
     viewChanged(): void;
@@ -194,6 +210,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private copyFeedback: { view: OpenView; copied: boolean } | undefined;
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
   private copyAttempt = 0;
+  private activated?: string;
+  private activationTimer?: ReturnType<typeof setTimeout>;
   private hovered: string | null = null;
   private hoverCell?: { x: number; y: number };
   private dragTarget?: { pressed: T; startX: number; x: number };
@@ -204,6 +222,18 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   private controls: CodeBlockControl[] = [];
   private lines: string[] | undefined;
   private disposed = false;
+  private regular = false;
+  private interacted = false;
+  private links?: LinkScope;
+  private anchor?: { url: string; row: number };
+  private activeIds = new Set<string>();
+  private history?: {
+    width: number;
+    lines: string[];
+    preview: BlockPreview;
+    ids: ReadonlySet<string>;
+    text: string | undefined;
+  };
 
   constructor(private readonly options: FrameOptions<T>) {}
 
@@ -218,6 +248,8 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   }
 
   invalidate(): void {
+    // Delivery and clipboard feedback can arrive after a click has pushed the header off screen.
+    if (this.interacted) this.pinHistory();
     this.body = undefined;
     this.lines = undefined;
   }
@@ -248,14 +280,33 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
 
   render(width: number): string[] {
     if (this.disposed || width <= 0) return [];
-    if (this.width !== width) {
+    const tui = this.options.pointer.tui;
+    const regular = tui?.mode === "regular";
+    if (this.width !== width || this.regular !== regular) {
+      this.interacted = false;
+      this.activated = undefined;
+      clearTimeout(this.activationTimer);
+      // Pi restores the previous main screen, including its scrollback, after leaving fullscreen.
+      if (regular && this.history && this.history.width !== width) {
+        this.history.preview.dispose();
+        this.history = undefined;
+      }
       this.invalidate();
       this.width = width;
+      this.regular = regular;
     }
-    if (this.lines) return this.lines;
+    const history = regular ? this.history : undefined;
+    if (history && !history.preview.visible) return history.lines;
+    if (this.lines) return history?.lines ?? this.lines;
+    if (regular) this.links ??= new LinkScope(tui);
+    const ids = new Set(history?.ids);
+    this.anchor = undefined;
     try {
-      return (this.lines = this.draw(width));
+      this.lines = this.draw(width, ids);
     } catch (error) {
+      ids.clear();
+      history?.ids.forEach((id) => ids.add(id));
+      this.anchor = undefined;
       this.controls = [];
       this.bodyTargets = [];
       if (this.options.renderFailure) {
@@ -263,18 +314,112 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
         const { line, target } = this.options.renderFailure(error, codeBlockBodyWidth(width));
         this.bodyTop = 0;
         this.bodyTargets = [target];
-        return [" ".repeat(inset) + line];
+        const url = regular ? this.link(target, ids) : undefined;
+        this.lines = [" ".repeat(inset) + (url ? hyperlink(line, url) : line)];
+      } else {
+        const message = String(error instanceof Error ? error.message : error)
+          .replace(/\s+/g, " ")
+          .slice(0, 120);
+        this.lines = [
+          truncateToWidth(this.options.theme.fg("error", `! Could not draw ${this.options.title}: ${message}`), width),
+        ];
       }
-      const message = String(error instanceof Error ? error.message : error)
-        .replace(/\s+/g, " ")
-        .slice(0, 120);
-      return [
-        truncateToWidth(this.options.theme.fg("error", `! Could not draw ${this.options.title}: ${message}`), width),
-      ];
+    }
+    if (regular) {
+      this.links!.retain(ids);
+      this.activeIds = ids;
+    }
+    return history?.lines ?? this.lines;
+  }
+
+  private pinHistory(): void {
+    const { pointer, theme } = this.options;
+    const tui = pointer.tui;
+    if (this.history || !this.lines || !this.anchor || !this.width || tui?.mode !== "regular") return;
+    if (!inScrollback(tui, this.anchor.url, this.anchor.row)) return;
+    const ids = this.activeIds;
+    const preview = new BlockPreview(
+      tui,
+      theme,
+      () => this.lines ?? [],
+      () => this.links?.retain(ids),
+    );
+    this.history = {
+      width: this.width,
+      lines: this.lines,
+      preview,
+      ids,
+      text: this.view === "source" ? this.options.source() : this.copyRenderedText(),
+    };
+    // A frozen button can reopen the live block, but must never dispatch a later React callback.
+    const reopen = () => {
+      if (this.history?.preview !== preview || preview.visible || this.options.interaction?.busy()) return;
+      preview.show();
+      beginAction(tui)?.("active", "Preview");
+      this.redraw();
+    };
+    for (const id of ids) {
+      if (id.startsWith("body:")) this.links?.url(id, reopen);
     }
   }
 
-  private draw(width: number): string[] {
+  private flash(id: string): void {
+    this.activated = id;
+    clearTimeout(this.activationTimer);
+    this.activationTimer = setTimeout(() => {
+      // The action itself can push the highlighted row into scrollback.
+      this.pinHistory();
+      this.activated = undefined;
+      this.redraw();
+    }, ACTIVATION_DURATION_MS).unref();
+  }
+
+  private link(target: CodeBlockControl | T, ids: Set<string>): string | undefined {
+    const { interaction, pointer } = this.options;
+    const view = this.view;
+    const control = isControl(target);
+    const key = control ? target.id : interaction?.linkId(target);
+    if (key === undefined || (!control && (!interaction?.enabled(target) || !this.clickable(target)))) return;
+    const action = control ? `header:${view}:${key}` : `body:${key}`;
+    const id = this.history ? `preview:${action}` : action;
+    ids.add(id);
+    const url = this.links!.url(id, () => {
+      const tui = pointer.tui;
+      if (tui?.mode !== "regular" || !this.regular || this.disposed || interaction?.busy()) return;
+      if (!this.lines && !this.history?.ids.has(id)) return;
+      if (
+        !control &&
+        (!interaction?.enabled(target) || !this.clickable(target) || interaction.linkId(target) !== key)
+      ) {
+        return;
+      }
+      const report = beginAction(tui);
+      if (control && target.kind === "copy") {
+        if (this.history?.ids.has(id)) return void this.copyText(this.history.text, report);
+        if (!this.anchor || !inScrollback(tui, this.anchor.url, this.anchor.row)) {
+          this.flash(target.id);
+          this.redraw();
+        }
+        this.activate(target, false, report);
+        return;
+      }
+      this.pinHistory();
+      // The frozen header keeps its printed commands even after the live preview changes view.
+      if (control && this.history?.ids.has(id)) {
+        this.hidden = view === "hidden";
+        if (view !== "hidden") this.openView = view;
+      }
+      this.history?.preview.show(control ? 0 : this.bodyTop + target.rect.y);
+      this.flash(target.id);
+      this.activate(target, false, report);
+      this.interacted = true;
+      this.redraw();
+    });
+    if (url && !this.anchor) this.anchor = { url, row: target.rect.y };
+    return url;
+  }
+
+  private draw(width: number, ids: Set<string>): string[] {
     const { theme } = this.options;
     const available = codeBlockBodyWidth(width);
     const view = this.view;
@@ -284,7 +429,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
         : view === "source"
           ? { lines: this.sourceLines(available) }
           : this.renderedBody(available);
-    const feedback = this.copyFeedback?.view === view ? this.copyFeedback : undefined;
+    const feedback = !this.regular && this.copyFeedback?.view === view ? this.copyFeedback : undefined;
     const borderColor = mixColors(theme.colors.muted, rgbColor(0, 0, 0), 0.4, "srgb");
     const border = (text: string) => theme.style(text, { fg: borderColor });
     const inset = bodyInset(width);
@@ -319,9 +464,11 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     this.bodyTargets = body && "targets" in body ? body.targets : [];
     if (this.hoverCell) this.updateHover(this.hoverCell);
     const style = (control: CodeBlockControl, text: string) => {
-      if (control.kind === "copy" && feedback?.copied) return theme.style(text, ACTION_STYLES.success);
-      const active = control.id === this.hovered;
-      return theme.style(text, ACTION_STYLES[active ? "active" : "idle"]);
+      const active = control.id === this.hovered || control.id === this.activated;
+      const copied = control.kind === "copy" && feedback?.copied;
+      const label = theme.style(text, ACTION_STYLES[copied ? "success" : active ? "active" : "idle"]);
+      const url = this.regular ? this.link(control, ids) : undefined;
+      return url ? hyperlink(label, url) : label;
     };
     const lines = renderHeader(width, theme.fg("borderMuted", this.options.title), header, border, style);
     if (body) {
@@ -329,7 +476,9 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       if ("draw" in body) {
         drawing = body.draw({
           hovered: body.targets.find((target) => target.id === this.hovered),
+          activated: body.targets.find((target) => target.id === this.activated),
           control: this.controls.find((target) => target.id === this.hovered),
+          link: this.regular ? (target) => this.link(target, ids) : undefined,
         });
       } else {
         drawing = body;
@@ -385,11 +534,16 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
         const offset = event.x - bodyInset(this.width!) - t.rect.x;
         const fraction = Math.max(0, Math.min(1, offset / Math.max(1, t.rect.w - 1)));
         const capture = this.dragTarget;
-        return this.options.interaction?.drag?.(t, fraction, capture?.pressed ?? t, capture ? event.x - capture.startX : 0);
+        return this.options.interaction?.drag?.(
+          t,
+          fraction,
+          capture?.pressed ?? t,
+          capture ? event.x - capture.startX : 0,
+        );
       };
       if (event.type === "press" || event.type === "move") this.dragTarget = undefined;
       if (this.dragTarget && (event.type === "drag" || event.type === "release" || event.type === "click")) {
-        const captured = this.bodyTargets.find(t => t.id === this.dragTarget!.pressed.id);
+        const captured = this.bodyTargets.find((t) => t.id === this.dragTarget!.pressed.id);
         if (captured && event.x !== this.dragTarget.x && event.type !== "click") {
           this.dragTarget.x = event.x;
           drag(captured);
@@ -427,21 +581,24 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     return undefined;
   }
 
-  private activate(target: T | CodeBlockControl, shift: boolean): void {
+  private activate(target: T | CodeBlockControl, shift: boolean, report?: ReportAction): void {
     if (!isControl(target)) {
-      this.options.interaction?.activate(target, shift);
+      this.options.interaction?.activate(target, shift, report);
       return;
     }
     switch (target.kind) {
       case "copy":
-        void this.copyActiveText();
+        if (!this.hidden)
+          void this.copyText(this.openView === "source" ? this.options.source() : this.copyRenderedText(), report);
         break;
       case "fold":
         this.hidden = !this.hidden;
+        report?.("success", this.hidden ? "Block hidden" : "Block shown");
         break;
       case "source":
         this.openView = this.hidden || this.openView === "rendered" ? "source" : "rendered";
         this.hidden = false;
+        report?.("active", this.openView === "source" ? "Source" : "Rendered");
         break;
     }
     if (target.kind !== "copy") {
@@ -452,20 +609,21 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     }
   }
 
-  private async copyActiveText(): Promise<void> {
-    if (this.hidden) return;
+  private async copyText(text: string | undefined, report?: ReportAction): Promise<void> {
     const view = this.openView;
-    const text = view === "source" ? this.options.source() : this.copyRenderedText();
-    if (text === undefined) return;
+    if (text === undefined) return report?.("error", "Copy failed");
+    const copy = this.options.copy ?? copyToClipboard;
+    if (report) return copyWithFeedback(report, () => copy(text));
     const attempt = ++this.copyAttempt;
     let copied = false;
     try {
-      await (this.options.copy ?? copyToClipboard)(text);
+      await copy(text);
       copied = true;
     } catch {
       // Display the result of the latest attempt below the block.
     }
     if (this.disposed || attempt !== this.copyAttempt) return;
+    if (this.regular) return;
     clearTimeout(this.copyTimer);
     this.copyFeedback = { view, copied };
     this.copyTimer = setTimeout(() => {
@@ -479,6 +637,11 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.interacted = false;
+    this.history?.preview.dispose();
+    this.history = undefined;
+    this.links?.dispose();
+    clearTimeout(this.activationTimer);
     clearTimeout(this.copyTimer);
     this.options.pointer.leave(this.leave);
     this.invalidate();

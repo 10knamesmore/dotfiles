@@ -48,8 +48,8 @@ local function right_neighbors(view, source_id)
 end
 
 rex.action {
-  name = "pi_open_file",
-  title = "Open Pi File Link",
+  name = "open_file",
+  title = "Open File Link",
   args = { cwd = "string", path = "string", line = "integer?" },
   run = function(ctx, args)
     local view, err = rex.session.view {}

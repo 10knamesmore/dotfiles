@@ -1,0 +1,10 @@
+{
+  "name": "@dotfiles/tlink",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
