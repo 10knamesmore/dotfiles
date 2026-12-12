@@ -29,6 +29,8 @@ Table 支持列头升序／降序排序、点击单元格查看并复制完整�
 
 正文 widget 的按钮发送后续用户消息；Gallery 中的按钮只在本地回显。宽表格和图表可点击底部的 `‹` / `›` 横向移动。图片需要支持 Kitty graphics protocol 的终端。
 
+**从 DAG 打开源码。** 在 `Dag.links` 中用 [FileLink] 绑定节点 ID、文件路径和可选行号。相对路径从会话工作目录解析。主对话和侧边对话中，点击节点通过 tlink 打开源码；节点只露出一部分时，先点一次让它移入视窗。带 `detail`、`code` 或 `link` 的 Tooltip 优先打开详情。只需悬停提示时用 `hint`，保留点击跳转。
+
 点击 `[ notes ]` 进入批注模式，再点击要批注的元素；Shift+点击可选中上一级元素。再次点击 `[ notes ]` 离开批注模式。点击批注行可编辑，保存空文本可删除该条批注。主会话的批注先汇入消息框供用户审阅和发送；侧边对话的批注可直接发送为后续消息。
 
 Pi 会话保存围栏原文。使用外部入口时，`source` 显示引用文件的那一行。恢复会话会重读外部 JSX 和数据文件，交互状态重置，批注不持久化。
@@ -47,6 +49,7 @@ pnpm run typecheck
 [类型配置] 继承 workspace 的严格检查，仅关闭 `noUncheckedIndexedAccess`，以匹配导入代码的数组索引写法。
 
 [visualize skill]: skills/visualize/SKILL.md
+[FileLink]: skills/visualize/references/FileLink.md
 [组件参考页]: skills/visualize/references/
 [用法示例]: component-examples.ts
 [组件 spec]: src/lang/library.ts

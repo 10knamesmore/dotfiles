@@ -183,6 +183,21 @@ export const componentExamples = [
 />`,
   },
   {
+    components: ["FileLink"],
+    caption: "以 dotfiles 仓库为工作目录时，点击节点可打开对应的定义。",
+    jsx: `<Dag
+  nodes={[
+    <DagNode id="plan" label="PlanAction" />,
+    <DagNode id="exec" label="execute_item" />,
+  ]}
+  edges={[["plan", "exec"]]}
+  links={[
+    <FileLink target="plan" path="cli/dots/crates/dots-core/src/plan.rs" line={52} />,
+    <FileLink target="exec" path="cli/dots/crates/dots/src/exec.rs" line={195} />,
+  ]}
+/>`,
+  },
+  {
     components: ["Erd", "Entity", "Relation"],
     caption: "两个字段框各对应一个 `Entity`。「包含」连线右端的分叉表示一个项目可以有多个任务。",
     jsx: `<Erd

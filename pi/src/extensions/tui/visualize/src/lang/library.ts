@@ -269,7 +269,13 @@ export const SPECS: CompSpec[] = [
     name: "DagNode",
     helper: true,
     params: [p("id", S), p("label", S), p("status", e("done", "running", "failed", "pending", "skipped"), true), color],
-    desc: "`id` 在图内唯一，供边和 Tooltip 引用；`label` 是显示名称。需要看执行进度时可加 `status`。",
+    desc: "`id` 在图内唯一，供边、Tooltip 和 FileLink 引用；`label` 是显示名称。需要看执行进度时可加 `status`。",
+  },
+  {
+    name: "FileLink",
+    helper: true,
+    params: [p("target", S), p("path", S), p("line", "number", true)],
+    desc: "在 `Dag.links` 中用 `target` 指定节点 ID。`path` 填绝对路径或相对于会话工作目录的路径，`line` 从 1 开始，省略时只打开文件。每个节点最多一个源码位置。可搭配悬停 `hint`；带有 `detail`、`code` 或 `link` 的 Tooltip 会接管点击。",
   },
   {
     name: "Dag",
@@ -277,11 +283,12 @@ export const SPECS: CompSpec[] = [
       p("nodes", { arr: { comp: ["DagNode"] }, min: 1, max: LIMITS.dagNodes }),
       p("edges", { arr: { arr: S }, max: LIMITS.dagEdges }),
       p("edgeColors", { arr: "color", max: LIMITS.dagEdges }, true),
+      p("links", { arr: { comp: ["FileLink"] }, max: LIMITS.dagNodes }, true),
       p("direction", e("LR", "TB"), true),
       p("title", S, true),
       p("tooltips", tips, true),
     ],
-    desc: "画依赖、分支与汇合。边写成 `[起点 ID, 终点 ID]`，两端都要出现在 `nodes` 里。省略 `direction` 时自动布局，也可指定从左到右或从上到下。",
+    desc: "画依赖、分支与汇合。边写成 `[起点 ID, 终点 ID]`，两端都要出现在 `nodes` 里。省略 `direction` 时自动布局，也可指定从左到右或从上到下。用 `links` 让读者点击节点打开源码。",
   },
   {
     name: "Entity",

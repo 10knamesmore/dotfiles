@@ -177,10 +177,18 @@ interface DagNodeProps {
 }
 declare function DagNode(props: DagNodeProps): React.ReactElement;
 
+interface FileLinkProps {
+  target: string;
+  path: string;
+  line?: number;
+}
+declare function FileLink(props: FileLinkProps): React.ReactElement;
+
 interface DagProps {
   nodes: Array<React.ReactElement<DagNodeProps, typeof DagNode>>;
   edges: Array<Array<string>>;
   edgeColors?: Array<string>;
+  links?: Array<React.ReactElement<FileLinkProps, typeof FileLink>>;
   direction?: "LR" | "TB";
   title?: string;
   tooltips?: Array<React.ReactElement<TooltipProps, typeof Tooltip>>;

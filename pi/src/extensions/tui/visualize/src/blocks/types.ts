@@ -75,6 +75,7 @@ export interface Target {
   rect: Rect;
   label: string;
   tip?: Tip;
+  file?: { path: string; line?: number };
   timeline?: { click?(): void; drag?(deltaColumns: number): void };
   /** text sent to the assistant when activated */
   send?: string;

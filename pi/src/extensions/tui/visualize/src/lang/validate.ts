@@ -239,9 +239,23 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
                 `series "${s.props.category}" has ${s.props.values.length} values but there are ${pr.labels.length} labels`,
               );
         break;
+      case "FileLink":
+        if (!pr.path.trim() || /[\r\n\t]/.test(pr.path)) err("path must be a non-empty file path on one line");
+        if (pr.line != null && (!Number.isInteger(pr.line) || pr.line < 1 || pr.line > 0xffff_ffff))
+          err("line must be an integer from 1 to 4294967295");
+        break;
       case "Dag": {
         const ids: string[] = (pr.nodes ?? []).map((n: El) => n.props.id);
         for (const d of dupes(ids)) err(`duplicate node id "${d}"`);
+        const targets = (pr.links ?? []).map((link: El) => link.props.target);
+        const duplicates = new Set(dupes(targets));
+        for (const id of duplicates) (el.diagnostics ??= []).push(`Dag: use only one FileLink for node "${id}"`);
+        pr.links = pr.links?.filter(({ props: { target }, line }: El) => {
+          if (duplicates.has(target)) return false;
+          if (ids.includes(target)) return true;
+          (el.diagnostics ??= []).push(`${where(line)}FileLink target "${target}" matches no DagNode id`);
+          return false;
+        });
         for (const ed of pr.edges ?? []) {
           if (ed.length !== 2) err(`an edge must be [fromId, toId], got ${ed.length} item(s)`);
           else

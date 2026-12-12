@@ -1,6 +1,6 @@
 # DagNode
 
-`id` 在图内唯一，供边和 Tooltip 引用；`label` 是显示名称。需要看执行进度时可加 `status`。
+`id` 在图内唯一，供边、Tooltip 和 FileLink 引用；`label` 是显示名称。需要看执行进度时可加 `status`。
 
 放入：[Dag] 的 `nodes`。
 

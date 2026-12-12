@@ -137,6 +137,12 @@ export function dagBlock(
   const dy = p.title ? 1 : 0;
   for (const n of res.nodes)
     anchors.set(n.id, { rect: { ...n.rect, y: n.rect.y + dy }, targetId: `node:${path}:${n.id}` });
+  for (const link of (p.links ?? []) as El[]) {
+    const { target, path, line } = link.props;
+    const id = anchors.get(target)?.targetId;
+    const node = inner.targets.find(t => t.id === id);
+    if (node) node.file = { path, line: line ?? undefined };
+  }
   const block = panBlock(inner, width, `pan:${path}`, ctx);
   remapAnchors(anchors, inner, block);
   return { block, anchors };

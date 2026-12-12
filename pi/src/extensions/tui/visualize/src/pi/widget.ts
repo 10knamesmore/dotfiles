@@ -64,9 +64,11 @@ export function themePalette(theme: any) {
 }
 
 type WidgetDestination = { mode: "live" | "echo"; requestRender(): void } | ReplyBlockScope;
-type WidgetHost = Pick<ReplyBlockHost, "theme" | "pointer">;
+type WidgetHost = Pick<ReplyBlockHost, "theme" | "pointer"> & Partial<Pick<ReplyBlockHost, "actions">>;
 
 interface Entry {
+  cwd: string;
+  actions?: ReplyBlockHost["actions"];
   root?: El;
   app?: ReplyApp;
   width?: number;
@@ -129,6 +131,8 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
   if (existing) return existing;
   const { theme } = host;
   const e: Entry = {
+    cwd,
+    actions: host.actions,
     theme,
     palette: undefined,
     frame: new CodeBlockFrame<Target>({
@@ -632,6 +636,12 @@ const markHovered = (row: Cell[], x: number) => {
   else if (c.ch.trim()) row[x] = cell(c.ch, "hover");
 };
 
+function fileTarget(e: Entry, target: Target) {
+  // A clipped node must pan into view first. A detail panel keeps its existing click.
+  if (!e.actions || !target.file || isClickable(target, e.state)) return;
+  return { cwd: e.cwd, ...target.file };
+}
+
 function layout(e: Entry, width: number): CodeBlockBody<Target> {
   if (e.app && width !== e.width) update(e, width);
   if (!e.root)
@@ -667,6 +677,16 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
   e.key = key;
   e.body = {
     targets: block.targets,
+    actions: e.actions && block.targets.some(t => t.file)
+      ? {
+          scope: e.actions,
+          version: key,
+          resolve(target) {
+            const location = fileTarget(e, target);
+            return location && { kind: "open", location };
+          },
+        }
+      : undefined,
     copyText: () => rowsToLines(rendered.rows).join("\n"),
     draw: (appearance) => draw(e, block, warnings, width, appearance),
   };
@@ -714,8 +734,11 @@ function draw(
         ...textCells(e.notice.text, e.notice.tone === "error" ? "action.error" : "foot.text"),
       ];
     if (control) return [...textCells("▸ ", "foot.mark"), ...textCells(control.label, "foot.text")];
-    if (hovered)
-      return [...textCells("▸ ", "foot.mark"), ...textCells(describe(hovered, !!overlayOf(e), notes), "foot.text")];
+    if (hovered) {
+      const file = fileTarget(e, hovered);
+      const label = file ? `Open ${file.path}${file.line ? `:${file.line}` : ""}` : describe(hovered, !!overlayOf(e), notes);
+      return [...textCells("▸ ", "foot.mark"), ...textCells(label, "foot.text")];
+    }
     if (notes) return textCells("Click an element to add a note.", "foot.text");
     if (link) return [];
     const tips = new Set(block.targets.flatMap((x) => (x.tip ? [x.tip] : []))).size;
