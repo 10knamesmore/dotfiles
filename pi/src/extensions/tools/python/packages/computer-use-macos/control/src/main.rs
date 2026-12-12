@@ -3,18 +3,17 @@ use std::io::{self, Write};
 use std::{env, process, thread};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{ProtocolObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::runtime::ProtocolObject;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSBackingStoreType,
-    NSButton, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScreen, NSStatusWindowLevel,
-    NSTextField, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
-    NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSButton, NSColor, NSPanel, NSScreen, NSStatusWindowLevel, NSWindowAnimationBehavior,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_foundation::{
-    NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, ns_string,
-};
+use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect};
 use objc2_quartz_core::CATransaction;
+
+mod view;
 
 fn watch_worker() {
     for line in io::stdin().lines() {
@@ -41,8 +40,8 @@ enum Phase {
 }
 
 struct State {
-    target: Retained<NSString>,
-    handoff: Option<Retained<NSString>>,
+    target: String,
+    return_to: Option<String>,
     phase: Cell<Phase>,
     panels: Cell<Vec<Retained<NSPanel>>>,
 }
@@ -109,19 +108,15 @@ impl Controller {
 
     fn panel(&self, screen: NSRect) -> Retained<NSPanel> {
         let mtm = self.mtm();
-        let phase = self.ivars().phase.get();
-        let handoff = self.ivars().handoff.as_deref();
-        let status = match (phase, handoff) {
-            (_, Some(message)) => message,
-            (Phase::Asking, None) => ns_string!("允许 Pi 接管前台？"),
-            (Phase::Active, None) => ns_string!("Pi 已接管前台"),
+        let available = screen.size.width - 24.;
+        let (view, top) = match self.ivars().phase.get() {
+            Phase::Asking => (self.request(available), (screen.size.height * 0.14).round()),
+            Phase::Active => (self.active(available), 12.),
         };
-        let text_width = if handoff.is_some() { 256.0 } else { 156.0 };
-        let width = text_width + if phase == Phase::Asking { 184.0 } else { 110.0 };
-        let size = NSSize::new(width, 60.0);
+        let size = view.frame().size;
         let origin = NSPoint::new(
-            screen.origin.x + screen.size.width - width - 12.0,
-            screen.origin.y + 12.0,
+            screen.origin.x + ((screen.size.width - size.width) / 2.).round(),
+            screen.origin.y + (screen.size.height - size.height - top).max(0.),
         );
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
             NSPanel::alloc(mtm),
@@ -146,69 +141,10 @@ impl Controller {
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         panel.setHasShadow(true);
 
-        let view = NSVisualEffectView::initWithFrame(
-            NSVisualEffectView::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, size),
-        );
-        view.setMaterial(NSVisualEffectMaterial::Popover);
-        view.setState(NSVisualEffectState::Active);
-        view.setWantsLayer(true);
-        if let Some(layer) = view.layer() {
-            layer.setCornerRadius(14.0);
-            layer.setMasksToBounds(true);
-        }
-
-        let target = NSTextField::labelWithString(&self.ivars().target, mtm);
-        target.setFont(Some(&NSFont::boldSystemFontOfSize(14.0)));
-        target.setUsesSingleLineMode(true);
-        target.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-        target.setToolTip(Some(&self.ivars().target));
-        target.setFrame(NSRect::new(
-            NSPoint::new(14.0, 30.0),
-            NSSize::new(text_width, 20.0),
-        ));
-        view.addSubview(&target);
-
-        let caption = NSTextField::labelWithString(status, mtm);
-        caption.setUsesSingleLineMode(true);
-        caption.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-        caption.setToolTip(Some(status));
-        caption.setFont(Some(&NSFont::systemFontOfSize(12.0)));
-        caption.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        caption.setFrame(NSRect::new(
-            NSPoint::new(14.0, 10.0),
-            NSSize::new(text_width, 18.0),
-        ));
-        view.addSubview(&caption);
-
-        match phase {
-            Phase::Asking => {
-                view.addSubview(&self.button(ns_string!("拒绝"), sel!(deny:), width - 164.0));
-                let allow = self.button(ns_string!("允许"), sel!(allow:), width - 88.0);
-                allow.setBezelColor(Some(&NSColor::controlAccentColor()));
-                view.addSubview(&allow);
-            }
-            Phase::Active => {
-                let revoke = self.button(ns_string!("断开"), sel!(revoke:), width - 88.0);
-                revoke.setBezelColor(Some(&NSColor::systemRedColor()));
-                view.addSubview(&revoke);
-            }
-        }
         panel.setContentView(Some(&view));
         panel.orderFrontRegardless();
         panel.displayIfNeeded();
         panel
-    }
-
-    fn button(&self, title: &NSString, action: Sel, x: f64) -> Retained<NSButton> {
-        // SAFETY: All three selectors above take the sending NSButton. The controller
-        // outlives every button and remains retained throughout app.run().
-        let button = unsafe {
-            NSButton::buttonWithTitle_target_action(title, Some(self), Some(action), self.mtm())
-        };
-        button.setRefusesFirstResponder(true);
-        button.setFrame(NSRect::new(NSPoint::new(x, 14.0), NSSize::new(76.0, 32.0)));
-        button
     }
 }
 
@@ -231,15 +167,9 @@ fn main() -> Result<(), &'static str> {
             eprintln!("pi-control activation policy: {:?}", app.activationPolicy());
             return Err("could not start pi-control as an accessory");
         }
-        let target = if return_to.is_some() {
-            format!("将 {target} 移到虚拟屏")
-        } else {
-            target
-        };
         let controller = Controller::alloc(mtm).set_ivars(State {
-            target: NSString::from_str(&target),
-            handoff: return_to
-                .map(|name| NSString::from_str(&format!("短暂接管前台，然后切回 {name}"))),
+            target,
+            return_to,
             phase: Cell::new(Phase::Asking),
             panels: Cell::default(),
         });

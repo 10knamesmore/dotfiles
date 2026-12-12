@@ -9,14 +9,14 @@ publish = false
 [dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "NSApplication", "NSButton", "NSColor", "NSControl", "NSFont",
-    "NSGraphics", "NSPanel", "NSParagraphStyle", "NSResponder",
+    "std", "NSApplication", "NSButton", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor",
+    "NSGraphics", "NSImage", "NSImageView", "NSPanel", "NSParagraphStyle", "NSResponder",
     "NSRunningApplication", "NSScreen", "NSTextField", "NSView",
-    "NSVisualEffectView", "NSWindow", "objc2-core-foundation", "objc2-quartz-core",
+    "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSObject", "NSString",
 ] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = [
-    "std", "CALayer", "CATransaction", "objc2-core-foundation",
+    "std", "CAGradientLayer", "CALayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics",
 ] }
