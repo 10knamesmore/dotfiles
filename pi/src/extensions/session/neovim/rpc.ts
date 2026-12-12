@@ -37,8 +37,8 @@ export class Editor {
   static async open(instance: Instance): Promise<Editor> {
     const editor = new Editor(instance);
     try {
-      const info = await editor.request("nvim_get_chan_info", [0]);
-      editor.channel = (info as { id: number }).id;
+      const info = await editor.request<{ id: number }>("nvim_get_chan_info", [0]);
+      editor.channel = info.id;
       return editor;
     } catch (error) {
       editor.close();
@@ -64,6 +64,9 @@ export class Editor {
           this.pending.get(id)?.(error ? new Error(error[1]) : null, result);
         } else if (frame[1] === "pi_nvim_location") {
           this.onLocation?.(frame[2][0] as NeovimLocation);
+        } else if (frame[1] === "pi_nvim_reference") {
+          const [id, result] = frame[2];
+          this.pending.get(id as number)?.(null, result);
         }
       }
     } catch (error) {
@@ -75,18 +78,36 @@ export class Editor {
     }
   }
 
-  private request(method: string, args: unknown[]): Promise<unknown> {
+  private request<T>(method: string, args: unknown[], signal?: AbortSignal, deferredId?: number): Promise<T> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.closed) return Promise.reject(new Error("Neovim 已断开"));
-    const id = ++this.sequence;
+    const id = deferredId ?? ++this.sequence;
     const data = encode([0, id, method, args]);
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => this.pending.get(id)?.(new Error("Neovim 响应超时")), 1500);
+      const cancel = (reason: Error) => {
+        this.pending.get(id)?.(reason);
+        if (deferredId && !this.closed) {
+          this.socket.write(
+            encode([
+              2,
+              "nvim_exec_lua",
+              ['require("pi_bridge").cancel_reference(...)', [this.channel, this.instance.instance_id, id]],
+            ]),
+          );
+        }
+      };
+      const abort = () => cancel(signal?.reason || new DOMException("Aborted", "AbortError"));
+      const timeout = setTimeout(() => cancel(new Error("Neovim 响应超时")), 1500);
       this.pending.set(id, (error, result) => {
+        // LSP calls acknowledge registration with nil, then notify with a result (false if unavailable).
+        if (deferredId && !error && result === null) return;
         clearTimeout(timeout);
+        signal?.removeEventListener("abort", abort);
         this.pending.delete(id);
         if (error) reject(error);
-        else resolve(result);
+        else resolve(result as T);
       });
+      signal?.addEventListener("abort", abort, { once: true });
       this.socket.write(data);
     });
   }
@@ -95,6 +116,16 @@ export class Editor {
     return this.request("nvim_exec_lua", [
       `return require("pi_bridge").${method}(...)`,
       [this.channel, this.instance.instance_id, ...args],
-    ]) as Promise<T>;
+    ]);
+  }
+
+  reference<T>(operation: "list" | "preview" | "symbols" | "hover", signal: AbortSignal, arg?: unknown): Promise<T> {
+    const id = operation === "symbols" || operation === "hover" ? ++this.sequence : undefined;
+    return this.request(
+      "nvim_exec_lua",
+      ['return require("pi_bridge").reference(...)', [this.channel, this.instance.instance_id, operation, arg, id]],
+      signal,
+      id,
+    );
   }
 }

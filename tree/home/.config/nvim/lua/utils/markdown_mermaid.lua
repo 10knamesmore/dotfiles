@@ -268,9 +268,9 @@ refresh = function(buf, view)
       local width = target_width(available)
       local key = width .. ":" .. block.source
       used[key] = true
-      if available > 0 and (cursor < block.first or cursor > block.last) then
+      if available > 0 and (view.preview or cursor < block.first or cursor > block.last) then
         local result = view.requests[key]
-        if block.last >= top and block.first <= bottom then
+        if view.preview or (block.last >= top and block.first <= bottom) then
           wanted[key] = true
           if not result and vim.fn.executable("mermaid-text") == 1 then
             view.requests[key] = queue_render(buf, view, key, block.source, width)
@@ -406,6 +406,21 @@ function M.render(ctx)
   end
 end
 
+-- 离屏窗口需要测量整份切片，包括光标处和窗口外的图。返回包含完整围栏的 1-based 行区间。
+function M.preview(buf, first, last)
+  local view = get_view(buf)
+  view.preview = true
+  view.active = true
+  refresh(buf, view)
+  for _, block in ipairs(view.blocks) do
+    if first <= block.last + 1 and last >= block.first + 1 then
+      first = math.min(first, block.first + 1)
+      last = math.max(last, block.last + 1)
+    end
+  end
+  return first, last
+end
+
 function M.clear(ctx)
   local buf = ctx.buf
   local view = buffers[buf]
@@ -442,6 +457,21 @@ api.nvim_create_autocmd({ "BufWinEnter", "WinClosed" }, {
   end,
 })
 
+function M.detach(buf)
+  local view = buffers[buf]
+  if not view then
+    return
+  end
+  buffers[buf] = nil
+  clear_windows(buf, view)
+  for _, result in pairs(view.requests) do
+    local preview = result.scratch and api.nvim_buf_is_loaded(result.scratch)
+    if result.job and not result.job:is_closing() and not preview then
+      result.job:kill(15)
+    end
+  end
+end
+
 api.nvim_create_autocmd("BufUnload", {
   callback = function(event)
     if scratch_palettes[event.buf] then
@@ -449,17 +479,7 @@ api.nvim_create_autocmd("BufUnload", {
       colors.release(scratch_palettes[event.buf])
       scratch_palettes[event.buf] = nil
     end
-    local view = buffers[event.buf]
-    if view then
-      clear_windows(event.buf, view)
-    end
-    buffers[event.buf] = nil
-    for _, result in pairs(view and view.requests or {}) do
-      local preview = result.scratch and api.nvim_buf_is_loaded(result.scratch)
-      if result.job and not result.job:is_closing() and not preview then
-        result.job:kill(15)
-      end
-    end
+    M.detach(event.buf)
   end,
 })
 

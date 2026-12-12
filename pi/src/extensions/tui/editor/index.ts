@@ -22,6 +22,8 @@ import { chainInputNavigation } from "./navigation.js";
 import { createReplyMarkdown } from "./reply-markdown.js";
 import { createReplyBody, createReplyBodies } from "./reply-body.js";
 import { createFileLinkTransform } from "./file-links.js";
+import { pickReference } from "./references/picker.js";
+import { PreviewRenderer } from "../../session/neovim/renderer.js";
 
 type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
 
@@ -36,6 +38,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let installedFactory: EditorFactory | undefined;
   let removeFileLinks: (() => void) | undefined;
   let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
+  let previewRenderer: PreviewRenderer | undefined;
   const replyMarkdown = createReplyMarkdown();
   pi.registerMarkdownTransformer(replyMarkdown.transform);
 
@@ -60,6 +63,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     if (ctx.mode !== "tui") return;
     currentContext = ctx;
     ctx.ui.setWorkingVisible(false);
+    const renderer = new PreviewRenderer();
+    previewRenderer = renderer;
     let navigation: InputNavigation | undefined;
     const footerNavigation = new Map<string, InputNavigation>();
     let readMetrics: (() => EditorMetrics) | undefined;
@@ -105,9 +110,21 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         () => currentContext,
         () => readFastMode?.(),
         () => neovimLocation,
+        (openingKeys) => pickReference(pi, currentContext ?? ctx, openingKeys, renderer),
       );
       return editor;
     };
+    // Pasted and literal @ tokens can still trigger upstream completion on the next keystroke.
+    ctx.ui.addAutocompleteProvider((base) => ({
+      triggerCharacters: base.triggerCharacters,
+      applyCompletion: base.applyCompletion.bind(base),
+      shouldTriggerFileCompletion: base.shouldTriggerFileCompletion?.bind(base),
+      getSuggestions(lines, line, col, options) {
+        const prefix = lines[line]!.slice(0, col);
+        if (/@(?:"[^"]*|[^\s，。！？；：、]*)$/u.test(prefix)) return Promise.resolve(null);
+        return base.getSuggestions(lines, line, col, options);
+      },
+    }));
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx, pointer);
@@ -143,6 +160,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     currentContext = undefined;
     const links = terminalLinks;
     terminalLinks = undefined;
-    await links?.close();
+    const renderer = previewRenderer;
+    previewRenderer = undefined;
+    await Promise.all([links?.close(), renderer?.close()]);
   });
 }

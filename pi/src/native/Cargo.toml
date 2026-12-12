@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 memmap2 = "0.9"
 napi = { version = "3", default-features = false, features = ["napi6"] }
 napi-derive = "3"
+nucleo-matcher = "0.3.1"
 rustix = { version = "1", features = ["shm", "fs"] }
 uuid = { version = "1", features = ["v4"] }
 

@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { basename, isAbsolute, relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
-import { REQUEST_NEOVIM_TARGET, type NeovimTarget } from "./api.js";
+import { REQUEST_NEOVIM_PAIRING, type Pairing } from "./api.js";
 import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
 import { chooseInstance } from "./picker.js";
 import type { Editor, NeovimLocation } from "./rpc.js";
@@ -47,7 +47,7 @@ function indicator(cwd: string, { path, line, modified, selection }: NeovimLocat
 function session(pi: ExtensionAPI, ctx: ExtensionContext) {
   const block = ctx.mode === "tui" ? process.env.REX_BLOCK : undefined;
   const sessionId = ctx.sessionManager.getSessionId();
-  let active: { editor: Editor; target: NeovimTarget } | undefined;
+  let active: Pairing | undefined;
   let watcher: FSWatcher | undefined;
   let stopLayout: (() => void) | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -148,7 +148,7 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
       schedule();
     },
     select: () => enqueue(false),
-    target: () => active?.target ?? null,
+    pairing: () => (closed || active?.editor.closed ? undefined : active),
     update(context: ExtensionContext) {
       if (!active) return;
       const { name, model } = metadata(pi, context);
@@ -170,9 +170,9 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
 
 export default function registerNeovim(pi: ExtensionAPI): void {
   let current: ReturnType<typeof session> | undefined;
-  pi.events.on(REQUEST_NEOVIM_TARGET, (reply) => {
-    const target = current?.target();
-    if (target && typeof reply === "function") reply(target);
+  pi.events.on(REQUEST_NEOVIM_PAIRING, (reply) => {
+    const pairing = current?.pairing();
+    if (pairing && typeof reply === "function") reply(pairing);
   });
   pi.on("session_start", async (_, ctx) => {
     if (!ctx.hasUI) return;

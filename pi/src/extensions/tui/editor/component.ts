@@ -3,6 +3,7 @@ import { actionLabel } from "@dotfiles/pi-ui/action-feedback";
 import { CustomEditor, type ExtensionContext, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import {
   CURSOR_MARKER,
+  decodePrintableKey,
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
@@ -40,6 +41,7 @@ export class PromptEditor extends CustomEditor {
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
     private readonly neovimLocation: () => NeovimIndicator | undefined,
+    private readonly pickReference: (openingKeys: string[]) => Promise<string | undefined>,
   ) {
     super(tui, theme, keybindings);
     this.inputKeybindings = keybindings;
@@ -47,9 +49,36 @@ export class PromptEditor extends CustomEditor {
 
   private readonly inputKeybindings: KeybindingsManager;
   private readonly activityLabel = createActivityLabel();
+  private openingKeys?: string[];
 
   override handleInput(data: string): void {
+    // Pi mounts custom overlays on a microtask. The same terminal read can contain "@query" or "@ Enter".
+    if (this.openingKeys) {
+      this.openingKeys.push(data);
+      return;
+    }
     const navigation = this.navigation();
+    if ((data === "@" || decodePrintableKey(data) === "@") && !this["isInPaste"] && !this["jumpMode"]) {
+      const { line, col } = this.getCursor();
+      const prefix = this.getLines()[line]!.slice(0, col);
+      if (!/[a-zA-Z0-9_+.@-]$/.test(prefix)) {
+        navigation?.clearSelection();
+        this["cancelAutocomplete"]();
+        const openingKeys: string[] = [];
+        this.openingKeys = openingKeys;
+        void this.pickReference(openingKeys)
+          .then((text) => {
+            if (text) this.insertTextAtCursor(text);
+            if (text === "@") for (const key of openingKeys) this.handleInput(key);
+            this.tui.requestRender();
+          })
+          .catch((error: Error) => this.context()?.ui.notify(error.message, "error"));
+        queueMicrotask(() => {
+          this.openingKeys = undefined;
+        });
+        return;
+      }
+    }
     if (!navigation || this.isShowingAutocomplete()) {
       super.handleInput(data);
       return;

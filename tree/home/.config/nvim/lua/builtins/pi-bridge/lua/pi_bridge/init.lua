@@ -93,6 +93,9 @@ local function unpair(reason)
     return
   end
   pairing = nil
+  for _, cancel in pairs(previous.references) do
+    cancel()
+  end
   release_agent(true)
   publish(nil)
   M.log("unpaired", { channel = previous.channel, reason = reason })
@@ -237,11 +240,40 @@ function M.pair(channel, instance_id, identity, automatic)
     M.fail("automatic_pairing_declined")
   end
   publish(identity.rex_block)
-  pairing = { channel = channel, identity = identity, connected_at = os.time(), location = current_location() }
+  pairing = {
+    channel = channel,
+    identity = identity,
+    connected_at = os.time(),
+    location = current_location(),
+    references = {},
+  }
   origin, declined = nil, nil
   watch_channels()
   changed()
   return pairing.location
+end
+
+function M.reference(channel, instance_id, operation, arg, id)
+  verify(instance_id)
+  if not pairing or pairing.channel ~= channel then
+    M.fail("pairing_mismatch")
+  end
+  local references = require("pi_bridge.references")
+  if operation == "list" then
+    return references.list(current_location())
+  elseif operation == "preview" then
+    return references.preview(arg)
+  end
+  references.request(pairing, id, operation, arg)
+end
+
+function M.cancel_reference(channel, instance_id, id)
+  if record and record.instance_id == instance_id and pairing and pairing.channel == channel then
+    local cancel = pairing.references[id]
+    if cancel then
+      cancel()
+    end
+  end
 end
 
 function M.update(channel, instance_id, name, model)
