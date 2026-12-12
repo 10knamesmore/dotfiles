@@ -1,5 +1,6 @@
 import { loadNative } from "@dotfiles/pi-native";
 import { openBottomPanel, type BottomPanel } from "@dotfiles/pi-ui/bottom-panel";
+import { inspectorAction } from "@dotfiles/pi-ui/inspector/controls";
 import { palette as c } from "@dotfiles/pi-ui/palette";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -73,9 +74,17 @@ interface Browser {
   jump(block: string, signal: AbortSignal): Promise<void>;
 }
 
+interface FilterSnapshot {
+  query: string;
+  key?: string;
+  rows?: Row[];
+  preview?: PreviewPane;
+}
+
 export class Picker implements BottomPanel {
   private readonly life = new AbortController();
   private readonly input: Input;
+  private editing?: FilterSnapshot;
   private readonly providers: Provider[];
   private sessionRows?: Row[];
   private scope?: { item: PiCandidate; query: string; type?: string; tab: Tab; rows?: Row[] };
@@ -151,6 +160,39 @@ export class Picker implements BottomPanel {
     if (this.menu) this.menu.input.focused = value;
   }
 
+  private beginFilter() {
+    this.pendingKeys = [];
+    this.message = undefined;
+    const query = this.input.getValue();
+    this.editing = {
+      query,
+      key: this.rows[this.cursor]?.key,
+      rows: this.lookup ? undefined : this.sessionRows,
+      preview: this.previewRequest ? undefined : this.preview,
+    };
+    this.input.setValue(query);
+  }
+
+  private finishFilter(accept: boolean) {
+    const previous = this.editing!;
+    this.editing = undefined;
+    if (accept) return;
+    this.input.setValue(previous.query);
+    this.resetSearch(previous.key, previous.rows);
+    if (previous.rows && previous.key && previous.preview) {
+      this.previewRequest?.abort();
+      clearTimeout(this.previewTimer);
+      this.previewRequest = undefined;
+      this.preview = previous.preview;
+    }
+  }
+
+  private editQuery(data: string) {
+    const old = this.input.getValue();
+    this.input.handleInput(this.tab === "pi" && matchesKey(data, "alt+space") ? " " : data);
+    if (old !== this.input.getValue()) this.resetSearch();
+  }
+
   private resetSearch(focus?: string, savedRows?: Row[]) {
     this.pendingKeys = [];
     this.moved = !!focus;
@@ -167,7 +209,7 @@ export class Picker implements BottomPanel {
     if (this.tab === "pi") {
       const request = (this.lookup = new AbortController());
       const session = this.scope?.item.hit.session;
-      if (query || this.type || session) this.sessionRows = [];
+      if (this.browser || query || this.type || session) this.sessionRows = [];
       this.lookupTimer = setTimeout(
         async () => {
           try {
@@ -231,6 +273,7 @@ export class Picker implements BottomPanel {
     if (this.previewItem === item) return this.redraw();
     this.previewItem = item;
     this.previewRequest?.abort();
+    this.previewRequest = undefined;
     clearTimeout(this.previewTimer);
     this.preview = new PreviewPane({ text: item ? "读取中…" : "" });
     this.redraw();
@@ -244,7 +287,9 @@ export class Picker implements BottomPanel {
       } catch (error) {
         if (!signal.aborted) this.preview = new PreviewPane({ text: errorText(error) });
       }
-      if (!signal.aborted) this.redraw();
+      if (signal.aborted) return;
+      this.previewRequest = undefined;
+      this.redraw();
     }, 55);
   }
 
@@ -330,6 +375,13 @@ export class Picker implements BottomPanel {
     }
   }
 
+  private select(index: number) {
+    this.cursor = Math.max(0, Math.min(index, this.rows.length - 1));
+    this.moved = true;
+    this.message = undefined;
+    this.showPreview();
+  }
+
   private move(delta: number) {
     const move = (i: number, size: number) => {
       if (size < 2) return 0;
@@ -339,46 +391,57 @@ export class Picker implements BottomPanel {
     };
     if (this.menu) {
       this.menu.cursor = move(this.menu.cursor, this.menu.rows().length);
+    } else if (this.browser) {
+      this.select(this.cursor + delta);
     } else {
-      this.cursor = move(this.cursor, this.rows.length);
-      this.moved = true;
-      this.message = undefined;
-      this.showPreview();
+      this.select(move(this.cursor, this.rows.length));
     }
   }
 
   handleInput(data: string) {
     if (this.life.signal.aborted) return;
+    const escape = matchesKey(data, "escape") || matchesKey(data, "ctrl+c");
+    if (this.committing) {
+      if (escape) this.done();
+      return;
+    }
+    if (this.editing) {
+      if (escape) this.finishFilter(false);
+      else if (matchesKey(data, "enter")) this.finishFilter(true);
+      else this.editQuery(data);
+      return;
+    }
     if (matchesKey(data, "ctrl+h")) data = "\x1b[D";
     else if (matchesKey(data, "ctrl+l")) data = "\x1b[C";
-    const escape = matchesKey(data, "escape") || matchesKey(data, "ctrl+c");
+    const action = this.browser && !this.menu ? inspectorAction(data) : undefined;
     const next = matchesKey(data, "down") || matchesKey(data, "tab") || matchesKey(data, "ctrl+j");
     const previous = matchesKey(data, "up") || matchesKey(data, "shift+tab") || matchesKey(data, "ctrl+k");
     // Legacy terminals send LF for Ctrl+J, which pi-tui also accepts as Enter.
     const enter = !next && matchesKey(data, "enter");
     const item = this.rows[this.cursor]?.item;
+    const open = (this.browser && enter) || action?.type === "open" || matchesKey(data, "ctrl+o");
+    const step = action?.type === "move" ? action.rows : next ? 1 : previous ? -1 : 0;
+    const edge = action?.type === "first" || action?.type === "last";
     if (
       !this.menu &&
       !this.rows.length &&
       (this.loading.size || this.lookup) &&
       ((enter && !this.selected.size) ||
-        next ||
-        previous ||
+        step ||
+        edge ||
+        action?.type === "page" ||
         (!this.browser && matchesKey(data, "space")) ||
-        (this.tab === "pi" && (matchesKey(data, "ctrl+o") || (!this.browser && matchesKey(data, "ctrl+y")))))
+        (this.tab === "pi" && (open || (!this.browser && matchesKey(data, "ctrl+y")))))
     ) {
       this.pendingKeys.push(data);
       return;
     }
-    if (this.committing) {
-      if (escape) this.done();
-      return;
-    }
     if (matchesKey(data, "ctrl+t")) {
+      this.pendingKeys = [];
       this.menu = this.menu ? undefined : new TypeMenu(this.tab, this.providers, !!this.scope);
       if (this.menu) this.menu.input.focused = this.focused;
-    } else if (next) this.move(1);
-    else if (previous) this.move(-1);
+    } else if (edge) this.select(action.type === "last" ? this.rows.length - 1 : 0);
+    else if (step) this.move(step);
     else if (this.menu) {
       if (escape) this.menu = undefined;
       else if (enter) {
@@ -392,8 +455,11 @@ export class Picker implements BottomPanel {
         this.menu.input.handleInput(data);
         this.menu.cursor = 0;
       }
-    } else if (escape && this.scope) this.leaveSession();
-    else if (escape) this.done();
+    } else if (action?.type === "close") this.done();
+    else if (escape || action?.type === "back") {
+      if (this.scope) this.leaveSession();
+      else this.done();
+    } else if (this.browser && (action?.type === "filter" || matchesKey(data, "i"))) this.beginFilter();
     else if (this.browser && (matchesKey(data, "ctrl+s") || matchesKey(data, "ctrl+g"))) {
       void this.contact(matchesKey(data, "ctrl+g"));
     } else if (matchesKey(data, "ctrl+r") && this.tab === "pi") {
@@ -403,7 +469,7 @@ export class Picker implements BottomPanel {
       this.batches.delete("pi");
       void this.load(this.sessions);
       this.resetSearch();
-    } else if ((this.browser && enter) || matchesKey(data, "ctrl+o")) {
+    } else if (open) {
       if (isPi(item)) this.openSession(item);
     } else if (!this.browser && matchesKey(data, "ctrl+y") && this.targets().some(isPi)) {
       void this.commit(true);
@@ -439,17 +505,17 @@ export class Picker implements BottomPanel {
       this.tab = sources[(sources.indexOf(this.tab) + sources.length + step) % sources.length]!;
       this.type = undefined;
       this.resetSearch();
-    } else {
-      const old = this.input.getValue();
-      this.input.handleInput(this.tab === "pi" && matchesKey(data, "alt+space") ? " " : data);
-      if (old !== this.input.getValue()) this.resetSearch();
-    }
+    } else if (!this.browser) this.editQuery(data);
   }
 
   private hint(item?: Candidate) {
     if (this.committing) return this.browser ? "处理中…" : "正在插入…";
+    if (this.editing) return "Enter 确认搜索 · Esc 取消";
+    if (this.browser) {
+      const back = this.scope ? "h/Esc 返回 · q 关闭" : "h/Esc/q 关闭";
+      return `Enter/l 上下文 · ${back} · ^S 私信 · ^G Rex · ^R 刷新 · ^D/U/F/B 预览`;
+    }
     const back = this.scope ? "Esc 返回" : "Esc 关闭";
-    if (this.browser) return `Enter 上下文 · ^S 私信 · ^G Rex · ^R 刷新 · ${back} · ^D/U/F/B 预览`;
     if (this.tab === "pi" || isPi(item)) {
       const action = this.selected.size ? "插入" : isPi(item) && item.hit.message ? "引用原文" : "插入 ID";
       return `Enter ${action} · ^O 上下文 · ^Y 仅 ID · Space 多选 · ${back} · ^D/U/F/B 预览`;
@@ -478,8 +544,14 @@ export class Picker implements BottomPanel {
       : capped
         ? ` · ${this.sessions.limits}`
         : "";
-    const heading = `${tabs}  ${c.sky(`^T ${filter}`)}  ${this.rows.length}${pending ? "…" : ""}${context}`;
-    const lines = [fit(heading, width), ...(this.menu?.input ?? this.input).render(width)];
+    const position = this.browser ? `${this.rows.length ? this.cursor + 1 : 0}/` : "";
+    const heading = `${tabs}  ${c.sky(`^T ${filter}`)}  ${position}${this.rows.length}${pending ? "…" : ""}${context}`;
+    const lines = [fit(heading, width)];
+    if (this.browser && !this.editing && !this.menu) {
+      const query = clean(this.input.getValue());
+      const search = query ? `/ ${query}` : "/ 搜索";
+      lines.push(fit(`${c.green("NORMAL")}  ${search}  ${c.overlay2("j/k 移动 · J/K 跳 7 项 · g/G 首尾")}`, width));
+    } else lines.push(...(this.menu?.input ?? this.input).render(width));
     if (this.menu) {
       const { cursor } = this.menu;
       const types = this.menu.rows();
