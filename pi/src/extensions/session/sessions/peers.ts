@@ -66,13 +66,7 @@ export async function listPeers(signal?: AbortSignal): Promise<Peer[]> {
 export const messageLimit = 16_384;
 
 /** Resolve the stable session ID again on every send, including sends from an old picker row. */
-export async function sendToPeer(
-  from: Pick<Peer, "sessionId" | "cwd">,
-  to: string,
-  message: string,
-  steer: boolean,
-  trigger: boolean,
-): Promise<void> {
+export async function sendToPeer(from: Pick<Peer, "sessionId" | "cwd">, to: string, message: string): Promise<void> {
   if (!message.trim() || message.length > messageLimit) throw new Error(`消息不能为空或超过 ${messageLimit} 字符`);
   if (to === from.sessionId) throw new Error("请选择另一个 Pi 会话");
   const records = await registrations();
@@ -85,5 +79,5 @@ export async function sendToPeer(
   }
   if (!targets.length) throw new Error(`找不到在线 Pi 会话：${to}，请用 session_list 核对完整 ID`);
   if (targets.length > 1) throw new Error(`会话 ${to} 在多个实例中打开，未发送。请先关闭多余实例。`);
-  await request(targets[0]!, { op: "send", sender: sender.instanceId, message, steer, trigger });
+  await request(targets[0]!, { op: "send", sender: sender.instanceId, message });
 }

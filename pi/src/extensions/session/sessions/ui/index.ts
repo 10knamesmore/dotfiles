@@ -1,7 +1,7 @@
 import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
 import { getSelectListTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Editor, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
+import { Editor, truncateToWidth } from "@earendil-works/pi-tui";
 import { Picker } from "../../../tui/editor/references/picker.js";
 import { run } from "../../../tui/editor/references/process.js";
 import { sendToPeer, type Peer } from "../peers.js";
@@ -14,14 +14,12 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
       borderColor: (text) => theme.fg("borderMuted", text),
       selectList: getSelectListTheme(),
     });
-    let steer = false;
-    let trigger = false;
     let sending = false;
     let error = "";
     async function send() {
       sending = true;
       try {
-        await sendToPeer(from, peer.sessionId, editor.getExpandedText(), steer, trigger);
+        await sendToPeer(from, peer.sessionId, editor.getExpandedText());
         done(true);
       } catch (reason) {
         error = clean(reason instanceof Error ? reason.message : String(reason));
@@ -40,18 +38,14 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
         if (sending) return;
         error = "";
         if (keys.matches(data, "tui.select.cancel")) done(false);
-        else if (matchesKey(data, "ctrl+s")) steer = !steer;
-        else if (matchesKey(data, "ctrl+t")) trigger = !trigger;
         else if (keys.matches(data, "tui.input.submit")) void send();
         else editor.handleInput(data);
       },
       render(width) {
-        const busy = steer ? "工具执行完后送达" : trigger ? "当前工作结束后跟进" : "等下次运行";
         const target = [peer.sessionId, peer.name, peer.cwd].filter(Boolean).join(" · ");
         return [
           theme.fg("accent", `私信 → ${clean(target)}`),
-          `Ctrl+S steer [${steer ? "开" : "关"}]   Ctrl+T trigger [${trigger ? "开" : "关"}]`,
-          theme.fg("muted", `忙时：${busy} · 空闲时：${trigger ? "立即启动" : "不启动"}`),
+          theme.fg("muted", "对方空闲时立即唤醒，忙时在当前回复和工具调用结束后送达。"),
           ...editor.render(width),
           error
             ? theme.fg("error", error)

@@ -44,7 +44,7 @@ export default function sessions(pi: ExtensionAPI): void {
         case "entries":
           return { header: sm.getHeader(), entries: sm.getEntries() };
         case "send":
-          return receiveMessage(pi, ctx, request, () => close !== undefined);
+          return receiveMessage(pi, request, () => close !== undefined);
         default:
           throw new Error("未知 Pi 会话请求");
       }

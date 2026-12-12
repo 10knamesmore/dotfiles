@@ -24,8 +24,6 @@ export interface IncomingMessage {
   op: "send";
   sender: string;
   message: string;
-  steer: boolean;
-  trigger: boolean;
 }
 
 type Request = { op: "info" | "runtime" | "context" | "entries" } | IncomingMessage;

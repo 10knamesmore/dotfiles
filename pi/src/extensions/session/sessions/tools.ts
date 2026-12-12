@@ -1,4 +1,4 @@
-import { truncateHead, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { truncateHead, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Box, Text, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { Type } from "typebox";
@@ -57,11 +57,11 @@ export function registerSessionTools(pi: ExtensionAPI): void {
     name: "session_send",
     label: "Message Pi session",
     description:
-      "Send plain text to one online Pi session. Returns when the receiving extension accepts it. No offline delivery or automatic retry.",
+      "Send plain text to one online Pi session. Wakes an idle peer or steers an active run after the current response and tool calls. Returns when the receiving extension accepts the message. No offline delivery or automatic retry.",
     promptSnippet: "Contact another online Pi by its full session ID",
     promptGuidelines: [
       "Use session_send for questions, replies and handoffs. Include relevant evidence and remaining work. Ask for a reply if you need confirmation; acceptance does not imply the agent read or acted on the message.",
-      "Choose steer for information needed during active work and trigger when a response should start even if idle. Reply only when useful.",
+      "Every message wakes an idle peer. Reply only when useful.",
     ],
     parameters: Type.Object(
       {
@@ -71,27 +71,17 @@ export function registerSessionTools(pi: ExtensionAPI): void {
           maxLength: messageLimit,
           description: "Plain text; sender identity is attached automatically.",
         }),
-        steer: Type.Optional(
-          Type.Boolean({ description: "During work, insert after the current tool batch. Default false." }),
-        ),
-        trigger: Type.Optional(
-          Type.Boolean({
-            description:
-              "Start a run if idle. When busy without steer, follow up after current work. With both false, wait for a new run.",
-          }),
-        ),
       },
       { additionalProperties: false },
     ),
-    async execute(_callId, { to, message, steer = false, trigger = false }, signal, _update, ctx) {
+    async execute(_callId, { to, message }, signal, _update, ctx) {
       signal?.throwIfAborted();
-      await sendToPeer({ sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd }, to, message, steer, trigger);
+      await sendToPeer({ sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd }, to, message);
       return { content: [{ type: "text", text: `Accepted by Pi session ${to}.` }], details: undefined };
     },
     renderCall(args, theme) {
-      const modes = [args.steer && "steer", args.trigger && "trigger"].filter(Boolean).join(" + ") || "next turn";
       return new Text(
-        `${theme.fg("accent", "Pi →")} ${sanitizeFooterText(args.to ?? "")} · ${modes}\n${plainText(args.message ?? "")}`,
+        `${theme.fg("accent", "Pi →")} ${sanitizeFooterText(args.to ?? "")}\n${plainText(args.message ?? "")}`,
         0,
         0,
       );
@@ -110,19 +100,12 @@ export function registerMessageView(pi: ExtensionAPI): void {
   });
 }
 
-export async function receiveMessage(
-  pi: ExtensionAPI,
-  ctx: ExtensionContext,
-  input: IncomingMessage,
-  active: () => boolean,
-): Promise<void> {
-  const { message, steer, trigger } = input;
+export async function receiveMessage(pi: ExtensionAPI, input: IncomingMessage, active: () => boolean): Promise<void> {
+  const { message } = input;
   if (
     typeof message !== "string" ||
     !message.trim() ||
     message.length > messageLimit ||
-    typeof steer !== "boolean" ||
-    typeof trigger !== "boolean" ||
     typeof input.sender !== "string"
   ) {
     throw new Error("无效的会话消息");
@@ -138,15 +121,5 @@ export async function receiveMessage(
     details: { sessionId, cwd, instanceId },
     display: true,
   };
-  if (steer) {
-    // Explicit false bypasses the steering queue. Omission steers without waking an idle peer.
-    pi.sendMessage(mail, { deliverAs: "steer", triggerTurn: trigger || undefined });
-  } else if (trigger) {
-    pi.sendMessage(mail, { deliverAs: "followUp", triggerTurn: true });
-  } else if (ctx.isIdle()) {
-    pi.sendMessage(mail, { triggerTurn: false });
-  } else {
-    pi.sendMessage(mail, { deliverAs: "nextTurn" });
-    ctx.ui.notify(`${origin} 的消息将在下一轮显示`, "info");
-  }
+  pi.sendMessage(mail, { deliverAs: "steer", triggerTurn: true });
 }
