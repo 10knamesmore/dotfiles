@@ -1,3 +1,5 @@
+import type { TextStyle } from "@earendil-works/pi-tui";
+
 export type Source = "neovim" | "git" | "rex" | "pi";
 
 export interface Preview {
@@ -28,16 +30,31 @@ export interface Candidate {
   id: string;
   name: string;
   detail: string;
+  /** Searchable status, independent of the formatted summary. */
+  status?: string;
   fields?: string[];
   columns?: string[];
   preview(signal: AbortSignal): Promise<Preview | RenderedPreview>;
   insert(signal: AbortSignal): string | Promise<string>;
 }
 
+export type CellHighlight = Pick<TextStyle, "fg" | "bg">;
+
+export interface RowHighlight {
+  /** Falls back to the type column, then to the name foreground when both columns are hidden. */
+  source?: CellHighlight;
+  type?: CellHighlight;
+  name?: CellHighlight;
+  detail?: CellHighlight;
+  /** Indexed like Candidate.columns, regardless of which columns fit. */
+  columns?: readonly (CellHighlight | undefined)[];
+}
+
 export interface Provider {
   source: Source;
   types: readonly string[];
   headers: string[];
+  highlight?: RowHighlight | ((item: Candidate) => RowHighlight);
   load(signal: AbortSignal): Promise<Candidate[]>;
   /** Extra candidates whose discovery depends on the query, e.g. workspace symbols. */
   search?(query: string, signal: AbortSignal): Promise<Candidate[]>;

@@ -29,7 +29,14 @@ export class Candidates {
 
   constructor(private readonly items: Candidate[]) {
     for (const item of items) {
-      const values = new Set([item.name, item.type, item.detail, ...(item.columns ?? []), ...(item.fields ?? [])]);
+      const values = new Set([
+        item.name,
+        item.type,
+        item.detail,
+        ...(item.columns ?? []),
+        item.status,
+        ...(item.fields ?? []),
+      ]);
       for (const text of values) if (text) this.fields.push({ item, text });
     }
     const { FuzzyMatcher } = loadNative();

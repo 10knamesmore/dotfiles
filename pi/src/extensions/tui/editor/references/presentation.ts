@@ -7,11 +7,12 @@ import {
   visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { palette as c } from "@dotfiles/pi-ui/palette";
+import { palette as c, paletteColors } from "@dotfiles/pi-ui/palette";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
+import { activeRow, paint } from "./highlight.js";
 import { plainText } from "./process.js";
-import { labels, type Row } from "./search.js";
-import type { Preview, RenderedPreview } from "./types.js";
+import { labels, type Row, type Tab } from "./search.js";
+import type { CellHighlight, Preview, Provider, RenderedPreview } from "./types.js";
 
 const graphemes = new Intl.Segmenter();
 const bar = c.overlay2(" │ ");
@@ -29,7 +30,7 @@ export function marked(text: string, positions: number[], width: number): string
   for (const { segment } of graphemes.segment(text)) {
     if (offset++ === positions[next]) {
       if (next++ === 0) first = visibleWidth(out);
-      out += c.green(segment);
+      out += c.green(`\x1b[1;4m${segment}`);
     } else out += segment;
   }
   if (first > width / 2 && visibleWidth(text) > width) {
@@ -39,7 +40,13 @@ export function marked(text: string, positions: number[], width: number): string
   return out;
 }
 
-export function table(width: number, headers: string[] | undefined, filtered: boolean, searching: boolean) {
+interface Cell {
+  text: string;
+  highlight?: CellHighlight;
+}
+
+export function table(width: number, providers: Provider[], tab: Tab, filtered: boolean, searching: boolean) {
+  const headers = providers.find((p) => p.source === tab)?.headers;
   const source = !headers && width >= (filtered ? 42 : 52);
   const type = !filtered && width >= 29;
   const fixed = [4, ...(source ? [6] : []), ...(type ? [10] : [])];
@@ -48,32 +55,63 @@ export function table(width: number, headers: string[] | undefined, filtered: bo
   if (searching && extra.length) extra[extra.length - 1] = "命中 / 详情";
   const colWidth = Math.floor(space / (extra.length + 1));
   const widths = [...fixed, space - colWidth * extra.length, ...extra.map(() => colWidth - 3)];
-  function line(values: string[], hit?: Row["match"]) {
+  function line(cells: Cell[], active = false, hit?: Row["match"]) {
     return widths
       .map((w, i) => {
-        const raw = values[i] ?? "";
+        const { text: raw, highlight } = cells[i]!;
         const text = i === 0 ? raw : stripTerminalSequences(raw).replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
-        return fit(hit?.field === raw ? marked(text, hit.positions, w) : text, w);
+        const value = fit(hit?.field === raw ? marked(text, hit.positions, w) : text, w);
+        return highlight ? paint(value, active ? { fg: highlight.fg } : highlight) : value;
       })
       .join(bar);
   }
+  const titles = ["   #", ...(source ? ["来源"] : []), ...(type ? ["类型"] : []), "对象", ...extra];
   return {
-    header: c.overlay2(line(["   #", ...(source ? ["来源"] : []), ...(type ? ["类型"] : []), "对象", ...extra])),
+    header: paint(line(titles.map((text) => ({ text }))), { fg: paletteColors.overlay2 }),
     row({ item, match }: Row, active: boolean, order: number) {
+      const provider = providers.find((p) => p.source === item.provider);
+      const colors = typeof provider?.highlight === "function" ? provider.highlight(item) : provider?.highlight;
       const marker = `${active ? "→" : " "}${order ? String(order).padStart(3) : ""}`;
-      const values = [
-        marker,
-        ...(source ? [labels[item.provider]] : []),
-        ...(type ? [item.type] : []),
-        item.name,
-        ...(headers ? (item.columns ?? []) : [item.detail]),
-      ];
-      // History paths and hidden columns should still explain why this row matched.
-      if (match && extra.length && !values.slice(1, widths.length).includes(match.field)) {
-        values[widths.length - 1] = match.field;
+      const cells: Cell[] = [{ text: marker }];
+      if (source) cells.push({ text: labels[item.provider], highlight: colors?.source });
+      if (type) {
+        const highlight = source ? colors?.type : { ...colors?.source, ...colors?.type };
+        cells.push({ text: item.type, highlight });
       }
-      const text = line(values, match);
-      return active ? `\x1b[48;2;49;50;68m${text.replaceAll("\x1b[0m", "\x1b[0;48;2;49;50;68m")}\x1b[0m` : text;
+      const name: Cell = { text: item.name, highlight: colors?.name };
+      cells.push(name);
+      const summaryIndex = cells.length;
+      for (let i = 0; i < extra.length; i++) {
+        cells.push(
+          headers
+            ? { text: item.columns?.[i] ?? "", highlight: colors?.columns?.[i] }
+            : { text: item.detail, highlight: colors?.detail },
+        );
+      }
+      const summary = cells[summaryIndex];
+      let hit = match;
+      // A status can also match the longer All detail. Mark it in place instead of repeating the summary.
+      if (match && summary && !cells.some((cell, i) => i > 0 && cell.text === match.field)) {
+        const status = item.status;
+        if (
+          status &&
+          match.field.startsWith(status) &&
+          summary.text.startsWith(status) &&
+          (match.positions.at(-1) ?? 0) < [...graphemes.segment(status)].length
+        ) {
+          hit = { ...match, field: summary.text };
+        } else {
+          cells[cells.length - 1] = { text: match.field };
+        }
+      }
+      // Preserve the status cue when a narrow layout or a search hit displaces the summary.
+      if (item.status && (!summary || cells[summaryIndex] !== summary)) {
+        name.highlight = { fg: colors?.detail?.fg, ...colors?.name };
+      } else if (!source && !type) {
+        name.highlight = { fg: colors?.type?.fg ?? colors?.source?.fg, ...colors?.name };
+      }
+      const text = line(cells, active, hit);
+      return active ? paint(text, activeRow) : text;
     },
   };
 }

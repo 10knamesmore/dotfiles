@@ -2,11 +2,13 @@ import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
+import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { tint } from "../../../tui/editor/references/highlight.js";
 import { plainText } from "../../../tui/editor/references/process.js";
 import type { Row } from "../../../tui/editor/references/search.js";
-import type { Candidate, Preview, Provider } from "../../../tui/editor/references/types.js";
+import type { Candidate, Preview, Provider, RowHighlight } from "../../../tui/editor/references/types.js";
 import { listPeers, type Peer } from "../peers.js";
 import {
   parseLine,
@@ -44,6 +46,22 @@ function state({ peer }: Session) {
   return [peer.pid === process.pid ? "当前" : "在线", status, questions.total ? `待答 ${questions.total}` : ""]
     .filter(Boolean)
     .join(" · ");
+}
+
+const piSource = tint(colors.green);
+const muted = { fg: colors.overlay2 };
+const messageTypes = {
+  user: { fg: colors.sky },
+  assistant: { fg: colors.lavender },
+  tool: { fg: colors.peach },
+  custom: { fg: colors.mauve },
+  summary: { fg: colors.yellow },
+};
+
+function statusHighlight({ peer }: Session) {
+  if (!peer) return muted;
+  if (peer.activity.questions.total) return { fg: colors.yellow };
+  return { fg: peer.activity.work.kind === "ready" ? colors.green : colors.sky };
 }
 
 let clock: Intl.DateTimeFormat | undefined;
@@ -191,6 +209,14 @@ export class Sessions implements Provider {
     ]
       .filter((dir): dir is string => !!dir)
       .map((dir) => resolve(ctx.cwd, dir.replace(/^~(?=\/|$)/, homedir())));
+  }
+
+  highlight(item: Candidate): RowHighlight {
+    if (!isPi(item)) return {};
+    const { session, message } = item.hit;
+    if (message) return { source: piSource, type: messageTypes[message.type], columns: [undefined, muted, muted] };
+    const status = statusHighlight(session);
+    return { source: piSource, detail: status, columns: [status, undefined, muted] };
   }
 
   async load(signal: AbortSignal) {

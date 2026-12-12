@@ -501,8 +501,7 @@ export class Picker implements BottomPanel {
     const remaining = Math.max(1, height - lines.length - Math.max(1, summaries.length) - 1);
     this.listWidth = wide ? Math.floor(width * 0.53) : width;
     this.listHeight = Math.max(1, (wide ? remaining : Math.floor(remaining / 2)) - 1);
-    const headers = this.providers.find((p) => p.source === this.tab)?.headers;
-    const list = table(this.listWidth, headers, !!this.type, !!this.input.getValue());
+    const list = table(this.listWidth, this.providers, this.tab, !!this.type, !!this.input.getValue());
     const top = Math.max(
       0,
       Math.min(this.cursor - Math.floor(this.listHeight / 2), this.rows.length - this.listHeight),

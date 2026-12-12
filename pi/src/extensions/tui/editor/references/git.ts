@@ -1,6 +1,8 @@
 import { constants, lstat, open, readlink } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
+import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
+import { tint } from "./highlight.js";
 import { label, plainText, previewBytes, run } from "./process.js";
 import type { Candidate, Provider, Preview } from "./types.js";
 
@@ -57,7 +59,8 @@ function changes(cwd: string, root: string[], status: "Staged" | "Unstaged", out
       id: `${status}:${path}`,
       name: label(basename(path)),
       detail: `${state} · ${directory}`,
-      fields: [status, ...paths.map(label)],
+      status,
+      fields: paths.map(label),
       columns: [state, directory, ""],
     };
     rows.set(path, reference(cwd, row, command, ["--", ...paths]));
@@ -95,6 +98,7 @@ function untracked(cwd: string, up: string, output: string): Candidate[] {
       type: "change",
       id: `Untracked:${path}`,
       name: label(basename(path)),
+      status: "Untracked",
       detail: `Untracked · ${directory}`,
       columns: ["Untracked", directory, ""],
       fields: [label(path)],
@@ -159,10 +163,28 @@ function stashes(cwd: string, output: string) {
 }
 
 export function gitProvider(cwd: string): Provider {
+  const source = tint(colors.peach);
+  const types = new Map([
+    ["change", tint(colors.peach, 0.26)],
+    ["commit", tint(colors.sky, 0.26)],
+    ["branch", tint(colors.green, 0.26)],
+    ["stash", tint(colors.mauve, 0.26)],
+  ]);
+  const states = new Map([
+    ["Staged", tint(colors.green, 0.28)],
+    ["Unstaged", tint(colors.yellow, 0.28)],
+    ["Untracked", tint(colors.red, 0.28)],
+  ]);
+  const muted = { fg: colors.overlay2 };
   return {
     source: "git",
-    types: ["change", "commit", "branch", "stash"],
+    types: [...types.keys()],
     headers: ["状态 / 摘要", "路径", "日期"],
+    highlight(item) {
+      const type = types.get(item.type);
+      const summary = states.get(item.status ?? "") ?? { fg: type?.fg };
+      return { source, type, detail: summary, columns: [summary, muted, muted] };
+    },
     async load(signal) {
       const info = await run("git", ["rev-parse", "--show-cdup", "--revs-only", "HEAD"], signal, { cwd });
       const [up = "", head] = info.split("\n");

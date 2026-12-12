@@ -1,6 +1,8 @@
 import { hostname } from "node:os";
 import { fileURLToPath } from "node:url";
+import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd } from "@dotfiles/pi-ui/status-format";
+import { tint } from "./highlight.js";
 import { label, run } from "./process.js";
 import type { Candidate, Provider, Preview } from "./types.js";
 
@@ -48,7 +50,8 @@ function candidate(source: string, localHost: string, pane: Pane): Candidate {
     name,
     detail: [tab, program, directory].filter(Boolean).join(" · "),
     columns: [tab, program, directory, screen, host],
-    fields: [cwd, pane.host, String(pane.pid ?? ""), pane.id, status].filter(Boolean),
+    status,
+    fields: [cwd, pane.host, String(pane.pid ?? ""), pane.id].filter(Boolean),
     async preview(signal): Promise<Preview> {
       const { text, bottom } = await query<Preview>(source, signal, pane.id);
       return {
@@ -67,6 +70,7 @@ export function rexProvider(block: string): Provider {
     source: "rex",
     types: ["pane"],
     headers: ["Tab", "前台程序", "cwd", "屏幕", "主机"],
+    highlight: { source: tint(colors.sky), columns: [undefined, { fg: colors.sky }] },
     async load(signal) {
       const { source, panes } = await query<Layout>(block, signal);
       // Rex encodes an empty Lua table as {}.
