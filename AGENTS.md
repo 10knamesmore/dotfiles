@@ -1,80 +1,67 @@
-## 项目概述
+# dotfiles
 
-这是一个跨平台 dotfiles 仓库。管理入口是自写的 Rust CLI **`dots`**（源码在 `cli/dots/`）。
+个人仓库，只支持 macOS 和 Linux。
 
-核心机制是**声明式 Resource 管理**：仓库即配置的单一真相源——`tree/` 镜像 `$HOME`，`dots.lua` 声明显式 Resource。
+- **禁止编写测试。** 用编译、类型检查和必要的实际运行验证。
+- **不考虑兼容性。** 用户需求明确就直接改，不受公开 API 维护惯例约束。
+- 编辑仓库源文件。生成物 `.gen/` 和本机状态 `.dots/` 不入库。
 
-## 核心命令
+## 源码入口
 
-```bash
-./dots.sh install         # 补装当前平台系统包，再安装或升级 Cargo binary，不卸载
-./dots.sh install --dry-run # 查询系统包状态并预览安装命令，不执行安装
-./dots.sh sync            # 执行 lifecycle hook，再把 tree/ 链接到 $HOME
-./dots.sh status          # 只读展示 sync 将执行的完整 Plan
-./dots.sh forget <资源>   # 不改真实对象，只放弃对应 ownership
+| 任务 | 位置 |
+| --- | --- |
+| 用户配置 | `tree/home/` 映射到 `$HOME`。链接目标相同时，当前平台层 `home.linux/` 或 `home.macos/` 优先 |
+| 共享 AI 配置 | 指令、skills、agents、commands 放在 `tree/home/.agents/`；[全局指令] 分发给 Pi 和 Codex |
+| PATH 脚本 | `scripts/common/` 和 `scripts/<平台>/` 聚合到 `.gen/scripts/`，默认保留子目录 |
+| 配置管理器 | `cli/dots/` 下的 Rust workspace：`dots` 负责 CLI 和执行，`dots-core` 负责映射和规划 |
+| 独立程序 | `cli/programs/<程序名>/`，各自管理工具链、依赖和构建 |
 
-# 正式安装：bootstrap.sh 编译 release 产物
-# 新机：git clone <repo> ~/dotfiles && ~/dotfiles/bootstrap.sh
-```
+## 修改配置
 
-## 目录架构
+`tree/` 按目录结构声明链接。[默认规则]：每层一级目录逐项展开，更深的目录整体链接，文件直接链接。例如 `~/.config` 是真实目录，`~/.config/nvim` 是目录链接。
 
-```
-dots.lua          # 例外清单（人手编辑，LuaLS 类型补全见 .luarc.json）
-cli/              # 按职责组织管理工具与独立程序，各项目自行构建
-  dots/           # 专属 workspace：crates/dots + crates/dots-core，lua-api/ 类型标注
-  programs/       # 随仓库分发的独立程序，不限定语言、工具链或依赖管理方式
-    desktop-backend/ # 仅 Linux，Quickshell 的截图、录屏与状态采集后端
-    mermaid-text/   # 跨平台，Mermaid 源码 → 终端字符图，支持 JSONL 流式输出
-    window-borders/ # 仅 macOS，binary: window-borders
-pi/               # vanilla Pi 的 TypeScript extension source 与 pnpm workspace
-tree/             # ★ 映射根：目录结构即链接声明
-  home/           #   → $HOME（跨平台）
-  home.linux/     #   → $HOME（仅 Linux，条目级覆盖通用层）
-  home.macos/     #   → $HOME（仅 macOS）
-scripts/          # 脚本源（common/ linux/ macos/），聚合到 .gen/scripts/ 进 PATH
-docs/
-.gen/  (gitignore) # 派生区：scripts/（聚合软链）、injected/（minijinja 渲染产物）
-.dots/ (gitignore) # state.json Applied Inventory（声明删除与 Drift 判断依据）
-```
+- 修改已链接的文件，或在已链接的目录内增删文件，**无需 sync**，按需重载应用。
+- 增删或调整链接、修改 `.inject` 模板或 `copied_file` 源文件时，用 `sync` 应用变更。
 
-## Pi 构建约定
+例外写在 [dots.lua]，参数查 [Lua API]：
 
-Pi 随 dotfiles 整体分发。在 `pi/` 下统一使用 `pnpm build`、`pnpm typecheck` 和 `pnpm fmt`。
+- 配置与本机数据共存时，用 `granularity` 的 `children` 模式逐项链接。`~/.pi/agent/` 的凭据、`settings.json` 和会话留在本机。
+- 多处链接同一来源用 `distribute`，显式资源用 `dots.resource.*`，同步前的程序用 `dots.hook.before_sync`，安装清单用 `dots.install.*`。
 
-- 扩展有专属的代码生成、编译或类型检查步骤时，在自己的 `package.json` 中声明 `build` 或 `typecheck`。pnpm workspace 按目录约定发现子包，根脚本递归运行同名任务。新增扩展时不在根脚本或 `dots.lua` 中逐项登记构建步骤。
-- Pi 的 Node 原生能力统一放在 `pi/src/native/`。新增能力写成同一 crate 内的 Rust 模块，一起编译为 `pi-native.node`。
+配置只引用安装后路径或自身相对路径。`$DOTFILES_DIR` 指向仓库，`$DOTS_SCRIPTS` 指向聚合脚本目录。仅当程序读不到 shell 环境时用 `.inject` 模板（`{{ DOTFILES }}`、`{{ SCRIPTS }}`），不用 `*_TEMPLATE` 占位符。
 
-## dots.lua（例外清单）
+Zsh 主配置改 [`.zshrc_dotfiles`]，它加载 `sync` 生成的 `~/.config/dots/env.zsh`。保留 `~/.zshrc` 中 `dots-env` 区块外的内容。
 
-只写约定盖不住的：`granularity`（粒度覆盖）、`distribute`（一源多落点；共享 AI skills/agents/commands 源统一住 `tree/home/.agents/`）、`scripts{ignore_tree=…}`（子目录默认保树形，列出的才拍平）、`dots.hook.before_sync`（真实 sync 在 planning 前执行的具名程序）、`dots.resource.directory|symlink|copied_file|managed_block|systemd_user_unit`（显式持续 Resource）、`dots.install.pacman|brew|cargo`（只由 `dots install` 执行）、`dots.path.exists`（只读条件）。条目级 `pre`/`post`、任意 shell Action、`dots.file.*`、`dots.cargo.build`、`dots.json.*` 与 toolchain group 均不存在。CLI 不编辑 `dots.lua`。
+## 运行 dots
 
-`distribute` 的 `src` 和 `glob` 二选一。`glob` 相对于仓库根，每个匹配项按原名链接到各 `to` 目录；同名来源在 planning 时报告冲突。Pi 使用 `pi/src/extensions/*/*` 分发各组中的扩展。
+在仓库根目录运行。**即使资源无需变更，`sync` 也会在规划前执行 [hook]**，更新 Pi SDK（npm `latest`）和 lockfile、构建 Pi、准备 Python 环境。
 
-`directory({target="~/.local/state/kitty", mode="0700"})` 只管理真实目录本身，允许独立声明其子资源。`mode` 是可选的四位八进制字符串：声明后持续收敛权限；省略时保留已有权限，新建遵循 umask。目标为文件或 symlink 时报告冲突，不覆盖。删除声明后，只删除权限仍匹配 Applied 的空目录；本轮计划删除的子资源先于父目录删除。仍有其他内容、无法列出内容或仍承载 Desired 子路径时，显示 `retain`，保留目录与 ownership，sync/status 返回非零；可清理内容后再同步，或用 `dots forget` 放弃 ownership。目录内容从不递归删除。
+| 命令 | 行为 |
+| --- | --- |
+| `./dots.sh status` | 只读查看资源计划，跳过 hook。有待执行变更就返回非零 |
+| `./dots.sh sync --dry-run` | 仅预览 hook 和资源变更。预览完成且无阻塞项即成功 |
+| `./dots.sh sync` | 执行 hook，应用资源变更。部分失败时仍将成功项写入 `.dots/state.json` |
+| `./dots.sh forget <资源>` | 用 `status` 中的标识或路径移除管理记录，保留实际对象 |
+| `./dots.sh install` | 补装系统包，安装或更新 Cargo 程序，不卸载。加 `--dry-run` 预览 |
 
-安装清单按来源分别声明，Lua 无需判断平台：`pacman({...})` 仅在存在 `/etc/arch-release` 的 Linux 上执行，`brew({...})` 仅在 macOS 上执行，其他平台显示跳过。当前平台的管理器不可用或执行失败会报错，不切换来源。两者只补装缺失包，不主动升级已有声明包；pacman 不刷新数据库或执行全系统升级。删除安装声明不卸载软件。
+新机先准备 `cc`、Cargo、Node 22.19+、pnpm 11.18 和适用的系统包管理器。克隆后进入仓库根目录，运行 `./bootstrap.sh` 构建 release 版 `dots`，依次执行 `install` 和 `sync`。
 
-`cargo({source=..., platforms={"macos"}})` 可限定执行平台，只接受 `linux`、`macos`；省略 `platforms` 时在所有平台执行，空表表示全部跳过。字符串 source 表示 crates.io package，table source 表示本地 Cargo package 的 binary，后者每次强制重建，不要求属于 workspace。平台不匹配时显示跳过，不调用 Cargo。
+## 开发 Pi
 
-## 路径注入
+扩展自行编写或 vendor，不用 Pi 官方扩展管理。`sync` 将 `pi/src/extensions/<组>/<名称>` 按原名链接到 `~/.pi/agent/extensions/`，名称跨组唯一。
 
-- 配置只引用「安装后路径」（`$HOME` 侧）或自身相对路径。`$DOTFILES_DIR` 只指仓库本身。
-- `dots sync` 写 `~/.config/dots/env.zsh`（export `DOTFILES_DIR`/`DOTS_SCRIPTS` + PATH），`.zshrc_dotfiles` 首行 source 它。配置不使用 `*_TEMPLATE` 占位符。
-- 读不到 shell 环境的消费者（systemd unit）才渲染：`.inject` 后缀 + minijinja `{{ DOTFILES }}` / `{{ SCRIPTS }}`，产物落 `.gen/injected/`。
+- 共享 TUI 组件和交互放在 `pi/src/ui/`，共享配置放在 `pi/src/config/`。
+- 新增 Node 原生能力时，在 `pi/src/native/` 的同一 crate 内添加 Rust 模块，一起编译为 `pi-native.node`。
+- Python 工具的依赖和本地 SDK 由 uv 按 [pyproject.toml] 管理。
+- 在子包 `package.json` 中用 `build` 或 `typecheck` 声明扩展专属的代码生成、编译和类型检查。pnpm workspace 的[根脚本]递归执行同名任务，无需在根脚本或 `dots.lua` 逐项登记。
 
-## 修改配置时的约定
+在 `pi/` 下用 `pnpm typecheck` 检查类型。对运行时加载 `dist/` 等产物的扩展，改完源码用 `pnpm build` 重建。`pnpm fmt` 会对整个 workspace 执行写入式格式化。
 
-1. 新增/改配置：编辑 `tree/` 下对应文件，`dots sync`（多数情况是普通文件，改完直接生效，无需渲染）。
-2. 新增整目录或非标目标：把源文件放进 `tree/` 对应位置，再运行 `dots sync`。
-3. `~/.zshrc` 由 `dots-env` managed block 注入 `source ~/.zshrc_dotfiles`，block 外的软件内容（conda/nvm）始终保留——不要当主配置维护。
-   `dots sync --dry-run` 显示但不执行 lifecycle hook，也不修改受管 target 或 Applied Inventory；`dots status` 不执行或显示 hook。
-
-## 仓库约定
-
-- 这是个人 dotfiles 仓库**不是公开生产项目**，**禁止**编写测试,**禁止**考虑兼容, **禁止**考虑`这是涉及公开API修改, 所以得慎重` 用户明确了就直接改 。改动使用编译、类型检查和必要的真实运行验证。
-- 仓库内所有东西只考虑 macos & linux 的使用场景
-- 配置管理入口是 `dots`，安装入口是 `bootstrap.sh`。
-- `dots install` 安装显式声明的系统包与 Cargo binary；不安装包管理器本身、rustup、Node、pnpm 或 AI CLI。`bootstrap.sh` 要求本机已有 `cc`、Cargo、Node 22.19+ 与 pnpm 11.18，系统包管理器仅在有适用声明时需要；依次运行 `dots install` 和 `dots sync`。Pi SDK 依赖跟随 npm `latest`；`dots sync` 更新 SDK 和 lockfile，再在 `pi/` 执行 `pnpm run build`。
-- `.gen/`、`.dots/` 是机器本地派生物，不入库。
-- 我的pi 不用官方的extension管理, 我的所有extension都要么自己写, 要么vendor, 手动链接到pi目录下
+[全局指令]: tree/home/.agents/AGENTS.md
+[默认规则]: cli/dots/crates/dots-core/src/layer.rs#L129
+[dots.lua]: dots.lua
+[Lua API]: cli/dots/lua-api/dots.meta.lua
+[`.zshrc_dotfiles`]: tree/home/.zshrc_dotfiles
+[hook]: dots.lua#L21
+[pyproject.toml]: pi/src/extensions/tools/python/pyproject.toml
+[根脚本]: pi/package.json#L10
