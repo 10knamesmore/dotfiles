@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node generate.ts",
+    "build": "node generate.ts && prettier --write reply.d.ts",
     "typecheck": "tsc"
   }
 }

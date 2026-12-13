@@ -1,5 +1,5 @@
 // SequenceDiagram: columns left to right, steps top to bottom.
-import { textWidth, truncateText, type Cell } from "../diagram/canvas.ts";
+import { diagramLabel, textWidth, truncateText, type Cell } from "../diagram/canvas.ts";
 import type { El } from "../lang/library.ts";
 import type { Anchor } from "./core.ts";
 import type { Block, Target } from "./types.ts";
@@ -28,6 +28,7 @@ export function sequence(
   el: El,
   width: number,
   path: string,
+  zoom?: number,
 ): { block: Block; anchors: Map<string, Anchor>; overflow: boolean } {
   const parts: El[] = el.props.participants ?? [];
   const idx = new Map(parts.map((p, i) => [String(p.props.id), i]));
@@ -76,14 +77,17 @@ export function sequence(
   };
   walk(el.props.steps ?? [], 0);
 
+  const messageLabel = (e: Extract<Ev, { t: "msg" }>, cap: number) => {
+    const prefix = numbered ? `${e.n}. ` : "";
+    return prefix + diagramLabel(e.label, cap, prefix.length + 6, zoom);
+  };
   const layout = (cap: number, headCap: number) => {
     const heads = parts.map((p) => {
-      const label = truncateText(String(p.props.label ?? ""), headCap);
+      const label = diagramLabel(String(p.props.label ?? ""), headCap, 6, zoom);
       return { label, icon: ICON[p.props.kind ?? "service"] ?? "◇", w: textWidth(label) + 6 };
     });
     const gap = heads.slice(1).map((h, i) => Math.ceil((heads[i].w + h.w) / 2) + 2);
-    const lw = (e: Extract<Ev, { t: "msg" }>) =>
-      textWidth(truncateText(e.label, cap)) + (numbered ? String(e.n).length + 2 : 0);
+    const lw = (e: Extract<Ev, { t: "msg" }>) => textWidth(messageLabel(e, cap));
     const spans = evs
       .filter((e): e is Extract<Ev, { t: "msg" }> => e.t === "msg" && e.from !== e.to)
       .sort((a, b) => Math.abs(a.from - a.to) - Math.abs(b.from - b.to));
@@ -113,6 +117,9 @@ export function sequence(
         }
       }
     }
+    if (zoom && zoom > 1) {
+      for (let i = 0; i < gap.length; i++) gap[i] = Math.round(gap[i] * zoom);
+    }
     const margin = 2 * maxDepth + 1;
     const x: number[] = [];
     x.push(margin + Math.max(Math.ceil(heads[0].w / 2), leftExtra));
@@ -128,13 +135,13 @@ export function sequence(
     [14, 10],
     [10, 8],
   ] as const) {
-    if (lay.total <= width) break;
+    if (zoom !== undefined || lay.total <= width) break;
     lay = layout(cap, hc);
   }
-  const cap = lay.total <= width ? 48 : 10;
-  void cap;
   const { heads, x, total } = lay;
-  const msgCap = lay.total <= width ? 48 : 10;
+  const msgCap = zoom === undefined && total > width ? 10 : 48;
+  const messageRows = zoom !== undefined && zoom < 1 ? 1 : Math.round(2 * (zoom ?? 1));
+  const arrowOffset = messageRows === 1 ? 0 : 1;
   // rows
   const H0 = 3;
   let y = H0;
@@ -143,7 +150,7 @@ export function sequence(
   const noteBox: Array<{ x0: number; x1: number } | null> = [];
   evs.forEach((e, i) => {
     rowOf[i] = y;
-    if (e.t === "msg") y += e.from === e.to ? 2 : 2;
+    if (e.t === "msg") y += e.from === e.to ? Math.max(2, messageRows) : messageRows;
     else if (e.t === "note") {
       const dx = e.to !== undefined ? Math.abs(x[e.to] - x[e.over]) : 0;
       const nw = e.to !== undefined && e.to !== e.over ? dx + 5 : Math.min(30, textWidth(e.text) + 4);
@@ -157,6 +164,8 @@ export function sequence(
   });
   const lastRow = y;
   const height = lastRow + 1;
+  if (zoom !== undefined && total * height > 1_000_000)
+    throw Error("SequenceDiagram is too large at this zoom. Zoom out to show the diagram.");
   const rows: Cell[][] = Array.from({ length: height }, () => Array.from({ length: total }, () => cell(" ")));
   const put = (xx: number, yy: number, ch: string, role: string) => {
     if (yy >= 0 && yy < height && xx >= 0 && xx < total) rows[yy][xx] = cell(ch, role);
@@ -171,7 +180,7 @@ export function sequence(
   const stacks: number[][] = parts.map(() => []);
   evs.forEach((e, i) => {
     if (e.t !== "msg" || e.from === e.to) return;
-    const arrow = rowOf[i] + 1;
+    const arrow = rowOf[i] + arrowOffset;
     if (e.style === "sync") stacks[e.to].push(arrow);
     else if (e.style === "return" && stacks[e.from].length) {
       const s = stacks[e.from].pop()!;
@@ -215,7 +224,7 @@ export function sequence(
     if (e.t === "msg") {
       const arrow = e.color ? `color.${e.color}` : "seq.arrow";
       const labelRole = e.color ? arrow : "seq.label";
-      const label = (numbered ? `${e.n}. ` : "") + truncateText(e.label, msgCap);
+      const label = messageLabel(e, msgCap);
       if (e.from === e.to) {
         const xx = x[e.from];
         put(xx, r, "├", arrow);
@@ -234,7 +243,7 @@ export function sequence(
       const lo = Math.min(a, b);
       const hi = Math.max(a, b);
       const dashed = e.style === "return";
-      const ay = r + 1;
+      const ay = r + arrowOffset;
       for (let xx = lo + 1; xx < hi; xx++) put(xx, ay, dashed ? "┄" : "─", arrow);
       put(a, ay, a < b ? "├" : "┤", arrow);
       const open = e.style !== "sync";
@@ -247,7 +256,7 @@ export function sequence(
         const nlen = String(e.n).length + 1;
         for (let k = 0; k < nlen; k++) if (rows[r][lx + k]) rows[r][lx + k] = cell(rows[r][lx + k].ch, "seq.num");
       }
-      if (e.id) anchors.set(e.id, { rect: { x: lo, y: r, w: hi - lo + 1, h: 2 } });
+      if (e.id) anchors.set(e.id, { rect: { x: lo, y: r, w: hi - lo + 1, h: arrowOffset + 1 } });
     } else if (e.t === "note") {
       const b = noteBox[i]!;
       const lines = noteLines[i];

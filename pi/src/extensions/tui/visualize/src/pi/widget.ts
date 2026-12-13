@@ -21,13 +21,15 @@ import { activate, describe, isClickable, isLive, reveal, type Env } from "../bl
 import { otherLength, setOther } from "../blocks/choice.ts";
 import { buildMessage, cleanNote, NOTE_LIMITS, widgetTitle } from "../blocks/notes.ts";
 import { renderTree } from "../blocks/render.ts";
+import { dragViewport, zoomViewport } from "../blocks/viewport.ts";
 import { newState, type Block, type Note, type Target, type WState } from "../blocks/types.ts";
 import { cell, padRow, textCells } from "../blocks/util.ts";
 import { rowsToLines, textWidth, truncateText, type Cell } from "../diagram/canvas.ts";
 import { createPalette } from "../diagram/palette.ts";
 import { LIMITS, type El } from "../lang/library.ts";
 import { errorElement } from "../lang/diagnostic.ts";
-import type { ReplyApp } from "../react/runtime.ts";
+import type { NvimSource, ReplyApp } from "../react/runtime.ts";
+import { WidgetFocus } from "./focus.ts";
 import { imageService, loadImage, type Placement } from "./images.ts";
 import { rowRenderer } from "./linked-rows.ts";
 
@@ -77,7 +79,9 @@ interface Entry {
   root?: El;
   app?: ReplyApp;
   width?: number;
+  terminalRows?: number;
   frame: CodeBlockFrame<Target>;
+  focus: WidgetFocus;
   theme: Theme;
   palette: ReturnType<typeof themePalette> | undefined;
   state: WState;
@@ -99,6 +103,7 @@ let runtime: Promise<typeof import("../react/runtime.ts")> | undefined;
 
 /** Services supplied by the Pi adapter. */
 export const hooks = {
+  nvim: undefined as NvimSource | undefined,
   sendLive: (_text: string) => {},
   sendEcho: (_text: string) => {},
   /** Is pi holding messages for later (the agent is busy and a follow-up is queued)? Then a message it has not shown yet is not lost. */
@@ -145,11 +150,30 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
   const existing = entries.get(id);
   if (existing) return existing;
   const { theme } = host;
+  const state = newState();
   const e: Entry = {
     cwd,
-    actions: host.actions,
+    get actions() {
+      return host.actions;
+    },
     theme,
     palette: undefined,
+    focus: new WidgetFocus(
+      theme,
+      state,
+      () => host.pointer.tui,
+      (action, value) => {
+        if (!e.app || e.width === undefined) return;
+        dispatch(e, action, value);
+        // Several keys can arrive before Pi draws. Read the controlled value and current tab order now.
+        layout(e, e.width);
+        redraw(e);
+      },
+      () => {
+        e.version++;
+        requestRender(e);
+      },
+    ),
     frame: new CodeBlockFrame<Target>({
       get title() {
         const title = widgetTitle(e.root);
@@ -178,6 +202,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
         clickable: (target) => isClickable(target, e.state),
         busy: () => !!e.dialog,
         linkId: (target) => {
+          if (target.kind === "viewport" && !target.viewport?.action) return;
           if (target.slider || (target.timeline && !target.timeline.click)) return;
           if (target.canvas && target.onClick === undefined) return;
           return `${e.version}:${target.kind}:${target.id}`;
@@ -188,7 +213,37 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
           if (before !== undefined && before !== region?.onHover) dispatch(e, before, null);
           if (region?.onHover !== undefined) dispatch(e, region.onHover, region.id);
         },
+        wheel: (target, point, delta) => {
+          if (!target.viewport || target.viewport.key !== state.focusedViewport || !e.focus.viewportFocused)
+            return false;
+          if (zoomViewport(state, target, delta < 0 ? 1 : -1, point)) {
+            e.version++;
+            requestRender(e);
+          }
+          return true;
+        },
         drag: (target) => {
+          const drag = target.timeline?.drag;
+          if (drag)
+            return {
+              startOn: "move",
+              handle(phase, start, current) {
+                if (phase !== "move") return;
+                drag(current.x - start.x);
+                e.version++;
+                requestRender(e);
+              },
+            };
+          if (target.kind === "viewport" && !target.viewport?.action)
+            return {
+              startOn: "move",
+              handle(phase, start, current) {
+                if (phase === "move" && dragViewport(state, target, current.x - start.x, current.y - start.y)) {
+                  e.version++;
+                  requestRender(e);
+                }
+              },
+            };
           const region = target.canvas;
           if (region?.onDrag !== undefined) {
             const action = region.onDrag;
@@ -210,7 +265,10 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
             startOn: "press",
             handle(phase, _, { x }) {
               if (phase !== "start" && phase !== "move") return;
-              const fraction = Math.max(0, Math.min(1, x / Math.max(1, target.rect.w - 1)));
+              const fraction = Math.max(
+                0,
+                Math.min(1, (x + (slider.offset ?? 0)) / Math.max(1, (slider.width ?? target.rect.w) - 1)),
+              );
               const value = sliderValue(slider, fraction);
               if (value === last) return;
               last = value;
@@ -226,6 +284,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
           e.frame.invalidate();
         },
         viewChanged: () => {
+          e.focus.close();
           if (e.notice) setNotice(id, null);
           if (e.state.noteMode) {
             e.state.noteMode = false;
@@ -236,7 +295,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
         viewNotice: () => (e.notice ? noticeLine(e.theme, e.notice) : undefined),
       },
     }),
-    state: newState(),
+    state,
     destination,
     block: null,
     body: undefined,
@@ -252,9 +311,20 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
   runtime ??= import("../react/runtime.ts");
   void runtime
     .then(({ mount }) =>
-      mount(source, cwd, (src) => {
-        const result = loadImage(src);
-        return "error" in result ? result.error : undefined;
+      mount(source, cwd, {
+        imageError(src) {
+          const result = loadImage(src);
+          return "error" in result ? result.error : undefined;
+        },
+        live: {
+          nvim: hooks.nvim,
+          invalidate() {
+            if (entries.get(id) !== e || !e.app || e.width === undefined) return;
+            update(e, e.width);
+            e.frame.invalidate({ externalUpdate: true });
+            redraw(e);
+          },
+        },
       }),
     )
     .then(
@@ -273,6 +343,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
 }
 
 function fail(e: Entry, error: unknown) {
+  e.focus.close();
   e.root = errorElement(String(error));
   e.version++;
   e.block = null;
@@ -600,6 +671,8 @@ async function editOther(id: string, e: Entry, t: Target): Promise<void> {
 }
 
 function perform(id: string, e: Entry, t: Target, shift: boolean, report?: ReportAction, point?: BlockPoint): void {
+  if (t.input) return e.focus.edit(t.input);
+  if (t.kind === "viewport" && t.viewport?.action === "focus") return e.focus.toggleViewport(t.viewport.key);
   const callback = t.change?.action ?? t.onClick;
   if (callback !== undefined && e.app && e.width !== undefined) {
     const args: unknown[] = t.canvas ? [t.canvas.id] : t.change ? [t.change.value] : [];
@@ -692,13 +765,13 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
     return {
       lines: [e.theme.fg("dim", "Loading React…")],
     };
-  const key = `${width}:${e.version}`;
+  const key = `${width}:${e.terminalRows}:${e.version}`;
   if (e.body && e.key === key) return e.body;
   const { block: rendered, warnings } = renderTree(
     e.root,
     Math.max(24, width),
     e.state,
-    { images: imageService, drawCanvas: e.app?.drawCanvas },
+    { terminalRows: e.terminalRows, images: imageService, drawCanvas: e.app?.drawCanvas },
     !!overlayOf(e),
   );
   let block = rendered;
@@ -718,6 +791,7 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
     };
   }
   e.block = block;
+  e.focus.update(block.targets);
   e.key = key;
   e.body = {
     targets: block.targets,
@@ -754,6 +828,7 @@ function draw(
   const rows: Cell[][] = block.rows.map((r) => r.slice());
   const paintHover = (t: Target | undefined) => {
     if (!t) return;
+    if (t.kind === "viewport" && !t.viewport?.action) return;
     if (t.kind === "item" && t.item?.key === "") return;
     if (t.kind === "image" && t.image) {
       // The picture itself cannot be styled: light up the frame around it.
@@ -839,7 +914,7 @@ export class ReactWidget {
   constructor(
     private readonly id: string,
     cwd: string,
-    host: WidgetHost,
+    private readonly host: WidgetHost,
     destination: WidgetDestination,
     source: string,
   ) {
@@ -847,7 +922,13 @@ export class ReactWidget {
   }
 
   render(width: number): string[] {
-    return this.entry.frame.render(width);
+    const e = this.entry;
+    const rows = this.host.pointer.tui?.terminal.rows;
+    if (e.terminalRows !== rows) {
+      e.terminalRows = rows;
+      e.frame.invalidate();
+    }
+    return e.frame.render(width);
   }
 
   copyRenderedText(): string | undefined {
@@ -876,6 +957,7 @@ export class ReactWidget {
 
 function releaseEntry(id: string, e: Entry) {
   entries.delete(id);
+  e.focus.close();
   e.app?.dispose();
   e.frame.dispose();
   e.dialog?.abort();

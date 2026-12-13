@@ -22,11 +22,15 @@ function* validationErrors(el: El): Generator<string> {
 
 syncWidths();
 
-export async function renderPreview(source: string, { width, cwd }: { width: number; cwd: string }) {
-  const app = await mount(source, cwd, (src) => {
+export async function renderPreview(
+  source: string,
+  { width, cwd, sourcePath }: { width: number; cwd: string; sourcePath?: string },
+) {
+  const imageError = (src: string) => {
     const image = loadImage(src);
     return "error" in image ? image.error : undefined;
-  });
+  };
+  const app = await mount(source, cwd, { imageError, sourcePath });
   try {
     const { root } = app.render(width);
     const { block, warnings } = renderTree(root, width, newState(), {

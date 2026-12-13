@@ -199,7 +199,8 @@ export function metric(
 export function button(el: El, width: number, path: string, ctx: Ctx, inline = false): Block {
   const p = el.props;
   const label = String(p.label ?? "");
-  const send = p.send ?? (p.onClick === undefined && !p.copyUrl ? label : undefined);
+  const copy = p.copy ?? p.copyUrl;
+  const send = p.send ?? (p.onClick === undefined && copy === undefined ? label : undefined);
   const id = `btn:${path}`;
   const delivery = ctx.state.delivery[id];
   const copied = ctx.state.copied === id;
@@ -221,11 +222,11 @@ export function button(el: El, width: number, path: string, ctx: Ctx, inline = f
   const cells = textCells(inline ? shown : `-[${shown}${" ".repeat(Math.max(0, room - textWidth(shown)))}]-`, role);
   const t: Target = {
     id,
-    kind: "button",
+    kind: copy === undefined ? "button" : "copy",
     rect: { x: 0, y: 0, w: cells.length, h: 1 },
     label,
     send,
-    openUrl: p.copyUrl,
+    copy,
     onClick: p.onClick,
   };
   return fromRows(Math.max(cells.length, 1), [cells], [t]);
@@ -517,10 +518,11 @@ export function placeBadge(block: Block, a: Anchor, tone: string): boolean {
   }
   const r = a.rect;
   const row = block.rows[r.y];
-  if (!row) return false;
-  let xe = Math.min(block.w, r.x + r.w) - 1;
-  while (xe >= r.x && isBlank(row[xe])) xe--;
-  if (xe < r.x) return r.w > 0 && put(r.x, r.y);
+  const left = Math.max(0, r.x);
+  if (!row || r.x + r.w <= left || left >= row.length) return false;
+  let xe = Math.min(row.length, r.x + r.w) - 1;
+  while (xe >= left && isBlank(row[xe])) xe--;
+  if (xe < left) return put(left, r.y);
   if (/[╮┐]/.test(row[xe].ch) && isDash(row[xe - 1])) return put(xe - 1, r.y);
   if (xe + 1 < block.w && isBlank(row[xe + 1])) return put(xe + 1, r.y);
   if (r.x - 1 >= 0 && isBlank(row[r.x - 1])) return put(r.x - 1, r.y);

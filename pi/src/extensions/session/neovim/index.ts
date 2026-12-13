@@ -54,10 +54,6 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
   let closed = false;
   let queue = Promise.resolve();
 
-  function showLocation(location: NeovimLocation) {
-    pi.events.emit(NEOVIM_LOCATION_CHANGED, indicator(ctx.cwd, location));
-  }
-
   async function pair(candidate: Candidate, automatic: boolean) {
     const { editor } = candidate;
     const instance_id = editor.instance.instance_id;
@@ -78,17 +74,21 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
     );
     if (closed || editor.closed) throw new Error("Neovim 已断开");
     const previous = active;
-    active = { editor, target };
+    active = { editor, target, location };
     stopLayout?.();
     stopLayout = undefined;
-    editor.onLocation = showLocation;
+    editor.onLocation = (next) => {
+      if (closed || active?.editor !== editor) return;
+      active.location = next;
+      pi.events.emit(NEOVIM_LOCATION_CHANGED, indicator(ctx.cwd, next));
+    };
     editor.onClose = () => {
       if (closed || active?.editor !== editor) return;
       active = undefined;
       pi.events.emit(NEOVIM_LOCATION_CHANGED, undefined);
       schedule();
     };
-    showLocation(location);
+    pi.events.emit(NEOVIM_LOCATION_CHANGED, indicator(ctx.cwd, location));
     if (previous) {
       previous.editor.onLocation = undefined;
       await release(previous.editor);

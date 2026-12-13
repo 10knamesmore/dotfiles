@@ -3,6 +3,7 @@ import type { El } from "../lang/library.ts";
 import type { Answers, Choice } from "./choice.ts";
 import type { TableSort } from "./table.ts";
 import type { TimelineState } from "./timeline/model.ts";
+import type { ViewportHit, ViewportState } from "./viewport.ts";
 
 export interface Tip {
   hint?: string;
@@ -18,6 +19,7 @@ export type TargetKind =
   | "error"
   | "tab"
   | "pan"
+  | "viewport"
   | "button"
   | "sort"
   | "cell"
@@ -78,15 +80,25 @@ export interface Target {
   label: string;
   tip?: Tip;
   canvas?: { id: string; x: number; y: number; onHover?: number; onDrag?: number };
+  viewport?: ViewportHit;
+  input?: { value: string; action: number; multiline: boolean; label: string; placeholder?: string; maxLength: number };
   file?: { path: string; line?: number };
   timeline?: { click?(): void; drag?(deltaColumns: number): void };
   /** text sent to the assistant when activated */
   send?: string;
-  openUrl?: string;
   error?: string;
   onClick?: number;
   change?: { action: number; value: boolean | string | number };
-  slider?: { action: number; value: number; min: number; max: number; step: number };
+  slider?: {
+    action: number;
+    value: number;
+    min: number;
+    max: number;
+    step: number;
+    /** Original track width and number of columns clipped on the left. */
+    width?: number;
+    offset?: number;
+  };
   copy?: string;
   sort?: { table: string; column: number };
   /** for kind "send": what it sends. The message is built from the answers as they are when it is pressed, never from a picture that may be a frame old. */
@@ -114,6 +126,8 @@ export interface Block {
 }
 
 export interface WState {
+  viewports: Map<string, ViewportState>;
+  focusedViewport?: string;
   timelines: Map<string, TimelineState>;
   tableSort: Record<string, TableSort>;
   delivery: Record<string, "sending" | "queued" | "sent" | "echoed" | "failed">;
@@ -136,6 +150,7 @@ export interface WState {
 }
 
 export const newState = (): WState => ({
+  viewports: new Map(),
   timelines: new Map(),
   tableSort: {},
   delivery: {},
@@ -161,16 +176,19 @@ export interface ImageService {
 }
 
 export interface Services {
+  terminalRows?: number;
   images?: ImageService;
   drawCanvas?(width: number, height: number, draw: number): { height: number; commands: unknown[][] };
 }
 
 export interface Ctx {
   canvasCells: number;
+  levels: Set<El>;
   state: WState;
   warnings: string[];
   services: Services;
   /** labels of the tabs the element being drawn sits under, outermost first */
   tabs: string[];
-  render: (el: El, width: number, path: string) => Block;
+  /** A standalone viewport child can use its natural width and let the viewport handle overflow. */
+  render: (el: El, width: number, path: string, zoom?: number) => Block;
 }

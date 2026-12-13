@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { CodeBlockPointer, PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
+import type { ActionScope } from "@dotfiles/pi-ui/actions";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container } from "@earendil-works/pi-tui";
 import {
@@ -9,6 +10,7 @@ import {
   type RegisterReplyBlock,
 } from "@dotfiles/pi-ui/prompt-editor";
 import { samples } from "../lang/samples.ts";
+import { nvimLocationSource } from "../../../../session/neovim/api.ts";
 import { showImageViewer } from "./image-viewer.ts";
 import { installImageTransport } from "./shm-transport.ts";
 import { syncWidths } from "./widths.ts";
@@ -25,6 +27,7 @@ interface GalleryDetails {
 
 export default function (pi: ExtensionAPI) {
   syncWidths(); // our grid must agree with this pi about which characters take two cells
+  hooks.nvim = nvimLocationSource(pi);
   hooks.sendLive = (text) => pi.sendUserMessage(text, { deliverAs: "followUp" });
   hooks.sendEcho = (text) =>
     pi.sendMessage({ customType: "visualize-click", content: `[widget click → assistant] ${text}`, display: true });
@@ -46,8 +49,8 @@ export default function (pi: ExtensionAPI) {
     if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
     const guidance = [
       "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are in scope.",
-      'In components, useFile(path) returns UTF-8 text and useJson(path) returns parsed JSON. To run a trusted local JSX file defining App, put only useFile("report.jsx") in the fence. Relative paths resolve from cwd.',
-      'Use <Button onClick={...}> for local state and <Button send="..."> for a conversation follow-up.',
+      'Use useFile(path) and useJson(path) for snapshots, useLiveFile, useLiveJson and useLog for updates, or useNvimLocation() for the paired editor. Data paths resolve from cwd. Run a trusted local App with a fence containing only useFile("report.jsx"); static relative imports resolve from the importing file.',
+      'Use TextInput and TextArea for local edits, <Button onClick={...}> for local state, <Button copy={text}> to copy and <Button send="..."> for a conversation follow-up. Wrap a diagram or Scene in Viewport to pan and zoom.',
       "For custom graphics use Canvas with a height and a draw(c) callback. Use c.width for layout, c.dots for Braille and c.region for interaction.",
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");
@@ -75,13 +78,17 @@ export default function (pi: ExtensionAPI) {
     }
   };
   let galleryPointer = new CodeBlockPointer();
+  let galleryActions: PromptEditorApi["actions"] | undefined;
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (data) => {
-    galleryPointer = (data as PromptEditorApi).blockPointer;
+    const api = data as PromptEditorApi;
+    galleryPointer = api.blockPointer;
+    galleryActions = api.actions;
   });
   const requestGalleryRender = () => renderGallery?.();
   pi.registerMessageRenderer<GalleryDetails>("visualize-widget", (message, options, theme) => {
     const details = message.details;
     if (!details) return undefined;
+    let actions: ActionScope | undefined;
     const widget =
       gallery.get(details.id) ??
       new ReactWidget(
@@ -92,6 +99,9 @@ export default function (pi: ExtensionAPI) {
           // Pi can restore Gallery messages before the new editor attaches during /reload.
           get pointer() {
             return galleryPointer;
+          },
+          get actions() {
+            return (actions ??= galleryActions?.createScope(details.id));
           },
         },
         {
@@ -115,7 +125,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("visualize-gallery", {
     description:
-      "Render React TUI examples. Select by prefix (canvas, counter, table, dag, sequence, geo…). Follow-up buttons echo locally.",
+      "Render React TUI examples. Select by prefix (input, viewport, nvim, live, canvas, dag…). Follow-up buttons echo locally.",
     handler: async (args, ctx) => {
       const matches = samples.filter((s) => s.key.startsWith(args.trim()));
       if (!matches.length) ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");
@@ -181,6 +191,7 @@ export default function (pi: ExtensionAPI) {
     rendersReplyBlocks = false;
     if (renderGallery) ctx.ui.setWidget(RENDER_HOST, undefined);
     galleryPointer = new CodeBlockPointer();
+    galleryActions = undefined;
     resetAll(); // a pi process lives for days across /new and resume: each session's widgets must not pile up
   });
 }

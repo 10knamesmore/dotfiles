@@ -6,7 +6,8 @@ import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./preview.ts";
 
 const usage = `用法：visualize-preview [--width 列数] [文件.jsx | - | --example 组件名]
 省略文件或传入 - 时从 stdin 读取 JSX。--example 使用组件参考页中的示例。
---width 指定内容宽度（24–4096 列，默认 ${DEFAULT_PREVIEW_WIDTH}）。useFile 和 useJson 的相对路径从当前目录解析。`;
+--width 指定内容宽度（24–4096 列，默认 ${DEFAULT_PREVIEW_WIDTH}）。
+相对 import 从导入方文件所在目录解析，stdin 从当前目录解析。useFile 和 useJson 始终从当前目录解析。`;
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -26,6 +27,7 @@ async function main() {
   if (!Number.isInteger(width) || width < 24 || width > 4096) throw Error("--width 需要 24–4096 之间的整数列数");
 
   let source: string;
+  let sourcePath: string | undefined;
   if (values.example !== undefined) {
     const name = values.example;
     const example = componentExamples.find(({ components }) => components.includes(name));
@@ -33,10 +35,10 @@ async function main() {
       throw Error(`未知组件：${name}。可用组件：${componentExamples.flatMap((e) => e.components).join("、")}`);
     source = exampleSource(example);
   } else {
-    const file = positionals[0];
-    source = readFileSync(file === undefined || file === "-" ? 0 : file, "utf8");
+    sourcePath = positionals[0] === "-" ? undefined : positionals[0];
+    source = readFileSync(sourcePath ?? 0, "utf8");
   }
-  const { text, warnings, errors } = await renderPreview(source, { width, cwd: process.cwd() });
+  const { text, warnings, errors } = await renderPreview(source, { width, cwd: process.cwd(), sourcePath });
   console.log(text);
   for (const warning of warnings) console.error(`visualize-preview: ${warning}`);
   if (errors.length) throw Error(errors.join("\n"));

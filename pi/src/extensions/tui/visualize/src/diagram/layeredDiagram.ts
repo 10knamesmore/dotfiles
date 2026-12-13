@@ -82,6 +82,7 @@ export interface LayeredSpec {
   portSpacing?: number;
   /** draw edges that were reversed to break a cycle dashed */
   dashReversed?: boolean;
+  zoom?: number;
 }
 
 interface Built {
@@ -127,7 +128,8 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   const cs = (i: number) => (TB ? w[i] : h[i]);
   const fs = (i: number) => (TB ? h[i] : w[i]);
   const csArr = Array.from({ length: N }, (_, i) => cs(i));
-  const nodeGap = (TB ? 4 : 2) + spacing;
+  const zoom = spec.zoom ?? 1;
+  const nodeGap = Math.max(1, Math.round((TB ? 4 : 2) * zoom)) + spacing;
   const cross = assignCross(
     L,
     csArr,
@@ -171,7 +173,7 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   }
   const gapFlow = (l: number) => {
     const ns = nonStraight[l];
-    let g = (TB ? 2 : 5) + ns + spacing * 2;
+    let g = Math.max(2, Math.round((TB ? 2 : 5) * zoom)) + ns + spacing * 2;
     if (labelNeed[l]) g = Math.max(g, TB ? 3 : labelNeed[l] + 4);
     return g;
   };
@@ -193,6 +195,7 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   }
   W += MARGIN;
   H += MARGIN;
+  if (zoom > 1 && W * H > 1_000_000) throw Error("Dag is too large at this zoom. Zoom out to show the diagram.");
   const router = new Router(W, H);
   for (let v = 0; v < n; v++) {
     router.addSolid(rect[v], v);

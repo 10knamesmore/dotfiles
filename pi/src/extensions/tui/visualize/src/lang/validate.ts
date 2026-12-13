@@ -1,4 +1,4 @@
-import { inlineComponents, LIMITS, LIB, TARGET_HELP, tipTargets, type T, type El } from "./library.ts";
+import { inlineComponents, LIMITS, LIB, sceneParents, TARGET_HELP, tipTargets, type T, type El } from "./library.ts";
 import { markdownImages } from "./md.ts";
 import { isColor } from "./colors.ts";
 import { ERROR_ELEMENT, errorElement } from "./diagnostic.ts";
@@ -52,7 +52,10 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         el.spans = check({ arr: { comp: inlineComponents } }, value, prop);
         return check("string", el.spans!.map((s) => s.props.text).join(""), prop, max);
       }
-      if (t === "child") return drawable(value, t, depth + 1, colors);
+      if (t === "child") {
+        const slot = sceneParents[value.type]?.includes(el.type) ? { comp: [value.type], parent: el.type } : t;
+        return drawable(value, slot, depth + 1, colors);
+      }
       if (typeof t === "object") {
         if ("callback" in t) {
           if (!Number.isSafeInteger(value) || value < 0) bad("a function");
@@ -192,6 +195,54 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       });
     }
     switch (el.type) {
+      case "Viewport": {
+        if (pr.height != null && (!Number.isInteger(pr.height) || pr.height < 4 || pr.height > 200))
+          err("height must be 4–200 rows");
+        if (pr.initialZoom != null && !(pr.initialZoom >= 0.05 && pr.initialZoom <= 8))
+          err("initialZoom must be between 0.05 and 8");
+        const ids = new Set<string>();
+        const visitScene = (node: El) => {
+          if (node.type === "Frame") {
+            if (ids.has(node.props.id)) err(`duplicate Frame id "${node.props.id}"`);
+            ids.add(node.props.id);
+          }
+          if (sceneParents[node.type] || node.type === "Frame")
+            for (const child of node.props.children) visitScene(child);
+        };
+        visitScene(pr.children[0]);
+        break;
+      }
+      case "Scene": {
+        const frames = (pr.children as El[]).map((frame) => frame.props);
+        for (const [i, a] of frames.entries())
+          for (const b of frames.slice(i + 1))
+            if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
+              err(`overlapping Frames "${a.id}" and "${b.id}"`);
+        break;
+      }
+      case "Frame":
+      case "Level": {
+        const kids: El[] = pr.children;
+        if (kids.length > 1 && kids.some((k) => k.type === "Scene")) err("a Scene must be the only child");
+        if (el.type === "Frame") {
+          if (!pr.id.trim()) err("Frame needs a non-empty id");
+          if (![pr.x, pr.y, pr.w, pr.h, pr.x + pr.w, pr.y + pr.h].every(Number.isSafeInteger) || pr.w < 1 || pr.h < 1)
+            err("expected integer coordinates and positive integer dimensions");
+          if (kids.some((k) => k.type === "Level") && !kids.every((k) => k.type === "Level"))
+            err("choose either Level elements or ordinary content");
+        } else if (![pr.minWidth ?? 0, pr.minHeight ?? 0].every((n) => Number.isSafeInteger(n) && n >= 0))
+          err("minWidth and minHeight must be nonnegative integers");
+        break;
+      }
+      case "TextArea":
+      case "TextInput": {
+        const max = pr.maxLength ?? LIMITS.input;
+        if (!Number.isInteger(max) || max < 1 || max > LIMITS.input) err(`maxLength must be 1–${LIMITS.input}`);
+        if (pr.value.length > max) err("value exceeds maxLength");
+        if (el.type === "TextInput" && /[\r\n]/.test(pr.value)) err("use TextArea for multiline text");
+        if (pr.rows != null && (!Number.isInteger(pr.rows) || pr.rows < 1 || pr.rows > 20)) err("rows must be 1–20");
+        break;
+      }
       case "Timeline": {
         const tracks = new Set<string>(),
           events = new Set<string>();
@@ -237,8 +288,8 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         break;
       }
       case "Button":
-        if ([pr.onClick, pr.send, pr.copyUrl].filter((v) => v != null).length > 1)
-          err("choose one of onClick, send or copyUrl");
+        if ([pr.onClick, pr.send, pr.copy, pr.copyUrl].filter((v) => v != null).length > 1)
+          err("choose one of onClick, send, copy or copyUrl");
         break;
       case "Table":
         if (Array.isArray(pr.columns) && Array.isArray(pr.rows))

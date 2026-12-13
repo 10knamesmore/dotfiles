@@ -1,6 +1,7 @@
 import { parse } from "acorn";
 import ts from "typescript";
 import { LIMITS } from "../lang/library.ts";
+import { bundle, type ModuleImport } from "./modules.ts";
 
 /** Only a standalone literal reference selects an entry file. Calls inside components are hooks. */
 function entryFile(source: string): string | undefined {
@@ -20,14 +21,41 @@ function entryFile(source: string): string | undefined {
   return path.value;
 }
 
-/** JSX evaluates tags and props in the parent before React can enter a child's error boundary. */
-const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) => {
+function staticImport(node: ts.ImportDeclaration | ts.ExportDeclaration, line: number): ModuleImport | undefined {
+  const specifier = node.moduleSpecifier;
+  if (!specifier || !ts.isStringLiteral(specifier)) return;
+  const importing = ts.isImportDeclaration(node);
+  if (importing ? node.importClause?.isTypeOnly : node.isTypeOnly) return;
+  const names = importing && node.importClause?.name ? ["default"] : [];
+  let importedAsApp = importing && node.importClause?.name?.text === "App" ? "default" : undefined;
+  const bindings = importing ? node.importClause?.namedBindings : node.exportClause;
+  if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) {
+    for (const item of bindings.elements) {
+      if (item.isTypeOnly) continue;
+      const name = (item.propertyName ?? item.name).text;
+      names.push(name);
+      if (importing && item.name.text === "App") importedAsApp = name;
+    }
+  }
+  return { specifier: specifier.text, line, names, importedAsApp };
+}
+
+function transformReply(context: ts.TransformationContext, source: ts.SourceFile, imports: ModuleImport[]) {
   const f = context.factory;
   const guard = f.createUniqueName("guardJsx");
   let used = false;
+  const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
   const suspends = (n: ts.Node): boolean =>
     ts.isAwaitExpression(n) || ts.isYieldExpression(n) || (!ts.isFunctionLike(n) && !!ts.forEachChild(n, suspends));
   const visit: ts.Visitor = (node) => {
+    if (ts.isSourceFile(node.parent) && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))) {
+      const dependency = staticImport(node, lineOf(node));
+      if (dependency) imports.push(dependency);
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+      throw Error(`line ${lineOf(node)}: dynamic import() is unavailable in a reply; use a static import`);
+
+    // JSX evaluates tags and props in the parent before React can enter a child's error boundary.
     const inner = ts.visitEachChild(node, visit, context);
     const child = ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent);
     const expression =
@@ -38,9 +66,8 @@ const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =
           : undefined;
     if (!expression || suspends(expression)) return inner;
     used = true;
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
     const call = f.createCallExpression(guard, undefined, [
-      f.createNumericLiteral(line),
+      f.createNumericLiteral(lineOf(node)),
       f.createArrowFunction(undefined, undefined, [], undefined, undefined, expression),
     ]);
     return child || ts.isJsxAttribute(node.parent) ? f.createJsxExpression(undefined, call) : call;
@@ -67,34 +94,31 @@ const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =
     ),
   );
   return f.updateSourceFile(body, [binding, ...body.statements]);
-};
-
-function checkSize(source: string) {
-  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
 }
 
-export function compile(source: string, readFile: (path: string) => string): string {
-  checkSize(source);
+export function compile(source: string, readFile: (path: string) => string, sourcePath?: string): string {
+  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
   const path = entryFile(source);
-  if (path === undefined) return transpile(source);
+  if (path === undefined) return bundle(source, sourcePath, readFile, transpile);
   try {
-    const jsx = readFile(path);
-    checkSize(jsx);
-    return transpile(jsx);
+    return bundle(readFile(path), path, readFile, transpile);
   } catch (error) {
     throw Error(`useFile(${path}): ${(error as Error).message}`);
   }
 }
 
-function transpile(source: string): string {
+function transpile(source: string, path: string) {
+  const imports: ModuleImport[] = [];
   const { outputText, diagnostics } = ts.transpileModule(source, {
-    fileName: "reply.tsx",
+    fileName: path.endsWith(".ts") ? "reply.ts" : "reply.tsx",
     reportDiagnostics: true,
-    transformers: { before: [isolateJsx] },
+    transformers: { before: [(context) => (file) => transformReply(context, file, imports)] },
     compilerOptions: {
       jsx: ts.JsxEmit.ReactJSXDev,
       module: ts.ModuleKind.CommonJS,
       esModuleInterop: true,
+      // Preserve side effects even if a value import is unused.
+      verbatimModuleSyntax: true,
       target: ts.ScriptTarget.ES2022,
     },
   });
@@ -103,5 +127,5 @@ function transpile(source: string): string {
     const line = d.file?.getLineAndCharacterOfPosition(d.start ?? 0).line ?? 0;
     throw Error(`line ${line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
   }
-  return outputText;
+  return { outputText, imports };
 }

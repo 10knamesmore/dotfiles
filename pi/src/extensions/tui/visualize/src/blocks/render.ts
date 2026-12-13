@@ -26,6 +26,7 @@ import {
 } from "./core.ts";
 import { dagBlock, erdBlock, infraBlock, linkedDiagram, panBlock } from "./diagrams.ts";
 import { geoMap } from "./geo.ts";
+import { textInput } from "./input.ts";
 import { markdownBlock } from "./markdown.ts";
 import { sequence } from "./sequence.ts";
 import { collectChoices } from "./choice.ts";
@@ -34,6 +35,7 @@ import { tableBlock, tableCsv } from "./table.ts";
 import { timeline } from "./timeline/index.ts";
 import type { Block, Ctx, Services, WState } from "./types.ts";
 import { fromRows, textCells, vstack } from "./util.ts";
+import { viewport } from "./viewport.ts";
 import { COPIED_LABEL } from "@dotfiles/pi-ui/action-feedback";
 
 /** Most rows one widget may have. The validation limits keep a widget far below this; it is the backstop, not the plan. */
@@ -65,21 +67,22 @@ export function renderTree(
     warnings,
     services,
     tabs: [],
+    levels: new Set(),
     canvasCells: w * MAX_ROWS,
-    render: (el, w, path) => renderEl(el, w, path, ctx),
+    render: (el, w, path, zoom) => renderEl(el, w, path, ctx, zoom),
   };
   let base = capRows(renderEl(root, w, "0", ctx), warnings);
   // every Choice of the widget, also on tabs nobody opened, shares one bar under the widget (after the row cap, so it is never cut)
-  const choices = collectChoices(root);
+  const choices = collectChoices(root, ctx.levels);
   if (choices.length) base = vstack([base, answerBar(choices, state, widgetTitle(root), w)], 1, Math.max(base.w, w));
   const block = decorateNotes(base, state, w, sendNotes);
   return { block, warnings };
 }
 
-export function renderEl(el: El, width: number, path: string, ctx: Ctx): Block {
+export function renderEl(el: El, width: number, path: string, ctx: Ctx, zoom?: number): Block {
   if (el.instance !== undefined) path = String(el.instance);
   try {
-    const block = renderInner(el, width, path, ctx);
+    const block = renderInner(el, width, path, ctx, zoom);
     addWholeItem(el, block, path, ctx);
     return el.diagnostics?.length
       ? vstack([block, ...el.diagnostics.map((message, i) => errorBlock(message, width, `${path}.${i}`))], 0, width)
@@ -89,11 +92,16 @@ export function renderEl(el: El, width: number, path: string, ctx: Ctx): Block {
   }
 }
 
-function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
+function renderInner(el: El, width: number, path: string, ctx: Ctx, zoom?: number): Block {
   const p = el.props;
   switch (el.type) {
     case ERROR_ELEMENT:
       return errorBlock(p.message, width, path);
+    case "Viewport":
+      return viewport(el, width, path, ctx);
+    case "TextInput":
+    case "TextArea":
+      return textInput(el, width, path);
     case "Row":
       return row(el, width, ctx, path);
     case "Stack":
@@ -170,15 +178,7 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
           anchors.set(`cell:${ri + 1}.${cols[ci]}`, { rect: r, badge: pad(r, r.y), targetId: id });
         }),
       );
-      const key = `pan:${path}`;
-      const pb = panBlock(t.block, width, key, ctx);
-      const dx = pb === t.block ? 0 : (ctx.state.pan[key] ?? 0);
-      if (dx) {
-        for (const [, a] of anchors) {
-          a.rect = { ...a.rect, x: a.rect.x - dx };
-          if (a.badge) a.badge = [a.badge[0] - dx, a.badge[1]];
-        }
-      }
+      const pb = panBlock(t.block, width, `pan:${path}`, ctx, anchors, zoom);
       const table = withTips(el, pb, anchors, path, ctx, width);
       const copyId = `csv:${path}`;
       const copied = ctx.state.copied === copyId;
@@ -222,20 +222,20 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
     case "Timeline":
       return timeline(el, width, path, ctx);
     case "Dag": {
-      const d = dagBlock(el, width, path, ctx);
+      const d = dagBlock(el, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
     }
     case "Erd": {
-      const d = erdBlock(el, width, path, ctx);
+      const d = erdBlock(el, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
     }
     case "InfraMap": {
-      const d = infraBlock(el, width, path, ctx);
+      const d = infraBlock(el, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
     }
     case "SequenceDiagram": {
-      const s = sequence(el, width, path);
-      const d = linkedDiagram(el, s.block, s.anchors, width, path, ctx);
+      const s = sequence(el, width, path, zoom);
+      const d = linkedDiagram(el, s.block, s.anchors, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
     }
     default:

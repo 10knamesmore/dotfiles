@@ -1,7 +1,113 @@
+import { realpathSync } from "node:fs";
 import { SAMPLE_PNG_DATA_URI } from "../data/sample-image.ts";
 import { componentExamples, exampleSource } from "../../component-examples.ts";
 
 export const samples = [
+  {
+    key: "input",
+    title: "正则表达式 · 编辑与复制",
+    source: exampleSource(componentExamples.find((e) => e.components.includes("TextInput"))!),
+  },
+  {
+    key: "viewport",
+    title: "预览流程 · 缩放与层级",
+    source: exampleSource(componentExamples.find((e) => e.components.includes("Viewport"))!),
+  },
+  {
+    key: "live",
+    title: "日志尾部 · 暂停与跟随",
+    source: `function Tail({ path }) {
+  const [follow, setFollow] = React.useState(true);
+  const { value, error, truncated } = useLog(path, { lines: 12, follow });
+  return <Stack gap="none">
+    <Checkbox label="跟随最新日志" checked={follow} onChange={setFollow} />
+    {error && <Text color="warning">{error}</Text>}
+    {truncated && <Text variant="muted">已省略较早的内容</Text>}
+    <CodeBlock code={(value ?? []).map(s => s.slice(0, 500)).join("\\n")} />
+  </Stack>;
+}
+function App() {
+  const [path, setPath] = React.useState("");
+  const [selected, setSelected] = React.useState("");
+  return <Stack gap="s">
+    <TextInput label="日志文件路径" placeholder="例如 build.log" value={path} onChange={setPath} />
+    <Button onClick={() => setSelected(path)}>查看最近 12 行</Button>
+    {selected && <Tail path={selected} />}
+  </Stack>;
+}`,
+  },
+  {
+    key: "nvim",
+    title: "visualize-preview · 随 Neovim 浏览源码",
+    source: `function App({ width }) {
+  const dir = ${JSON.stringify(realpathSync(new URL("../", import.meta.url)))};
+  const cli = dir + "/cli.ts", preview = dir + "/preview.ts";
+  const a = useFile(cli).split("\\n"), b = useFile(preview).split("\\n");
+  function calls(lines, names) {
+    let after = 0;
+    return names.map(name => {
+      const line = lines.findIndex((s, i) => i >= after && s.includes(name + "(")) + 1;
+      if (!line) throw Error("没有找到调用：" + name);
+      after = line;
+      return { name, line };
+    });
+  }
+  const entry = calls(a, ["readFileSync", "renderPreview", "console.log"]);
+  const steps = calls(b, ["mount", "app.render", "app.dispose"]);
+  const loc = useNvimLocation();
+  const [follow, setFollow] = React.useState(false);
+  const section = loc?.path === cli ? "cli" : loc?.path === preview ? "preview" : undefined;
+  const color = (path, line) => {
+    if (!loc || loc.modified || loc.path !== path) return undefined;
+    const anchor = loc.selection?.anchor ?? loc.line;
+    if (Math.min(anchor, loc.line) <= line && line <= Math.max(anchor, loc.line)) return "success";
+  };
+  const link = (path, call) => <FileLink key={call.name} target={call.name} path={path} line={call.line} />;
+  const stacked = width < 110;
+  const h = stacked ? 26 : 36;
+  const graph = <Dag direction="TB" nodes={entry.map(c => <DagNode key={c.name} id={c.name} label={c.name} color={color(cli, c.line)} />)}
+    edges={[["readFileSync", "renderPreview"], ["renderPreview", "console.log"]]} links={entry.map(c => link(cli, c))} />;
+  const flow = <SequenceDiagram participants={[<SeqParticipant id="p" label="预览" />, <SeqParticipant id="a" label="应用" />]}
+    steps={steps.map(c => <SeqMessage key={c.name} id={c.name} from="p" to="a" label={c.name} color={color(preview, c.line)} />)}
+    links={steps.map(c => link(preview, c))} />;
+  return <Stack gap="s">
+    <Row>打开 <FileLink path={cli} line={entry[1].line}>cli.ts</FileLink> 或 <FileLink path={preview} line={steps[1].line}>preview.ts</FileLink></Row>
+    <Text>{!loc ? "Neovim 未配对" : loc.path + ":" + loc.line + (loc.modified ? " · 未保存，仅标记文件" : "")}</Text>
+    <Checkbox label="跟随 Neovim" checked={follow} onChange={setFollow} />
+    <Viewport follow={follow ? section : undefined}>
+      <Scene>
+        <Frame id="cli" title="命令入口" active={section === "cli"} x={0} y={0} w={72} h={h}>
+          <Level><Text>读取 JSX → 预览 → 输出</Text></Level>
+          <Level minWidth={22} minHeight={15}>{graph}</Level>
+          <Level minWidth={40} minHeight={19}>
+            {graph}
+            <Text variant="code">{a[entry[1].line - 1].trim()}</Text>
+          </Level>
+          <Level minWidth={64} minHeight={28}>
+            {graph}
+            <CodeBlock language="ts" title={"cli.ts · L" + (entry[0].line - 2)}
+              code={a.slice(entry[0].line - 3, entry[2].line + 2).join("\\n")} />
+          </Level>
+        </Frame>
+        <Frame id="preview" title="应用生命周期" active={section === "preview"}
+          x={stacked ? 0 : 76} y={stacked ? h + 2 : 0} w={72} h={h}>
+          <Level><Text>创建应用 → 渲染 → 释放</Text></Level>
+          <Level minWidth={35} minHeight={12}>{flow}</Level>
+          <Level minWidth={38} minHeight={19}>
+            {flow}
+            {steps.map(c => <Text key={c.name} variant="code" color={color(preview, c.line)}>{b[c.line - 1].trim()}</Text>)}
+          </Level>
+          <Level minWidth={66} minHeight={33}>
+            {flow}
+            <CodeBlock language="ts" title={"preview.ts · L" + steps[0].line}
+              code={b.slice(steps[0].line - 1, steps[2].line + 1).join("\\n")} />
+          </Level>
+        </Frame>
+      </Scene>
+    </Viewport>
+  </Stack>;
+}`,
+  },
   {
     key: "canvas-bits",
     title: "八位二进制编辑器",

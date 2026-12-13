@@ -134,6 +134,8 @@ export class TargetBindings {
 
 export interface ToolActions {
   forTool(toolCallId: string): ActionScope;
+  /** For components with their own lifetime outside the tool renderer. */
+  createScope(id: string): ActionScope;
 }
 
 export class EditorActions implements ToolActions {
@@ -141,6 +143,10 @@ export class EditorActions implements ToolActions {
   private disposed = false;
 
   constructor(readonly host: ActionHost) {}
+
+  createScope(id: string): ActionScope {
+    return new ActionScope(id, this.host);
+  }
 
   forTool(id: string): ActionScope {
     let scope = this.tools.get(id);

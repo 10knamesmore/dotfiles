@@ -84,7 +84,43 @@ function App() {
 useFile("report.jsx")
 ```
 
-这种写法会编译并执行文件，只引用可信的 JSX。路径写成字符串字面量。入口文件和内联 JSX 同样限 100,000 字符。文件内的相对路径仍从会话 `cwd` 解析。会话只保存围栏内容，恢复时会重读外部 JSX 和数据，块内交互状态重置。
+这种写法会编译并执行文件，只引用可信的 JSX。路径写成字符串字面量。会话只保存围栏内容，恢复时会重读外部 JSX 和数据，块内交互状态重置。
+
+**复用已有组件。** 例如 `charts/Slow.jsx` 已经导出 `export default function Slow({ ms }) { return <Text>{ms} ms</Text>; }`，可以在新回复中导入它，为这次分析设置初始值：
+
+```visualize
+import Slow from "./charts/Slow.jsx";
+function App() {
+  const [ms, setMs] = React.useState(210);
+  return <Stack gap="s">
+    <Slow ms={ms} />
+    <Slider label="耗时" min={0} max={500} value={ms} onChange={setMs} />
+    <Button copy={JSON.stringify({ms})}>复制参数</Button>
+  </Stack>;
+}
+```
+
+静态导入写 `./` 或 `../` 及明确的 `.jsx`、`.js`、`.tsx`、`.ts` 后缀。内联入口从 `cwd` 解析，文件内从导入方目录解析；所有数据 Hook 仍从 `cwd` 解析。同一块按规范化路径去重，连同入口最多 32 份源码、合计 100,000 字符。避免循环依赖、第三方包和动态导入。要重现一次分析，保留对应版本的组件、数据和选中对象 ID，在新入口显式传入。
+
+## 跟踪变化
+
+**正在写入的文件。** `useLiveFile(path)` 和 `useLiveJson(path)` 返回 `{ value, error }`。首次读取失败时 `value` 是 `undefined`，后续失败保留上次成功值。把错误和已有结果一起显示，写完后自动恢复。单文件上限 4 MiB。例如 `progress.json` 中有 `{"done": 12, "total": 80}`：
+
+```visualize
+function App() {
+  const { value, error } = useLiveJson("progress.json");
+  return <Stack gap="s">
+    {error && <Text color="warning">{error}</Text>}
+    {value && <Metric label="已完成" value={`${value.done} / ${value.total}`} />}
+  </Stack>;
+}
+```
+
+**日志尾部。** `useLog("build.log", { lines: 50, follow })` 的 `value` 是字符串数组。默认 200 行，可选 1–2,000 行，最多取文件末尾 256 KiB；`truncated` 提示有更早的内容未显示。用 [Checkbox] 控制 `follow`：默认跟随，关闭时保留当前片段，重新开启时跳到最新。快速追加或轮转可能略过中间记录。每块最多同时订阅 16 个来源。
+
+**跟随源码。** `useNvimLocation()` 返回 `{ path, line, modified, selection? }`，未配对或断开时为 `null`。与源码绝对路径比对，行号从 1 开始；用 `Math.min` 和 `Math.max` 比较 `line` 与 `selection?.anchor ?? line` 以兼顾反向选择。`selection.kind` 为 `line`、`char` 或 `block`，后两种的 `start_col` 和 `end_col` 分别按字符列或虚拟列计算。磁盘源码和未保存的 buffer 可能不同，`modified` 为真时只标出文件。
+
+默认只用颜色或 `Frame.active` 标出位置，跳转用 [FileLink]。读者主动开启跟随后，再把对应 ID 传给 `Viewport.follow`。手动浏览会暂停跟随，可点 `Resume` 恢复。试用 `/visualize-gallery nvim` 查看带源码链接的 DAG 和时序图。
 
 ## 在终端预览
 
@@ -100,7 +136,7 @@ function App({ width }) {
 JSX
 ```
 
-默认宽度为 60 列。从会话工作目录运行，`useFile` 和 `useJson` 就能读到相同的文件。stdout 显示初始画面，stderr 给出诊断；组件出错时命令返回非零，画面保留可渲染的部分。
+默认宽度为 60 列。从会话工作目录运行，数据 Hook 就能读到相同的文件。预览仅取初始快照，`useNvimLocation()` 返回 `null`。stdout 显示初始画面，stderr 给出诊断；组件出错时命令返回非零，画面保留可渲染的部分。
 
 ## 按问题查组件
 
@@ -120,7 +156,9 @@ JSX
 | 哪些记录相关，一条对应几条                   | [Erd] 用 [Entity] 列字段、[Relation] 标明关系的方向与基数。                                                                                                                                                                                   |
 | 同一份内容如何组织与展开                     | [Stack] 横排或纵排；[Row] 在一行内混排文字和按钮；[Card] 将相关内容放在同一标题下。[Tabs] 和 [TabItem] 切换视图；[Faq] 和 [FaqItem] 按问题展开说明。                                                                                          |
 | 看文字、代码、图片或局部证据                 | [Text] 显示可折行的文字；在 [Text] 或 [Row] 里用 [FileLink] 包住可点击的函数名或文件位置；[Markdown] 混排富文本；[CodeBlock] 提供可复制的代码；[Image] 显示本地图片；[Callout] 突出影响判断的提示；[Tooltip] 绑定到具体节点、数据点或单元格。 |
-| 试一个条件、提出后续请求、提交选择           | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。                                                                               |
+| 浏览大图或从架构总览放大到局部               | [Viewport] 直接包一个组件，默认占半屏；需要固定行数时再指定 `height`。多区用 [Scene] 放置不相交的 [Frame]，按完整投影宽高用 [Level] 切换摘要和细节。把跨层级选择留在父组件中。                                                                |
+| 编辑文本、粘贴数据、复制结果                 | [TextInput] 和 [TextArea] 使用 `value`、`onChange` 绑定 React 状态。用 [Button] 的 `copy` 复制文本或 `JSON.stringify` 结果（最多 30,000 字符）。                                                                                              |
+| 试一个条件、提出后续请求、提交选择           | [Button] 的 `onClick` 更新本地状态，`send` 将请求发给当前对话（最多 500 字符）。每个按钮选一个动作，省略动作会发送按钮文字。[Choice] 适合结合图表作决定，选好后点 `Send answers` 提交。单独收集决定用 `ask_user_questions`。                  |
 | 当场过滤数据或调整参数                       | [Checkbox] 用 `[✓]` 开关一个条件，[RadioGroup] 用 `●` 标出单选项；精调数值用 [NumberStepper] 的 `[−] [+]`，连续试几个值可点选或拖动 [Slider]。把当前值和 `onChange` 绑定到同一份 React 状态，即可联动表格或图表。                             |
 | 按需查看一组明细                             | [Collapsible] 的标题下可以放表格、图或其他控件；折叠后再次展开会保留其中的选择。                                                                                                                                                              |
 
@@ -133,6 +171,12 @@ JSX
 [Span]: references/Span.md
 [BarChart]: references/BarChart.md
 [Button]: references/Button.md
+[TextInput]: references/TextInput.md
+[TextArea]: references/TextArea.md
+[Viewport]: references/Viewport.md
+[Scene]: references/Scene.md
+[Frame]: references/Frame.md
+[Level]: references/Level.md
 [Callout]: references/Callout.md
 [Card]: references/Card.md
 [Canvas]: references/Canvas.md

@@ -82,6 +82,13 @@ export function truncateText(s: string, max: number, ell = "…"): string {
   return out + ell;
 }
 
+/** At compact zoom the label has to give up columns for the fixed-size borders and arrowheads too. */
+export function diagramLabel(text: string, cap: number, fixed: number, zoom = 1) {
+  if (zoom >= 1) return truncateText(text, cap);
+  const scaled = Math.floor((Math.min(cap, textWidth(text)) + fixed) * zoom);
+  return truncateText(text, Math.max(3, scaled - fixed));
+}
+
 /** Replace control characters and newlines so a label is always one line. */
 export function oneLine(s: string): string {
   return String(s ?? "")

@@ -4,6 +4,23 @@ type Children<T> = T | boolean | null | undefined | readonly Children<T>[];
 declare function useFile(path: string): string;
 declare function useJson<T = unknown>(path: string): T;
 
+type LiveData<T> = { value: T | undefined; error: string | null };
+declare function useLiveFile(path: string): LiveData<string>;
+declare function useLiveJson<T = unknown>(path: string): LiveData<T>;
+declare function useLog(
+  path: string,
+  options?: { lines?: number; follow?: boolean },
+): LiveData<string[]> & { truncated: boolean };
+
+type NvimLocation = {
+  path: string;
+  line: number;
+  modified: boolean;
+  selection?:
+    { kind: "line"; anchor: number } | { kind: "char" | "block"; anchor: number; start_col: number; end_col: number };
+};
+declare function useNvimLocation(): NvimLocation | null;
+
 interface CanvasPoint {
   x: number;
   y: number;
@@ -59,6 +76,39 @@ interface StackProps {
   wrap?: boolean;
 }
 declare function Stack(props: StackProps): React.ReactElement;
+
+interface ViewportProps {
+  height?: number;
+  children: Children<React.ReactElement | string | number>;
+  initialZoom?: number;
+  initialFrame?: string;
+  follow?: string;
+}
+declare function Viewport(props: ViewportProps): React.ReactElement;
+
+interface SceneProps {
+  children: Children<React.ReactElement<FrameProps, typeof Frame>>;
+}
+declare function Scene(props: SceneProps): React.ReactElement;
+
+interface FrameProps {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  title?: string;
+  active?: boolean;
+  children: Children<React.ReactElement | string | number>;
+}
+declare function Frame(props: FrameProps): React.ReactElement;
+
+interface LevelProps {
+  minWidth?: number;
+  minHeight?: number;
+  children: Children<React.ReactElement | string | number>;
+}
+declare function Level(props: LevelProps): React.ReactElement;
 
 interface RowProps {
   children?: Children<
@@ -131,10 +181,30 @@ interface ButtonProps {
   children: Children<string | number>;
   onClick?: () => void;
   send?: string;
+  copy?: string;
   copyUrl?: string;
   color?: string;
 }
 declare function Button(props: ButtonProps): React.ReactElement;
+
+interface TextInputProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+}
+declare function TextInput(props: TextInputProps): React.ReactElement;
+
+interface TextAreaProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  rows?: number;
+}
+declare function TextArea(props: TextAreaProps): React.ReactElement;
 
 interface CheckboxProps {
   label: string;

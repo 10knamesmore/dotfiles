@@ -1,6 +1,6 @@
 // Dag(nodes, edges, direction?) -> DiagramResult. Never throws on bad input.
 
-import { Canvas, oneLine, textWidth, truncateText, type Rect } from "./canvas.ts";
+import { Canvas, diagramLabel, oneLine, textWidth, type Rect } from "./canvas.ts";
 import { layeredDiagram, type DiagramResult, type LEdgeSpec, type LNodeSpec } from "./layeredDiagram.ts";
 import { budgeted } from "./router.ts";
 
@@ -21,6 +21,8 @@ export interface DagOptions {
   maxWidth?: number;
   /** longest label before truncation, default 28 */
   maxLabel?: number;
+  /** A standalone viewport scales node boxes and routing space, keeping text at terminal size. */
+  zoom?: number;
 }
 
 interface Norm {
@@ -97,8 +99,8 @@ export function paintBox(c: Canvas, r: Rect, role: string, dashed: boolean): voi
   }
 }
 
-function nodeSpec(n: Norm["nodes"][number], cap: number, loop: boolean): LNodeSpec {
-  const label = truncateText(n.label, cap);
+function nodeSpec(n: Norm["nodes"][number], cap: number, loop: boolean, zoom: number): LNodeSpec {
+  const label = diagramLabel(n.label, cap, 4, zoom);
   const icon = n.status ? STATUS_ICON[n.status] : "";
   const shown = (loop ? "∞ " : "") + label;
   const cw = (icon ? 2 : 0) + textWidth(shown);
@@ -106,8 +108,8 @@ function nodeSpec(n: Norm["nodes"][number], cap: number, loop: boolean): LNodeSp
     id: n.id,
     label: n.label,
     status: n.status,
-    baseW: cw + 4,
-    baseH: 3,
+    baseW: Math.max(cw + 4, Math.round((cw + 4) * zoom)),
+    baseH: Math.max(3, Math.round(3 * zoom)),
     paint: (c, r) => {
       const role = n.status ? `box.${n.status}` : "box";
       paintBox(c, r, role, n.status === "skipped");
@@ -123,10 +125,10 @@ function nodeSpec(n: Norm["nodes"][number], cap: number, loop: boolean): LNodeSp
   };
 }
 
-function attempt(norm: Norm, dir: "LR" | "TB", cap: number): DiagramResult {
-  const nodes = norm.nodes.map((n, i) => nodeSpec(n, cap, norm.selfLoops.has(i)));
+function attempt(norm: Norm, dir: "LR" | "TB", cap: number, zoom: number): DiagramResult {
+  const nodes = norm.nodes.map((n, i) => nodeSpec(n, cap, norm.selfLoops.has(i), zoom));
   const edges: LEdgeSpec[] = norm.edges.map((e) => ({ ...e, fromMark: "none", toMark: "arrow" }));
-  return layeredDiagram("dag", { nodes, edges, dashReversed: true }, dir);
+  return layeredDiagram("dag", { nodes, edges, dashReversed: true, zoom }, dir);
 }
 
 const CAPS = [28, 20, 14, 10, 8, 6];
@@ -138,6 +140,7 @@ export function dag(nodesIn: unknown, edgesIn: unknown, opts: DagOptions = {}): 
 function dagLayout(nodesIn: unknown, edgesIn: unknown, opts: DagOptions): DiagramResult {
   const norm = normalizeDag(nodesIn, edgesIn);
   const maxWidth = Math.max(20, opts.maxWidth ?? 100);
+  const zoom = opts.zoom ?? 1;
   const maxLabel = Math.max(6, opts.maxLabel ?? 28);
   if (!norm.nodes.length) {
     return {
@@ -162,7 +165,7 @@ function dagLayout(nodesIn: unknown, edgesIn: unknown, opts: DagOptions): Diagra
   let chosen: DiagramResult | null = null;
   for (const cap of [maxLabel, ...CAPS.filter((c) => c < maxLabel)]) {
     for (const d of dirs) {
-      const r = attempt(norm, d, cap);
+      const r = attempt(norm, d, cap, zoom);
       if (!best || r.width < best.width) best = r;
       if (r.width <= maxWidth) {
         chosen = r;
@@ -175,7 +178,7 @@ function dagLayout(nodesIn: unknown, edgesIn: unknown, opts: DagOptions): Diagra
   if (!chosen) {
     // nothing fits even with short labels: the view will pan anyway, so keep the labels readable
     const cap = Math.min(maxLabel, 14);
-    const tries = dirs.map((d) => attempt(norm, d, cap));
+    const tries = dirs.map((d) => attempt(norm, d, cap, zoom));
     best = tries.reduce((a, b) => (b.width < a.width ? b : a));
   }
   const res = chosen ?? best!;

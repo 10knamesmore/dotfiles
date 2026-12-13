@@ -18,6 +18,86 @@ function slotChildren(value, line) {
   return expressionFailure(TypeError("Expected a React child, received an object"), line);
 }
 
+const liveStores = new Map();
+const pendingReads = React.createContext(null);
+
+function liveStore(key, kind, path) {
+  if (liveStores.has(key)) return liveStores.get(key);
+  const listeners = new Set();
+  let snapshot;
+  function refresh() {
+    try {
+      const raw = readLive(key);
+      if (kind === "nvim") {
+        snapshot = JSON.parse(raw);
+        if (snapshot?.selection) Object.freeze(snapshot.selection);
+        Object.freeze(snapshot);
+      } else if (kind === "log") snapshot = { ...JSON.parse(raw), error: null };
+      else snapshot = { value: kind === "json" ? JSON.parse(raw) : raw, error: null };
+    } catch (error) {
+      if (kind === "nvim") snapshot = null;
+      else {
+        const initial = kind === "log" ? { value: undefined, truncated: false } : { value: undefined };
+        snapshot = { ...(snapshot ?? initial), error: `${path}: ${error.message}` };
+      }
+    }
+    for (const changed of listeners) changed();
+  }
+  const store = {
+    refresh,
+    getSnapshot: () => snapshot,
+    subscribe(changed) {
+      listeners.add(changed);
+      return () => listeners.delete(changed);
+    },
+    active: () => listeners.size > 0,
+  };
+  refresh();
+  liveStores.set(key, store);
+  return store;
+}
+
+const paused = () => () => {};
+function useLive(kind, path, lines, follow = true) {
+  const key = kind === "nvim" ? kind : JSON.stringify([kind, path, lines]);
+  const last = React.useMemo(() => ({}), [key]);
+  const store = follow || !("snapshot" in last) ? liveStore(key, kind, path) : undefined;
+  if (store) last.snapshot = store.getSnapshot();
+
+  // A component that throws before commit never subscribes. Leave its reads with the error boundary for retry.
+  const pending = React.useContext(pendingReads);
+  if (follow) pending?.add(store);
+  React.useLayoutEffect(() => {
+    pending?.delete(store);
+  });
+  return React.useSyncExternalStore(
+    follow ? store.subscribe : paused,
+    follow ? store.getSnapshot : () => last.snapshot,
+  );
+}
+
+function useNvimLocation() {
+  return useLive("nvim");
+}
+function useLiveFile(path) {
+  return useLive("text", path);
+}
+function useLiveJson(path) {
+  return useLive("json", path);
+}
+function useLog(path, { lines = 200, follow = true } = {}) {
+  return useLive("log", path, lines, follow);
+}
+
+function FailedComponent({ boundary, message, line }) {
+  React.useLayoutEffect(() => {
+    const retry = () => boundary.setState({ message: null });
+    const stops = Array.from(boundary.pending, (store) => store.subscribe(retry));
+    return () => stops.forEach((stop) => stop());
+  });
+  return failure(message, line);
+}
+
 class ComponentBoundary extends React.Component {
   state = { children: null, message: null };
   static getDerivedStateFromProps({ children }, state) {
@@ -28,7 +108,16 @@ class ComponentBoundary extends React.Component {
   }
   render() {
     const { children, origin, line } = this.props;
-    return this.state.message === null ? children : failure(`${origin}: ${this.state.message}`, line);
+    if (this.state.message !== null) {
+      const message = `${origin}: ${this.state.message}`;
+      return this.pending?.size
+        ? React.createElement(FailedComponent, { boundary: this, message, line })
+        : failure(message, line);
+    }
+    if (hosts.has(children.type)) return children;
+    this.pending ??= new Set();
+    this.pending.clear();
+    return React.createElement(pendingReads.Provider, { value: this.pending }, children);
   }
 }
 
@@ -225,10 +314,14 @@ function mountTerminal(App, cwd) {
       return diagnostic(error);
     }
   }
-  function render(width, action, args) {
+  let lastWidth;
+  function render(width, action, args, changes) {
     let actionFailed = false;
     renderer.flushSync(() => {
+      for (const key of changes) liveStores.get(key)?.refresh();
       if (action === undefined) {
+        if (changes.length && width === lastWidth) return;
+        lastWidth = width;
         renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
         return;
       }
@@ -244,11 +337,13 @@ function mountTerminal(App, cwd) {
       }
     });
     while (scheduled.length) scheduled.shift()();
+    for (const [key, store] of liveStores) if (!store.active()) liveStores.delete(key);
+    const subscriptions = [...liveStores.keys()];
     function serialize(checkSerialization) {
       actions.clear();
       const children = container.children.map((child) => snapshot(child, checkSerialization));
       const root = children.length === 1 ? children[0] : { type: "Stack", props: { children, gap: "none" }, line: 0 };
-      return JSON.stringify({ root, actionFailed });
+      return JSON.stringify({ root, actionFailed, subscriptions });
     }
     try {
       return serialize(false);

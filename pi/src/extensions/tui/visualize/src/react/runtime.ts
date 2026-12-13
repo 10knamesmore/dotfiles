@@ -1,12 +1,15 @@
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { JSException, QuickJS } from "quickjs-wasi";
 import { compile } from "./compile.ts";
+import { liveSources, readText, type LiveHost } from "./sources.ts";
 import { LIMITS, SPECS, type El } from "../lang/library.ts";
 import { textWidth } from "../diagram/canvas.ts";
 import { validateTree } from "../lang/validate.ts";
 import { ERROR_ELEMENT } from "../lang/diagnostic.ts";
+
+export type { NvimSource } from "./sources.ts";
 
 const require = createRequire(import.meta.url);
 const fromRenderer = createRequire(require.resolve("react-reconciler/package.json"));
@@ -63,28 +66,15 @@ const bootstrap = `
 `;
 let wasm: Promise<WebAssembly.Module> | undefined;
 
-function readText(path: string): string {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw Error("expected a regular file");
-    if (stat.size > 4 * 1024 * 1024) throw Error("file exceeds the 4 MiB reply limit");
-    const bytes = Buffer.alloc(stat.size);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const n = readSync(fd, bytes, offset, bytes.length - offset, null);
-      if (!n) break;
-      offset += n;
-    }
-    return bytes.toString("utf8", 0, offset);
-  } finally {
-    closeSync(fd);
-  }
+interface MountOptions {
+  sourcePath?: string;
+  imageError?(src: string): string | undefined;
+  live?: LiveHost;
 }
 
-export async function mount(source: string, cwd: string, imageError?: (src: string) => string | undefined) {
+export async function mount(source: string, cwd: string, { sourcePath, imageError, live }: MountOptions = {}) {
   const readFile = (path: string) => readText(resolve(cwd, path));
-  const outputText = compile(source, readFile);
+  const outputText = compile(source, readFile, sourcePath);
   wasm ??= WebAssembly.compile(readFileSync(require.resolve("quickjs-wasi/quickjs.wasm")));
   let until = Infinity;
   const vm = await QuickJS.create({
@@ -92,6 +82,11 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
     memoryLimit: 32 * 1024 * 1024,
     interruptHandler: () => Date.now() > until,
   });
+  const sources = liveSources(cwd, live);
+  function dispose() {
+    sources.dispose();
+    vm.dispose();
+  }
   function evaluate(code: string) {
     until = Date.now() + 250;
     try {
@@ -113,22 +108,28 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
       if (!path?.isString) throw Error("expected a file path string");
       return vm.newString(readFile(path.toString()));
     }).consume((fn) => vm.global.setProp("readFile", fn));
+    vm.newFunction("readLive", (key) => {
+      if (!key?.isString) throw Error("expected a data source key");
+      return vm.newString(sources.read(key.toString()));
+    }).consume((fn) => vm.global.setProp("readLive", fn));
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}
       return exports.default ?? App; })(replyReact), ${JSON.stringify(cwd)});`);
     return {
       render(width: number, action?: number, ...args: unknown[]): { root: El; actionFailed: boolean } {
-        const { root, actionFailed } = JSON.parse(
-          evaluate(`renderReply(${width}, ${JSON.stringify(action)}, ${JSON.stringify(args)})`),
+        const changes = JSON.stringify(sources.takeChanges());
+        const { root, actionFailed, subscriptions } = JSON.parse(
+          evaluate(`renderReply(${width}, ${JSON.stringify(action)}, ${JSON.stringify(args)}, ${changes})`),
         );
+        sources.retain(subscriptions);
         return { root: validateTree(root, imageError), actionFailed };
       },
       drawCanvas(width: number, height: number, draw: number): { height: number; commands: unknown[][] } {
         return JSON.parse(evaluate(`renderReply.draw(${width}, ${height}, ${draw})`));
       },
-      dispose: () => vm.dispose(),
+      dispose,
     };
   } catch (error) {
-    vm.dispose();
+    dispose();
     throw error;
   }
 }

@@ -160,6 +160,7 @@ interface FrameOptions<T extends CodeBlockTarget> {
     busy(): boolean;
     /** Mouse coordinates are relative to the target. Terminal links provide no coordinates. */
     activate(target: T, shift: boolean, report?: ReportAction, point?: BlockPoint): void;
+    wheel?(target: T, point: BlockPoint, delta: number): boolean;
     hover?(previous?: T, current?: T): void;
     /** Coordinates stay relative to the original target throughout capture. */
     drag?(target: T): DragGesture | undefined;
@@ -278,9 +279,9 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     this.options.pointer.leave(this.leave);
   }
 
-  invalidate(): void {
-    // Delivery and clipboard feedback can arrive after a click has pushed the header off screen.
-    if (this.interacted) this.pinHistory();
+  invalidate({ externalUpdate = false } = {}): void {
+    // Asynchronous updates can reach scrollback even before the first click.
+    if (this.interacted || externalUpdate) this.pinHistory();
     this.body = undefined;
     this.lines = undefined;
   }
@@ -621,6 +622,15 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       }
       if (capture && (event.type === "drag" || event.type === "release")) return { handled: true, render: true };
       if (!target) return undefined;
+      if (event.type === "wheel") {
+        if (
+          !isControl(target) &&
+          event.wheelDelta &&
+          this.options.interaction?.wheel?.(target, this.point(target, event), event.wheelDelta)
+        )
+          return { handled: true, render: true };
+        return undefined;
+      }
       if (event.type === "move") return { handled: true, render: false };
       if (event.button !== "left" || !this.clickable(target)) return undefined;
       if (event.type === "press" && !isControl(target)) {

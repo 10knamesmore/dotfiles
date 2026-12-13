@@ -51,7 +51,82 @@ const columns = width => width >= 40 ? 8 : 4;`,
   },
   {
     components: ["Button"],
-    jsx: `<Button send="列出这两个失败任务的错误信息">查看错误</Button>`,
+    caption: "切换筛选条件后，复制按钮导出当前设置。只有「请分析」会把请求发到对话里。",
+    state: `const [failed, setFailed] = React.useState(true);`,
+    jsx: `<Stack gap="s">
+  <Checkbox label="只看失败" checked={failed} onChange={setFailed} />
+  <Stack direction="row" wrap gap="s">
+    <Button copy={JSON.stringify({ failed }, null, 2)}>复制 JSON</Button>
+    <Button send={failed ? "分析失败任务" : "分析全部任务"}>请分析</Button>
+  </Stack>
+</Stack>`,
+  },
+  {
+    components: ["TextInput", "TextArea"],
+    caption: "把 `^5` 改成 `^2`，匹配结果会随输入变化。也可以粘贴自己的日志，复制匹配的行。",
+    state: `const [pattern, setPattern] = React.useState("^5");
+const [log, setLog] = React.useState("200 /健康检查\\n503 /查询\\n500 /订单");
+let matches = [], error;
+try {
+  const regex = new RegExp(pattern);
+  matches = log.split("\\n").filter(line => regex.test(line));
+} catch (e) { error = e.message; }`,
+    jsx: `<Stack gap="none">
+  <TextInput label="正则表达式" value={pattern} onChange={setPattern} maxLength={200} />
+  <TextArea label="请求日志" value={log} onChange={setLog} />
+  {error ? <Callout tone="warn" text={error} /> : <Stack gap="none">
+    <Text>匹配 {matches.length} 行</Text>
+    <Text>{matches.join("\\n").slice(0, 500)}</Text>
+    <Button copy={matches.join("\\n")}>复制匹配行</Button>
+  </Stack>}
+</Stack>`,
+  },
+  {
+    components: ["Viewport", "Scene", "Frame", "Level"],
+    caption: "窄屏上下排列，宽屏并排。点「入口」或「应用」的标题放大该区，查看更多步骤。点 `Fit` 返回全景。",
+    state: `const stacked = width < 96;
+const h = stacked ? 20 : 26;`,
+    jsx: `<Viewport>
+  <Scene>
+    <Frame id="cli" title="入口" x={0} y={0} w={60} h={h}>
+      <Level><Text>读取 JSX</Text></Level>
+      <Level minWidth={16} minHeight={10}>
+        <Dag direction="TB" nodes={[<DagNode id="a" label="读取" />, <DagNode id="b" label="预览" />]}
+          edges={[["a", "b"]]} />
+      </Level>
+      <Level minWidth={42} minHeight={20}>
+        <Dag direction="TB"
+          nodes={["文件", "标准输入", "内置示例", "生成预览", "输出文本", "输出诊断"]
+            .map(id => <DagNode key={id} id={id} label={id} />)}
+          edges={[["文件", "生成预览"], ["标准输入", "生成预览"], ["内置示例", "生成预览"],
+            ["生成预览", "输出文本"], ["生成预览", "输出诊断"]]} />
+      </Level>
+    </Frame>
+    <Frame id="app" title="应用" x={stacked ? 0 : 64} y={stacked ? h + 2 : 0} w={60} h={h}>
+      <Level><Text>运行预览</Text></Level>
+      <Level minWidth={31} minHeight={10}>
+        <SequenceDiagram
+          participants={[<SeqParticipant id="p" label="预览" />, <SeqParticipant id="a" label="应用" />]}
+          steps={[
+            <SeqMessage from="p" to="a" label="render" />,
+            <SeqMessage from="p" to="a" label="dispose" />,
+          ]} />
+      </Level>
+      <Level minWidth={44} minHeight={20}>
+        <SequenceDiagram
+          participants={[<SeqParticipant id="p" label="预览" />, <SeqParticipant id="a" label="应用" />]}
+          steps={[
+            <SeqMessage from="p" to="a" label="mount" />,
+            <SeqMessage from="p" to="a" label="render" />,
+            <SeqMessage from="a" to="p" label="组件树" style="return" />,
+            <SeqMessage from="p" to="p" label="renderTree" />,
+            <SeqMessage from="p" to="p" label="rowsToLines" />,
+            <SeqMessage from="p" to="a" label="dispose" />,
+          ]} />
+      </Level>
+    </Frame>
+  </Scene>
+</Viewport>`,
   },
   {
     components: ["Checkbox"],

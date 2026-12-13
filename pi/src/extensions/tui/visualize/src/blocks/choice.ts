@@ -42,14 +42,15 @@ export function makeChoice(props: Record<string, any>): Choice {
   return { question, options, multiple, other, key: JSON.stringify([question, options, multiple, other]) };
 }
 
-/** Every Choice of a compiled tree in document order, whether or not its tab was ever shown. Identical questions are merged. */
-export function collectChoices(root: El | undefined): Choice[] {
+/** Include unopened tabs but only the selected alternative of each zoomable frame. */
+export function collectChoices(root: El | undefined, levels: ReadonlySet<El>): Choice[] {
   const out: Choice[] = [];
   const keys = new Set<string>();
   const walk = (x: unknown) => {
     if (!x || typeof x !== "object") return;
     if (Array.isArray(x)) return x.forEach(walk);
     const el = x as El;
+    if (el.type === "Level" && !levels.has(el)) return;
     if (el.type === "Choice") {
       const c = makeChoice(el.props);
       if (!keys.has(c.key)) {

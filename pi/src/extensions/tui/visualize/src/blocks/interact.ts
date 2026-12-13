@@ -1,5 +1,6 @@
 import { buildMessage, progress, toggleOption } from "./choice.ts";
 import type { Target, WState } from "./types.ts";
+import { activateViewport } from "./viewport.ts";
 
 export interface Env {
   /** Returns whether the destination accepted or queued the text. `confirm` requests delivery feedback for the target. */
@@ -18,6 +19,7 @@ export function isLive(t: Target, notes: boolean): boolean {
     t.kind === "tab" ||
     (t.kind === "disclosure" && t.id.startsWith("collapsible:")) ||
     t.kind === "pan" ||
+    (t.kind === "viewport" && !!t.viewport?.action) ||
     t.kind === "note" ||
     t.kind === "noteadd" ||
     t.kind === "noteclear" ||
@@ -42,6 +44,8 @@ const lastColon = (id: string) => id.lastIndexOf(":");
 /** Apply a target's action. Returns true when the layout changed and the block must be rebuilt. */
 export function activate(t: Target, state: WState, env: Env): boolean {
   switch (t.kind) {
+    case "viewport":
+      return activateViewport(state, t);
     case "timeline":
       t.timeline?.click?.();
       return true;
@@ -96,9 +100,6 @@ export function activate(t: Target, state: WState, env: Env): boolean {
     case "button":
       if (state.delivery[t.id] === "sending" || state.delivery[t.id] === "queued") return false;
       if (t.send) env.send(t.send, { confirm: true, targetId: t.id });
-      if (t.openUrl) {
-        env.copy(t.openUrl, t.id);
-      }
       return false;
     case "copy":
       if (t.copy !== undefined) env.copy(t.copy, t.id);
@@ -145,14 +146,8 @@ export function describe(t: Target, sendNotes: boolean, noteMode: boolean): stri
       bits.push(`${t.label}: view and copy the full value`);
       break;
     case "button":
-      bits.push(
-        `[${t.label}]`,
-        t.send
-          ? `sends "${t.send.length > 70 ? t.send.slice(0, 69) + "…" : t.send}"`
-          : t.openUrl
-            ? `link ${t.openUrl}`
-            : "",
-      );
+      if (t.input) return `Edit ${t.input.label}`;
+      bits.push(`[${t.label}]`, t.send ? `sends "${t.send.length > 70 ? t.send.slice(0, 69) + "…" : t.send}"` : "");
       break;
     case "choice":
       bits.push(

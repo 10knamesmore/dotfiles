@@ -7,26 +7,29 @@ import type { DiagramResult } from "../diagram/layeredDiagram.ts";
 import type { El } from "../lang/library.ts";
 import type { Anchor } from "./core.ts";
 import type { Block, Ctx, Target } from "./types.ts";
-import { cell, fromRows, padRow, textCells, vstack } from "./util.ts";
+import { cell, fromRows, padRow, shiftTargets, sliceCells, textCells, vstack } from "./util.ts";
 
 /** Crop a block wider than `width` to a window starting at the saved pan offset. */
-export function panBlock(inner: Block, width: number, key: string, ctx: Ctx): Block {
-  if (inner.w <= width) return inner;
+export function panBlock(
+  inner: Block,
+  width: number,
+  key: string,
+  ctx: Ctx,
+  anchors: Map<string, Anchor>,
+  zoom?: number,
+): Block {
+  if (zoom !== undefined || inner.w <= width) return inner;
   const maxPan = inner.w - width;
   const pan = Math.min(maxPan, Math.max(0, ctx.state.pan[key] ?? 0));
   ctx.state.pan[key] = pan;
-  const rows = inner.rows.map((r) => {
-    const seg = padRow(r, inner.w).slice(pan, pan + width);
-    if (seg.length && seg[0].ch === "") seg[0] = cell(" ");
-    if (seg.length && pan + width < inner.w && seg[seg.length - 1].ch !== "" && r[pan + width]?.ch === "")
-      seg[seg.length - 1] = cell(" ");
-    return seg;
-  });
-  const targets: Target[] = inner.targets.map((t) => ({
-    ...t,
-    rect: { ...t.rect, x: t.rect.x - pan },
-    pan: { key, x: t.rect.x, w: t.rect.w, view: width, total: inner.w },
-  }));
+  const rows = inner.rows.map((r) => sliceCells(padRow(r, inner.w), pan, pan + width));
+  const targets = shiftTargets(inner.targets, -pan, 0);
+  for (const t of targets) t.pan = { key, x: t.rect.x + pan, w: t.rect.w, view: width, total: inner.w };
+  for (const a of anchors.values()) {
+    a.rect = { ...a.rect, x: a.rect.x - pan };
+    if (a.badge) a.badge = [a.badge[0] - pan, a.badge[1]];
+    if (a.cells) a.cells = a.cells.map(([x, y]) => [x - pan, y]);
+  }
   const range = `columns ${pan + 1}–${pan + width} of ${inner.w}`;
   const footer = padRow([cell(" "), cell(" "), ...textCells(truncateText(range, width - 4), "text.muted")], width);
   const step = Math.max(1, Math.floor(width / 2));
@@ -52,15 +55,15 @@ export function panBlock(inner: Block, width: number, key: string, ctx: Ctx): Bl
  * or a late picture. Routing wires is the costly part, so each result is kept with its component (and dropped with it). Nothing
  * downstream changes a result: resultBlock copies the cells.
  */
-const layouts = new WeakMap<El, Map<number, DiagramResult>>();
-function layoutOnce(el: El, width: number, make: () => DiagramResult): DiagramResult {
+const layouts = new WeakMap<El, Map<number | string, DiagramResult>>();
+function layoutOnce(el: El, width: number | string, make: () => DiagramResult): DiagramResult {
   let byWidth = layouts.get(el);
   if (!byWidth) layouts.set(el, (byWidth = new Map()));
   let res = byWidth.get(width);
   if (!res) {
     res = make();
     byWidth.set(width, res);
-    if (byWidth.size > 4) byWidth.delete(byWidth.keys().next().value as number); // a window being dragged tries many widths
+    if (byWidth.size > 4) byWidth.delete(byWidth.keys().next().value!); // a window being dragged tries many widths
   }
   return res;
 }
@@ -123,13 +126,14 @@ export function dagBlock(
   width: number,
   path: string,
   ctx: Ctx,
+  zoom?: number,
 ): { block: Block; anchors: Map<string, Anchor> } {
   const p = el.props;
-  const res = layoutOnce(el, width, () =>
+  const res = layoutOnce(el, zoom === undefined ? width : `${width}:${zoom}`, () =>
     dag(
       (p.nodes ?? []).map((n: El) => ({ id: n.props.id, label: n.props.label, status: n.props.status })),
       p.edges ?? [],
-      { direction: p.direction ?? null, maxWidth: width },
+      { direction: p.direction ?? null, maxWidth: width, zoom },
     ),
   );
   const inner = resultBlock(res, p.title, path, p.nodes, p.edgeColors ?? []);
@@ -137,7 +141,7 @@ export function dagBlock(
   const dy = p.title ? 1 : 0;
   for (const n of res.nodes)
     anchors.set(n.id, { rect: { ...n.rect, y: n.rect.y + dy }, targetId: `node:${path}:${n.id}` });
-  return linkedDiagram(el, inner, anchors, width, path, ctx);
+  return linkedDiagram(el, inner, anchors, width, path, ctx, zoom);
 }
 
 export function linkedDiagram(
@@ -147,6 +151,7 @@ export function linkedDiagram(
   width: number,
   path: string,
   ctx: Ctx,
+  zoom?: number,
 ) {
   // Bind before panning so message arrows and nodes use the same reveal and hit geometry.
   for (const link of (el.props.links ?? []) as El[]) {
@@ -161,8 +166,7 @@ export function linkedDiagram(
     }
     hit.file = { path: file, line: line ?? undefined };
   }
-  const block = panBlock(inner, width, `pan:${path}`, ctx);
-  remapAnchors(anchors, inner, block);
+  const block = panBlock(inner, width, `pan:${path}`, ctx, anchors, zoom);
   return { block, anchors };
 }
 
@@ -171,6 +175,7 @@ export function erdBlock(
   width: number,
   path: string,
   ctx: Ctx,
+  zoom?: number,
 ): { block: Block; anchors: Map<string, Anchor> } {
   const p = el.props;
   const res = layoutOnce(el, width, () =>
@@ -210,8 +215,7 @@ export function erdBlock(
         });
     });
   }
-  const block = panBlock(inner, width, `pan:${path}`, ctx);
-  remapAnchors(anchors, inner, block);
+  const block = panBlock(inner, width, `pan:${path}`, ctx, anchors, zoom);
   return { block, anchors };
 }
 
@@ -220,6 +224,7 @@ export function infraBlock(
   width: number,
   path: string,
   ctx: Ctx,
+  zoom?: number,
 ): { block: Block; anchors: Map<string, Anchor> } {
   const p = el.props;
   const zones = (p.zones ?? []).map((z: El) => ({
@@ -260,20 +265,8 @@ export function infraBlock(
         rect: { x: Math.max(0, c[0] - 1), y: c[1] + dy, w: Math.max(3, e.labelCells.length + 2), h: 1 },
       });
   }
-  const block = panBlock(inner, width, `pan:${path}`, ctx);
-  remapAnchors(anchors, inner, block);
+  const block = panBlock(inner, width, `pan:${path}`, ctx, anchors, zoom);
   return { block, anchors };
-}
-
-/** after panning, anchors must follow the targets they point at */
-function remapAnchors(anchors: Map<string, Anchor>, inner: Block, panned: Block) {
-  if (panned === inner) return;
-  const pan = panned.targets[0]?.pan;
-  const dx = pan ? pan.x - panned.targets[0].rect.x : 0;
-  for (const [, a] of anchors) {
-    a.rect = { ...a.rect, x: a.rect.x - dx };
-    if (a.badge) a.badge = [a.badge[0] - dx, a.badge[1]];
-  }
 }
 
 export { offsetAnchors, textWidth };

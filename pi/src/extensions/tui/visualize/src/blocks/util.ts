@@ -17,12 +17,16 @@ export function textCells(s: string, role = ""): Cell[] {
 
 export function padRow(row: Cell[], w: number): Cell[] {
   if (row.length === w) return row;
-  if (row.length > w) {
-    const cut = row.slice(0, w);
-    if (cut.length && cut[cut.length - 1].ch !== "" && w < row.length && row[w].ch === "") cut[cut.length - 1] = EMPTY;
-    return cut;
-  }
+  if (row.length > w) return sliceCells(row, 0, w);
   return row.concat(Array.from({ length: w - row.length }, () => EMPTY));
+}
+
+/** Preserve column positions when either edge runs through a double-width grapheme. */
+export function sliceCells(row: Cell[], start: number, end: number): Cell[] {
+  const part = row.slice(start, end);
+  if (part[0]?.ch === "") part[0] = EMPTY;
+  if (part.length && row[end]?.ch === "") part[part.length - 1] = EMPTY;
+  return part;
 }
 
 export const blank = (w: number, h: number): Block => ({
@@ -122,6 +126,75 @@ export function shiftTargets(ts: Target[], dx: number, dy: number): Target[] {
   }));
 }
 
+export function intersect(a: Rect, b: Rect): Rect | undefined {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  if (w > 0 && h > 0) return { x, y, w, h };
+  return;
+}
+
+function clipTarget(target: Target, clip: Rect): Target | undefined {
+  const r = target.rect;
+  if (!target.cells && r.x >= clip.x && r.y >= clip.y && r.x + r.w <= clip.x + clip.w && r.y + r.h <= clip.y + clip.h)
+    return target;
+  const cells = target.cells?.filter(
+    ([x, y]) => x >= clip.x && x < clip.x + clip.w && y >= clip.y && y < clip.y + clip.h,
+  );
+  const rect = intersect(r, clip);
+  if (!rect) {
+    if (!cells?.length) return;
+    // A pie wedge can remain visible after its legend scrolled away.
+    return { ...target, cells, rect: { x: cells[0][0], y: cells[0][1], w: 0, h: 0 } };
+  }
+  const out = { ...target, rect };
+  if (cells) out.cells = cells;
+  const dx = rect.x - r.x;
+  const dy = rect.y - r.y;
+  if (target.canvas) out.canvas = { ...target.canvas, x: target.canvas.x + dx, y: target.canvas.y + dy };
+  if (target.viewport) out.viewport = { ...target.viewport, x: target.viewport.x + dx, y: target.viewport.y + dy };
+  const slider = target.slider;
+  if (slider) out.slider = { ...slider, width: slider.width ?? r.w, offset: (slider.offset ?? 0) + dx };
+  return out;
+}
+
+/** A panned child may still have off-screen hits. Clip them before they can land on a sibling. */
+function stackedTargets(block: Block, x: number, y: number, width = block.w) {
+  const clip = { x, y, w: Math.min(block.w, width), h: block.rows.length };
+  return shiftTargets(block.targets, x, y).flatMap((t) => clipTarget(t, clip) ?? []);
+}
+
+/** Place a block at (x, y). `clip` is in destination coordinates, inside the destination. */
+export function placeBlock(dest: Block, block: Block, x: number, y: number, clip: Rect) {
+  const area = intersect(clip, { x, y, w: block.w, h: block.rows.length });
+  if (!area) return;
+  for (let i = area.y; i < area.y + area.h; i++) {
+    const row = sliceCells(block.rows[i - y], area.x - x, area.x - x + area.w);
+    for (let j = 0; j < row.length; j++) dest.rows[i][area.x + j] = row[j];
+  }
+  for (const target of shiftTargets(block.targets, x, y)) {
+    let bounds = area;
+    const row = block.rows[target.rect.y - y];
+    if (target.file && target.rect.h === 1 && row) {
+      // An inline link can be a single CJK character. Its erased half has no clickable text.
+      const left = row[area.x - x]?.ch === "" ? 1 : 0;
+      const right = row[area.x - x + area.w]?.ch === "" ? 1 : 0;
+      bounds = { ...area, x: area.x + left, w: area.w - left - right };
+    }
+    const visible = clipTarget(target, bounds);
+    if (!visible) continue;
+    const { rect, image } = visible;
+    // Kitty placements draw their whole bitmap. Leave a label instead of painting over adjacent frames.
+    if (image && (rect.w < image.cols || rect.h < image.rows)) {
+      const label = textCells(truncateText(`▒ ${visible.label}`, rect.w), "image.alt");
+      label.forEach((c, i) => (dest.rows[rect.y][rect.x + i] = c));
+      visible.image = undefined;
+    }
+    dest.targets.push(visible);
+  }
+}
+
 export function vstack(blocks: Block[], gap: number, w?: number): Block {
   const width = w ?? Math.max(0, ...blocks.map((b) => b.w));
   const rows: Cell[][] = [];
@@ -129,7 +202,7 @@ export function vstack(blocks: Block[], gap: number, w?: number): Block {
   blocks.forEach((b, i) => {
     if (!b.rows.length) return;
     if (rows.length && gap > 0) for (let g = 0; g < gap; g++) rows.push(Array.from({ length: width }, () => EMPTY));
-    targets.push(...shiftTargets(b.targets, 0, rows.length));
+    targets.push(...stackedTargets(b, 0, rows.length, width));
     for (const r of b.rows) rows.push(padRow(r, width));
     void i;
   });
@@ -145,7 +218,7 @@ export function hstack(blocks: Block[], gap: number): Block {
   blocks.forEach((b, i) => {
     if (i) for (const r of rows) for (let g = 0; g < gap; g++) r.push(EMPTY);
     for (let y = 0; y < h; y++) rows[y].push(...(b.rows[y] ?? Array.from({ length: b.w }, () => EMPTY)));
-    targets.push(...shiftTargets(b.targets, x, 0));
+    targets.push(...stackedTargets(b, x, 0));
     x += b.w + gap;
   });
   return { w, rows, targets };

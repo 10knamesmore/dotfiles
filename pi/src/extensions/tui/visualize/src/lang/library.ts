@@ -61,6 +61,8 @@ export const LIMITS = {
   text: 8_000,
   markdown: 30_000,
   code: 30_000,
+  input: 30_000,
+  copy: 30_000,
   codeLines: 400,
   answer: 4_000,
   /** an Image src: a path, or a small data: URI. Larger pictures belong in a file */
@@ -107,6 +109,10 @@ const kids: T = { arr: "child", max: LIMITS.children };
 const tips: T = { arr: { comp: ["Tooltip"] } };
 const fileLinks: T = { arr: { comp: ["FileLink"] } };
 export const inlineComponents = ["Span", "FileLink"] as const;
+export const sceneParents: Record<string, readonly string[]> = {
+  Scene: ["Viewport", "Frame", "Level"],
+  Level: ["Frame"],
+};
 const p = (name: string, t: T, opt = false, max?: number): Param => ({ name, t, opt, ...(max ? { max } : {}) });
 const e = (...v: string[]): T => ({ enum: v });
 const color = p("color", "color", true);
@@ -118,6 +124,13 @@ const numberControl = [
   p("min", "number", true),
   p("max", "number", true),
   p("step", "number", true),
+];
+const textControl = [
+  p("label", S),
+  p("value", S, false, LIMITS.input),
+  p("onChange", { callback: "string" }),
+  p("placeholder", S, true),
+  p("maxLength", "number", true),
 ];
 
 export const SPECS: CompSpec[] = [
@@ -148,6 +161,48 @@ export const SPECS: CompSpec[] = [
       p("wrap", "boolean", true),
     ],
     desc: '默认纵向排列子组件，间距为 `m`。`direction="row"` 用于并排比较；子组件宽度不一时，加 `wrap` 可让放不下的内容另起一行。',
+  },
+  {
+    name: "Viewport",
+    children: "children",
+    params: [
+      p("height", "number", true),
+      p("children", { arr: "child", min: 1, max: 1 }),
+      p("initialZoom", "number", true),
+      p("initialFrame", S, true),
+      p("follow", S, true),
+    ],
+    desc: "浏览一个组件或 Scene。默认占终端行数的一半，随窗口调整；静态预览默认 24 行。用 `height` 固定高度（4–200 行，含一行工具栏）。`initialZoom` 为初始倍率（0.05–8），`initialFrame` 指定初始区域 ID。`follow` 指向要跟随的区域；手动移动后可在工具栏恢复跟随。",
+  },
+  {
+    name: "Scene",
+    helper: true,
+    children: "children",
+    params: [p("children", { arr: { comp: ["Frame"] }, min: 1, max: LIMITS.children })],
+    desc: "将多个 Frame 放在同一坐标系中。Scene 独占 Viewport、Frame 或 Level 的内容。子场景共享外层视口。",
+  },
+  {
+    name: "Frame",
+    helper: true,
+    children: "children",
+    params: [
+      p("id", S),
+      p("x", "number"),
+      p("y", "number"),
+      p("w", "number"),
+      p("h", "number"),
+      p("title", S, true),
+      p("active", "boolean", true),
+      p("children", kids),
+    ],
+    desc: "x、y 是左上角在场景中的列、行坐标，w、h 是正整数宽高。同层区域不重叠，id 在一个视口内唯一。active 高亮区域。内容可以是普通组件或一组 Level。",
+  },
+  {
+    name: "Level",
+    helper: true,
+    children: "children",
+    params: [p("minWidth", "number", true), p("minHeight", "number", true), p("children", kids)],
+    desc: "按声明顺序选最后一个符合条件的层级。阈值比较 Frame 投影后的完整列数和行数，平移裁剪不改变层级。首个 Level 省略阈值可作为摘要。",
   },
   {
     name: "Row",
@@ -226,10 +281,21 @@ export const SPECS: CompSpec[] = [
       p("label", S),
       p("onClick", { callback: "void" }, true),
       p("send", S, true, 500),
+      p("copy", S, true, LIMITS.copy),
       p("copyUrl", S, true),
       color,
     ],
-    desc: "`onClick` 执行本地 React 回调，`send` 向当前对话发送后续请求，`copyUrl` 复制链接。三种动作选一种；全部省略时，点击会发送按钮文字。",
+    desc: "`onClick` 执行本地回调，`send` 发送后续请求，`copy` 原样复制文本，`copyUrl` 复制链接。只选一种动作；全部省略时，点击会发送按钮文字。",
+  },
+  {
+    name: "TextInput",
+    params: textControl,
+    desc: `点击编辑单行文本。用 \`value\` 和 \`onChange\` 绑定 React 状态。Enter 完成，Esc 恢复编辑前的值，Tab 或 Shift+Tab 切换输入框。多行粘贴会去掉换行。设置 \`maxLength\` 可限制长度（1–${LIMITS.input}，默认 ${LIMITS.input}，按 JS 字符串长度计算）。`,
+  },
+  {
+    name: "TextArea",
+    params: [...textControl, p("rows", "number", true)],
+    desc: `点击编辑多行文本，支持粘贴。Shift+Enter 换行，Enter 完成，Esc 恢复编辑前的值，Tab 或 Shift+Tab 切换输入框。\`rows\` 指正文预览行数（1–20，默认 3），\`maxLength\` 限制长度（1–${LIMITS.input}，默认 ${LIMITS.input}，按 JS 字符串长度计算）。`,
   },
   {
     name: "Checkbox",
