@@ -1,6 +1,14 @@
-import type { AgentToolResult, Theme, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
-import { highlightCode } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import {
+  clickTarget,
+  divider,
+  nameTint,
+  preview,
+  resultText,
+  toolDuration,
+  toolStatus,
+  type ToolViewContext,
+} from "@dotfiles/pi-ui/tool-view";
 import { stripVTControlCharacters } from "node:util";
 import type { PythonExecutionResult, PythonOutcome, PythonToolDetails } from "./session.js";
 
@@ -14,9 +22,7 @@ const OUTCOME_LABELS: Record<PythonOutcome, string> = {
   output_error: "Python output could not be read",
 };
 
-/** Model-facing results include state availability even when an interrupted cell made partial changes. */
-export function executionText(result: PythonExecutionResult): string {
-  const { details, output } = result;
+function executionHeader(details: PythonToolDetails): string {
   const lines = [OUTCOME_LABELS[details.outcome] + imageCountSuffix(details.imageCount)];
   if (details.environmentAvailable) {
     if (details.outcome !== "completed")
@@ -30,66 +36,133 @@ export function executionText(result: PythonExecutionResult): string {
     lines.push(
       "Desktop cleanup failed. Virtual keys or mouse buttons may remain pressed; stop desktop operations and close the affected Desktop objects before proceeding.",
     );
-  if (output) lines.push("", output);
-  else if (details.outcome === "completed" && details.imageCount === 0)
-    lines.push("No output. Use print() to display values.");
-  if (details.output.truncated)
-    lines.push(`\n[Output truncated to the last 2000 lines / 50 KiB. Full output: ${details.output.path}]`);
-  if (details.diagnosticsPath) lines.push(`\nRuntime diagnostics: ${details.diagnosticsPath}`);
   return lines.join("\n");
 }
 
-export function renderPythonCall(
-  args: { code?: string; cwd?: string; timeout?: number },
-  theme: Theme,
-  context: { expanded: boolean },
-): Text {
-  const source = clean(args.code ?? "");
-  const lines = source.split("\n");
-  const preview = context.expanded ? source : lines.slice(0, 6).join("\n");
-  const more = !context.expanded && lines.length > 6 ? theme.fg("dim", `\n… ${lines.length - 6} more lines`) : "";
-  const directory = theme.fg("dim", clean(args.cwd || "."));
-  const prompt = theme.fg("accent", "❯");
-  const title = theme.fg("toolTitle", theme.bold("python_repl"));
-  const timeout = theme.fg("muted", ` (${args.timeout ?? 60}s)`);
-  const highlighted = preview ? `\n${highlightCode(preview, "python").join("\n")}` : "";
-  return new Text(`${directory} ${prompt} ${title}${timeout}${highlighted}${more}`, 0, 0);
+function executionFooter(details: PythonToolDetails): string {
+  const lines: string[] = [];
+  if (details.output.truncated)
+    lines.push(`\n[Output truncated to the last 2000 lines / 50 KiB. Full output: ${details.output.path}]`);
+  if (details.diagnosticsPath) lines.push(`\nRuntime diagnostics: ${details.diagnosticsPath}`);
+  return lines.length ? "\n" + lines.join("\n") : "";
 }
 
-/** UI failure labels come from execution status; infrastructure diagnostics stay in their log file. */
-export function renderPythonResult(
-  result: AgentToolResult<PythonToolDetails | undefined>,
-  options: ToolRenderResultOptions,
-  theme: Theme,
-  context: { isError: boolean },
-): Text {
-  if (options.isPartial) {
-    const text = result.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n");
-    return new Text(theme.fg("muted", clean(text)), 0, 0);
-  }
-  const details = result.details;
-  if (!details)
-    return new Text(
-      theme.fg(context.isError ? "error" : "muted", context.isError ? "Python call failed." : "Python call completed."),
-      0,
-      0,
-    );
-  const status =
-    `${OUTCOME_LABELS[details.outcome]} · ${(details.durationMs / 1000).toFixed(2)}s` +
-    imageCountSuffix(details.imageCount) +
-    (details.environmentAvailable ? "" : " · environment unavailable");
-  const color = details.outcome === "completed" ? "success" : "error";
-  const text = clean(
-    result.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n"),
-  );
-  const preview = options.expanded ? text : text.split("\n").slice(1, 9).join("\n");
-  return new Text(theme.fg(color, status) + (preview ? `\n${preview}` : ""), 0, 0);
+/** State availability and diagnostics are part of the model response, not the cell's stdout. */
+export function executionText({ details, output }: PythonExecutionResult): string {
+  const body = output
+    ? `\n\n${output}`
+    : details.outcome === "completed" && !details.imageCount
+      ? "\nNo output. Use print() to display values."
+      : "";
+  return executionHeader(details) + body + executionFooter(details);
+}
+
+function cellOutput(text: string, details: PythonToolDetails): string {
+  const header = executionHeader(details);
+  const footer = executionFooter(details);
+  if (!text.startsWith(header) || !text.endsWith(footer)) return text;
+  const body = text.slice(header.length, text.length - footer.length);
+  return body.startsWith("\n\n") ? body.slice(2) : "";
+}
+
+type Args = { code?: string; cwd?: string; timeout?: number };
+const inputLines = 6;
+
+export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefined>) {
+  const { args, theme, scope, result, expanded, toolCallId: id, images } = ctx;
+  const details = result?.details;
+  const failed = details && details.outcome !== "completed";
+  const raw = resultText(result);
+  const output = details ? cellOutput(raw, details) : ctx.isPartial ? "" : raw;
+  const code = typeof args.code === "string" ? args.code : "";
+  const errorLine = failed ? Number(/File "<python-\d+>", line (\d+)/.exec(output)?.[1]) || undefined : undefined;
+  const text = clean(code).replace(/\n$/, "");
+  const input = Source({
+    text,
+    input: "python",
+    maxLines: expanded ? undefined : inputLines,
+    firstLine: 1,
+    theme,
+    errorLine,
+    sourceId: `${id}:call`,
+  });
+  const status = details
+    ? theme.fg(
+        failed ? "error" : "muted",
+        [failed && OUTCOME_LABELS[details.outcome], errorLine && `line ${errorLine}`, toolDuration(details.durationMs)]
+          .filter(Boolean)
+          .join(" · ") + (images ? "" : imageCountSuffix(details.imageCount)),
+      )
+    : ctx.isPartial && raw
+      ? theme.fg("muted", clean(raw))
+      : toolStatus(ctx);
+  const hasOutput = !!output || !!details?.imageCount || !!images;
+  const imageCount = images?.pictures.length ?? 0;
+  const open = images?.open;
+  const toggle =
+    images && scope
+      ? clickTarget(
+          scope,
+          Text({
+            children: theme.fg("accent", `${open ? "▾" : "▸"} ${imageCount} image${imageCount > 1 ? "s" : ""}`),
+            selectable: false,
+          }),
+          () => {
+            images.open = !open;
+            ctx.invalidate();
+          },
+        )
+      : undefined;
+  const source = output ? Source({ text: clean(output).replace(/\n$/, ""), theme, sourceId: id }) : undefined;
+  const excerpt = source && preview(source, 8);
+  const link = (label: string, path: string) =>
+    Row({
+      children: [
+        Text({ children: theme.fg("warning", label), selectable: false }),
+        FileLink({ scope, location: { cwd: ctx.cwd, path }, children: clean(path) }),
+      ],
+    });
+  const copies = code ? [{ label: "code", text: code }] : [];
+  if (output) copies.push({ label: "output", text: output });
+  return {
+    name: "Python",
+    expandable: text.split("\n", inputLines + 1).length > inputLines || excerpt?.clipped,
+    nameStyle: nameTint(theme, "syntaxType"),
+    subject: [
+      typeof args.cwd === "string" && clean(args.cwd),
+      typeof args.timeout === "number" && `timeout ${args.timeout}s`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    status: hasOutput ? "" : status,
+    copies,
+    body: Stack({
+      children: [
+        code ? input : undefined,
+        hasOutput && divider(theme, toggle ? status : status + imageCountSuffix(imageCount), toggle),
+        expanded ? source : excerpt,
+        details &&
+          (failed || !details.environmentAvailable) &&
+          Text({
+            children: theme.fg(
+              details.environmentAvailable ? "muted" : "warning",
+              details.environmentAvailable ? "Earlier changes retained." : "Next call starts empty.",
+            ),
+            selectable: false,
+          }),
+        details?.inputCleanupFailed &&
+          Text({
+            children: theme.fg("warning", "Desktop cleanup failed. Keys or buttons may still be pressed."),
+            selectable: false,
+          }),
+        details?.output.truncated && details.output.path
+          ? link("Truncated · Full output  ", details.output.path)
+          : undefined,
+        details?.diagnosticsPath ? link("Diagnostics  ", details.diagnosticsPath) : undefined,
+        open && scope && images?.preview(scope),
+      ],
+    }),
+  };
 }
 
 function imageCountSuffix(count: number): string {

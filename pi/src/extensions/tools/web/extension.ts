@@ -1,14 +1,16 @@
 import { join } from "node:path";
-import { getAgentDir, truncateHead, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type Static, Type } from "typebox";
 import { logWebEvent } from "./diagnostics.js";
 import { asWebError, WebError } from "./errors.js";
 import { PageCache } from "./fetch/cache.js";
 import { DEFAULT_PAGE_CHARS, pageContent } from "./fetch/page.js";
+import { trackWebHistory } from "./history.js";
 import { readWebDocument } from "./readers/select.js";
+import { fetchView, searchView, type WebToolDetails } from "./render.js";
 import { searchBlended } from "./search/blend.js";
-import type { SearchSource } from "./search/types.js";
-import { renderWebCall, renderWebResult, type WebToolDetails } from "./render.js";
+import { formatSearch } from "./search/result.js";
 
 const SearchParameters = Type.Object(
   {
@@ -65,6 +67,7 @@ const FetchParameters = Type.Object(
 /** Register the distribution's two web tools. All network and file work starts only when a tool is called. */
 export function registerWebTools(pi: ExtensionAPI): void {
   const cache = new PageCache(join(getAgentDir(), "web", "cache"));
+  const history = trackWebHistory(pi);
 
   pi.registerTool<typeof SearchParameters, WebToolDetails>({
     name: "websearch",
@@ -117,8 +120,7 @@ export function registerWebTools(pi: ExtensionAPI): void {
         throw failure;
       }
     },
-    renderCall: (args, theme) => renderWebCall("websearch", args.query ?? "", theme),
-    renderResult: renderWebResult,
+    ...toolView<Static<typeof SearchParameters>, WebToolDetails>(pi, (ctx) => searchView(ctx, history)),
   });
 
   pi.registerTool<typeof FetchParameters, WebToolDetails>({
@@ -193,30 +195,8 @@ export function registerWebTools(pi: ExtensionAPI): void {
         throw failure;
       }
     },
-    renderCall: (args, theme) => renderWebCall("webfetch", args.url ?? args.responseId ?? "", theme),
-    renderResult: renderWebResult,
+    ...toolView<Static<typeof FetchParameters>, WebToolDetails>(pi, (ctx) => fetchView(ctx, history())),
   });
 }
 
 export default registerWebTools;
-
-function formatSearch(sources: SearchSource[]): string {
-  const sections = sources.map((source, index) => {
-    const metadata = [
-      source.providers.join(" + "),
-      source.date,
-      source.siteName,
-      source.authority !== undefined ? `DeepSeek authority ${source.authority}/4` : undefined,
-      source.rerankScore !== undefined ? `DeepSeek rerank ${source.rerankScore}/3` : undefined,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return [`${index + 1}. ${source.title}`, source.url, metadata, source.summary].filter(Boolean).join("\n");
-  });
-  if (sections.length === 0) sections.push("No linked sources returned.");
-  const output = truncateHead(sections.join("\n\n"), { maxBytes: 40 * 1024, maxLines: 1_800 });
-  return (
-    output.content +
-    (output.truncated ? "\n\nSearch output shortened. Request fewer results or use webfetch to read a source." : "")
-  );
-}

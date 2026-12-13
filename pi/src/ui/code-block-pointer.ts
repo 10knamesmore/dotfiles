@@ -2,6 +2,8 @@ import type { TUI, TuiInputListener } from "@earendil-works/pi-tui";
 
 export class CodeBlockPointer {
   private owner?: () => void;
+  private block?: () => void;
+  private insideBlock = false;
   private claimed = false;
   private pointing = false;
   private write?: (sequence: string) => void;
@@ -11,6 +13,19 @@ export class CodeBlockPointer {
     if (owner !== this.owner) this.owner?.();
     this.owner = owner;
     this.shape(clickable);
+  }
+
+  /** A tool stays hovered when a nested link or button takes over the pointer. */
+  hoverBlock(leave: () => void): void {
+    if (leave !== this.block) this.block?.();
+    this.block = leave;
+    this.insideBlock = true;
+  }
+
+  leaveBlock(leave?: () => void): void {
+    if (leave && leave !== this.block) return;
+    this.block?.();
+    this.block = undefined;
   }
 
   leave(owner?: () => void): void {
@@ -34,19 +49,26 @@ export class CodeBlockPointer {
     const children = tui.children;
     const dispatch = viewport.handleViewportInput;
     const observe: TuiInputListener = (data) => {
-      if (data === "\x1b[O") this.leave();
+      if (data === "\x1b[O") {
+        this.leave();
+        this.leaveBlock();
+      }
       if (!data.startsWith("\x1b[<") && !data.startsWith("\x1b[M")) return dispatch.call(tui, data);
       this.claimed = false;
+      this.insideBlock = false;
       try {
         return dispatch.call(tui, data);
       } finally {
         if (!this.claimed) this.leave();
+        // A captured button receives the release directly, bypassing its enclosing block.
+        if (!this.insideBlock && !data.endsWith("m")) this.leaveBlock();
       }
     };
     this.write = (sequence) => tui.terminal.write(sequence);
     viewport.handleViewportInput = observe;
     return () => {
       this.leave();
+      this.leaveBlock();
       this.write = undefined;
       // Pi's TUI reference follows the active renderer; each renderer owns its children array.
       if (tui.children === children) viewport.handleViewportInput = dispatch;

@@ -1,0 +1,387 @@
+import {
+  AssistantMessageComponent,
+  BashExecutionComponent,
+  BranchSummaryMessageComponent,
+  CompactionSummaryMessageComponent,
+  CustomMessageComponent,
+  SkillInvocationMessageComponent,
+  ToolExecutionComponent,
+  UserMessageComponent,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { Container, MouseRegion, Spacer, Text, type Component, type TUI } from "@earendil-works/pi-tui";
+import { renderChildLines } from "@earendil-works/pi-tui/dist/tui.js";
+import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { Answer, Fold, Guide, type Span } from "./guide.js";
+import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
+import { isRead } from "./read-list.js";
+
+type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
+type Replies = ReadonlyMap<
+  AssistantMessageComponent,
+  { children: Component[]; bodies: ReadonlyMap<number, Component> }
+>;
+
+/** Measure work from prompt delivery (queued time doesn't count). Pi keeps the same
+ * message object on the session entry and the rendered reply. Provider timestamps
+ * alone do not identify replies, and live components have no session entry ID. */
+class Times {
+  private leaf: string | null = null;
+  private prompt?: number;
+  private readonly replies = new WeakMap<Message, { start: number; end: number }>();
+  readonly tools = new Map<string, number>();
+
+  timing(message: Message) {
+    return this.replies.get(message) ?? { start: this.prompt ?? message.timestamp, end: undefined };
+  }
+
+  sync(manager: ExtensionContext["sessionManager"]) {
+    const leaf = manager.getLeafId();
+    if (this.leaf === leaf) return false;
+    let id = leaf;
+    const added = [];
+    while (id && id !== this.leaf) {
+      const entry = manager.getEntry(id);
+      if (!entry) break;
+      added.push(entry);
+      id = entry.parentId;
+    }
+    if (id !== this.leaf) {
+      this.prompt = undefined;
+      this.tools.clear();
+    }
+    this.leaf = leaf;
+    for (const entry of added.reverse()) {
+      if (entry.type !== "message") continue;
+      const { message } = entry;
+      if (message.role === "user") this.prompt = Date.parse(entry.timestamp);
+      if (message.role === "assistant") {
+        this.replies.set(message, { start: this.prompt ?? message.timestamp, end: Date.parse(entry.timestamp) });
+        this.prompt = undefined;
+      }
+      if (message.role === "toolResult") this.tools.set(message.toolCallId, message.timestamp);
+    }
+    return true;
+  }
+}
+
+interface Activity {
+  span: Span;
+  body: Component[];
+  reads: ToolExecutionComponent[];
+}
+
+class Work {
+  private readonly body: Component[] = [];
+  private readonly span: Span;
+  private activity?: Activity;
+  private thoughts?: {
+    reply: AssistantMessageComponent;
+    index: number;
+    paragraphs: string[];
+    start: number;
+    end?: number;
+  };
+  private count = 0;
+
+  constructor(
+    private readonly guide: Guide,
+    private readonly anchor: Component,
+    start: number,
+  ) {
+    this.span = { start, calls: 0, live: false };
+  }
+
+  through(end?: number) {
+    if (end && end >= this.span.start) this.span.end = Math.max(this.span.end ?? 0, end);
+  }
+
+  thinking(reply: AssistantMessageComponent, index: number, text: string, start: number, end?: number) {
+    // The first visible part owns the fold even when a later stream update extends the run.
+    this.thoughts ??= { reply, index, paragraphs: [], start };
+    this.thoughts.paragraphs.push(text);
+    this.thoughts.end = end;
+  }
+
+  private flushThinking() {
+    if (!this.thoughts) return;
+    const { reply, index, paragraphs, start, end } = this.thoughts;
+    this.thoughts = undefined;
+    this.append(this.guide.thinking(reply, index, paragraphs.join("\n\n")), start, end);
+  }
+
+  add(item: Component, start: number, end?: number) {
+    this.flushThinking();
+    this.append(item, start, end);
+  }
+
+  private flushReads() {
+    if (!this.activity?.reads.length) return;
+    this.activity.body.push(this.guide.reads(this.activity.reads));
+    this.activity.reads = [];
+  }
+
+  private append(item: Component, start: number, end?: number) {
+    if (!this.activity) {
+      const span = { start, calls: 0, live: false };
+      this.activity = { body: [], span, reads: [] };
+      this.body.push(new Fold(this.guide, item, span, this.activity.body, ++this.count));
+    }
+    const { span, body } = this.activity;
+    if (item instanceof ToolExecutionComponent) {
+      this.span.calls++;
+      span.calls++;
+    }
+    if (end && end >= start) span.end = Math.max(span.end ?? 0, end);
+    this.through(end);
+    if (isRead(item)) {
+      this.activity.reads.push(item);
+      return;
+    }
+    this.flushReads();
+    body.push(this.guide.row(item, "activity"));
+  }
+
+  progress(item: Component) {
+    this.flushThinking();
+    this.flushReads();
+    if (this.body.at(-1) === this.guide.gap) this.body.pop();
+    this.activity = undefined;
+    this.body.push(this.guide.rule, this.guide.row(item, "progress"), this.guide.gap);
+  }
+
+  notice(item: Component) {
+    this.flushThinking();
+    this.flushReads();
+    const kind = this.activity && !(item instanceof UserMessageComponent) ? "activity" : "progress";
+    (this.activity?.body ?? this.body).push(this.guide.row(item, kind));
+  }
+
+  finish(output: Component[], live: boolean) {
+    this.flushThinking();
+    this.flushReads();
+    if (!this.count) {
+      output.push(...this.body);
+      return;
+    }
+    this.span.live = live;
+    if (this.activity) this.activity.span.live = live;
+    output.push(new Spacer(1), new Fold(this.guide, this.anchor, this.span, this.body));
+  }
+}
+
+function isEntry(child: Component): child is Component & { entry: { timestamp: string } } {
+  // Pi doesn't export CustomEntryComponent.
+  return child instanceof Container && "entry" in child;
+}
+
+function asynchronousTime(child: Component): number | undefined {
+  if (isEntry(child)) return Date.parse(child.entry.timestamp);
+  if (!(child instanceof CustomMessageComponent)) return;
+  const { customType, timestamp } = child["message"];
+  if (
+    customType === "pi-session-message" ||
+    customType === "pi-session-error" ||
+    customType === "subagent-workflow:delivery" ||
+    customType === "bash-background:exit"
+  )
+    return timestamp;
+  return;
+}
+
+function project(chat: readonly Component[], replies: Replies, guide: Guide, times: Times, idle: boolean) {
+  const output: Component[] = [];
+  const pending: Component[] = [];
+  let questions = 0;
+  let work: Work | undefined;
+  function finish(live = false) {
+    work?.finish(output, live);
+    work = undefined;
+    for (const item of pending) output.push(item);
+    pending.length = 0;
+  }
+  function resume(anchor: Component, start: number) {
+    work ??= new Work(guide, anchor, start);
+    for (const item of pending) work.notice(item);
+    pending.length = 0;
+    return work;
+  }
+  function addTool(turn: Work, tool: ToolExecutionComponent, start: number) {
+    if (tool["toolName"] === "ask_user_questions" && tool["args"]?.async) questions++;
+    turn.add(tool, start, times.tools.get(tool["toolCallId"]));
+  }
+  for (let i = 0; i < chat.length; i++) {
+    const child = chat[i]!;
+    if (child instanceof AssistantMessageComponent) {
+      const message: Message | undefined = child["lastMessage"];
+      const info = replies.get(child);
+      if (!info || !message) {
+        output.push(child);
+        continue;
+      }
+      const { content, stopReason } = message;
+      const { start, end } = times.timing(message);
+      const turn = resume(child, start);
+      turn.through(end);
+      // Pi appends tools after the message. Interleave those same instances with
+      // thinking and prose in provider order, including parallel calls.
+      const tools = new Map<string, ToolExecutionComponent>();
+      while (chat[i + 1] instanceof ToolExecutionComponent) {
+        const tool = chat[++i] as ToolExecutionComponent;
+        tools.set(tool["toolCallId"], tool);
+      }
+      const hasCalls = content.some((part) => part.type === "toolCall");
+      let answerStart = content.length;
+      if (!hasCalls) {
+        while (answerStart) {
+          const part = content[answerStart - 1]!;
+          if (part.type === "thinking" && part.thinking.trim()) break;
+          answerStart--;
+        }
+      }
+      let answer: Component | undefined;
+      for (const [index, part] of content.entries()) {
+        if (part.type === "toolCall") {
+          const tool = tools.get(part.id);
+          if (tool) addTool(turn, tool, end ?? start);
+          tools.delete(part.id);
+        } else if (part.type === "thinking") {
+          const text = part.thinking.trim();
+          if (text) turn.thinking(child, index, text, start, end);
+        } else if (part.type === "text") {
+          const body = info.bodies.get(index);
+          if (!body) continue;
+          if (index < answerStart) turn.progress(body);
+          else answer ??= body;
+        }
+      }
+      for (const tool of tools.values()) addTool(turn, tool, end ?? start);
+      const stopped = stopReason === "length" || stopReason === "aborted" || stopReason === "error";
+      if (answer || stopped) {
+        // Stream the trailing prose outside a manually folded work. If a tool follows,
+        // the next projection moves that same body to the intermediate position.
+        finish(child["isStreaming"] && !idle);
+        const tail = answer ?? info.children.find((part) => part instanceof Text);
+        if (tail) output.push(new Answer(child, tail));
+        else if (stopped) {
+          // Pi normally leaves this notice to the tool, which can now be folded away.
+          const reason = message.errorMessage || (stopReason === "aborted" ? "Operation aborted" : "Unknown error");
+          output.push(new Spacer(1), new Text(guide.controls.theme.fg("error", reason), 1, 0));
+        }
+      }
+      continue;
+    }
+    const time = asynchronousTime(child);
+    if (time !== undefined) {
+      resume(child, time).add(child, time, time);
+    } else if (child instanceof ToolExecutionComponent) {
+      const end = times.tools.get(child["toolCallId"]);
+      const start = end ?? Date.now();
+      addTool(resume(child, start), child, start);
+    } else if (
+      child instanceof UserMessageComponent &&
+      questions &&
+      /^(?:Submitted · \d+\/\d+|Cancelled · No answers submitted\.)\n(?:Questions: |Q\d+  )/u.test(child["text"])
+    ) {
+      // Async forms send a user message, sometimes after the original work has ended.
+      questions--;
+      const banner = child.children[0];
+      if (banner instanceof UserBanner) banner.title = "You · Ask";
+      if (work) {
+        for (const item of pending) work.notice(item);
+        work.notice(child);
+      } else output.push(child);
+      pending.length = 0;
+    } else if (
+      child instanceof UserMessageComponent ||
+      child instanceof SkillInvocationMessageComponent ||
+      child instanceof CompactionSummaryMessageComponent ||
+      child instanceof BranchSummaryMessageComponent ||
+      child instanceof BashExecutionComponent ||
+      child instanceof CustomMessageComponent
+    ) {
+      finish();
+      output.push(child);
+    } else if (work) pending.push(child);
+    else output.push(child);
+  }
+  finish(!idle);
+  return output;
+}
+
+export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: CodeBlockPointer, replies: Replies) {
+  const document = tui.children[0];
+  const chat = document instanceof Container ? document.children.at(-1) : undefined;
+  if (!(chat instanceof Container)) return;
+  const controls = new Controls(tui, ctx.ui.theme, pointer);
+  const guide = new Guide(controls);
+  const times = new Times();
+  let previous: Component[] = [];
+  let children: Component[] = [];
+  let idle: boolean | undefined;
+  let dirty = true;
+  let width: number | undefined;
+  let clock: NodeJS.Timeout | undefined;
+  let toggled = false;
+  const handleMouse = chat.handleMouse;
+  chat.handleMouse = (event) => {
+    const result = handleMouse.call(chat, event);
+    if (result && event.type === "click" && event.button === "left") {
+      // Pi and tool disclosures use MouseRegion. A Thinking row also accepts clicks
+      // outside its button. Nested links and actions retain their own dispatch targets.
+      const { component } = result.target;
+      if (component instanceof MouseRegion || component instanceof ButtonRow || component instanceof GuidedRow)
+        toggled = true;
+    }
+    return result;
+  };
+
+  // Keep chat.children intact: Pi addresses those direct children for Ctrl+O, Ctrl+T,
+  // live tool updates and transcript replacement. Only the rendered layout is grouped.
+  chat.render = (columns) => {
+    const current = chat.children;
+    const ready = ctx.isIdle();
+    if (!ready && tui.mode === "fullscreen") {
+      clock ??= setInterval(() => tui.requestRender(), 1000).unref();
+    } else if (clock) {
+      clearInterval(clock);
+      clock = undefined;
+    }
+    const changed = current.length !== previous.length || current.some((child, i) => child !== previous[i]);
+    if (times.sync(ctx.sessionManager) || changed || dirty || ready !== idle) {
+      if (changed) {
+        previous = current.slice();
+        guide.headroom = 0;
+      }
+      idle = ready;
+      children = project(current, replies, guide, times, idle);
+      dirty = false;
+    }
+    if (width !== columns || tui.mode !== "fullscreen") guide.headroom = 0;
+    width = columns;
+    const layout = guide.headroom ? [new Spacer(guide.headroom), ...children] : children;
+    const before = chat["childLines"];
+    chat["childLines"] = renderChildLines(layout, columns, before);
+    if (toggled && before?.width === columns)
+      guide.expandAtStart(chat["childLines"].lines.length - before.lines.length);
+    toggled = false;
+    controls.endFrame();
+    return chat["childLines"].lines;
+  };
+  return {
+    changed() {
+      dirty = true;
+    },
+    invalidate() {
+      guide.generation++;
+      dirty = true;
+    },
+    dispose() {
+      clearInterval(clock);
+      controls.dispose();
+      Reflect.deleteProperty(chat, "handleMouse");
+      Reflect.deleteProperty(chat, "render");
+      Reflect.deleteProperty(chat, "childLines");
+    },
+  };
+}

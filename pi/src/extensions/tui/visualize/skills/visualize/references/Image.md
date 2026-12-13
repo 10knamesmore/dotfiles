@@ -1,6 +1,8 @@
 # Image
 
-将 `src` 换成已有截图的路径或 base64 data URI，支持 PNG、JPEG、GIF、WebP。支持 Kitty graphics protocol 时显示图片，否则显示带文件信息的边框。本地文件的完整路径在下方折行显示。在 fullscreen 模式中点击图片打开大图：滚轮在指针处缩放，按住左键拖动平移；点 `Fit` 看全图，点 `Close` 返回。也可用 `+` / `-`、方向键和 `Esc` 操作。有 Tooltip 详情时用 Shift+点击展开。
+将 `src` 换成已有截图的路径或 base64 data URI，支持 PNG、JPEG、GIF、WebP。支持 Kitty graphics protocol 时显示图片，否则显示带文件信息的边框。本地文件的完整路径在下方折行显示。对照多张图片时，用 `<Stack direction="row">` 并排放置独立的 `<Image>`，regular 模式会纵向排列。
+
+在 fullscreen 中点击图片打开大图。滚轮在指针处缩放，按住左键拖动平移，也可用 `+` / `-` 缩放。`←` / `→` 切换当前组件中的图片，单图时左右平移。点 `Fit` 看全图，`1:1` 查看实际像素，`Save` 将当前图片保存到 `~/Downloads`，`Close` 或 `Esc` 返回。有 Tooltip 详情时用 Shift+点击展开。
 
 ## 渲染效果（60 列）
 

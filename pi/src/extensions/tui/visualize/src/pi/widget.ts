@@ -13,6 +13,7 @@ import {
   type CodeBlockBodyAppearance,
 } from "@dotfiles/pi-ui/code-block";
 import type { ReplyBlockHost, ReplyBlockScope } from "@dotfiles/pi-ui/prompt-editor";
+import { imageRow, supportsImageRows, type Placement } from "@dotfiles/pi-ui/image-placements";
 import { drawBubble } from "../blocks/bubble.ts";
 import { BADGE } from "../blocks/core.ts";
 import { sliderValue } from "../blocks/controls.ts";
@@ -30,7 +31,7 @@ import { LIMITS, type El } from "../lang/library.ts";
 import { errorElement } from "../lang/diagnostic.ts";
 import type { NvimSource, ReplyApp } from "../react/runtime.ts";
 import { WidgetFocus } from "./focus.ts";
-import { imageService, loadImage, type Placement } from "./images.ts";
+import { imageService, loadImage } from "./images.ts";
 import { rowRenderer } from "./linked-rows.ts";
 
 const CHIP = "notes:chip";
@@ -75,6 +76,7 @@ type WidgetHost = Pick<ReplyBlockHost, "theme" | "pointer"> & Partial<Pick<Reply
 
 interface Entry {
   cwd: string;
+  imageRows: { dispose(): void }[];
   actions?: ReplyBlockHost["actions"];
   root?: El;
   app?: ReplyApp;
@@ -112,7 +114,7 @@ export const hooks = {
   deliveryMs: 3000,
   /** Ask the user for the text of a note. Resolves undefined when they cancel. */
   prompt: async (_title: string, _initial: string): Promise<string | undefined> => undefined,
-  zoom: async (_picture: Placement, _signal: AbortSignal): Promise<void> => {},
+  zoom: async (_pictures: Placement[], _index: number, _signal: AbortSignal): Promise<void> => {},
   /** Put text in pi's message box without sending it. */
   toEditor: (_text: string) => {},
   copy: copyToClipboard,
@@ -153,6 +155,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
   const state = newState();
   const e: Entry = {
     cwd,
+    imageRows: [],
     get actions() {
       return host.actions;
     },
@@ -691,13 +694,20 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
   switch (t.kind) {
     case "image":
       if (t.image && !shift) {
-        const picture = imageService.placement(t.image.key);
-        if (!picture) return;
+        const pictures: Placement[] = [];
+        let index = -1;
+        for (const target of e.block?.targets ?? []) {
+          const picture = target.image && imageService.placement(target.image.key);
+          if (!picture) continue;
+          if (target.id === t.id) index = pictures.length;
+          pictures.push(picture);
+        }
+        if (index < 0) return;
         const dialog = new AbortController();
         e.dialog = dialog;
         e.frame.clearHover();
         void hooks
-          .zoom(picture, dialog.signal)
+          .zoom(pictures, index, dialog.signal)
           .catch((error: unknown) => {
             if (dialog.signal.aborted) return;
             setNotice(id, `Could not open image: ${error instanceof Error ? error.message : error}`, "error");
@@ -767,11 +777,17 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
     };
   const key = `${width}:${e.terminalRows}:${e.version}`;
   if (e.body && e.key === key) return e.body;
+  const tui = e.actions?.host.pointer.tui;
   const { block: rendered, warnings } = renderTree(
     e.root,
     Math.max(24, width),
     e.state,
-    { terminalRows: e.terminalRows, images: imageService, drawCanvas: e.app?.drawCanvas },
+    {
+      terminalRows: e.terminalRows,
+      images: imageService,
+      stackImages: !!tui && !supportsImageRows(tui),
+      drawCanvas: e.app?.drawCanvas,
+    },
     !!overlayOf(e),
   );
   let block = rendered;
@@ -892,17 +908,39 @@ function draw(
   const renderRow = rowRenderer(rows, palette, width, block.targets, notes, link);
   const lines = rows.map((_, y) => renderRow(y));
   const imageRows = new Set<number>();
+  for (const row of e.imageRows.splice(0)) row.dispose();
+  const placements = new Map<number, (Placement & { x: number })[]>();
   for (const t of block.targets) {
     if (t.kind !== "image" || !t.image) continue;
-    const seq = imageService.placement(t.image.key)?.sequence;
-    const row = rows[t.rect.y];
-    if (!seq || !row || t.rect.x < 0 || t.rect.x + t.image.cols > width) continue;
-    const left = renderRow(t.rect.y, 0, t.rect.x, false);
-    const rightX = t.rect.x + t.image.cols;
-    const right = truncateToWidth(renderRow(t.rect.y, rightX), width - rightX, "…", true);
-    // Kitty leaves the cursor at the image's origin: step over it before drawing the rest of the row.
-    lines[t.rect.y] = left + seq + `\x1b[${t.image.cols}C` + right;
-    imageRows.add(t.rect.y);
+    const picture = imageService.placement(t.image.key);
+    const { x, y } = t.rect;
+    if (!picture || !rows[y] || x < 0 || x + picture.cols > width) continue;
+    const group = placements.get(y) ?? [];
+    group.push({ ...picture, x });
+    placements.set(y, group);
+  }
+  for (const [y, group] of placements) {
+    group.sort((a, b) => a.x - b.x);
+    const first = group[0];
+    const tui = e.actions?.host.pointer.tui;
+    const strip =
+      group.length > 1 &&
+      tui &&
+      imageRow(
+        tui,
+        group.map((p, i) => ({
+          ...p,
+          x: p.x - first.x,
+          gap: group[i + 1] ? renderRow(y, p.x + p.cols, group[i + 1].x, false) : "",
+        })),
+      );
+    if (strip) e.imageRows.push(strip);
+    const last = strip ? group[group.length - 1] : first;
+    const rightX = last.x + last.cols;
+    const right = truncateToWidth(renderRow(y, rightX), width - rightX, "…", true);
+    const sequence = strip ? strip.lines[0] : first.sequence + `\x1b[${first.cols}C`;
+    lines[y] = renderRow(y, 0, first.x, false) + sequence + right;
+    imageRows.add(y);
   }
   for (const warning of warnings) lines.push(th.fg("warning", `! ${warning}`));
   return { lines, imageRows };
@@ -957,6 +995,7 @@ export class ReactWidget {
 
 function releaseEntry(id: string, e: Entry) {
   entries.delete(id);
+  for (const row of e.imageRows) row.dispose();
   e.focus.close();
   e.app?.dispose();
   e.frame.dispose();

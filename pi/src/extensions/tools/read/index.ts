@@ -1,14 +1,13 @@
 import { constants } from "node:fs";
 import { access, open, readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
 import {
   createReadToolDefinition,
   detectSupportedImageMimeTypeFromFile,
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
-import { getCapabilities, Text } from "@earendil-works/pi-tui";
-import { numberTextRead, splitNumberedRead, type NumberedReadDetails } from "./numbered-text.js";
-import { ReadCallHeader, renderNumberedSource } from "./presentation.js";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { numberTextRead, type NumberedReadDetails } from "./numbered-text.js";
+import { readSummary, readView } from "./presentation.js";
 
 async function* readLocalChunks(path: string) {
   const handle = await open(path, "r");
@@ -24,7 +23,7 @@ async function* readLocalChunks(path: string) {
 export default function registerNumberedRead(pi: ExtensionAPI): void {
   const builtin = createReadToolDefinition(process.cwd());
 
-  pi.registerTool<typeof builtin.parameters, NumberedReadDetails | undefined, { header?: ReadCallHeader }>({
+  pi.registerTool<typeof builtin.parameters, NumberedReadDetails | undefined>({
     ...builtin,
     description: `${builtin.description} line numbers are added for text file`,
     async execute(id, input, signal, onUpdate, ctx) {
@@ -60,37 +59,6 @@ export default function registerNumberedRead(pi: ExtensionAPI): void {
       const numbered = numberTextRead(result, firstIndex + 1, requestedLines);
       return { ...numbered, details: { ...numbered.details, sourcePath: textPath } };
     },
-    renderCall(args, theme, context) {
-      const header = (context.state.header ??= new ReadCallHeader("", 0, 0));
-      return builtin.renderCall!(args, theme, { ...context, lastComponent: header });
-    },
-    renderResult(result, options, theme, context) {
-      const range = result.details?.sourceRange;
-      const path = result.details?.sourcePath;
-      if (!context.isError && getCapabilities().hyperlinks && (path || range)) {
-        context.state.header?.linkToLine(range?.firstLine ?? 1, path && pathToFileURL(path).href);
-      }
-      const block = result.content[0];
-      const builtinContext = {
-        ...context,
-        lastComponent: context.lastComponent instanceof Text ? context.lastComponent : undefined,
-      };
-      if (!options.expanded || context.isError || !range || block?.type !== "text") {
-        return builtin.renderResult!(result, options, theme, builtinContext);
-      }
-
-      const { source, notice } = splitNumberedRead(block.text, range);
-      const noticeView =
-        notice || result.details?.truncation
-          ? builtin.renderResult!(
-              { ...result, content: [{ type: "text", text: notice }] },
-              options,
-              theme,
-              builtinContext,
-            )
-          : undefined;
-      const file = { cwd: context.cwd, path: path ?? context.args.path };
-      return renderNumberedSource(source, file, range.firstLine, context.toolCallId, theme, noticeView);
-    },
+    ...toolView(pi, readView, { listSummary: readSummary, images: true }),
   });
 }

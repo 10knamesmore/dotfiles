@@ -1,8 +1,16 @@
+import { resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import type { AgentToolResult, Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, type Component } from "@earendil-works/pi-tui";
-import { Source, Spacer, Stack, Text } from "@dotfiles/pi-ui/components";
-import { collectRows, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
+import { formatSize } from "@earendil-works/pi-coding-agent";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import {
+  divider,
+  nameTint,
+  preview,
+  resultText,
+  toolDuration,
+  toolStatus,
+  type ToolViewContext,
+} from "@dotfiles/pi-ui/tool-view";
 import { visibleCommand } from "./sudo-approval.js";
 import type { BashResultDetails } from "./model.js";
 
@@ -14,119 +22,113 @@ interface Args {
   background?: boolean;
 }
 
-export function bashCall(params: Args, theme: Theme, id: string) {
-  const root = params.sudo ? theme.fg("warning", "root ") : "";
-  const directory = params.cwd ? theme.fg("dim", `${visibleCommand(params.cwd)} `) : "";
-  const prefix = root + directory + theme.fg("accent", "❯") + " ";
-  const background = params.background ? theme.fg("accent", " · background") : "";
-  const timeout = params.timeout == null ? "" : theme.fg("muted", ` (timeout ${params.timeout}s)`);
-  const command = params.command?.split("\t").map(visibleCommand).join("\t");
-  return (
-    <Text sourceId={`${id}:call`} prefix={prefix} suffix={background + timeout} selectable={!!command}>
-      {command || theme.fg("dim", "…")}
-    </Text>
-  );
+type BashContext = ToolViewContext<Args, BashResultDetails | undefined>;
+
+export function bashName(theme: BashContext["theme"], { background, sudo }: Pick<Args, "background" | "sudo">) {
+  const privilege = sudo ? theme.style("sudo", { fg: nameTint(theme, "warning").fg, inverse: true }) : "";
+  const name = (background ? "Bash &" : "Bash") + (privilege ? ` ${privilege}` : "");
+  return { name, nameStyle: nameTint(theme, "syntaxFunction") };
 }
 
-function Preview({ children, hint }: { children: Component; hint: (n: number) => string }): Selectable {
-  let rows = new Map<number, readonly SourceRow[]>();
-  let cache: { width: number; lines: readonly string[] } | undefined;
-  return {
-    render(width) {
-      if (cache?.width === width) return cache.lines;
-      const body = children.render(width);
-      const hidden = Math.max(0, body.length - 5);
-      const lines = hidden ? [truncateToWidth(hint(hidden), width, "..."), ...body.slice(hidden)] : body;
-      rows = new Map();
-      if (hidden) rows.set(0, []);
-      for (const [row, runs] of collectRows(children, 0, hidden, body.length - 1)) {
-        rows.set(row - hidden + Number(!!hidden), runs);
-      }
-      cache = { width, lines };
-      return lines;
-    },
-    selectionRows: () => rows,
-    invalidate() {
-      cache = undefined;
-      children.invalidate();
-    },
-  };
+function bashStatus(ctx: BashContext) {
+  const { theme, isPartial, isError, result } = ctx;
+  const details = result?.details;
+  const approval = details?.sudoApproval;
+  if (approval === "denied") return theme.fg("warning", "Denied · Not run");
+  if (isPartial) {
+    if (approval === "pending") return theme.fg("warning", "Awaiting approval");
+    if (approval === "approved") return theme.fg("muted", "Approved");
+    if (ctx.args.sudo && !result?.content.length) return theme.fg("muted", "Preparing");
+    return toolStatus(ctx);
+  }
+  const started = details?.background;
+  const exit = details?.exitCode ?? (isError ? undefined : 0);
+  if (!started && exit === undefined) return toolStatus(ctx);
+  const label = started ? `Started · PID ${started.pid}` : `exit ${exit}`;
+  return [theme.fg(isError ? "error" : "success", label), toolDuration(ctx.durationMs)].filter(Boolean).join(" · ");
 }
 
-function Decoration({ children }: { children: Component }): Selectable {
-  let rows = new Map<number, readonly SourceRow[]>();
-  return {
-    render(width) {
-      const lines = children.render(width);
-      if (rows.size !== lines.length) rows = new Map(lines.map((_, i) => [i, []]));
-      return lines;
-    },
-    selectionRows: () => rows,
-    invalidate: () => children.invalidate(),
-  };
-}
-
-interface Context {
-  toolCallId: string;
-  args: Args;
-  expanded: boolean;
-  isPartial: boolean;
-  isError: boolean;
-  keyHint(key: "app.tools.expand", description: string): string;
-}
-
-export function bashResult(
-  result: AgentToolResult<BashResultDetails | undefined>,
-  theme: Theme,
-  context: Context,
-  footer?: Component,
-) {
-  const { toolCallId: id } = context;
-  const started = result.details?.background;
-  if (started)
-    return (
-      <Stack>
-        <Spacer />
-        <Text sourceId={id} prefix={theme.fg("toolOutput", "↗ started · PID ")}>
-          {theme.fg("toolOutput", String(started.pid))}
-        </Text>
-        <Text sourceId={id} sourceLine={2} prefix={theme.fg("dim", "Log ")}>
-          {theme.fg("dim", started.logPath)}
-        </Text>
-      </Stack>
-    );
-  let output = result.content
-    .filter((c) => c.type === "text")
-    .map((c) => stripVTControlCharacters(c.text ?? ""))
-    .join("\n")
-    .replace(/[\x00-\x08\x0b-\x1f\ufff9-\ufffb]/g, "");
-  const exit = result.details?.exitCode;
-  const status = exit === undefined ? "" : `Command exited with code ${exit}`;
-  const hasStatus = !!status && output.endsWith(`\n\n${status}`);
-  if (hasStatus) output = output.slice(0, -status.length - 2);
-  const marker = result.details?.fullOutputPath ?? result.details?.fullOutputError;
-  if (!context.isPartial && result.details?.truncation?.truncated && marker && output.endsWith("]")) {
+/** Remove only the footers added by Pi. A program can print the same text as the empty-output placeholder. */
+function shellOutput({ result, isPartial }: BashContext): string {
+  const details = result?.details;
+  let output = resultText(result);
+  if (isPartial) return output;
+  if (details?.emptyOutput) return "";
+  if (details?.exitCode !== undefined) {
+    const status = `Command exited with code ${details.exitCode}`;
+    if (output === status) return "";
+    if (output.endsWith(`\n\n${status}`)) output = output.slice(0, -status.length - 2);
+  }
+  const marker = details?.fullOutputPath ?? details?.fullOutputError;
+  if (details?.truncation?.truncated && marker && output.endsWith("]")) {
     const start = output.lastIndexOf("\n\n[");
     if (start >= 0 && output.slice(start).includes(marker)) output = output.slice(0, start);
   }
-  output = output.replace(/\n$/, "");
-  const empty = result.details?.emptyOutput ?? (!context.isPartial && output === "(no output)");
-  const lines: Component[] = [];
-  if (output) {
-    lines.push(<Spacer />);
-    const body = empty ? (
-      <Text selectable={false}>{theme.fg("toolOutput", output)}</Text>
-    ) : (
-      <Source text={output} theme={theme} sourceId={id} />
-    );
-    const hint = (n: number) =>
-      theme.fg("muted", `... (${n} earlier lines,`) +
-      ` ${context.keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`;
-    lines.push(context.expanded ? body : <Preview hint={hint}>{body}</Preview>);
-  }
-  if (hasStatus) lines.push(<Spacer />, <Text selectable={false}>{theme.fg("toolOutput", status)}</Text>);
-  if (context.args.sudo && !context.isPartial && !context.isError)
-    lines.push(<Text selectable={false}>{theme.fg("toolOutput", "Exit code: 0")}</Text>);
-  if (footer) lines.push(<Decoration>{footer}</Decoration>);
-  return <Stack>{lines}</Stack>;
+  return details?.emptyOutput === undefined && output === "(no output)" ? "" : output;
+}
+
+export function bashView(ctx: BashContext) {
+  const { args, result, theme, cwd, toolCallId: id, scope } = ctx;
+  const command = typeof args.command === "string" ? args.command : "";
+  const directory = typeof args.cwd === "string" && resolve(cwd, args.cwd) !== cwd ? visibleCommand(args.cwd) : "";
+  const meta = [
+    directory && theme.fg("muted", directory),
+    typeof args.timeout === "number" && theme.fg("muted", `timeout ${args.timeout}s`),
+  ].filter(Boolean);
+  const subject = (
+    <Source
+      text={command.split("\t").map(visibleCommand).join("\t") || "…"}
+      input="bash"
+      prompt={theme.fg("accent", "❯ ")}
+      sourceId={`${id}:call`}
+      theme={theme}
+    />
+  );
+  const details = result?.details;
+  const started = details?.background;
+  const raw = started || details?.sudoApproval === "denied" ? "" : shellOutput(ctx);
+  const output = stripVTControlCharacters(raw).replace(/\r/g, "").replace(/\n$/, "");
+  const source = output ? <Source text={output} theme={theme} sourceId={id} /> : undefined;
+  const tail = source && preview(source, 5, "end");
+  const truncation = details?.truncation;
+  const path = started?.logPath ?? details?.fullOutputPath;
+  const copies = command ? [{ label: "cmd", text: command }] : [];
+  if (raw) copies.push({ label: "output", text: raw });
+  return {
+    ...bashName(theme, { background: args.background === true || !!started, sudo: args.sudo === true }),
+    expandable: tail?.clipped,
+    subject,
+    status: "",
+    copies,
+    body: (
+      <Stack>
+        {meta.length > 0 && <Text selectable={false}>{meta.join(" · ")}</Text>}
+        {divider(theme, bashStatus(ctx))}
+        {ctx.expanded ? source : tail}
+        {truncation?.truncated && (
+          <Text selectable={false}>
+            {theme.fg(
+              "warning",
+              truncation.truncatedBy === "lines"
+                ? `Truncated · last ${truncation.outputLines} of ${truncation.totalLines} lines`
+                : `Truncated · last ${formatSize(truncation.outputBytes)}`,
+            )}
+          </Text>
+        )}
+        {!!path && (
+          <Row>
+            <Text selectable={false}>{theme.fg("muted", started ? "Log  " : "Full output  ")}</Text>
+            <FileLink scope={scope} location={{ cwd, path }}>
+              {path}
+            </FileLink>
+          </Row>
+        )}
+        {!!details?.fullOutputError && (
+          <Text selectable={false}>
+            {theme.fg("warning", `Could not save full output: ${details.fullOutputError}`)}
+          </Text>
+        )}
+      </Stack>
+    ),
+  };
 }

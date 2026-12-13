@@ -22,44 +22,28 @@ export function highlightCopySource(
 ) {
   const reply = findAssistant(tui, messageTimestamp);
   const paint = (line: string) => theme.style(line, { bg: COPY_BACKGROUNDS[theme.appearance] });
-  let highlightedBody: ReplyBody | undefined;
-  let restoreReply = () => {};
-  if (reply && tui.mode === "fullscreen") {
-    const { parent, source } = reply;
-    const wrapper = new (class extends Container {
-      override render(width: number): readonly string[] {
-        const target = selectedTarget();
-        const bodies = replyBodies(source);
-        const body = target && bodies[target.chunk];
-        if (highlightedBody !== body) highlightedBody?.setHighlight(undefined);
-        highlightedBody = body;
-        if (target) body?.setHighlight({ ...target, paint });
-        if (!target) for (const chunk of bodies) chunk.setPaint(paint);
-        try {
-          return super.render(width);
-        } finally {
-          if (!target) for (const chunk of bodies) chunk.setPaint(undefined);
-        }
-      }
-    })();
-    wrapper.addChild(source);
-    parent.children[parent.children.indexOf(source)] = wrapper;
-    restoreReply = () => {
-      const index = parent.children.indexOf(wrapper);
-      if (index !== -1) parent.children[index] = source;
-    };
+  const bodies = reply ? replyBodies(reply) : [];
+  function refresh() {
+    if (tui.mode !== "fullscreen") return;
+    const target = selectedTarget();
+    for (const [index, body] of bodies.entries()) {
+      body.setPaint(target ? undefined : paint);
+      body.setHighlight(target?.chunk === index ? { ...target, paint } : undefined);
+    }
+    tui.requestRender();
   }
+  refresh();
 
   return {
     copyRenderedBlock(target: CopyTarget): string | undefined {
-      return reply && replyBodies(reply.source)[target.chunk]?.copyRenderedBlock(target);
+      return bodies[target.chunk]?.copyRenderedBlock(target);
     },
-    refresh() {
-      tui.requestRender();
-    },
+    refresh,
     dispose() {
-      restoreReply();
-      highlightedBody?.setHighlight(undefined);
+      for (const body of bodies) {
+        body.setPaint(undefined);
+        body.setHighlight(undefined);
+      }
       tui.requestRender();
     },
   };
@@ -73,16 +57,13 @@ function replyBodies(parent: Container): ReplyBody[] {
   });
 }
 
-function findAssistant(
-  parent: Pick<Container, "children">,
-  timestamp: number,
-): { parent: Pick<Container, "children">; source: AssistantMessageComponent } | undefined {
+function findAssistant(parent: Pick<Container, "children">, timestamp: number): AssistantMessageComponent | undefined {
   for (let index = parent.children.length - 1; index >= 0; index -= 1) {
     const child = parent.children[index]!;
     if (child instanceof AssistantMessageComponent) {
       // Pi has no public message-to-component lookup. This field is only read for identity.
       const message = (child as unknown as { readonly lastMessage?: { timestamp: number } }).lastMessage;
-      if (message?.timestamp === timestamp) return { parent, source: child };
+      if (message?.timestamp === timestamp) return child;
     } else if (child instanceof Container) {
       const found = findAssistant(child, timestamp);
       if (found) return found;

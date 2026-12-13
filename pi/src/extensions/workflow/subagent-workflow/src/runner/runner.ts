@@ -3,7 +3,6 @@ import { captureFork } from "../../../../session/sessions/launch.ts";
 import type { Peer } from "../../../../session/sessions/peers.ts";
 import { EventEmitter } from "node:events";
 import { cpus } from "node:os";
-import { performance } from "node:perf_hooks";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type {
   ResolvedSpec,
@@ -84,6 +83,7 @@ class Handle implements SubagentHandle {
   readonly startedAt = Date.now();
   readonly result: Promise<SubagentResult>;
   session?: ChildSession;
+  finalContextUsage?: ChildSession["contextUsage"];
   private resolveResult!: (result: SubagentResult) => void;
   private listeners = new Set<(event: SubagentEvent) => void>();
   private steering: string[] = [];
@@ -182,6 +182,9 @@ class Handle implements SubagentHandle {
   get isTerminal(): boolean {
     return this.terminal !== undefined;
   }
+  get durationMs(): number | undefined {
+    return this.terminal?.durationMs;
+  }
   /** Whether the handle is doing live work right now. */
   get isLive(): boolean {
     return this.status === "pending" || this.status === "running";
@@ -193,7 +196,9 @@ class Handle implements SubagentHandle {
     return this.externalCancellationRequested;
   }
   markExternalCancellation(): void {
+    if (this.externalCancellationRequested) return;
     this.externalCancellationRequested = true;
+    if (this.isLive) this.runner.notifyLiveStatus();
   }
   abort(): Promise<void> {
     this.markExternalCancellation();
@@ -288,6 +293,7 @@ class Handle implements SubagentHandle {
     if (!session) return;
     // Clear the public session reference before awaiting extension shutdown so
     // no navigator action can reuse a session being torn down.
+    this.finalContextUsage = session.contextUsage;
     this.session = undefined;
     this.emit({ type: "context", id: this.id, contextUsage: undefined });
     // Defer shutdown by one microtask so reentrant shutdown handlers always see
@@ -333,6 +339,7 @@ export class SubagentRunner {
     string,
     {
       controller: AbortController;
+      startedAt: number;
       execution: Promise<unknown>;
       isExpectedStop: (error: unknown) => boolean;
     }
@@ -385,23 +392,28 @@ export class SubagentRunner {
     return structuredClone(projection.detail);
   }
 
-  /** Compact live snapshots omit child transcripts, prompts and terminal results. */
+  /** Keep settled siblings in an active workflow, excluding previous generations and result bodies. */
   liveStatuses() {
     return this.liveRunIds()
       .map((id) => {
         const { summary, detail } = this.projections.get(id)!;
+        const workflow = this.runControllers.get(id);
         const children = detail.children.flatMap((child) => {
           const handle = this.handles.get(child.id);
-          if (!handle?.isLive) return [];
+          if (!handle) return [];
           const resolved = handle.resolved;
           return [
             {
               id: child.id,
               label: child.label,
               status: handle.status,
+              startedAt: handle.startedAt,
+              durationMs: handle.durationMs,
+              stopping: handle.isLive && handle.wasExternallyCancelled,
+              action: handle.session?.action,
               model: resolved ? `${resolved.provider}/${resolved.modelId}` : handle.display.model,
               thinking: resolved?.thinkingLevel ?? handle.display.thinking,
-              context: handle.contextUsage,
+              context: handle.contextUsage ?? handle.finalContextUsage,
               usage: child.usage,
             },
           ];
@@ -414,7 +426,14 @@ export class SubagentRunner {
             break;
           }
         }
-        return { ...summary, children, phase, phases: detail.phases };
+        return {
+          ...summary,
+          startedAt: workflow?.startedAt ?? summary.createdAt,
+          stopping: workflow?.controller.signal.aborted,
+          children,
+          phase,
+          phases: detail.phases,
+        };
       })
       .sort((a, b) => a.createdAt - b.createdAt);
   }
@@ -423,6 +442,11 @@ export class SubagentRunner {
     this.liveStatusEvents.on("change", listener);
     return () => this.liveStatusEvents.off("change", listener);
   }
+
+  /** @internal Transient changes never enter the durable activity log. */
+  readonly notifyLiveStatus = (): void => {
+    this.liveStatusEvents.emit("change");
+  };
 
   /** Apply this session's admission limit. Existing agents are never cancelled. */
   setMaxConcurrentAgents(capacity: number): void {
@@ -455,7 +479,7 @@ export class SubagentRunner {
   publishChildEvent(event: ChildRunEvent): void {
     const projection = this.projections.get(event.runId);
     if (projection) foldProjection(projection, { ...event.event, timestamp: event.timestamp } as RunProjectionEvent);
-    if (event.event.type !== "activity") this.liveStatusEvents.emit("change");
+    if (event.event.type !== "activity") this.notifyLiveStatus();
     for (const listener of this.childEventListeners) {
       try {
         listener(event);
@@ -544,7 +568,7 @@ export class SubagentRunner {
       ...handle.display,
       handle,
     });
-    this.liveStatusEvents.emit("change");
+    this.notifyLiveStatus();
     handle.trackStartup(this.start(handle, store));
     return handle;
   }
@@ -564,7 +588,7 @@ export class SubagentRunner {
   foldRunProjection(runId: string, event: RunProjectionEvent): void {
     const projection = this.projections.get(runId);
     if (projection) foldProjection(projection, event);
-    if (event.type === "phase" || event.type === "resolved") this.liveStatusEvents.emit("change");
+    if (event.type === "phase" || event.type === "resolved") this.notifyLiveStatus();
   }
   /** Incremental activity retained through workflow result delivery. */
   runActivityFold(runId: string): RunActivityFold | undefined {
@@ -627,12 +651,14 @@ export class SubagentRunner {
     execution: Promise<unknown>,
     isExpectedStop: (error: unknown) => boolean = () => false,
   ): void {
-    this.runControllers.set(runId, { controller, execution, isExpectedStop });
-    this.liveStatusEvents.emit("change");
+    this.runControllers.set(runId, { controller, startedAt: Date.now(), execution, isExpectedStop });
+    controller.signal.addEventListener("abort", this.notifyLiveStatus, { once: true });
+    this.notifyLiveStatus();
   }
   unregisterRunController(runId: string): void {
+    this.runControllers.get(runId)?.controller.signal.removeEventListener("abort", this.notifyLiveStatus);
     this.runControllers.delete(runId);
-    this.liveStatusEvents.emit("change");
+    this.notifyLiveStatus();
   }
   /** Stop an entire run and wait for its workflow teardown or direct children. */
   async stopRun(runId: string): Promise<void> {
@@ -817,6 +843,7 @@ export class SubagentRunner {
   private subscribe(handle: Handle): void {
     const session = handle.session;
     const unsubscribe = session?.subscribe((event) => {
+      if (event.type === "action_change") this.notifyLiveStatus();
       if (event.type === "context_usage") {
         handle.emit({ type: "context", id: handle.id, contextUsage: event.contextUsage });
       }

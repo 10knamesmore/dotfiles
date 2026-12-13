@@ -114,6 +114,14 @@ export function deliverWorkflowInBackground(
   execution: Promise<WorkflowRunResult>,
   sessionId: string,
 ): void {
+  const startedAt = performance.now();
+  function snapshot(run: DeliveryRunResult): DeliveryRunResult {
+    const durationMs = performance.now() - startedAt;
+    const summary = runner.sessionRuns().find((row) => row.runId === run.runId);
+    if (!summary || summary.corrupt) return { ...run, durationMs };
+    const { label, completed, total, usage } = summary;
+    return { ...run, label, durationMs, usage, children: total ? { completed, total } : undefined };
+  }
   void execution
     .then(
       (result) => {
@@ -122,7 +130,7 @@ export function deliverWorkflowInBackground(
         queueAcknowledgedDelivery(pi, {
           sessionId,
           message,
-          runs: [workflowDeliveryResult(runner, result)],
+          runs: [snapshot(workflowDeliveryResult(runner, result))],
           targets: [{ runDir: result.runDir, identity: workflowDeliveryIdentity(result.generation) }],
         });
       },
@@ -131,7 +139,7 @@ export function deliverWorkflowInBackground(
         queueAcknowledgedDelivery(pi, {
           sessionId,
           message,
-          runs: [workflowFailureResult(runner, error)],
+          runs: [snapshot(workflowFailureResult(runner, error))],
           targets:
             error instanceof WorkflowRunError && error.generation !== undefined
               ? [{ runDir: error.runDir, identity: workflowDeliveryIdentity(error.generation) }]

@@ -4,6 +4,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, truncateToWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { ACTIVATION_DURATION_MS, beginAction, FEEDBACK_DURATION_MS, type ActionAppearance } from "./action-feedback.ts";
 import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.ts";
+import type { ViewerImage } from "./image-viewer.ts";
 import { sourceLine, type FileLocation } from "./selection.ts";
 import { LinkScope } from "./terminal-links.ts";
 
@@ -39,6 +40,7 @@ export interface ActionHost {
   requestRender(): void;
   file(location: FileLocation): string | undefined;
   open(url: string): Promise<void>;
+  viewImages(images: readonly ViewerImage[], initial: number, signal: AbortSignal): Promise<void>;
   copy(text: string): Promise<boolean>;
   insert(text: string): boolean;
   error(message: string): void;
@@ -46,8 +48,9 @@ export interface ActionHost {
 
 /** One owner per tool invocation or reply block, including its regular-mode event registrations. */
 export class ActionScope {
-  private readonly bindings = new Set<ActionBinding>();
+  private readonly bindings = new Set<{ rendered: boolean; dispose(): void }>();
   private disposed = false;
+  private viewer?: AbortController;
 
   constructor(
     readonly id: string,
@@ -62,6 +65,33 @@ export class ActionScope {
     return binding;
   }
 
+  async viewImages(images: readonly ViewerImage[], initial: number) {
+    if (this.disposed || this.viewer || !images[initial]) return;
+    const viewer = (this.viewer = new AbortController());
+    try {
+      await this.host.viewImages(images, initial, viewer.signal);
+    } catch {
+      if (!this.disposed) this.host.error("Could not open image");
+    } finally {
+      this.viewer = undefined;
+    }
+  }
+
+  /** Release resources when this component stops painting, including while an ancestor is folded. */
+  onUnmount(release: () => void): () => void {
+    const entry = {
+      rendered: true,
+      dispose: () => {
+        this.bindings.delete(entry);
+        release();
+      },
+    };
+    if (!this.disposed) this.bindings.add(entry);
+    return () => {
+      entry.rendered = true;
+    };
+  }
+
   /** Pi rebuilds tool headers and results independently and has no unmount hook for either. */
   beginFrame(): void {
     for (const binding of this.bindings) binding.rendered = false;
@@ -73,6 +103,7 @@ export class ActionScope {
 
   dispose(): void {
     this.disposed = true;
+    this.viewer?.abort();
     for (const binding of this.bindings) binding.dispose();
   }
 }
@@ -136,6 +167,10 @@ export interface ToolActions {
   forTool(toolCallId: string): ActionScope;
   /** For components with their own lifetime outside the tool renderer. */
   createScope(id: string): ActionScope;
+}
+
+export function messageScopeId(message: { customType: string; timestamp: number }): string {
+  return `message:${message.customType}:${message.timestamp}`;
 }
 
 export class EditorActions implements ToolActions {

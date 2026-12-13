@@ -1,9 +1,8 @@
 import { loadNative, type SharedMemory } from "@dotfiles/pi-native";
+import { DIRECT_UPLOAD } from "@dotfiles/pi-ui/image-placements";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 import { allocateImageId, getCapabilities, type TUI } from "@earendil-works/pi-tui";
 
-// Explicit t=d keeps cached visualize lines replayable on terminals without SHM.
-export const DIRECT_UPLOAD = "\x1b_Ga=T,t=d,";
 const END = "\x1b\\";
 const LAST_CHUNK = "\x1b_Gm=0;";
 const encodeName = (shm: SharedMemory) => Buffer.from(shm.name).toString("base64");

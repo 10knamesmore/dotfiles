@@ -19,9 +19,9 @@ import {
   getAgentDir,
   getShellConfig,
 } from "@earendil-works/pi-coding-agent";
-import { Box } from "@earendil-works/pi-tui";
-import { Text } from "@dotfiles/pi-ui/components";
-import { bashCall, bashResult } from "#bash-view";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { messageView, toolDuration, toolView } from "@dotfiles/pi-ui/tool-view";
+import { bashName, bashView } from "#bash-view";
 import { Type } from "typebox";
 import {
   createBackgroundSession,
@@ -31,7 +31,7 @@ import {
   type BackgroundSession,
 } from "./model.js";
 import { registerBackgroundUi } from "./ui.js";
-import { sudoBashOperations } from "./sudo.js";
+import { sudoBashOperations, SudoDenied } from "./sudo.js";
 
 const DEFAULT_FOREGROUND_TIMEOUT_SECONDS = 120;
 const BACKGROUND_EXIT_MESSAGE = "bash-background:exit";
@@ -96,25 +96,42 @@ interface ShellToolSettings {
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 function registerExitRenderer(pi: ExtensionAPI) {
-  pi.registerMessageRenderer<BackgroundExitMessage>(BACKGROUND_EXIT_MESSAGE, (message, { outputPad }, theme) => {
-    const result = message.details!;
-    const color = result.timedOut || result.signal !== null ? "warning" : result.code === 0 ? "success" : "error";
-    const heading = `${theme.bold("Background bash")} ${theme.fg("dim", "·")} ${theme.fg(color, backgroundExitStatus(result))}`;
-    const command = stripVTControlCharacters(result.command);
-    const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
-    box.addChild(Text({ children: heading, selectable: false }));
-    box.addChild(Text({ children: command, sourceId: `bash:${result.pid}:command` }));
-    box.addChild(
-      Text({
-        sourceId: `bash:${result.pid}:exit`,
-        children: theme.fg(
-          "dim",
-          `PID ${result.pid} · ${result.signal === null ? `exit ${result.code ?? "unknown"}` : result.signal}\nLog ${result.logPath}`,
-        ),
-      }),
-    );
-    return box;
-  });
+  pi.registerMessageRenderer(
+    BACKGROUND_EXIT_MESSAGE,
+    messageView<BackgroundExitMessage>(pi, (message, _expanded, theme, scope) => {
+      const result = message.details!;
+      const color = result.timedOut || result.signal !== null ? "warning" : result.code === 0 ? "success" : "error";
+      const command = Source({
+        text: stripVTControlCharacters(result.command),
+        input: "bash",
+        theme,
+        sourceId: `bash:${result.pid}:command`,
+        prompt: theme.fg("accent", "❯ "),
+      });
+      const exit = result.signal ?? `exit ${result.code ?? "unknown"}`;
+      const time = toolDuration(Math.max(0, message.timestamp - result.startedAt));
+      return {
+        ...bashName(theme, { background: true }),
+        subject: `PID ${result.pid}`,
+        status: theme.fg(color, `${result.timedOut ? "Timed out · " : ""}${exit} · ${time}`),
+        body: Stack({
+          children: [
+            command,
+            Row({
+              children: [
+                Text({ children: theme.fg("muted", "Log  "), selectable: false }),
+                FileLink({ scope, location: { cwd: process.cwd(), path: result.logPath }, children: result.logPath }),
+              ],
+            }),
+          ],
+        }),
+        copies: [
+          { label: "cmd", text: result.command },
+          { label: "log path", text: result.logPath },
+        ],
+      };
+    }),
+  );
 }
 
 /** Register the background-capable `bash` tool in place of Pi's built-in one. */
@@ -132,23 +149,7 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
     description: `${builtInBash.description} Foreground commands default to a ${DEFAULT_FOREGROUND_TIMEOUT_SECONDS}-second timeout; set timeout explicitly to override it. With background: true the command runs detached with no default timeout and the call returns its pid instead of waiting; use it for long-running commands such as dev servers or watchers. An exit notification arrives as a steered message and triggers a turn when idle; do not poll for completion.`,
     parameters,
 
-    renderCall(params, theme, context) {
-      if (context.executionStarted) context.state.startedAt ??= Date.now();
-      return bashCall(params, theme, context.toolCallId);
-    },
-
-    renderResult(result, options, theme, context) {
-      // Pi owns the timer, truncation warnings and image indicators.
-      const footer = result.details?.background
-        ? undefined
-        : builtInBash.renderResult!(
-            { ...result, content: result.content.filter((c) => c.type !== "text") },
-            options,
-            theme,
-            { ...context, lastComponent: undefined },
-          );
-      return bashResult(result, theme, context, footer);
-    },
+    ...toolView(pi, bashView),
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const cwd = params.cwd === undefined ? ctx.cwd : resolve(ctx.cwd, expandHome(params.cwd));
@@ -159,16 +160,22 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
           throw new Error("sudo requires a local interactive Pi terminal. The command did not run.");
         }
         const timeout = params.timeout ?? DEFAULT_FOREGROUND_TIMEOUT_SECONDS;
-        const operations = sudoBashOperations(ctx, resolveTimeoutMs(timeout)!);
-        return withOutputInfo(
-          await createBashToolDefinition(ctx.cwd, { spawnHook, operations, exposeSessionEnvironment: false }).execute(
-            toolCallId,
-            { command: params.command, timeout },
-            signal,
-            onUpdate,
-            ctx,
-          ),
-        );
+        const operations = sudoBashOperations(ctx, resolveTimeoutMs(timeout)!, (sudoApproval) => {
+          onUpdate?.({ content: [], details: { sudoApproval } });
+        });
+        const command = createBashToolDefinition(ctx.cwd, { spawnHook, operations, exposeSessionEnvironment: false });
+        try {
+          return withOutputInfo(
+            await command.execute(toolCallId, { command: params.command, timeout }, signal, onUpdate, ctx),
+          );
+        } catch (error) {
+          if (!(error instanceof SudoDenied)) throw error;
+          return {
+            content: [{ type: "text", text: error.message }],
+            details: { sudoApproval: "denied" },
+            isError: true,
+          };
+        }
       }
       const settings = { ...readShellToolSettings(ctx), spawnHook };
       if (params.background !== true) {

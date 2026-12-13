@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL } from "./action-feedback.ts";
 import type { Action, ActionScope, FileLocation } from "./actions.ts";
+import { highlightInput, type InputLanguage } from "./input-highlight.ts";
 import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import {
   collectRows,
@@ -56,67 +57,119 @@ export function Spacer(): Selectable {
 /** The Read tool also uses this prefix when numbering the text stored in a session. */
 export function lineNumberGutter(firstLine: number, lineCount: number) {
   const digits = String(firstLine + lineCount - 1).length;
-  const divider = " │ ";
   return {
-    width: digits + divider.length,
-    prefix: (index?: number) => (index === undefined ? "" : String(firstLine + index)).padStart(digits) + divider,
+    width: digits + 3,
+    prefix: (index?: number, error = false) =>
+      (index === undefined ? "" : String(firstLine + index)).padStart(digits) + (error ? " ┃ " : " │ "),
   };
 }
 
-interface SourceProps {
+type SourceProps = {
   text: string;
   theme: Theme;
-  language?: string;
+  /** Parse the complete input even when the preview ends inside a multiline string. */
+  maxLines?: number;
   file?: SourceFile;
   sourceId?: string;
   /** One-based number of the first source line. Omit to hide the gutter. */
   firstLine?: number;
-}
+  /** A terminal prompt on the first row, excluded from selection. */
+  prompt?: string;
+  /** One-based source line reported by the interpreter. */
+  errorLine?: number;
+  scope?: ActionScope;
+} & ({ language?: string; input?: never } | { input: InputLanguage; language?: never });
 
-export function Source({ text, theme, language, file, firstLine, sourceId }: SourceProps): Selectable {
-  const source = text
+export function Source({
+  text,
+  theme,
+  language,
+  input,
+  maxLines,
+  file,
+  firstLine,
+  sourceId,
+  prompt,
+  errorLine,
+  scope,
+}: SourceProps): Selectable {
+  const all = text
     .replace(/\r/g, "")
     .split("\n")
     .map((raw, index) =>
       sourceLine(raw, {
         sourceId,
-        language,
-        sourceLine: index + 1,
+        language: input ?? language,
+        sourceLine: (file ? 1 : (firstLine ?? 1)) + index,
         location: file && { ...file, line: (firstLine ?? 1) + index },
       }),
     );
+  const source = maxLines === undefined ? all : all.slice(0, maxLines);
+  function highlight() {
+    if (!input && !language) return source.map((line) => theme.fg("toolOutput", line.expanded));
+    const code = all.map((line) => line.expanded).join("\n");
+    return input ? highlightInput(code, input, theme, source.length) : highlightCode(code, language);
+  }
   const gutter = firstLine === undefined ? undefined : lineNumberGutter(firstLine, source.length);
+  const links =
+    file && scope && gutter
+      ? source.map(({ origin }) => scope.bind({ kind: "open", location: origin.location! }))
+      : undefined;
+  const hits = new Map<number, number>();
+  let active = -1;
+  let mode: string | undefined;
   let highlighted: string[] | undefined;
   let cached: { width: number; lines: string[]; rows: Map<number, SourceRow[]> } | undefined;
 
   return {
     selectionRows: () => cached?.rows ?? new Map(),
     render(width) {
-      if (cached?.width === width) return cached.lines;
-      highlighted ??= language
-        ? highlightCode(source.map((line) => line.expanded).join("\n"), language)
-        : source.map((line) => theme.fg("toolOutput", line.expanded));
+      const urls = links?.map((binding) => binding.link());
+      const hovered = links?.findIndex((binding) => binding.appearance === "active") ?? -1;
+      const currentMode = scope?.host.pointer.tui?.mode;
+      if (cached?.width === width && hovered === active && mode === currentMode) return cached.lines;
+      active = hovered;
+      mode = currentMode;
+      highlighted ??= highlight();
       const numbers = gutter && width - gutter.width >= 2 ? gutter : undefined;
-      const column = numbers?.width ?? 0;
+      const prefixWidth = prompt ? visibleWidth(prompt) : 0;
+      const column = numbers?.width ?? (width - prefixWidth >= 2 ? prefixWidth : 0);
       const available = width - column;
-      const continuation = numbers ? theme.fg("dim", numbers.prefix()) : "";
+      const continuation = numbers ? theme.fg("dim", numbers.prefix()) : " ".repeat(column);
       const lines: string[] = [];
       const rows = new Map<number, SourceRow[]>();
+      hits.clear();
       for (const [index, line] of source.entries()) {
+        const error = (firstLine ?? 1) + index === errorLine;
         const styled = highlighted[index]!;
         const wrapped = available < 2 ? [truncateToWidth(styled, available, "…")] : wrapTextWithAnsi(styled, available);
-        let prefix = numbers ? theme.fg("dim", numbers.prefix(index)) : "";
+        const nextPrefix = error && numbers ? theme.fg("error", numbers.prefix(undefined, true)) : continuation;
+        let prefix = numbers
+          ? theme.fg(error ? "error" : "dim", numbers.prefix(index, error))
+          : index === 0 && column
+            ? prompt!
+            : continuation;
+        if (numbers && links) {
+          hits.set(lines.length, index);
+          if (links[index]?.appearance === "active") prefix = theme.fg("accent", numbers.prefix(index));
+          if (urls?.[index]) prefix = hyperlink(prefix, urls[index]!);
+        }
         let offset = 0;
         for (const segment of wrapped) {
           const run = sourceRow(line, offset, segment, column);
           rows.set(lines.length, [run]);
           lines.push(prefix + segment);
-          prefix = continuation;
+          prefix = nextPrefix;
           offset = run.end;
         }
       }
       cached = { width, lines, rows };
       return lines;
+    },
+    handleMouse(event) {
+      const index = hits.get(event.y);
+      if (index !== undefined && gutter && event.x < gutter.width - 2) return links?.[index]?.mouse(event, true);
+      return;
     },
     invalidate() {
       highlighted = undefined;
@@ -332,8 +385,8 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
   };
 }
 
-/** Pack children in order. A child that cannot fit starts a new row without splitting its mouse target. */
-export function Row({ children }: { children: Children }): Selectable {
+/** Wrap whole mouse targets. Continuations align after the non-selectable prefix. */
+export function Row({ children, prefix = "" }: { children: Children; prefix?: string | (() => string) }): Selectable {
   const content = items(children);
   let positions: { child: Component; x: number; y: number; width: number; height: number }[] = [];
   let rows = new Map<number, SourceRow[]>();
@@ -343,21 +396,26 @@ export function Row({ children }: { children: Children }): Selectable {
       positions = [];
       rows = new Map();
       const lines: string[] = [];
+      const lead = typeof prefix === "function" ? prefix() : prefix;
+      const prefixWidth = visibleWidth(lead);
+      const inset = width > prefixWidth + 1 ? prefixWidth : 0;
+      const parts = !inset && lead ? [Text({ children: lead, selectable: false }), ...content] : content;
+      const room = width - inset;
       let x = 0;
-      for (const child of content) {
-        const part = child.render(width);
+      for (const child of parts) {
+        const part = child.render(room);
         if (!part.length) continue;
         const w = part.reduce((max, line) => Math.max(max, visibleWidth(line)), 0);
-        if (part.length > 1 || x + w > width) x = 0;
+        if (part.length > 1 || x + w > room) x = 0;
         const y = lines.length - (x ? 1 : 0);
-        positions.push({ child, x, y, width: w, height: part.length });
+        positions.push({ child, x: inset + x, y, width: w, height: part.length });
         const local = collectRows(child);
         part.forEach((line, i) => {
           const dest = y + i;
           const runs = rows.get(dest) ?? [];
-          for (const run of local.get(i) ?? visibleRuns(line)) runs.push({ ...run, column: x + run.column });
+          for (const run of local.get(i) ?? visibleRuns(line)) runs.push({ ...run, column: inset + x + run.column });
           rows.set(dest, runs);
-          lines[dest] = (lines[dest] ?? "") + line;
+          lines[dest] = (lines[dest] ?? (inset && !dest ? lead : " ".repeat(inset))) + line;
         });
         x = part.length === 1 ? x + w : 0;
       }

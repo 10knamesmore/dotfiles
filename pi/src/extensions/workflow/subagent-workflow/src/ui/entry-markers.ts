@@ -14,15 +14,6 @@ import { countStatuses, formatDuration, formatTokenUsage, statusGlyph, type Them
 import { linesComponent } from "./component.ts";
 import { sanitizeTerminalText } from "./sanitize.ts";
 
-interface RunStartedData {
-  runId: string;
-  runDir: string;
-  /** Subagent runs carry child ids/labels; workflow runs carry phases instead. */
-  childIds?: string[];
-  labels?: string[];
-  phases?: { title: string }[];
-}
-
 interface RunCompletedData {
   runId: string;
   runDir: string;
@@ -44,34 +35,6 @@ export function appendEntrySafely(pi: ExtensionAPI, type: string, data: unknown)
       `[subagent-workflow] parent transcript marker failed: ${sanitizeTerminalText(errorMessage(error))}`,
     );
   }
-}
-
-/**
- * Entry data comes straight off the session JSONL, so it is the least trusted
- * input any renderer here sees. Malformed entries must not throw in pi's render
- * loop and kill the TUI on every resume, so the
- * arrays are checked rather than assumed.
- */
-function textList(value: unknown): string[] | undefined {
-  return Array.isArray(value)
-    ? value.map((item) => sanitizeTerminalText(typeof item === "string" ? item : String(item)))
-    : undefined;
-}
-
-export function renderRunStarted(data: RunStartedData, theme: ThemeLike, width: number): string[] {
-  const cap = Math.max(20, width);
-  const labelList = textList(data.labels);
-  if (!labelList) {
-    // Phase titles are workflow-authored; sanitize before they hit the terminal.
-    const phases = (Array.isArray(data.phases) ? data.phases : [])
-      .map((phase) => sanitizeTerminalText(phase?.title ?? ""))
-      .join(" → ");
-    const text = `▸ workflow run ${data.runId} started${phases ? `: ${phases}` : ""}`;
-    return [truncateToWidth(theme.fg("dim", text), cap)];
-  }
-  const count = labelList.length;
-  const text = `▸ subagent run ${data.runId} started · ${count} agent${count === 1 ? "" : "s"}: ${labelList.join(", ")}`;
-  return [truncateToWidth(theme.fg("dim", text), cap)];
 }
 
 export function renderRunCompleted(data: RunCompletedData, theme: ThemeLike, width: number): string[] {
@@ -99,15 +62,8 @@ export function renderRunCompleted(data: RunCompletedData, theme: ThemeLike, wid
   return [truncateToWidth(summary, cap), truncateToWidth(`  ${glyphs}`, cap)];
 }
 
-/** Register both lifecycle-entry renderers. Safe to call in any mode. */
+/** The workflow tool shows the launch receipt, and background deliveries show their own results. */
 export function registerEntryMarkers(pi: ExtensionAPI): void {
-  pi.registerEntryRenderer<RunStartedData>("subagent-workflow:run-started", (entry, _options, theme: Theme) => {
-    if (!entry.data) return undefined;
-    return linesComponent(
-      (width) => renderRunStarted(entry.data as RunStartedData, theme, width),
-      "run-started marker",
-    );
-  });
   pi.registerEntryRenderer<RunCompletedData>("subagent-workflow:run-completed", (entry, _options, theme: Theme) => {
     if (!entry.data || entry.data.backgroundDelivery) return undefined;
     return linesComponent(

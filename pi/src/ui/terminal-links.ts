@@ -1,5 +1,14 @@
 import { createLinks, type Callbacks } from "@dotfiles/tlink";
-import type { TUI } from "@earendil-works/pi-tui";
+import { hyperlink, type TUI } from "@earendil-works/pi-tui";
+
+// OSC 8 links do not nest. A row may already contain Markdown links or independent buttons.
+export function linkGaps(line: string, url: string): string {
+  if (!line.includes("\x1b]8;")) return hyperlink(line, url);
+  return line
+    .split(/(\x1b\]8;[^\x1b]*\x1b\\.*?\x1b\]8;;\x1b\\)/g)
+    .map((part, i) => (!part || i % 2 ? part : hyperlink(part, url)))
+    .join("");
+}
 
 // Each extension can load its own copy of this module. The terminal survives renderer switches.
 const receiverKey = Symbol.for("dotfiles.pi.terminal-links");

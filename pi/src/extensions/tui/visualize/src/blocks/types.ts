@@ -177,6 +177,7 @@ export interface ImageService {
 
 export interface Services {
   terminalRows?: number;
+  stackImages?: boolean;
   images?: ImageService;
   drawCanvas?(width: number, height: number, draw: number): { height: number; commands: unknown[][] };
 }

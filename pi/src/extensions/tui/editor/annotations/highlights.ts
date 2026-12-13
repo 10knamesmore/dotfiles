@@ -1,9 +1,4 @@
-import {
-  AssistantMessageComponent,
-  UserMessageComponent,
-  type Theme,
-  type ThemeStyle,
-} from "@earendil-works/pi-coding-agent";
+import { UserMessageComponent, type Theme, type ThemeStyle } from "@earendil-works/pi-coding-agent";
 import {
   backgroundAnsi,
   getTerminalColorMode,
@@ -73,13 +68,13 @@ export class Highlights {
       this.marks.clear();
       this.linked.clear();
       let thread: Annotation[] = [];
-      for (const { owner, start } of this.previous.owners) {
+      for (const { owner, start, role } of this.previous.owners) {
         if (owner instanceof UserMessageComponent) {
           const text = owner["text"];
           thread = this.annotations.draft.thread(owner, text, !!owner["messageId"]);
           for (const note of thread) this.historyEnd.set(note, start);
         }
-        if (thread.length && (owner instanceof AssistantMessageComponent || owner instanceof UserMessageComponent))
+        if (thread.length && (role === "Assistant" || owner instanceof UserMessageComponent))
           this.linked.set(owner, thread);
       }
     }

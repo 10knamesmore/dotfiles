@@ -1,0 +1,317 @@
+import type { AssistantMessageComponent, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { Container, Markdown, mixColors, Spacer, type Component, type TuiAltScreen } from "@earendil-works/pi-tui";
+import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
+import { formatDuration } from "@dotfiles/pi-ui/status-format";
+import { markdownLayout } from "#markdown-layout";
+import { fade, guideEnd, progressInk, workBar } from "./fade.js";
+import { ButtonRow, Controls, gap, GuidedRow, progressRule } from "./rows.js";
+import { ReadList } from "./read-list.js";
+
+export interface Span {
+  start: number;
+  end?: number;
+  calls: number;
+  live: boolean;
+}
+
+/** Fold state belongs to the first item, not its ordinal in a streaming transcript. */
+export class Guide {
+  readonly work = new WeakSet<Component>();
+  readonly sections = new WeakSet<Component>();
+  private readonly guided = new WeakMap<Component, GuidedRow>();
+  private readonly readLists = new WeakMap<ToolExecutionComponent, ReadList>();
+  private readonly thoughts = new WeakMap<AssistantMessageComponent, Map<number, Thinking>>();
+  private readonly painted = new WeakMap<
+    Component,
+    { source: readonly string[]; lines: string[]; colors: Controls["theme"]["colors"] }
+  >();
+  headroom = 0;
+  generation = 0;
+
+  readonly rule;
+  readonly gap;
+
+  constructor(readonly controls: Controls) {
+    this.rule = progressRule(controls.theme);
+    this.gap = gap(controls.theme);
+  }
+
+  // Only the completed layout tells us how far each rule is from the surrounding
+  // rows after wrapping and folding. Overlapping fades use the nearer junction.
+  private progressWeights(layout: ChildLines) {
+    const weights = new Map<number, number>();
+    let row = 0;
+    for (const [i, child] of layout.children.entries()) {
+      if (child === this.rule) {
+        for (let d = 1; d < 4; d++) {
+          const weight = 1 - d / 4;
+          for (const y of [row - d, row + d]) weights.set(y, Math.max(weights.get(y) ?? 0, weight));
+        }
+      }
+      row += layout.parts[i]!.length;
+    }
+    return weights;
+  }
+
+  // Streaming rebuilds the Fold objects, including earlier turns. Keep their painted rows
+  // with the same stable anchor that owns the fold state.
+  paintWork(anchor: Component, layout: ChildLines) {
+    const source = layout.lines;
+    if (source.length <= 1) {
+      this.painted.delete(anchor);
+      return source;
+    }
+    const { theme, tui } = this.controls;
+    const previous = this.painted.get(anchor);
+    if (
+      previous?.colors === theme.colors &&
+      (previous.source === source ||
+        (previous.source.length === source.length && source.every((line, i) => line === previous.source[i])))
+    ) {
+      previous.source = source;
+      return previous.lines;
+    }
+    // Regular scrollback cannot be recolored when new rows arrive.
+    const rail = fade(theme, "mdLink", tui.mode === "regular" ? 28 : source.length - 1);
+    const weights = this.progressWeights(layout);
+    const bar = workBar(theme);
+    const lines = source.slice();
+    for (let i = 1; i < lines.length - 1; i++) {
+      const weight = weights.get(i);
+      const stroke = weight
+        ? theme.style("│", { fg: mixColors(rail.color(i - 1), progressInk(theme), weight, "srgb") })
+        : rail.bar(i - 1);
+      lines[i] = source[i]!.replace(bar, stroke);
+    }
+    this.painted.set(anchor, { source, lines, colors: theme.colors });
+    return lines;
+  }
+
+  row(child: Component, kind: "progress" | "activity") {
+    let row = this.guided.get(child);
+    if (!row) {
+      row =
+        child instanceof Thinking
+          ? new GuidedRow(this.controls, child, "thinking", child.heading)
+          : new GuidedRow(this.controls, child, kind);
+      this.guided.set(child, row);
+    }
+    return row;
+  }
+
+  reads(tools: readonly ToolExecutionComponent[]) {
+    const first = tools[0]!;
+    if (tools.length === 1) return this.row(first, "activity");
+    let list = this.readLists.get(first);
+    if (!list) this.readLists.set(first, (list = new ReadList(this.controls, first)));
+    list.update(tools);
+    return this.row(list, "activity");
+  }
+
+  thinking(reply: AssistantMessageComponent, index: number, text: string) {
+    let parts = this.thoughts.get(reply);
+    if (!parts) this.thoughts.set(reply, (parts = new Map()));
+    const pad: number = reply["outputPad"];
+    let thought = parts.get(index);
+    if (!thought || thought.pad !== pad) {
+      thought = new Thinking(this.controls, reply, pad);
+      parts.set(index, thought);
+    }
+    thought.update(text, reply["hideThinkingBlock"], this.generation);
+    return thought;
+  }
+
+  private scrollView() {
+    const { tui } = this.controls;
+    if (tui.mode !== "fullscreen") return;
+    const view = tui.valueOf() as TuiAltScreen;
+    return view["currentLayout"]?.primaryScrollView;
+  }
+
+  expandAtStart(addedRows: number) {
+    const scroll = this.scrollView();
+    if (!scroll?.isFollowingEnd || addedRows <= 0) return;
+    // Pi measures the document before updating the viewport. Suppressing follow at
+    // the old end would persist if the entire expansion still fit on screen.
+    if (scroll["contentHeight"] + addedRows > scroll.viewportHeight) {
+      scroll.scrollTo(scroll.scrollTop, { disableFollow: true });
+    }
+  }
+
+  toggleAtStart(closed: WeakSet<Component>, anchor: Component) {
+    if (closed.delete(anchor)) return;
+    closed.add(anchor);
+    const scroll = this.scrollView();
+    if (this.headroom && scroll && !scroll.isFollowingEnd) {
+      scroll.scrollTo(scroll.scrollTop - this.headroom, { disableFollow: true });
+    }
+    this.headroom = 0;
+  }
+
+  collapseAtEnd(height: number) {
+    const scroll = this.scrollView();
+    if (!scroll) return;
+    const next = scroll.scrollTop - (height - 1);
+    // The first turn may have fewer preceding rows than we need above the anchor.
+    if (next < 0) this.headroom -= next;
+    if (!scroll.isFollowingEnd) scroll.scrollTo(Math.max(0, next), { disableFollow: true });
+  }
+}
+
+export class Fold extends Container {
+  private readonly closed: WeakSet<Component>;
+  private readonly header: ButtonRow;
+  private readonly footer: ButtonRow;
+  private height = 0;
+  private open?: boolean;
+
+  constructor(
+    private readonly guide: Guide,
+    private readonly anchor: Component,
+    private readonly span: Span,
+    private readonly body: Component[],
+    private readonly section?: number,
+  ) {
+    super();
+    const { controls } = guide;
+    this.closed = section ? guide.sections : guide.work;
+    const name = section ? "section" : "work";
+    const prefix = section ? "│ " : "";
+    this.header = new ButtonRow(
+      controls,
+      anchor,
+      name,
+      prefix,
+      () => this.title(),
+      () => guide.toggleAtStart(this.closed, anchor),
+    );
+    this.footer = new ButtonRow(
+      controls,
+      anchor,
+      `end-${name}`,
+      prefix,
+      () =>
+        controls.theme.style("╰─ ", { fg: section ? "dim" : guideEnd(controls.theme) }) +
+        controls.theme.fg("muted", `↑ Collapse ${name}`),
+      () => {
+        if (this.closed.has(anchor)) return;
+        guide.collapseAtEnd(this.height);
+        this.closed.add(anchor);
+      },
+    );
+  }
+
+  private title() {
+    const { theme, tui } = this.guide.controls;
+    const { start, end, calls, live } = this.span;
+    // Updating a header above the regular viewport makes Pi clear and replay all scrollback.
+    const ticking = live && tui.mode === "fullscreen";
+    const until = ticking ? Date.now() : live ? undefined : end;
+    const elapsed = until && until >= start ? (until - start < 1000 ? "<1s" : formatDuration(until - start)) : "";
+    const count = calls && (!live || ticking) ? `${calls} ${calls === 1 ? "call" : "calls"}` : "";
+    const title = this.section
+      ? `Activity ${String(this.section).padStart(2, "0")}`
+      : live
+        ? "Working"
+        : elapsed
+          ? `Worked for ${elapsed}`
+          : "Work";
+    const detail = (this.section ? [count, elapsed] : [live && elapsed, count]).filter(Boolean).join(" · ");
+    return theme.fg("text", `${this.open ? "▾" : "▸"} ${title}`) + (detail ? theme.fg("muted", ` · ${detail}`) : "");
+  }
+
+  override render(width: number) {
+    const open = !this.closed.has(this.anchor);
+    if (this.open !== open) {
+      this.open = open;
+      this.children = open ? [this.header, ...this.body, this.footer] : [this.header];
+    }
+    const lines = super.render(width);
+    this.height = lines.length;
+    return this.section ? lines : this.guide.paintWork(this.anchor, this["childLines"]!);
+  }
+}
+
+/** One disclosure per uninterrupted run of visible thinking. */
+class Thinking extends Container {
+  readonly heading: ButtonRow;
+  private readonly markdown: Markdown;
+  private readonly body: Component;
+  private global?: boolean;
+  private closed = false;
+  private text?: string;
+  private generation?: number;
+
+  constructor(
+    controls: Controls,
+    reply: AssistantMessageComponent,
+    readonly pad: number,
+  ) {
+    super();
+    const { theme } = controls;
+    this.markdown = new Markdown("", pad + 2, 0, reply["markdownTheme"], {
+      color: (text) => theme.fg("thinkingText", text),
+      italic: true,
+    });
+    this.body = markdownLayout(this.markdown, true);
+    this.heading = new ButtonRow(
+      controls,
+      this,
+      "thinking",
+      " ".repeat(pad),
+      () => theme.fg("dim", `${this.closed ? "▸" : "▾"} Thinking`),
+      () => this.setClosed(!this.closed),
+    );
+    this.addChild(new Spacer(1));
+    this.addChild(this.heading);
+  }
+
+  update(text: string, hide: boolean, generation: number) {
+    if (generation !== this.generation) {
+      this.markdown.invalidate();
+      this.generation = generation;
+    }
+    if (this.text !== text) {
+      this.markdown.setText(text);
+      this.text = text;
+    }
+    if (this.global !== hide) {
+      this.global = hide;
+      this.setClosed(hide);
+    }
+  }
+
+  private setClosed(closed: boolean) {
+    this.closed = closed;
+    this.children.length = 2;
+    if (!closed) this.addChild(this.body);
+  }
+}
+
+/** Let Pi mark the answer's OSC 133 prompt zone and own its mouse layout. Only the
+ * trailing prose and any stop notice belong here; earlier parts are in the work. */
+export class Answer extends Container {
+  private readonly tail: Component[];
+
+  constructor(
+    private readonly reply: AssistantMessageComponent,
+    first: Component | undefined,
+  ) {
+    super();
+    const children = reply["contentContainer"].children as Component[];
+    const index = first ? children.indexOf(first) : -1;
+    this.tail = index < 0 ? [] : [new Spacer(1), ...children.slice(index)];
+    this.addChild(reply);
+  }
+
+  override render(width: number) {
+    const content: Container = this.reply["contentContainer"];
+    const all = content.children;
+    content.children = this.tail;
+    try {
+      return super.render(width);
+    } finally {
+      content.children = all;
+    }
+  }
+}

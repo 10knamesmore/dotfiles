@@ -1,27 +1,54 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { TUI } from "@earendil-works/pi-tui";
+import { truncateToWidth, type TUI } from "@earendil-works/pi-tui";
 import { reportDiagnostic } from "../diagnostics.ts";
 import type { SubagentRunner } from "../runner/runner.ts";
 import { errorMessage } from "../util.ts";
-import { formatContextUsage, formatFullModel, tokenUsageColumns } from "./format.ts";
+import { countStatuses, formatContextUsage, formatFullModel, tokenUsageColumns } from "./format.ts";
 import { sanitizeTerminalText } from "./sanitize.ts";
 import { renderStatusRows, type StatusRow } from "./status-layout.ts";
 
 const WIDGET_KEY = "subagent-workflow";
 const CHILD_PREVIEW = 3;
+const TOOL_LABEL_WIDTH = 24;
+const TOOL_LABELS = new Map([
+  ["apply_patch", "Patch"],
+  ["python_repl", "Python"],
+  ["webfetch", "Fetch"],
+  ["websearch", "Search"],
+]);
 
 type LiveRun = ReturnType<SubagentRunner["liveStatuses"]>[number];
+type LiveChild = LiveRun["children"][number];
 type WidgetRow = StatusRow & { runId: string; childId?: string };
 
-function activityCounts(running: number, queued: number): string[] {
-  return [running && `${running} running`, queued && `${queued} queued`].filter((part): part is string => !!part);
+function activityCounts(children: LiveChild[], includeDone = false): string[] {
+  const { running, pending, done } = countStatuses(children.map((child) => child.status));
+  const parts = [];
+  if (running) parts.push(`${running} running`);
+  if (pending) parts.push(`${pending} queued`);
+  if (includeDone && done) parts.push(`${done} done`);
+  return parts;
 }
 
 function singleLine(value: string): string {
   return sanitizeTerminalText(value, undefined, true).replace(/[\t\n]/g, " ");
 }
 
-function agentRow(runId: string, child: LiveRun["children"][number], prefix: string): WidgetRow {
+function childAction({ status, stopping, action }: LiveChild): string {
+  if (stopping) return "Stopping";
+  if (status === "pending") return "Queued";
+  if (status === "completed") return "Done";
+  if (status === "failed") return "Failed";
+  if (status === "aborted") return "Stopped";
+  if (!action) return "Running";
+  const capitalize = (name: string) => name.replace(/^[a-z]/, (letter) => letter.toUpperCase());
+  if (typeof action === "string") return capitalize(action);
+  const name = TOOL_LABELS.get(action.toolName) ?? capitalize(singleLine(action.toolName).trim() || "Tool");
+  const suffix = action.count > 1 ? ` +${action.count - 1}` : "";
+  return truncateToWidth(name, TOOL_LABEL_WIDTH - suffix.length, "…") + suffix;
+}
+
+function agentRow(runId: string, child: LiveChild, prefix: string): WidgetRow {
   return {
     key: child.id,
     kind: prefix ? "child" : "agent",
@@ -30,8 +57,11 @@ function agentRow(runId: string, child: LiveRun["children"][number], prefix: str
     prefix,
     label: singleLine(child.label),
     status: child.status,
+    action: childAction(child),
+    startedAt: child.startedAt,
+    durationMs: child.durationMs,
     model: formatFullModel(child.model && singleLine(child.model), child.thinking),
-    context: child.context ? formatContextUsage(child.context) : child.status === "pending" ? "queued" : "—",
+    context: child.context ? formatContextUsage(child.context) : "—",
     ...tokenUsageColumns(child.usage),
   };
 }
@@ -48,25 +78,30 @@ function workflowRows(run: LiveRun, collapsed: boolean): WidgetRow[] {
       runId: run.runId,
       prefix: collapsed ? "▸ " : "▾ ",
       label: singleLine(run.label),
+      action: run.stopping ? "Stopping" : "Running",
+      startedAt: run.startedAt,
       phaseProgress: [phase, progress].filter(Boolean).join(" · "),
       ...tokenUsageColumns(run.usage),
     },
   ];
   if (collapsed) return rows;
 
-  const ordered = [...run.children].sort((a, b) => Number(b.status === "running") - Number(a.status === "running"));
+  const ordered = [
+    ...run.children.filter((child) => child.status === "running"),
+    ...run.children.filter((child) => child.status === "pending"),
+    ...run.children.filter(({ status }) => status !== "running" && status !== "pending").reverse(),
+  ];
   for (const [i, child] of ordered.slice(0, CHILD_PREVIEW).entries()) {
     rows.push(agentRow(run.runId, child, i === ordered.length - 1 ? "└─ " : "├─ "));
   }
   const hidden = ordered.slice(CHILD_PREVIEW);
   if (hidden.length) {
-    const running = hidden.filter((child) => child.status === "running").length;
     rows.push({
       key: `${run.runId}:more`,
       kind: "more",
       runId: run.runId,
       prefix: "└─ ",
-      label: `+${activityCounts(running, hidden.length - running).join(" · ")}`,
+      label: `+${activityCounts(hidden, true).join(" · ")}`,
     });
   }
   return rows;
@@ -75,6 +110,7 @@ function workflowRows(run: LiveRun, collapsed: boolean): WidgetRow[] {
 export class SubagentStatusWidget {
   private ctx?: ExtensionContext;
   private tui?: TUI;
+  private clock?: ReturnType<typeof setInterval>;
   private unsubscribe?: () => void;
   private enabled = true;
   private collapsed = new Set<string>();
@@ -86,7 +122,8 @@ export class SubagentStatusWidget {
   constructor(private readonly runner: SubagentRunner) {}
 
   attach(ctx: ExtensionContext): void {
-    if (!ctx.hasUI) return;
+    if (this.ctx) this.dispose();
+    if (ctx.mode !== "tui") return;
     this.ctx = ctx;
     this.unsubscribe = this.runner.subscribeLiveStatus(() => this.refresh());
     this.refresh();
@@ -144,10 +181,16 @@ export class SubagentStatusWidget {
     return true;
   }
 
+  private unmount(): void {
+    clearInterval(this.clock);
+    this.clock = undefined;
+    this.tui = undefined;
+  }
+
   private hide(): void {
     this.rows = [];
     this.selected = undefined;
-    this.tui = undefined;
+    this.unmount();
     if (!this.signature) return;
     this.signature = "";
     this.summary = "";
@@ -184,9 +227,7 @@ export class SubagentStatusWidget {
       this.selected =
         this.rows.find((row) => row.key === previous.key) ?? this.rows.find((row) => row.key === previous.runId);
     }
-    const children = runs.flatMap((run) => run.children);
-    const running = children.filter((child) => child.status === "running").length;
-    const parts = activityCounts(running, children.length - running);
+    const parts = activityCounts(runs.flatMap((run) => run.children));
     if (workflows.length) parts.unshift(`${workflows.length} workflow${workflows.length > 1 ? "s" : ""}`);
     const summary = parts.join(" · ");
     const signature = JSON.stringify([summary, this.rows]);
@@ -199,6 +240,7 @@ export class SubagentStatusWidget {
         WIDGET_KEY,
         (tui, theme) => {
           this.tui = tui;
+          this.clock = setInterval(() => tui.requestRender(), 1_000).unref();
           return {
             render: (width) =>
               renderStatusRows(
@@ -207,8 +249,10 @@ export class SubagentStatusWidget {
                 theme,
                 width,
                 Math.max(1, Math.floor(tui.terminal.rows / 4)),
+                Date.now(),
               ),
             invalidate() {},
+            dispose: () => this.unmount(),
           };
         },
         { placement: "belowEditor" },

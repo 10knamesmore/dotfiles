@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { PythonSession, type PythonToolDetails } from "./session.js";
-import { executionText, renderPythonCall, renderPythonResult } from "./render.js";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { executionText, pythonView } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
 import { McpDiscovery } from "./mcp.js";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
@@ -163,8 +164,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
         details: result.details,
       };
     },
-    renderCall: renderPythonCall,
-    renderResult: renderPythonResult,
+    ...toolView(pi, pythonView, { images: true }),
   };
   pi.registerTool(tool);
 

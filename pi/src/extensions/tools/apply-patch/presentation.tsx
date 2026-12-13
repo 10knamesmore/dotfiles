@@ -1,322 +1,270 @@
-import { relative, resolve } from "node:path";
-import type { ActionScope } from "@dotfiles/pi-ui/actions";
-import { FileLink, Row, Text as InlineText } from "@dotfiles/pi-ui/components";
-import { renderDiff, type Theme, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Box, Container, MouseRegion, Spacer, Text, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import type { TSchema } from "typebox";
-import type { PatchFileChange } from "./run.js";
+import { getLanguageFromPath, type Theme } from "@earendil-works/pi-coding-agent";
+import type { Component } from "@earendil-works/pi-tui";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { sourceLine } from "@dotfiles/pi-ui/selection";
+import {
+  clickTarget,
+  fileDisclosure,
+  indent,
+  nameTint,
+  resultText,
+  type ToolView,
+  type ToolViewContext,
+} from "@dotfiles/pi-ui/tool-view";
+import { displayPath, patchHeader, type Operation } from "./patch.js";
+import type { PatchDetails, PatchFileChange } from "./run.js";
 
-type PatchOperation = "add" | "delete" | "update";
+type Context = ToolViewContext<{ input: string }, PatchDetails>;
+const operations = {
+  Add: ["New", "toolDiffAdded"],
+  Delete: ["Delete", "toolDiffRemoved"],
+  Update: ["Edit", "accent"],
+  Move: ["Move", "syntaxType"],
+} as const;
 
-interface FileSummary {
-  path: string;
+interface DiffLine {
+  raw: string;
+  sourceLine: number;
+  oldLine?: number;
+  newLine?: number;
+}
+
+class PatchFile {
+  readonly lines: DiffLine[] = [];
+  additions = 0;
+  removals = 0;
   destination?: string;
-  additions: number;
-  removals: number;
-}
+  firstChange?: number;
+  lastLine = 0;
 
-interface PatchFile extends FileSummary {
-  operation: PatchOperation;
-  lines: string[];
-}
-
-export type PatchStatus = "applying" | "applied" | "cancelled" | "failed";
-
-export interface PatchRenderState {
-  expansion?: {
-    allExpanded: boolean;
-    files: Map<string, boolean>;
-  };
-}
-
-type PatchRenderContext = Parameters<NonNullable<ToolDefinition<TSchema, unknown, PatchRenderState>["renderCall"]>>[2];
-
-const operationLabels = { add: "Add", delete: "Delete", update: "Update" };
-const operationColors = { add: "toolDiffAdded", delete: "toolDiffRemoved", update: "accent" } as const;
-
-function fileExpansion(context: PatchRenderContext): NonNullable<PatchRenderState["expansion"]> {
-  // A native expand/collapse action replaces all per-file choices for this call.
-  if (!context.state.expansion || context.state.expansion.allExpanded !== context.expanded) {
-    context.state.expansion = { allExpanded: context.expanded, files: new Map() };
+  get expandable() {
+    return this.lines.length > 0;
   }
-  return context.state.expansion;
-}
-
-function isFileExpanded(path: string, context: PatchRenderContext): boolean {
-  const expansion = fileExpansion(context);
-  return expansion.files.get(resolve(context.cwd, path)) ?? expansion.allExpanded;
-}
-
-function toggleFileOnClick(event: TuiMouseEvent, path: string, context: PatchRenderContext) {
-  if (event.type !== "click" || event.button !== "left") return undefined;
-  const expanded = !isFileExpanded(path, context);
-  fileExpansion(context).files.set(resolve(context.cwd, path), expanded);
-  context.invalidate();
-  return { handled: true };
-}
-
-/** Consume clicks outside file blocks so Pi's outer tool region does not toggle the entire call. */
-class FileList extends MouseRegion {
-  readonly content: Container;
-
-  constructor() {
-    const content = new Container();
-    super(content, (event) => (event.type === "click" && event.button === "left" ? { handled: true } : undefined));
-    this.content = content;
-  }
-}
-
-/** Projects complete input lines into a preview; file changes are validated by the patch engine. */
-class PatchPreview extends FileList {
-  private source = "";
-  private parsedLength = 0;
-  private readonly fileBlocks = new Container();
-  private readonly status = new Text("", 0, 0);
-  private files: PatchFilePreview[] = [];
-
-  constructor() {
-    super();
-    this.content.addChild(this.fileBlocks);
-    this.content.addChild(this.status);
-  }
-
-  update(patch: string, theme: Theme, context: PatchRenderContext): void {
-    // Pi supplies argument snapshots, including replacements made by tool_call handlers.
-    if (!patch.startsWith(this.source.slice(0, this.parsedLength))) {
-      this.parsedLength = 0;
-      this.files = [];
-      this.fileBlocks.clear();
-    }
-    this.source = patch;
-    let lineEnd: number;
-    while ((lineEnd = patch.indexOf("\n", this.parsedLength)) !== -1) {
-      this.appendLine(patch.slice(this.parsedLength, lineEnd).replace(/\r$/, ""), theme, context);
-      this.parsedLength = lineEnd + 1;
-    }
-    if (context.argsComplete && this.parsedLength < patch.length) {
-      this.appendLine(patch.slice(this.parsedLength).replace(/\r$/, ""), theme, context);
-      this.parsedLength = patch.length;
-    }
-    for (const file of this.files) file.configure(theme, context);
-    this.status.setPaddingX(context.outputPad);
-    this.status.setText(context.argsComplete ? "" : theme.fg("muted", "Generating patch…"));
-  }
-
-  private appendLine(line: string, theme: Theme, context: PatchRenderContext): void {
-    const header = /^\*\*\* (Add|Delete|Update) File: (.+)$/.exec(line.trim());
-    if (header) {
-      const file = new PatchFilePreview(
-        {
-          operation: header[1]!.toLowerCase() as PatchOperation,
-          path: header[2]!,
-          lines: [],
-          additions: 0,
-          removals: 0,
-        },
-        theme,
-        context,
-      );
-      if (this.files.length) this.fileBlocks.addChild(new Spacer(1));
-      this.files.push(file);
-      this.fileBlocks.addChild(new MouseRegion(file, (event) => file.toggleOnClick(event)));
-    } else {
-      this.files.at(-1)?.appendLine(line);
-    }
-  }
-}
-
-class PatchFilePreview extends Box {
-  private needsTextUpdate = true;
-  private showDiff = false;
-  private outputPad: number;
 
   constructor(
-    private readonly file: PatchFile,
-    private theme: Theme,
-    private context: PatchRenderContext,
-  ) {
-    super(context.outputPad, 1);
-    this.outputPad = context.outputPad;
-    this.setBgFn((line) => this.theme.bg("toolPendingBg", line));
-  }
+    readonly path: string,
+    readonly operation: Exclude<Operation, "Move">,
+    readonly existsAfter = false,
+  ) {}
 
-  toggleOnClick(event: TuiMouseEvent) {
-    return toggleFileOnClick(event, this.file.path, this.context);
-  }
-
-  configure(theme: Theme, context: PatchRenderContext): void {
-    const showDiff = isFileExpanded(this.file.path, context);
-    if (this.theme !== theme || this.context.cwd !== context.cwd || this.showDiff !== showDiff) {
-      this.theme = theme;
-      this.showDiff = showDiff;
-      this.needsTextUpdate = true;
-    }
-    this.context = context;
-    if (this.outputPad !== context.outputPad) {
-      this.outputPad = context.outputPad;
-      this.setPaddingX(context.outputPad);
-    }
-  }
-
-  appendLine(line: string): void {
-    const file = this.file;
-    const move = /^\*\*\* Move to: (.+)$/.exec(line.trim());
-    if (move) {
-      file.destination = move[1]!;
-    } else if (/^[+\- ]/.test(line)) {
-      file.lines.push(`${line[0]} ${line.slice(1)}`);
-      if (line.startsWith("+")) file.additions++;
-      if (line.startsWith("-")) file.removals++;
-    } else if (line.startsWith("@@")) {
-      file.lines.push(line);
-    } else if (line.trim() === "*** End of File") {
-      file.lines.push("@@ End of file");
-    } else {
-      return;
-    }
-    this.needsTextUpdate = true;
-  }
-
-  override invalidate(): void {
-    super.invalidate();
-    // Theme changes must regenerate ANSI text as well as invalidate layout.
-    this.needsTextUpdate = true;
-  }
-
-  override render(width: number): readonly string[] {
-    if (this.needsTextUpdate) {
-      this.clear();
-      this.addChild(
-        <FileHeading
-          file={this.file}
-          operation={this.file.operation}
-          expanded={this.showDiff}
-          cwd={this.context.cwd}
-          theme={this.theme}
-        />,
-      );
-      if (this.showDiff) this.addChild(new Text(renderDiff(this.file.lines.join("\n")), 0, 0));
-      this.needsTextUpdate = false;
-    }
-    return super.render(width);
+  append(raw: string, oldLine?: number, newLine?: number) {
+    const line = { raw, sourceLine: this.lines.length + 1, oldLine, newLine };
+    this.lines.push(line);
+    this.lastLine = Math.max(this.lastLine, oldLine ?? 0, newLine ?? 0);
+    if (raw.startsWith("+")) this.additions++;
+    else if (raw.startsWith("-")) this.removals++;
+    else return;
+    if (newLine) this.firstChange ??= newLine;
   }
 }
 
-function displayPath(path: string, cwd: string): string {
-  if (!path.startsWith("/")) return path;
-  const local = relative(cwd, path);
-  return local && !local.startsWith("../") ? local : path;
+/** Parse only complete lines. A tool_call handler can replace the argument snapshot before execution. */
+class PatchStream {
+  private source = "";
+  private offset = 0;
+  private files: PatchFile[] = [];
+
+  update(input: string, { argsComplete, cwd }: Context) {
+    if (!input.startsWith(this.source.slice(0, this.offset))) {
+      this.offset = 0;
+      this.files = [];
+    }
+    this.source = input;
+    while (this.offset < input.length) {
+      const end = input.indexOf("\n", this.offset);
+      if (end === -1 && !argsComplete) break;
+      const line = input.slice(this.offset, end === -1 ? input.length : end).replace(/\r$/, "");
+      this.offset = end === -1 ? input.length : end + 1;
+      const header = patchHeader(line, cwd);
+      const file = this.files.at(-1);
+      if (header?.operation === "Move") {
+        if (file) file.destination = header.path;
+      } else if (header) {
+        this.files.push(new PatchFile(header.path, header.operation));
+      } else if (/^[+\- ]|^@@|^\*\*\* End of File$/.test(line)) {
+        file?.append(line);
+      }
+    }
+    return this.files;
+  }
 }
 
-interface FileHeadingProps {
-  file: FileSummary;
-  operation?: PatchOperation;
-  expanded: boolean;
-  cwd: string;
-  theme: Theme;
-  scope?: ActionScope;
+function changedFile({ path, destination, existsAfter, diff }: PatchFileChange) {
+  const operation = !existsAfter ? "Delete" : diff.startsWith("--- /dev/null\n") ? "Add" : "Update";
+  const file = new PatchFile(path, operation, existsAfter);
+  file.destination = destination;
+  let oldLine: number | undefined;
+  let newLine: number | undefined;
+  // Only the first two lines are headers. A removed line of source can itself begin with "--".
+  const lines = diff.split("\n");
+  const start = lines[0]?.startsWith("--- ") && lines[1]?.startsWith("+++ ") ? 2 : 0;
+  for (let i = start; i < lines.length; i++) {
+    const raw = lines[i]!;
+    if (!raw) continue;
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+      file.append(raw);
+    } else if (oldLine !== undefined && newLine !== undefined && /^[+\- ]/.test(raw)) {
+      file.append(raw, oldLine, newLine);
+      if (!raw.startsWith("+")) oldLine++;
+      if (!raw.startsWith("-")) newLine++;
+    } else file.append(raw);
+  }
+  return file;
 }
 
-function FileHeading({ file, operation, expanded, cwd, theme, scope }: FileHeadingProps) {
-  const { path, destination, additions, removals } = file;
+function stats({ additions, removals }: { additions: number; removals: number }, theme: Theme) {
+  return [
+    additions && theme.fg("toolDiffAdded", `+${additions}`),
+    removals && theme.fg("toolDiffRemoved", `−${removals}`),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function fileHeading(
+  file: PatchFile,
+  { theme, scope, cwd }: Context,
+  row?: { disclosure?: ToolView["fileDisclosure"] },
+) {
+  const { path, destination, existsAfter, firstChange } = file;
+  const [operation, color] = operations[destination ? "Move" : file.operation];
   const target = destination ?? path;
-  const label = displayPath(target, cwd);
-  const title = theme.fg("toolTitle", theme.bold("apply_patch"));
+  const label = sourceLine(displayPath(target, cwd)).text;
+  const count = row ? stats(file, theme) : "";
+  const action = theme.fg(color, theme.bold(row ? operation.padEnd(6) : operation));
   return (
-    <Row>
-      <InlineText selectable={false}>{theme.fg("muted", expanded ? "▼" : "▶")}</InlineText>
-      <InlineText>{` ${title}  `}</InlineText>
-      {operation && !destination && (
-        <InlineText>{theme.fg(operationColors[operation], `${operationLabels[operation]}  `)}</InlineText>
+    <Row prefix={() => (row ? (row.disclosure?.mark() ?? "  ") : "") + action + "  "}>
+      {destination !== undefined && (
+        <Text suffix={theme.fg("dim", " → ")}>{sourceLine(displayPath(path, cwd)).text}</Text>
       )}
-      {destination !== undefined && <InlineText>{theme.fg("accent", `Move  ${displayPath(path, cwd)}`)}</InlineText>}
-      {destination !== undefined && <InlineText selectable={false}>{theme.fg("muted", "  →  ")}</InlineText>}
-      {scope ? (
-        <FileLink scope={scope} location={{ cwd, path: target }}>
+      {existsAfter ? (
+        <FileLink scope={scope} location={{ cwd, path: target, line: firstChange }}>
           {label}
         </FileLink>
       ) : (
-        <InlineText>{theme.fg("accent", label)}</InlineText>
+        <Text>{theme.fg("text", label)}</Text>
       )}
-      {additions > 0 && <InlineText>{theme.fg("toolDiffAdded", `  +${additions}`)}</InlineText>}
-      {removals > 0 && <InlineText>{theme.fg("toolDiffRemoved", `  -${removals}`)}</InlineText>}
+      {!!count && <Text selectable={false}>{`  ${count}`}</Text>}
     </Row>
   );
 }
 
-export function renderPatchCall(patch: string, theme: Theme, context: PatchRenderContext): Container | MouseRegion {
-  // Final results replace the previews instead of repeating the same files above their diffs.
-  if (!context.isPartial) return new Container();
-  const preview = context.lastComponent instanceof PatchPreview ? context.lastComponent : new PatchPreview();
-  preview.update(patch, theme, context);
-  return preview;
-}
-
-export function renderPatchResult(
-  status: PatchStatus | undefined,
-  changes: PatchFileChange[],
-  output: string,
-  isPartial: boolean,
-  theme: Theme,
-  context: PatchRenderContext,
-  scope?: ActionScope,
-): MouseRegion {
-  const list = context.lastComponent instanceof FileList ? context.lastComponent : new FileList();
-  const container = list.content;
-  container.clear();
-  if (isPartial || status === "applying") {
-    container.addChild(new Text(theme.fg("muted", "Applying patch…"), context.outputPad, 0));
-    return list;
-  }
-  for (const change of changes) {
-    addFileBlock(
-      container,
-      change,
-      status === "applied" ? "toolSuccessBg" : "toolErrorBg",
-      theme,
-      context,
-      status === "applied" && change.existsAfter ? scope : undefined,
+function fileDiff(file: PatchFile, ctx: Context) {
+  const { theme, cwd, toolCallId } = ctx;
+  const sourceId = `${toolCallId}:${file.path}`;
+  const path = file.destination ?? file.path;
+  const language = getLanguageFromPath(path);
+  const digits = String(file.lastLine).length;
+  const rows = file.lines.map(({ raw, oldLine, newLine, sourceLine: index }) => {
+    if (!/^[+\- ]/.test(raw)) return <Text selectable={false}>{theme.fg("dim", sourceLine(raw).text)}</Text>;
+    const sign = raw[0]!;
+    const color = sign === "+" ? "toolDiffAdded" : sign === "-" ? "toolDiffRemoved" : "toolDiffContext";
+    const number = sign === "+" ? newLine : oldLine;
+    const prefix = number ? `${sign}${String(number).padStart(digits)} ` : sign;
+    const location = file.existsAfter && sign !== "-" ? { cwd, path, line: newLine } : undefined;
+    return (
+      <Text
+        sourceId={sourceId}
+        sourceLine={index}
+        location={location}
+        language={language}
+        prefix={theme.fg(color, prefix)}
+      >
+        {theme.fg(color, sourceLine(raw.slice(1).replace(/\r$/, "␍")).text)}
+      </Text>
     );
-  }
-  const title = theme.fg("toolTitle", theme.bold("apply_patch"));
-  const label = status === "cancelled" ? "Interrupted" : "Failed";
-  const summary =
-    status === "applied"
-      ? theme.fg("success", "✓ Patch applied")
-      : theme.fg(
-          status === "cancelled" ? "warning" : "error",
-          `${label} · Files may be partially modified; inspect them before retrying.`,
-        );
-  container.addChild(new Text(`${changes.length ? "" : `${title} · `}${summary}`, context.outputPad, 0));
-  if (status !== "applied" && output) {
-    container.addChild(new Text(theme.fg("toolOutput", output), context.outputPad, 0));
-  }
-  return list;
+  });
+  return <Stack>{rows}</Stack>;
 }
 
-function addFileBlock(
-  container: Container,
-  { path, destination, diff }: PatchFileChange,
-  background: "toolSuccessBg" | "toolErrorBg",
-  theme: Theme,
-  context: PatchRenderContext,
-  scope?: ActionScope,
-): void {
-  if (container.children.length) container.addChild(new Spacer(1));
-  const expanded = isFileExpanded(path, context);
-  const box = new Box(context.outputPad, 1, (line) => theme.bg(background, line));
-  const lines = diff.split("\n");
-  const additions = lines.filter((line) => line.startsWith("+")).length;
-  const removals = lines.filter((line) => line.startsWith("-")).length;
-  box.addChild(
-    <FileHeading
-      file={{ path, destination, additions, removals }}
-      expanded={expanded}
-      cwd={context.cwd}
-      theme={theme}
-      scope={scope}
-    />,
-  );
-  if (expanded && diff) box.addChild(new Text(renderDiff(diff), 0, 0));
-  container.addChild(new MouseRegion(box, (event) => toggleFileOnClick(event, path, context)));
+interface Expansion {
+  all: boolean;
+  files: Map<string, boolean>;
+}
+
+function fileChoices(ctx: Context) {
+  let expansion = ctx.state.expansion as Expansion | undefined;
+  if (!expansion || expansion.all !== ctx.expanded) {
+    expansion = { all: ctx.expanded, files: new Map() };
+    ctx.state.expansion = expansion;
+  }
+  return expansion.files;
+}
+
+function fileBlocks(files: PatchFile[], ctx: Context, choices: Map<string, boolean>): Component[] {
+  return files.map((file) => {
+    const expanded = choices.get(file.path) ?? ctx.expanded;
+    const disclosure = file.expandable ? fileDisclosure(ctx, expanded, file.path) : undefined;
+    const block = (
+      <Stack>
+        {fileHeading(file, ctx, { disclosure })}
+        {expanded && file.expandable && indent(fileDiff(file, ctx), ctx.theme.fg("dim", "  │ "))}
+      </Stack>
+    );
+    if (!disclosure) return block;
+    return clickTarget(
+      ctx.scope,
+      block,
+      () => {
+        choices.set(file.path, !expanded);
+        ctx.invalidate();
+      },
+      { disclosure },
+    );
+  });
+}
+
+export function patchView(ctx: Context): ToolView {
+  const { args, result, state, theme, isPartial, isError } = ctx;
+  const rawArgs = typeof args?.input === "string" ? args.input : "";
+  const changes = result?.details?.changes ?? [];
+  const status = result?.details?.status;
+  let files: PatchFile[];
+  if (isPartial) {
+    const stream = (state.stream ??= new PatchStream()) as PatchStream;
+    files = stream.update(rawArgs, ctx);
+  } else {
+    delete state.stream;
+    files = changes.map(changedFile);
+  }
+
+  const choices = fileChoices(ctx);
+  // While arguments stream, another file can still follow. A click then belongs to this file alone.
+  const single =
+    (!isPartial || ctx.argsComplete) && files.length === 1 && !choices.has(files[0]!.path) ? files[0] : undefined;
+  const fileCount = files.length === 1 ? "1 file" : files.length ? `${files.length} files` : undefined;
+  const total = { additions: 0, removals: 0 };
+  for (const file of files) {
+    total.additions += file.additions;
+    total.removals += file.removals;
+  }
+  const body: Component[] = single ? [] : fileBlocks(files, ctx, choices);
+  if (single && ctx.expanded) body.push(fileDiff(single, ctx));
+  const labels: string[] = [];
+  const diagnostic = !isPartial && (isError || status !== "applied") ? resultText(result) : "";
+  if (isPartial) labels.push(theme.fg("muted", ctx.executionStarted ? "Applying…" : "Generating…"));
+  else if (status === "cancelled" || diagnostic === "Operation aborted")
+    labels.push(theme.fg("warning", "Interrupted"));
+  else if (isError || status === "failed")
+    labels.push(theme.fg("error", status === "applied" ? "Verification failed" : "Failed"));
+  else if (!files.length) labels.push(theme.fg("muted", "No changes"));
+  if (!isPartial && files.length && status !== "applied") labels.push(theme.fg("warning", "Changes on disk"));
+  labels.push(stats(total, theme));
+  if (diagnostic)
+    body.push(<Source theme={theme} text={diagnostic.replace(/\n$/, "")} sourceId={`${ctx.toolCallId}:diagnostic`} />);
+  const diff = isPartial ? "" : changes.map((change) => change.diff).join("");
+  return {
+    name: "Patch",
+    expandable: single?.expandable,
+    fileDisclosure: single?.expandable ? fileDisclosure(ctx, ctx.expanded, single.path) : undefined,
+    nameStyle: nameTint(theme, "syntaxNumber"),
+    subject: single ? fileHeading(single, ctx) : fileCount,
+    status: labels.filter(Boolean).join(theme.fg("dim", " · ")),
+    body: <Stack>{body}</Stack>,
+    rawArgs,
+    copies: diff ? [{ label: "diff", text: diff }] : [],
+  };
 }

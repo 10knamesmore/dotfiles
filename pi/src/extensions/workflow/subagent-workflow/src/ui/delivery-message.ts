@@ -1,90 +1,110 @@
-import { DynamicBorder, getMarkdownTheme, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
-import { Box, Markdown, Spacer, Text, TruncatedText } from "@earendil-works/pi-tui";
+import type { ActionScope } from "@dotfiles/pi-ui/actions";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { divider, messageView, nameTint, preview } from "@dotfiles/pi-ui/tool-view";
+import { getMarkdownTheme, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
+import { Markdown, type Component } from "@earendil-works/pi-tui";
 import { DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails, type DeliveryRunResult } from "../delivery-message.ts";
-import { countStatuses, formatDuration, formatTokenUsage, statusGlyph } from "./format.ts";
+import { formatDuration, formatTokenUsage } from "./format.ts";
 import { sanitizeTerminalText } from "./sanitize.ts";
-import { createExpandableMessageRenderer } from "@dotfiles/pi-ui/expandable-message";
 
 export function registerDeliveryMessageRenderer(pi: ExtensionAPI): void {
   pi.registerMessageRenderer<DeliveryMessageDetails>(
     DELIVERY_MESSAGE_TYPE,
-    createExpandableMessageRenderer<DeliveryMessageDetails>((message, { expanded, outputPad }, theme) => {
-      const { runs, catchUp } = message.details!;
-      const box = new Box(outputPad, 1, (text) => theme.bg("customMessageBg", text));
-      let summary: string;
-      if (catchUp) {
-        const counts = countStatuses(
-          runs.map((run) => (run.status === "completed-with-failures" ? "failed" : run.status)),
-        );
-        summary =
-          theme.fg("accent", "↪ Recovered background deliveries") +
-          theme.fg("dim", ` · ${counts.completed} completed · `) +
-          theme.fg(counts.failed > 0 ? "error" : "dim", `${counts.failed} failed`) +
-          theme.fg(counts.aborted > 0 ? "warning" : "dim", ` · ${counts.aborted} aborted`);
-      } else {
-        summary = runHeading(runs[0]!, theme);
-      }
-      box.addChild(new TruncatedText(`${theme.fg("muted", expanded ? "▼" : "▶")} ${summary}`, 0, 0));
-      if (expanded) {
-        for (const run of runs) {
-          if (catchUp) {
-            box.addChild(new Spacer(1));
-            box.addChild(new Text(runHeading(run, theme), 0, 0));
-          }
-          appendRunResult(box, run, theme);
-        }
-      }
-      return box;
+    messageView<DeliveryMessageDetails>(pi, (message, expanded, theme, scope) => {
+      const { runs = [], catchUp } = message.details ?? {};
+      const single = runs.length === 1 ? runs[0] : undefined;
+      const shown = expanded ? runs : runs.slice(0, 3);
+      return {
+        name: "Result",
+        expandable: runs.length > 0,
+        nameStyle: nameTint(theme, "customMessageLabel"),
+        subject: single ? sanitizeTerminalText(single.label) : `${runs.length} runs`,
+        status: catchUp ? theme.fg("muted", "Recovered") : undefined,
+        body: Stack({ children: shown.map((run) => runResult(run, expanded, theme, scope, !single)) }),
+        copies: [
+          ...(single?.body?.text
+            ? [{ label: single.body.truncated ? "preview" : "text", text: single.body.text }]
+            : []),
+          ...(single?.runId ? [{ label: "id", text: single.runId }] : []),
+        ],
+      };
     }),
   );
 }
 
-function runHeading(run: DeliveryRunResult, theme: Theme): string {
-  const marker =
-    run.status === "completed-with-failures" ? theme.fg("warning", "!") : statusGlyph(run.status, theme, 0, false);
-  return (
-    `${marker} ${theme.bold(sanitizeTerminalText(run.label))}` +
-    theme.fg("dim", ` · ${run.kind} · ${run.status.replaceAll("-", " ")}`)
-  );
+function resultStatus(run: DeliveryRunResult, theme: Theme) {
+  const status = {
+    completed: theme.fg("success", "✓ Completed"),
+    "completed-with-failures": theme.fg("warning", "! Completed with failures"),
+    failed: theme.fg("error", "✗ Failed"),
+    aborted: theme.fg("warning", "⊘ Aborted"),
+  }[run.status];
+  const stats = [status];
+  if (run.children) stats.push(`${run.children.completed}/${run.children.total} agents`);
+  if (run.durationMs !== undefined) stats.push(formatDuration(run.durationMs));
+  if (run.usage) stats.push(`${run.usage.turns} ${run.usage.turns === 1 ? "turn" : "turns"}`);
+  return divider(theme, stats.join(theme.fg("dim", " · ")));
 }
 
-function appendRunResult(container: Box, run: DeliveryRunResult, theme: Theme): void {
-  appendNotices(
-    container,
-    run.failures,
-    run.status === "aborted" ? "Stopped" : "Error",
-    run.status === "aborted" ? "warning" : "error",
-    theme,
-  );
-  appendNotices(container, run.recovery, "Recovery", "accent", theme);
-  appendNotices(container, run.warnings, "Warning", "warning", theme);
-
-  if (run.body) {
-    container.addChild(new Spacer(1));
-    const body = sanitizeTerminalText(run.body.text, run.body.text.length, true);
-    container.addChild(
-      new Markdown(run.body.format === "json" ? `\`\`\`json\n${body}\n\`\`\`` : body, 0, 0, getMarkdownTheme()),
-    );
-    if (run.body.truncated) {
-      container.addChild(new Text(theme.fg("warning", "Result preview truncated"), 0, 0));
+function runResult(
+  run: DeliveryRunResult,
+  expanded: boolean,
+  theme: Theme,
+  scope: ActionScope | undefined,
+  showLabel: boolean,
+) {
+  const rows: Component[] = [];
+  if (showLabel) rows.push(Text({ children: theme.bold(sanitizeTerminalText(run.label)) }));
+  rows.push(resultStatus(run, theme));
+  const notices = (items: readonly string[] | undefined, title: string, color: "warning" | "error" | "accent") => {
+    if (!items?.length) return;
+    const text = items.join("\n");
+    const content = Text({
+      prefix: theme.fg(color, `${title}: `),
+      children: theme.fg(color, sanitizeTerminalText(text, text.length, true)),
+    });
+    rows.push(expanded ? content : preview(content, 6));
+  };
+  if (run.status === "aborted") notices(run.failures, "Stopped", "warning");
+  else notices(run.failures, "Error", "error");
+  if (run.body?.text) {
+    const text = sanitizeTerminalText(run.body.text, expanded ? run.body.text.length : 4096, true);
+    const output =
+      run.body.format === "json"
+        ? Source({ text, theme, language: "json", sourceId: scope?.id })
+        : new Markdown(text, 0, 0, getMarkdownTheme());
+    rows.push(expanded ? output : preview(output, 6));
+  }
+  if (run.body?.truncated) {
+    rows.push(Text({ children: theme.fg("warning", "This session contains only a preview of the result.") }));
+  }
+  notices(run.warnings, "Warning", "warning");
+  if (expanded) {
+    notices(run.recovery, "Recovery", "accent");
+    rows.push(metadata(run, theme));
+    for (const artifact of run.artifacts ?? []) {
+      const path = sanitizeTerminalText(artifact.path);
+      rows.push(
+        Row({
+          children: [
+            Text({ children: theme.fg("muted", `${sanitizeTerminalText(artifact.label)}  `) }),
+            FileLink({ scope, children: path, location: { cwd: run.cwd ?? process.cwd(), path } }),
+          ],
+        }),
+      );
     }
   }
+  return Stack({ children: rows });
+}
 
-  const metadata: string[] = [];
-  const execution = [
-    run.model,
-    run.thinkingLevel,
-    ...(run.durationMs === undefined ? [] : [formatDuration(run.durationMs)]),
-  ].filter((value): value is string => value !== undefined);
-  if (execution.length > 0) metadata.push(execution.join(" · "));
-  if (run.usage) {
-    metadata.push(
-      `${formatTokenUsage(run.usage)} · $${run.usage.cost.toFixed(4)} · ${run.usage.turns} ${run.usage.turns === 1 ? "turn" : "turns"}`,
-    );
-  }
+function metadata(run: DeliveryRunResult, theme: Theme) {
+  const lines = [];
+  const model = [run.model, run.thinkingLevel].filter(Boolean).join(" · ");
+  if (model) lines.push(model);
+  if (run.usage) lines.push(`${formatTokenUsage(run.usage)} · $${run.usage.cost.toFixed(4)}`);
   if (run.activity) {
     const tools = Object.entries(run.activity.tools).map(([name, count]) => `${name} × ${count}`);
-    metadata.push(
+    lines.push(
       tools.length > 0
         ? `Tools: ${tools.join(" · ")}${run.activity.complete ? "" : " · incomplete"}`
         : run.activity.complete
@@ -92,42 +112,9 @@ function appendRunResult(container: Box, run: DeliveryRunResult, theme: Theme): 
           : "Tool activity unavailable",
     );
   }
-  if (run.runId) metadata.push(`${run.kind === "subagent" ? "Session" : "Workflow"}: ${run.runId}`);
-  if (run.group) metadata.push(`Group: ${run.group}`);
-  if (run.cwd) metadata.push(`cwd: ${run.cwd}`);
-  const artifacts = run.artifacts ?? [];
-  if (metadata.length > 0 || artifacts.length > 0) {
-    container.addChild(new Spacer(1));
-    container.addChild(new DynamicBorder((line) => theme.fg("dim", line)));
-    for (const line of metadata) {
-      container.addChild(new Text(theme.fg("dim", sanitizeTerminalText(line)), 0, 0));
-    }
-    if (artifacts.length > 0) {
-      container.addChild(new Spacer(1));
-      for (const artifact of artifacts) {
-        container.addChild(
-          new Text(
-            theme.fg("muted", `${sanitizeTerminalText(artifact.label)}: ${sanitizeTerminalText(artifact.path)}`),
-            0,
-            0,
-          ),
-        );
-      }
-    }
-  }
-}
-
-function appendNotices(
-  container: Box,
-  notices: readonly string[] | undefined,
-  heading: string,
-  color: "error" | "warning" | "accent",
-  theme: Theme,
-): void {
-  if (!notices?.length) return;
-  container.addChild(new Spacer(1));
-  container.addChild(new Text(theme.fg(color, heading), 0, 0));
-  for (const notice of notices) {
-    container.addChild(new Text(theme.fg(color, sanitizeTerminalText(notice, notice.length, true)), 0, 0));
-  }
+  const idLabel = { subagent: "Session", workflow: "Workflow", run: "Run" }[run.kind];
+  if (run.runId) lines.push(`${idLabel}  ${run.runId}`);
+  if (run.group) lines.push(`Group  ${run.group}`);
+  if (run.cwd) lines.push(`CWD  ${run.cwd}`);
+  return Stack({ children: lines.map((line) => Text({ children: theme.fg("dim", sanitizeTerminalText(line)) })) });
 }

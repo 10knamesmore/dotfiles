@@ -13,6 +13,8 @@
     "./code-block": "./code-block.ts",
     "./components": "./components.ts",
     "./expandable-message": "./expandable-message.ts",
+    "./image-placements": "./image-placements.ts",
+    "./image-viewer": "./image-viewer.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
     "./open-browser": "./open-browser.ts",
     "./prompt-editor": "./prompt-editor.ts",
@@ -21,9 +23,11 @@
     "./status-format": "./status-format.ts",
     "./terminal-links": "./terminal-links.ts",
     "./terminal-output": "./terminal-output.ts",
+    "./tool-view": "./tool-view.ts",
     "./palette": "./palette.ts"
   },
   "dependencies": {
+    "@dotfiles/pi-native": "workspace:*",
     "@dotfiles/tlink": "link:../../../cli/programs/tlink/sdk/typescript"
   },
   "devDependencies": {

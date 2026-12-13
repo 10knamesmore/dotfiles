@@ -2,6 +2,7 @@ import type { BashToolDetails } from "@earendil-works/pi-coding-agent";
 
 export interface BashResultDetails extends BashToolDetails {
   background?: BackgroundProcess;
+  sudoApproval?: "pending" | "approved" | "denied";
   emptyOutput?: boolean;
   exitCode?: number;
 }

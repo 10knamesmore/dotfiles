@@ -12,6 +12,8 @@ import {
   type SourceRow,
 } from "@dotfiles/pi-ui/selection";
 import { SelectionLayout, type RowColumns } from "../selection/layout.js";
+import { GuidedRow } from "../transcript/rows.js";
+import { ReadItem, ReadList } from "../transcript/read-list.js";
 import { describe, type Quote } from "./draft.js";
 
 export interface Region {
@@ -38,6 +40,19 @@ export interface Mark {
 function regions(document: Component): Region[] {
   const result: Region[] = [];
   function visit(owner: Component, start: number, height: number) {
+    if (owner instanceof ReadItem) return visit(owner.tool, start, height);
+    if (owner instanceof GuidedRow) {
+      if (
+        owner.child instanceof ToolExecutionComponent ||
+        owner.child instanceof UserMessageComponent ||
+        owner.child instanceof ReadList
+      ) {
+        return visit(owner.child, start, height);
+      }
+      const role = owner.kind === "activity" ? "Transcript" : "Assistant";
+      result.push({ owner: owner.child, start, end: start + height, role });
+      return;
+    }
     const role =
       owner instanceof AssistantMessageComponent
         ? "Assistant"

@@ -1,0 +1,343 @@
+import { CustomMessageComponent, ToolExecutionComponent, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+  hyperlink,
+  Markdown,
+  stripTerminalSequences,
+  truncateToWidth,
+  visibleWidth,
+  type Component,
+  type TUI,
+  type TuiMouseEvent,
+} from "@earendil-works/pi-tui";
+import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
+import { getImageLineExtent, isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
+import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { collectRows, visibleRuns, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
+import { linkGaps, LinkScope } from "@dotfiles/pi-ui/terminal-links";
+import type { ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
+import { markdownLayout } from "#markdown-layout";
+import { fade, progressInk, workBar } from "./fade.js";
+
+/** Registrations follow the chat, including TUI mode changes and branch replacement. */
+export class Controls {
+  private readonly links: LinkScope;
+  private readonly ids = new WeakMap<object, number>();
+  private readonly visible = new Set<string>();
+  private serial = 0;
+
+  constructor(
+    readonly tui: TUI,
+    readonly theme: Theme,
+    readonly pointer: CodeBlockPointer,
+  ) {
+    this.links = new LinkScope(tui);
+  }
+
+  link(owner: object, name: string, activate: () => void): string | undefined {
+    if (this.tui.mode !== "regular") return;
+    let serial = this.ids.get(owner);
+    if (!serial) this.ids.set(owner, (serial = ++this.serial));
+    const id = `${serial}:${name}`;
+    this.visible.add(id);
+    return this.links.url(id, () => {
+      activate();
+      this.tui.requestRender();
+    });
+  }
+
+  endFrame() {
+    this.links.retain(this.visible);
+    this.visible.clear();
+  }
+
+  dispose() {
+    this.links.dispose();
+  }
+}
+
+const decoration = new Map([[0, []]]);
+
+export class ButtonRow implements Selectable {
+  private hovered = false;
+  private size = 0;
+  url?: string;
+
+  constructor(
+    private readonly controls: Controls,
+    private readonly owner: object,
+    private readonly name: string,
+    private readonly indent: string,
+    private readonly label: (width: number) => string,
+    private readonly activate: () => void,
+    private readonly fullWidth = false,
+  ) {}
+
+  render(width: number) {
+    const { theme } = this.controls;
+    const prefix = this.indent === "│ " ? workBar(theme) + " " : this.indent;
+    const room = Math.max(0, width - this.indent.length);
+    const text = truncateToWidth(this.label(room), room);
+    this.size = this.fullWidth ? width : visibleWidth(text);
+    this.url = this.controls.link(this.owner, this.name, this.activate);
+    const label = this.url ? hyperlink(text, this.url) : this.hovered ? theme.underline(theme.bold(text)) : text;
+    return [this.indent.length > width ? truncateToWidth(prefix, width, "") : prefix + label];
+  }
+
+  private readonly leave = () => {
+    this.hovered = false;
+    this.controls.tui.requestRender();
+  };
+
+  handleMouse(event: TuiMouseEvent) {
+    if (event.x < this.indent.length || event.x >= this.indent.length + this.size) return;
+    return this.handleAction(event);
+  }
+
+  handleAction(event: TuiMouseEvent) {
+    if (event.type === "move") {
+      this.controls.pointer.hover(this.leave, true);
+      const render = !this.hovered;
+      this.hovered = true;
+      return { handled: true, render };
+    }
+    if (event.type === "click" && event.button === "left") {
+      this.controls.pointer.leave(this.leave);
+      this.activate();
+      return { handled: true };
+    }
+    return;
+  }
+
+  selectionRows() {
+    return decoration;
+  }
+
+  invalidate() {}
+}
+
+export function gap(theme: Theme): Selectable {
+  return { render: () => [workBar(theme)], selectionRows: () => decoration, invalidate() {} };
+}
+
+export function progressRule(theme: Theme): Selectable {
+  let cached: { length: number; colors: Theme["colors"]; lines: string[] } | undefined;
+  return {
+    render(width) {
+      const length = Math.min(65, Math.floor(width * 0.74));
+      if (!cached || cached.length !== length || cached.colors !== theme.colors) {
+        const ink = progressInk(theme);
+        const line = theme.style("├", { fg: ink }) + fade(theme, ink, length, 1).rule();
+        cached = { length, colors: theme.colors, lines: [line] };
+      }
+      return cached.lines;
+    },
+    selectionRows: () => decoration,
+    invalidate() {
+      cached = undefined;
+    },
+  };
+}
+
+/** Keep Pi's user-specific Markdown transforms and the surrounding message's prompt zone. */
+export class UserBanner implements Selectable {
+  title = "You";
+  private readonly body: Selectable;
+  private source?: readonly string[];
+  private banner?: { width: number; title: string; colors: Theme["colors"] };
+  private lines: readonly string[] = [];
+  private rows = new Map<number, readonly SourceRow[]>();
+
+  constructor(
+    original: Markdown,
+    private readonly theme: Theme,
+  ) {
+    this.body = markdownLayout(
+      new Markdown(original["text"], 0, 0, original["theme"], undefined, original["options"]),
+      false,
+    );
+  }
+
+  render(width: number) {
+    const inset = width > 2 ? 2 : 0;
+    const next = this.body.render(width - inset);
+    const { colors } = this.theme;
+    if (
+      this.source !== next ||
+      this.banner?.width !== width ||
+      this.banner.title !== this.title ||
+      this.banner.colors !== colors
+    ) {
+      const label = truncateToWidth(`╭─ ${this.title} `, width, "");
+      const rule = fade(this.theme, "accent", width - visibleWidth(label)).rule();
+      this.banner = { width, title: this.title, colors };
+      this.source = next;
+      this.lines = [
+        this.theme.style(label, { fg: "accent", bold: true }) + rule,
+        ...next.map((line, i) => (inset ? this.theme.fg("accent", i === next.length - 1 ? "╰ " : "│ ") : "") + line),
+      ];
+      this.rows = new Map([[0, []]]);
+      for (const [row, runs] of collectRows(this.body, inset)) this.rows.set(row + 1, runs);
+    }
+    return this.lines;
+  }
+
+  selectionRows() {
+    return this.rows;
+  }
+
+  invalidate() {
+    this.source = undefined;
+    this.body.invalidate();
+  }
+}
+
+function recordColor(child: Component) {
+  const record: Partial<ToolRecord> | undefined =
+    child instanceof ToolExecutionComponent
+      ? child["callRendererComponent"]
+      : child instanceof CustomMessageComponent
+        ? child["customComponent"]
+        : (child as Partial<ToolRecord>);
+  return record?.nameColor ?? "muted";
+}
+
+export function renderTool(tool: ToolExecutionComponent, width: number, group?: readonly ToolImages[]) {
+  const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
+  const images = record?.images;
+  if (!images || !tool["imageComponents"].length) return tool.render(width);
+  images.group = group;
+  images.widthLimit = tool["imageWidthCells"];
+  // Pi normally appends the attachments outside the self shell's mouse area.
+  // Here the renderer includes them inside the shell, with its own click targets.
+  const attachments = tool["imageComponents"];
+  const empty: typeof attachments = [];
+  tool["imageComponents"] = empty;
+  try {
+    return tool.render(width);
+  } finally {
+    // Applying pending arguments can replace the whole renderer during render().
+    if (tool["imageComponents"] === empty) tool["imageComponents"] = attachments;
+  }
+}
+
+function withGuide(
+  lines: readonly string[],
+  inset: number,
+  controls: Controls,
+  ink: NonNullable<ToolRecord["nameColor"]>,
+): string[] {
+  const { theme, tui } = controls;
+  const outer = inset ? workBar(theme) : "";
+  const prefix = inset >= 2 ? outer + " " : outer;
+  // Pi tools, custom messages and Thinking each own one leading spacer. Keep only
+  // the outer guide in that row so the inner rail belongs to a single record.
+  const first = lines.length > 1 && lines[0] === "" ? 1 : 0;
+  const height = lines.length - first;
+  const rail = inset === 4 ? fade(theme, ink, tui.mode === "regular" ? 7 : height) : undefined;
+  const result = lines.map((line, y) => {
+    if (!rail) return prefix + (inset === 3 ? outer : "") + line;
+    if (y < first) return outer;
+    if (y === first) return prefix + theme.style(height === 1 ? "╶─" : "╭─", { fg: rail.first }) + line;
+    if (y === lines.length - 1) return prefix + theme.style("╵", { fg: rail.last }) + " " + line;
+    return prefix + rail.bar(y - first) + " " + line;
+  });
+  if (tui.mode !== "regular") return result;
+  for (let y = 0; y < lines.length; y++) {
+    const line = lines[y]!;
+    if (!isImageLine(line)) continue;
+    // Regular Pi recognizes a multi-row Kitty placement by its empty continuation lines.
+    const extent = getImageLineExtent(line);
+    if (!extent) continue;
+    for (let i = Math.max(0, y + extent.firstRow); i <= y + extent.lastRow && i < lines.length; i++) {
+      if (i !== y && !stripTerminalSequences(lines[i]!).trim()) result[i] = "";
+    }
+  }
+  return result;
+}
+
+/** The same inset applies to rendering, pointer dispatch, and source-based selections. */
+export class GuidedRow implements Selectable {
+  private inset = 0;
+  private width = 0;
+  private source: readonly string[] = [];
+  private colors?: Theme["colors"];
+  private ink?: ToolRecord["nameColor"];
+  private lines: readonly string[] = [];
+
+  constructor(
+    private readonly controls: Controls,
+    readonly child: Component,
+    readonly kind: "progress" | "activity" | "thinking",
+    private readonly disclosure?: ButtonRow,
+  ) {}
+
+  render(width: number): readonly string[] {
+    this.inset = Math.min(this.kind === "progress" ? 2 : 4, Math.max(0, width - 1));
+    const room = width - this.inset;
+    const source =
+      this.child instanceof ToolExecutionComponent ? renderTool(this.child, room) : this.child.render(room);
+    const ink = this.kind === "thinking" ? "thinkingText" : recordColor(this.child);
+    const { colors } = this.controls.theme;
+    // ToolExecutionComponent's self shell copies its child lines on every frame.
+    if (
+      width === this.width &&
+      colors === this.colors &&
+      ink === this.ink &&
+      (source === this.source ||
+        (source.length === this.source.length && source.every((line, i) => line === this.source[i])))
+    )
+      return this.lines;
+    this.source = source;
+    this.colors = colors;
+    this.ink = ink;
+    this.width = width;
+    const lines = withGuide(source, this.inset, this.controls, ink);
+    const url = this.disclosure?.url;
+    if (url) {
+      for (let y = 1; y < lines.length; y++) {
+        const line = lines[y]!;
+        lines[y] = linkGaps(line + " ".repeat(Math.max(0, width - visibleWidth(line))), url);
+      }
+    }
+    return (this.lines = lines);
+  }
+
+  handleMouse(event: TuiMouseEvent) {
+    if (this.disclosure && event.y > 0) return this.disclosure.handleAction(event);
+    if (event.x < this.inset) return;
+    return dispatchMouseEvent(this.child, {
+      ...event,
+      x: event.x - this.inset,
+      width: event.width - this.inset,
+    });
+  }
+
+  selectionRows(first = 0, last = this.source.length - 1) {
+    const child = this.child;
+    // Self-rendered tools bypass Container.render(): row 0 is Pi's spacer, then its inner
+    // container, followed by image placements. The outer container has no childLines.
+    const self =
+      child instanceof ToolExecutionComponent && child.children[1] === child["selfRenderContainer"]
+        ? child["selfRenderContainer"]
+        : undefined;
+    const offset = self ? 1 : 0;
+    const rows = collectRows(self ?? child, this.inset, Math.max(0, first - offset), last - offset);
+    const result = new Map<number, readonly SourceRow[]>();
+    for (let y = first; y <= last && y < this.source.length; y++) {
+      const line = this.source[y]!;
+      const runs = rows.get(y - offset);
+      if (runs) result.set(y, runs);
+      else if (!line || isImageLine(line)) result.set(y, []);
+      else
+        result.set(
+          y,
+          visibleRuns(line).map((run) => ({ ...run, column: run.column + this.inset })),
+        );
+    }
+    return result;
+  }
+
+  invalidate() {
+    this.child.invalidate();
+  }
+}

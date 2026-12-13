@@ -3,11 +3,14 @@ import type { ContextUsage } from "@earendil-works/pi-coding-agent";
 import type { UsageSummary } from "../types.ts";
 import type { Peer } from "../../../../session/sessions/peers.ts";
 
+export type ChildAction = "thinking" | "writing" | "compacting" | "retrying" | { toolName: string; count: number };
+
 /** Events consumed at the subprocess child-session seam. Pi coding-agent custom,
  * bash-execution, branch-summary, and compaction-summary messages are intentionally
  * outside this runner contract and are ignored by the RPC adapter. */
 export type ChildSessionEvent =
   | { type: "tool_execution_start"; toolCallId: string; toolName: string; args: unknown }
+  | { type: "action_change" }
   | { type: "turn_end"; message: Message }
   | { type: "message_start"; message: Message }
   | { type: "message_update" }
@@ -37,6 +40,8 @@ export interface ChildSession {
   readonly usage: UsageSummary;
   /** Pi's current context-window estimate, refreshed from lifecycle events. */
   readonly contextUsage: ContextUsage | undefined;
+  /** Only present while the subprocess reports a specific action in progress. */
+  readonly action: ChildAction | undefined;
   /** Child-written session file reported by the subprocess at startup. */
   readonly sessionFile: string | undefined;
   /** Asynchronous subprocess disposal: SIGTERM the group, escalate to a group

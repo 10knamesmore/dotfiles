@@ -1,22 +1,18 @@
 import { readFileSync } from "node:fs";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readPersonalConfig } from "@dotfiles/pi-config";
-import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { Type } from "typebox";
-import { renderPatchCall, renderPatchResult, type PatchRenderState, type PatchStatus } from "#presentation";
-import { runPatch, type PatchFileChange } from "./run.ts";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { Type, type Static } from "typebox";
+import { patchView } from "#presentation";
+import { runPatch, type PatchDetails } from "./run.ts";
 
 const grammar = readFileSync(new URL("./apply_patch.lark", import.meta.url), "utf8");
 const parameters = Type.Object({
   input: Type.String({ description: "The complete patch, including *** Begin Patch and *** End Patch." }),
 });
-type PatchDetails = { status: PatchStatus; changes: PatchFileChange[] };
+type PatchArgs = Static<typeof parameters>;
 
 export default function applyPatchExtension(pi: ExtensionAPI): void {
-  let editor: PromptEditorApi | undefined;
-  pi.events.on(PROMPT_EDITOR_CONFIGURE, (api) => {
-    editor = api as PromptEditorApi;
-  });
   const { replaceEditAndWrite } = readPersonalConfig()["apply-patch"];
   if (replaceEditAndWrite) {
     pi.on("session_start", () => {
@@ -28,7 +24,7 @@ export default function applyPatchExtension(pi: ExtensionAPI): void {
   }
 
   pi.registerTool(
-    defineTool<typeof parameters, PatchDetails, PatchRenderState>({
+    defineTool<typeof parameters, PatchDetails>({
       name: "apply_patch",
       label: "Apply patch",
       description:
@@ -41,43 +37,14 @@ export default function applyPatchExtension(pi: ExtensionAPI): void {
       parameters,
       constrainedSampling: { type: "grammar", variants: { openai_lark: grammar } },
       executionMode: "sequential",
-      renderShell: "self",
+      ...toolView<PatchArgs, PatchDetails>(pi, patchView),
       async execute(_id, { input }, signal, onUpdate, ctx) {
         onUpdate?.({
           content: [{ type: "text", text: "Applying patch…" }],
           details: { status: "applying", changes: [] },
         });
-        const result = await runPatch(pi, input, ctx.cwd, signal);
-        const status = result.killed ? "cancelled" : result.code === 0 ? "applied" : "failed";
-        return {
-          content: [
-            {
-              type: "text",
-              text:
-                [result.stdout, result.stderr].filter(Boolean).join("\n") ||
-                `codex apply_patch ${status} (exit ${result.code}).`,
-            },
-          ],
-          details: { status, changes: result.changes },
-          isError: status !== "applied",
-        };
-      },
-      renderCall(args, theme, context) {
-        return renderPatchCall(args.input ?? "", theme, context);
-      },
-      renderResult(result, options, theme, context) {
-        return renderPatchResult(
-          result.details?.status,
-          result.details?.changes ?? [],
-          result.content
-            .filter((block) => block.type === "text")
-            .map((block) => block.text)
-            .join("\n"),
-          options.isPartial,
-          theme,
-          context,
-          editor?.actions.forTool(context.toolCallId),
-        );
+        const { text, details, isError } = await runPatch(pi, input, ctx.cwd, signal);
+        return { content: [{ type: "text", text }], details, isError };
       },
     }),
   );

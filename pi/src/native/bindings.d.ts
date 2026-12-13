@@ -28,4 +28,15 @@ export interface FuzzyMatch {
   positions: Array<number>;
 }
 
+/** 返回按源码顺序连续覆盖整个输入的语法分组，嵌套表达式取最内层的分组。 */
+export declare function highlightInput(language: "bash" | "python", source: string): Array<SyntaxRun>;
+
 export declare function shareBytes(bytes: Uint8Array): SharedMemory;
+
+export interface SyntaxRun {
+  /** 本段在原字符串中的结束位置（UTF-16，不含），起点为上一段的结束位置。 */
+  end: number;
+  capture: string;
+  /** 插值里的表达式保留外层字符串的字体样式。 */
+  inString: boolean;
+}

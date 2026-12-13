@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { EditorActions } from "@dotfiles/pi-ui/actions";
+import { showImageViewer } from "@dotfiles/pi-ui/image-viewer";
 import type { FastMode } from "@dotfiles/pi-config";
 import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
@@ -11,6 +12,7 @@ import type { TuiAltScreenOptions } from "@earendil-works/pi-tui";
 import {
   NEOVIM_LOCATION_CHANGED,
   PROMPT_EDITOR_CONFIGURE,
+  REQUEST_TOOL_ACTIONS,
   REPLY_BLOCKS_CONFIGURE,
   type EditorMetrics,
   type InputNavigation,
@@ -73,6 +75,10 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     requestRender?.();
   });
 
+  pi.events.on(REQUEST_TOOL_ACTIONS, (request) => {
+    if (sessionActions && typeof request === "function") request(sessionActions);
+  });
+
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     currentContext = ctx;
@@ -100,6 +106,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       open: async (url) => {
         await promisify(execFile)("tlink", ["open", url]);
       },
+      viewImages: (images, initial, signal) => showImageViewer(ctx.ui, images, initial, signal),
       async copy(text) {
         const tui = pointer.tui;
         if (tui?.mode === "fullscreen") {

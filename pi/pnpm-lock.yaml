@@ -163,6 +163,9 @@ importers:
 
   src/ui:
     dependencies:
+      "@dotfiles/pi-native":
+        specifier: workspace:*
+        version: link:../native
       "@dotfiles/tlink":
         specifier: link:../../../cli/programs/tlink/sdk/typescript
         version: link:../../../cli/programs/tlink/sdk/typescript

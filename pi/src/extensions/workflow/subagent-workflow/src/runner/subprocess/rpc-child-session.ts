@@ -4,7 +4,7 @@ import type { Peer } from "../../../../../session/sessions/peers.ts";
 import { request, type Registration } from "../../../../../session/sessions/transport.ts";
 import { isRecord } from "../../util.ts";
 import type { UsageSummary } from "../../types.ts";
-import type { ChildSession, ChildSessionEvent } from "../child-session.ts";
+import type { ChildAction, ChildSession, ChildSessionEvent } from "../child-session.ts";
 import type { ChildRpc } from "./rpc-transport.ts";
 
 interface Endpoint {
@@ -20,6 +20,8 @@ export class RpcChildSession implements ChildSession {
   contextUsage: ContextUsage | undefined;
   entryId?: string;
   private readonly arguments = new Map<number, ToolCallArgumentsStream>();
+  private readonly tools = new Map<string, string>();
+  private phase?: Extract<ChildAction, string>;
   private readonly listeners = new Set<(event: ChildSessionEvent) => void>();
   private settle!: () => void;
   private fail!: (error: Error) => void;
@@ -52,6 +54,24 @@ export class RpcChildSession implements ChildSession {
 
   private emit(event: ChildSessionEvent) {
     for (const listener of this.listeners) listener(event);
+  }
+
+  get action(): ChildAction | undefined {
+    const toolName = this.tools.values().next().value;
+    return toolName === undefined ? this.phase : { toolName, count: this.tools.size };
+  }
+
+  private setPhase(phase?: Extract<ChildAction, string>): void {
+    if (this.phase === phase) return;
+    this.phase = phase;
+    this.emit({ type: "action_change" });
+  }
+
+  private endTurn(): void {
+    if (!this.tools.size && !this.phase) return;
+    this.tools.clear();
+    this.phase = undefined;
+    this.emit({ type: "action_change" });
   }
 
   async prompt(message: string, accepted: (peer: Peer) => void): Promise<void> {
@@ -105,11 +125,16 @@ export class RpcChildSession implements ChildSession {
     switch (event.type) {
       case "agent_start":
         this.started = true;
+        this.setPhase();
         this.emit({ type: "agent_start" });
         this.refreshUsage();
         break;
+      case "agent_end":
+        this.endTurn();
+        break;
       case "agent_settled":
         if (!this.started) return;
+        this.endTurn();
         this.currentAssistant = undefined;
         this.arguments.clear();
         if (event.aborted && this.latestAssistant)
@@ -119,7 +144,14 @@ export class RpcChildSession implements ChildSession {
         break;
       case "tool_execution_start":
         if (typeof event.toolCallId === "string" && typeof event.toolName === "string") {
+          this.tools.set(event.toolCallId, event.toolName);
+          this.emit({ type: "action_change" });
           this.emit({ type: event.type, toolCallId: event.toolCallId, toolName: event.toolName, args: event.args });
+        }
+        break;
+      case "tool_execution_end":
+        if (typeof event.toolCallId === "string" && this.tools.delete(event.toolCallId)) {
+          this.emit({ type: "action_change" });
         }
         break;
       case "message_update":
@@ -133,6 +165,8 @@ export class RpcChildSession implements ChildSession {
         const message = event.message as unknown as AssistantMessage;
         this.arguments.clear();
         this.currentAssistant = message;
+        if (event.type === "turn_end") this.endTurn();
+        else this.setPhase();
         if (event.type === "message_end") {
           this.latestAssistant = message;
           const { input, output, cacheRead, cacheWrite, cost } = message.usage;
@@ -148,12 +182,20 @@ export class RpcChildSession implements ChildSession {
         break;
       }
       case "compaction_start":
+        this.setPhase("compacting");
         ++this.revision;
         this.contextUsage = undefined;
         this.emit({ type: "context_usage", contextUsage: undefined });
         break;
       case "compaction_end":
+        this.setPhase();
         this.refreshUsage();
+        break;
+      case "auto_retry_start":
+        this.setPhase("retrying");
+        break;
+      case "auto_retry_end":
+        if (this.phase === "retrying") this.setPhase();
         break;
     }
   }
@@ -236,5 +278,7 @@ export class RpcChildSession implements ChildSession {
     const content = current.content.slice();
     content[index] = block;
     this.currentAssistant = { ...current, content };
+    // Generating tool arguments is still model output. Execution has its own ID and lifetime.
+    this.setPhase(update.type.endsWith("_end") ? undefined : block.type === "thinking" ? "thinking" : "writing");
   }
 }

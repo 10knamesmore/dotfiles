@@ -1,5 +1,6 @@
 import {
   AssistantMessageComponent,
+  CustomMessageComponent,
   ExtensionEditorComponent,
   getMarkdownTheme,
   ToolExecutionComponent,
@@ -8,8 +9,9 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, truncateToWidth, visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
 import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
-import { ActionScope, type ActionHost, type EditorActions } from "@dotfiles/pi-ui/actions";
+import { ActionScope, messageScopeId, type ActionHost, type EditorActions } from "@dotfiles/pi-ui/actions";
 import { PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
+import { installImageRows } from "@dotfiles/pi-ui/image-placements";
 import { collectRows, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
 import type {
   ReplyBlock,
@@ -28,6 +30,8 @@ import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type Reply
 import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
+import { installTranscript } from "./transcript/index.js";
+import { UserBanner } from "./transcript/rows.js";
 import { attachWebLinks } from "./web-links.js";
 
 let nextReplyBlockId = 0;
@@ -388,12 +392,14 @@ export function createReplyBodies(
   const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
   function attachRenderer() {
     const detachPointer = pointer.attach(tui);
+    const detachImages = installImageRows(tui);
     const selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
     const detachWebLinks = attachWebLinks(tui, actions.host.error);
     return {
       view: tui.valueOf(),
       selection,
       dispose() {
+        detachImages?.();
         detachWebLinks?.();
         selection.dispose();
         detachPointer();
@@ -402,6 +408,7 @@ export function createReplyBodies(
   }
   let mounted = attachRenderer();
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
+  const transcript = installTranscript(tui, ctx, pointer, replies);
   const users = new Map<UserMessageComponent, { original: Markdown; layout: Selectable }>();
   const detachUser = (user: UserMessageComponent) => {
     const entry = users.get(user);
@@ -443,6 +450,7 @@ export function createReplyBodies(
       for (const [index, body] of previous.bodies) if (!bodies.has(index)) body.dispose();
     }
     replies.set(reply, { children: content.children, bodies });
+    transcript?.changed();
   };
 
   const detach = (reply: AssistantMessageComponent, bodies: Map<number, ReplyBody>) => {
@@ -478,12 +486,15 @@ export function createReplyBodies(
             removedUsers.delete(child);
             const original = child.children[0];
             if (original instanceof Markdown) {
-              const layout = markdownLayout(original, false);
+              const layout = new UserBanner(original, ctx.ui.theme);
               users.set(child, { original, layout });
               child.children[0] = layout;
+              transcript?.changed();
             }
           } else if (child instanceof ToolExecutionComponent) {
             tools.add(child["toolCallId"]);
+          } else if (child instanceof CustomMessageComponent) {
+            tools.add(messageScopeId(child["message"]));
           } else if (child instanceof Container) {
             visit(child);
           }
@@ -495,7 +506,9 @@ export function createReplyBodies(
       for (const user of removedUsers) detachUser(user);
       return [];
     },
-    invalidate() {},
+    invalidate() {
+      transcript?.invalidate();
+    },
   };
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
@@ -512,6 +525,7 @@ export function createReplyBodies(
     dispose() {
       annotations.dispose();
       mounted.dispose();
+      transcript?.dispose();
       if (document instanceof Container) document.removeChild(reconcile);
       for (const user of users.keys()) detachUser(user);
       for (const [reply, { bodies }] of replies) detach(reply, bodies);

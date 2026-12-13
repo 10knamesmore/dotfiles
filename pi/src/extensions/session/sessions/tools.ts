@@ -1,7 +1,8 @@
 import { truncateHead, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { readPersonalConfig } from "@dotfiles/pi-config";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { resolveTierSpec } from "../../workflow/subagent-workflow/src/runner/model-tier.ts";
 import type { SubagentRunner } from "../../workflow/subagent-workflow/src/runner/runner.ts";
 import { hasQueuedDelivery, writeDeliveryMarker } from "../../workflow/subagent-workflow/src/store/delivery-marker.ts";
@@ -16,10 +17,46 @@ import type { PeerIdentity } from "./role.js";
 import { launchPeer } from "./launch.js";
 import { listPeers, messageLimit, sendToPeer, type Peer } from "./peers.js";
 import { deliverResult } from "./results.js";
-import type { createSessionViews } from "./ui/messages.js";
+import { renderSend, renderSessions, renderSpawn, type createSessionViews } from "./ui/messages.js";
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
-const group = Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Group name, not a path." }));
+
+const sessionsParameters = Type.Object(
+  {
+    action: choices(["list", "wait", "stop", "close"]),
+    sessionId: Type.Optional(Type.String({ minLength: 1 })),
+    group: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Group name, not a path." })),
+  },
+  { additionalProperties: false },
+);
+const sendParameters = Type.Object(
+  {
+    to: Type.String({ minLength: 1, description: "Full session ID from sessions." }),
+    message: Type.String({ minLength: 1, maxLength: messageLimit }),
+  },
+  { additionalProperties: false },
+);
+const spawnParameters = Type.Object(
+  {
+    kind: choices(["peer", "subagent"]),
+    prompt: SubagentPromptSchema,
+    ...PublicSubagentOptionFields,
+    group: Type.Optional(
+      Type.String({ minLength: 1, maxLength: 80, description: "Peer only. Defaults to your group." }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+export type SessionsArgs = Static<typeof sessionsParameters>;
+export type SendArgs = Static<typeof sendParameters>;
+export type SpawnArgs = Static<typeof spawnParameters>;
+export type SessionsDetails = { peers: Peer[]; capturedAt: number; selfPid: number } | undefined;
+export type SendDetails = { peer: Peer; acceptedAt: number };
+export type SpawnDetails = Pick<
+  Peer,
+  "sessionId" | "kind" | "label" | "group" | "cwd" | "parentSessionId" | "model" | "thinkingLevel" | "rexBlock"
+> & { status: "started" };
 
 function describe(peer: Peer): string {
   const { work, questions } = peer.activity;
@@ -57,7 +94,7 @@ async function control(
       if (child && !["pending", "running"].includes(child.status))
         return JSON.stringify({ sessionId, status: child.status });
     }
-    throw new Error("只能等待或停止此 Peer 自己启动的 Subagent，不能控制其他 Peer");
+    throw new Error("You can only wait for or stop a Subagent you started.");
   }
   if (action !== "wait") await handle.abort();
   else {
@@ -96,30 +133,25 @@ export function registerSessionTools(
     description:
       "List online sessions and activity, optionally filtered by group. Wait for or stop your own Subagent by full sessionId. Wait yields to incoming messages. A one-shot Subagent closes on stop. Peers cannot control one another.",
     promptSnippet: "Find online Peers and Subagents across projects",
-    parameters: Type.Object(
-      {
-        action: choices(["list", "wait", "stop", "close"]),
-        sessionId: Type.Optional(Type.String({ minLength: 1 })),
-        group,
-      },
-      { additionalProperties: false },
-    ),
+    parameters: sessionsParameters,
     async execute(_callId, args, signal, _update, ctx) {
       signal?.throwIfAborted();
       if (args.action !== "list") {
-        if (!args.sessionId || args.group !== undefined) throw new Error("需要指定自己的 Subagent 的 sessionId");
+        if (!args.sessionId || args.group !== undefined)
+          throw new Error("Specify your Subagent's sessionId and omit group.");
         return {
           content: text(await control(runner, args.action, args.sessionId, ctx, hasMail, signal)),
           details: undefined,
         };
       }
-      if (args.sessionId !== undefined) throw new Error("list 只接受可选的 group 参数");
+      if (args.sessionId !== undefined) throw new Error("List accepts only the optional group filter.");
       const peers = (await listPeers(signal)).filter((peer) => args.group === undefined || args.group === peer.group);
+      const details = { peers, capturedAt: Date.now(), selfPid: process.pid };
       const { content, truncated } = truncateHead(peers.map(describe).join("\n"));
       const notice = truncated ? "\n[Truncated. Use pi_use.online() to inspect all sessions.]" : "";
-      return { content: text((content || "No online Pi sessions.") + notice), details: { peers } };
+      return { content: text((content || "No online Pi sessions.") + notice), details };
     },
-    renderResult: views?.listResult,
+    ...toolView<SessionsArgs, SessionsDetails>(pi, (ctx) => renderSessions(ctx, views)),
   });
   pi.registerTool({
     name: "session_send",
@@ -130,20 +162,16 @@ export function registerSessionTools(
     promptGuidelines: [
       "Use session_send for questions, replies and handoffs. Every message wakes an idle recipient. Ask for confirmation when needed; reply only when useful.",
     ],
-    parameters: Type.Object(
-      {
-        to: Type.String({ minLength: 1, description: "Full session ID from sessions." }),
-        message: Type.String({ minLength: 1, maxLength: messageLimit }),
-      },
-      { additionalProperties: false },
-    ),
+    parameters: sendParameters,
     async execute(_callId, { to, message }, signal, _update, ctx) {
       signal?.throwIfAborted();
       const peer = await sendToPeer({ sessionId: self.sessionId, cwd: ctx.cwd }, to, message);
-      return { content: text(JSON.stringify({ sessionId: to, status: "accepted" })), details: { peer } };
+      return {
+        content: text(JSON.stringify({ sessionId: to, status: "accepted" })),
+        details: { peer, acceptedAt: Date.now() },
+      };
     },
-    renderCall: views?.sendCall,
-    renderResult: views?.sendResult,
+    ...toolView<SendArgs, SendDetails>(pi, (ctx) => renderSend(ctx, views)),
   });
   pi.registerTool({
     name: "session_spawn",
@@ -151,26 +179,16 @@ export function registerSessionTools(
     description:
       "Start an independent Peer in Rex for collaboration or a one-shot Subagent for a self-contained task. Subagents automatically return their final answer, cannot ask the user or message others, and inherit your group. Include any required shared file paths in the prompt. A started receipt means the initial message was accepted.",
     promptSnippet: "Start a Peer or delegate one task to a Subagent",
-    parameters: Type.Object(
-      {
-        kind: choices(["peer", "subagent"]),
-        prompt: SubagentPromptSchema,
-        ...PublicSubagentOptionFields,
-        group: Type.Optional(
-          Type.String({ minLength: 1, maxLength: 80, description: "Peer only. Defaults to your group." }),
-        ),
-      },
-      { additionalProperties: false },
-    ),
+    parameters: spawnParameters,
     async execute(_callId, { kind, ...input }, signal, _update, ctx) {
       signal?.throwIfAborted();
-      if (!input.prompt.trim()) throw new Error("请提供初始说明");
+      if (!input.prompt.trim()) throw new Error("Provide initial instructions.");
       if (input.group !== undefined) {
-        if (kind === "subagent") throw new Error("Subagent 自动继承委托人的 Group，请省略 group");
+        if (kind === "subagent") throw new Error("Subagents inherit your group. Omit group.");
         groupPath(input.group);
       }
       if (input.label !== undefined && (!input.label.trim() || input.label !== sanitizeFooterText(input.label))) {
-        throw new Error("请使用单行显示名称");
+        throw new Error("Use a nonempty, single-line label.");
       }
       const spec = resolveTierSpec(
         { ...input, group: input.group ?? self.group },
@@ -191,17 +209,27 @@ export function registerSessionTools(
           const failure = await handle.result;
           runner.markDelivered(handle.runId);
           writeDeliveryMarker(handle.runDir, self.sessionId, { generation: handle.generation! });
-          throw new Error(`Subagent ${handle.id} 启动失败：${failure.error ?? "已中止"}`);
+          throw new Error(`Could not start Subagent ${handle.id}: ${failure.error ?? "Aborted"}`);
         }
         void handle.result
           .then((result) => deliverResult(pi, runner, self.sessionId, handle, result))
-          .catch((error) => ctx.ui.notify(`Subagent 结果交付失败：${errorMessage(error)}`, "error"));
+          .catch((error) => ctx.ui.notify(`Could not deliver Subagent result: ${errorMessage(error)}`, "error"));
         peer = started;
       }
       const { sessionId, label, group, cwd, rexBlock, parentSessionId, model, thinkingLevel } = peer;
-      const receipt = { sessionId, status: "started", kind, label, group, cwd, parentSessionId, model, thinkingLevel };
+      const receipt: SpawnDetails = {
+        sessionId,
+        status: "started",
+        kind,
+        label,
+        group,
+        cwd,
+        parentSessionId,
+        model,
+        thinkingLevel,
+      };
       return { content: text(JSON.stringify(receipt)), details: { ...receipt, rexBlock } };
     },
-    renderResult: views?.spawnResult,
+    ...toolView<SpawnArgs, SpawnDetails>(pi, (ctx) => renderSpawn(ctx, views)),
   });
 }

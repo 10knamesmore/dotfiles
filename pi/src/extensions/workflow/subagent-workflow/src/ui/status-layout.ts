@@ -1,10 +1,10 @@
+import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { SubagentStatus } from "../types.ts";
 import { statusGlyph, type ThemeLike } from "./format.ts";
 
-export interface StatusRow {
+export type StatusRow = {
   key: string;
-  kind: "workflow" | "agent" | "child" | "more";
   label: string;
   prefix: string;
   model?: string;
@@ -13,9 +13,12 @@ export interface StatusRow {
   output?: string;
   phaseProgress?: string;
   status?: SubagentStatus;
-}
+} & (
+  { kind: "more" } | { kind: "workflow" | "agent" | "child"; action: string; startedAt: number; durationMs?: number }
+);
 
 const COLUMN_GAP = "  ";
+const TIME_GAP = " · ";
 const MIN_LABEL_WIDTH = 8;
 
 function padToWidth(text: string, width: number): string {
@@ -36,7 +39,10 @@ function renderWrappedRow(
 ): string[] {
   const lines = [title];
   const continuation = " ".repeat(Math.min(indent, Math.floor(width / 4)));
-  for (const [index, field] of fields.filter(Boolean).entries()) {
+  const parts = fields.filter(Boolean);
+  const together = parts.join(COLUMN_GAP);
+  const fits = visibleWidth(continuation + separator.trimStart() + together) <= width;
+  for (const [index, field] of (fits ? [together] : parts).entries()) {
     const gap = index === 0 ? separator : COLUMN_GAP;
     const fieldWidth = visibleWidth(field);
     const last = lines[lines.length - 1]!;
@@ -100,6 +106,7 @@ export function renderStatusRows(
   theme: ThemeLike,
   width: number,
   maxBodyLines: number,
+  now: number,
 ): string[] {
   if (width < 1) return [];
 
@@ -108,6 +115,8 @@ export function renderStatusRows(
   let phaseWidth = 0;
   let inputWidth = 0;
   let outputWidth = 0;
+  let actionWidth = 0;
+  let elapsedWidth = 0;
   let preferredTitleWidth = 0;
   let minimumTitleWidth = 0;
   const entries = rows.map((row) => {
@@ -116,6 +125,8 @@ export function renderStatusRows(
     const glyph = row.status ? `${statusGlyph(row.status, theme, 0, false)} ` : "";
     const lead = cursor + row.prefix + glyph;
     const { kind, label, output = "" } = row;
+    const action = kind === "more" ? "" : row.action;
+    const elapsed = kind === "more" ? "" : formatDuration(row.durationMs ?? now - row.startedAt);
     const input = kind === "workflow" ? `Σ ${row.input}` : (row.input ?? "");
     const model = kind === "workflow" ? "" : (row.model ?? "");
     const context = kind === "workflow" ? "" : (row.context ?? "");
@@ -125,54 +136,65 @@ export function renderStatusRows(
     phaseWidth = Math.max(phaseWidth, visibleWidth(phase));
     inputWidth = Math.max(inputWidth, visibleWidth(input));
     outputWidth = Math.max(outputWidth, visibleWidth(output));
+    actionWidth = Math.max(actionWidth, visibleWidth(action));
+    elapsedWidth = Math.max(elapsedWidth, visibleWidth(elapsed));
     const leadWidth = visibleWidth(lead);
     if (kind !== "more") {
       const labelWidth = visibleWidth(label);
       preferredTitleWidth = Math.max(preferredTitleWidth, leadWidth + labelWidth);
       minimumTitleWidth = Math.max(minimumTitleWidth, leadWidth + Math.min(labelWidth, MIN_LABEL_WIDTH));
     }
-    return { kind, selected, lead, leadWidth, label, model, context, phase, input, output };
+    return { kind, selected, lead, leadWidth, label, action, elapsed, model, context, phase, input, output };
   });
 
   const agentMiddleWidth = modelWidth + contextWidth + (modelWidth ? COLUMN_GAP.length : 0);
   const middleWidth = Math.max(agentMiddleWidth, phaseWidth);
   const separator = ` ${theme.fg("borderMuted", "│")} `;
   const metadataWidth = visibleWidth(separator) + middleWidth + inputWidth + outputWidth + 2 * COLUMN_GAP.length;
-  const titleWidth = Math.min(preferredTitleWidth, width - metadataWidth);
-  const aligned = titleWidth >= minimumTitleWidth;
+  const titleRoom = width - COLUMN_GAP.length - actionWidth - TIME_GAP.length - elapsedWidth;
+  const aligned = titleRoom >= minimumTitleWidth + metadataWidth;
+  const inlineAction = titleRoom >= minimumTitleWidth;
+  const titleWidth = Math.min(preferredTitleWidth, aligned ? titleRoom - metadataWidth : titleRoom);
 
-  const body = entries.map(
-    ({ kind, selected, lead, leadWidth, label, model, context, phase, input, output }): RenderedRow => {
-      const nameWidth = aligned && kind !== "more" ? titleWidth : width;
-      const shortLabel = truncateToWidth(label, nameWidth - leadWidth, "…");
-      const styledLabel =
-        selected || kind === "workflow"
-          ? theme.bold(shortLabel)
-          : kind === "more"
-            ? theme.fg("dim", shortLabel)
-            : shortLabel;
-      const title =
-        nameWidth >= leadWidth ? lead + styledLabel : truncateToWidth(lead.trimStart() || label, nameWidth, "");
-      let lines: string[];
-      if (kind === "more") {
-        lines = [title];
-      } else if (!aligned) {
-        const fields = kind === "workflow" ? [phase, input, output] : [model, context, input, output];
-        lines = renderWrappedRow(title, fields, leadWidth, separator, theme, width);
-      } else {
-        const middle =
-          kind === "workflow"
-            ? padToWidth(phase, middleWidth)
-            : padToWidth(model, modelWidth) + rightAlign(context, middleWidth - modelWidth);
-        const metadata = [middle, rightAlign(input, inputWidth), rightAlign(output, outputWidth)].join(COLUMN_GAP);
-        lines = [padToWidth(title, titleWidth) + separator + theme.fg("dim", metadata)];
-      }
-      return {
-        section: kind === "agent" ? "Agents" : "Workflows",
-        lines: selected ? lines.map((line) => theme.bg("selectedBg", padToWidth(line, width))) : lines,
-      };
-    },
-  );
+  const body = entries.map((entry): RenderedRow => {
+    const { kind, selected, lead, leadWidth, label, action, elapsed } = entry;
+    const { model, context, phase, input, output } = entry;
+    const nameWidth = inlineAction && kind !== "more" ? titleWidth : width;
+    const shortLabel = truncateToWidth(label, nameWidth - leadWidth, "…");
+    const styledLabel =
+      selected || kind === "workflow"
+        ? theme.bold(shortLabel)
+        : kind === "more"
+          ? theme.fg("dim", shortLabel)
+          : shortLabel;
+    let title = nameWidth >= leadWidth ? lead + styledLabel : truncateToWidth(lead.trimStart() || label, nameWidth, "");
+    if (inlineAction && kind !== "more") {
+      title =
+        padToWidth(title, titleWidth) +
+        COLUMN_GAP +
+        theme.fg("muted", padToWidth(action, actionWidth)) +
+        theme.fg("dim", TIME_GAP + rightAlign(elapsed, elapsedWidth));
+    }
+    let lines: string[];
+    if (kind === "more") {
+      lines = [title];
+    } else if (!aligned) {
+      const fields = kind === "workflow" ? [phase, input, output] : [model, context, input, output];
+      if (!inlineAction) fields.unshift(action + TIME_GAP + elapsed);
+      lines = renderWrappedRow(title, fields, leadWidth, separator, theme, width);
+    } else {
+      const middle =
+        kind === "workflow"
+          ? padToWidth(phase, middleWidth)
+          : padToWidth(model, modelWidth) + rightAlign(context, middleWidth - modelWidth);
+      const metadata = [middle, rightAlign(input, inputWidth), rightAlign(output, outputWidth)].join(COLUMN_GAP);
+      lines = [title + separator + theme.fg("dim", metadata)];
+    }
+    return {
+      section: kind === "agent" ? "Agents" : "Workflows",
+      lines: selected ? lines.map((line) => theme.bg("selectedBg", padToWidth(line, width))) : lines,
+    };
+  });
 
   const selectedIndex = entries.findIndex((entry) => entry.selected);
   const selectedHeight = body[selectedIndex]?.lines.length ?? 1;

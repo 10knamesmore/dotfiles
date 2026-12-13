@@ -92,6 +92,8 @@ export function stack(el: El, width: number, ctx: Ctx, path: string): Block {
     }
     widths = widths.map((w) => Math.max(1, w));
     const blocks = idxs.map((i, k) => ctx.render(kids[i], widths[k], `${path}.${i}`));
+    if (ctx.services.stackImages && blocks.filter((b) => b.targets.some((t) => t.image)).length > 1)
+      return vstack(blocks, ROW_GAP[gapTok] ?? 1, width);
     return hstack(blocks, gap);
   });
   const out = vstack(rendered, 0, width);

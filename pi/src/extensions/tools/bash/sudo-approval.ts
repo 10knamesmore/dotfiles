@@ -1,4 +1,5 @@
-import { highlightCode, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Source } from "@dotfiles/pi-ui/components";
 import { Key, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 /** Show terminal controls and bidi overrides as text rather than interpreting them in a root command preview. */
@@ -29,14 +30,10 @@ export function approveRootCommand(
           : theme.fg("muted", ` ${label} `);
       let offset = 0;
       let pageSize = 1;
-      let cachedWidth = 0;
-      let lines: string[] = [];
+      const preview = Source({ text: visibleCommand(command), theme, input: "bash" });
       return {
         render(width) {
-          if (width !== cachedWidth) {
-            cachedWidth = width;
-            lines = wrapTextWithAnsi(highlightCode(visibleCommand(command), "bash").join("\n"), Math.max(1, width));
-          }
+          const lines = preview.render(Math.max(1, width));
           pageSize = Math.max(1, Math.min(12, Math.floor(tui.terminal.rows / 3)));
           offset = Math.min(Math.max(0, lines.length - pageSize), Math.max(0, offset));
           const end = Math.min(offset + pageSize, lines.length);
@@ -75,7 +72,7 @@ export function approveRootCommand(
           tui.requestRender();
         },
         invalidate() {
-          cachedWidth = 0;
+          preview.invalidate();
         },
         dispose() {
           signal?.removeEventListener("abort", cancel);

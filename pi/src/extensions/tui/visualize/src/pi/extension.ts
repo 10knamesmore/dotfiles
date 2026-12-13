@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { CodeBlockPointer, PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
 import type { ActionScope } from "@dotfiles/pi-ui/actions";
+import { showImageViewer } from "@dotfiles/pi-ui/image-viewer";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container } from "@earendil-works/pi-tui";
 import {
@@ -11,7 +12,6 @@ import {
 } from "@dotfiles/pi-ui/prompt-editor";
 import { samples } from "../lang/samples.ts";
 import { nvimLocationSource } from "../../../../session/neovim/api.ts";
-import { showImageViewer } from "./image-viewer.ts";
 import { installImageTransport } from "./shm-transport.ts";
 import { syncWidths } from "./widths.ts";
 import { confirmDelivery, hooks, ReactWidget, resetAll } from "./widget.ts";
@@ -184,7 +184,7 @@ export default function (pi: ExtensionAPI) {
     };
     // the note editor is pi's own multi-line editor: Enter saves, Shift+Enter adds a line, Esc cancels
     hooks.prompt = (title: string, initial: string) => ctx.ui.editor(title, initial);
-    hooks.zoom = (picture, signal) => showImageViewer(ctx.ui, picture, signal);
+    hooks.zoom = (pictures, index, signal) => showImageViewer(ctx.ui, pictures, index, signal);
     hooks.toEditor = (text: string) => ctx.ui.pasteToEditor(text);
   });
   pi.on("session_shutdown", async (_event, ctx) => {

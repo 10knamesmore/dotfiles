@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { todoCall, todoResult } from "#todo-view";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { todoView } from "#todo-view";
 import { sanitizeTodoDisplayLine } from "./display.js";
 import { applyTodoMutation } from "./mutation.js";
 import { type TodoPhase } from "./model.js";
@@ -18,6 +19,8 @@ export interface TodoToolDetails {
 
   /** Complete canonical state after the operation. */
   phases: TodoPhase[];
+  /** Identifiers of tasks changed by this operation, including tasks no longer in the snapshot. */
+  changed?: string[];
 
   /** Non-fatal presentation failure after a successful state change. */
   uiWarning?: string;
@@ -46,8 +49,9 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
       if (signal?.aborted) throw new Error("Todo operation was cancelled.");
       const operation = params.op as TodoOperation;
       const readOnly = operation === "view";
+      const before = store.snapshot();
       try {
-        if (!readOnly) store.install(applyTodoMutation(store.snapshot(), params));
+        if (!readOnly) store.install(applyTodoMutation(before, params));
       } catch (error) {
         throw new Error(`Todo operation rejected: ${errorMessage(error)}`, {
           cause: error,
@@ -55,11 +59,19 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
       }
 
       const phases = store.snapshot();
+      const previous = new Map(before.flatMap((phase) => phase.tasks.map((task) => [task.content, task] as const)));
+      const changed: string[] = [];
+      for (const task of phases.flatMap((phase) => phase.tasks)) {
+        const old = previous.get(task.content);
+        if (!old || task.status !== old.status || task.reason !== old.reason) changed.push(task.content);
+        previous.delete(task.content);
+      }
       const uiWarning = presentation.refresh(ctx, phases);
       const details: TodoToolDetails = {
         version: TODO_STATE_VERSION,
         op: operation,
         phases,
+        changed: operation === "init" ? [] : [...changed, ...previous.keys()],
       };
       if (uiWarning !== undefined) details.uiWarning = uiWarning;
       const summary = formatTodoSummary(phases, readOnly);
@@ -74,13 +86,6 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
       };
     },
 
-    renderCall(args, theme, context) {
-      return todoCall(args, theme, context.toolCallId);
-    },
-
-    renderResult(result, { expanded }, theme, context) {
-      const first = result.content[0];
-      return todoResult(result.details, first?.type === "text" ? first.text : "", expanded, theme, context.toolCallId);
-    },
+    ...toolView(pi, todoView),
   });
 }

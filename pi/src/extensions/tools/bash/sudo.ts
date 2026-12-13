@@ -7,14 +7,22 @@ import { withAskpass } from "./sudo-password.js";
 // Only one approval or password prompt may own the keyboard at a time.
 let terminalAvailable = Promise.resolve();
 
-export function sudoBashOperations(ctx: ExtensionContext, timeoutMs: number): BashOperations {
+export class SudoDenied extends Error {}
+
+export function sudoBashOperations(
+  ctx: ExtensionContext,
+  timeoutMs: number,
+  onApproval: (state: "pending" | "approved") => void,
+): BashOperations {
   return {
     exec(command, cwd, { onData, signal }) {
       const run = terminalAvailable.then(async () => {
         if (signal?.aborted) throw new Error("aborted");
+        onApproval("pending");
         const approved = await approveRootCommand(ctx, command, cwd, signal);
         if (signal?.aborted) throw new Error("aborted");
-        if (!approved) throw new Error("Denied. The command did not run.");
+        if (!approved) throw new SudoDenied("Denied. The command did not run.");
+        onApproval("approved");
 
         const deadline = AbortSignal.timeout(Math.ceil(timeoutMs));
         const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;

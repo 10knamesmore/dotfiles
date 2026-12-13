@@ -1,17 +1,11 @@
 // Pictures for the Image component. pi-tui's own Image does the sizing and the Kitty encoding (so cell maths, image ids
 // and the alt-screen cropping metadata are pi's), this file loads the bytes and keeps the placements.
-import {
-  getCapabilities,
-  getImageDimensions,
-  getPngDimensions,
-  Image,
-  type ImageDimensions,
-} from "@earendil-works/pi-tui";
+import { placementFor, type Placement } from "@dotfiles/pi-ui/image-placements";
+import { getCapabilities, getImageDimensions, Image } from "@earendil-works/pi-tui";
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import type { ImageService } from "../blocks/types.ts";
 import { resolveImagePath } from "../image-path.ts";
-import { DIRECT_UPLOAD } from "./shm-transport.ts";
 
 export const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 
@@ -123,12 +117,7 @@ function decode(buf: Buffer, name: string): LoadedImage | { error: string } {
 const kb = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
-export interface Placement {
-  sequence: string;
-  dims: ImageDimensions;
-  cols: number;
-  rows: number;
-}
+const placementSize = (p: Placement) => p.sequence.length + p.data.length;
 
 function hash(s: string): string {
   let h = 2166136261;
@@ -148,7 +137,7 @@ export interface PiImageService extends ImageService {
 export function createImageService(): PiImageService {
   const placements = new Map<string, Placement>();
   const pending = new Map<string, number>();
-  // a placement holds the picture's whole transmit command: bound them by size too
+  // A placement retains the original attachment even after the file cache evicts it.
   let placedChars = 0;
   const svc: PiImageService = {
     onLate: null,
@@ -172,7 +161,7 @@ export function createImageService(): PiImageService {
       if ("error" in img) return null;
       const key = `${hash(src)}:${maxCols}x${maxRows}`;
       let p = placements.get(key);
-      if (!p) {
+      if (!p || p.data !== img.base64) {
         const comp = new Image(
           img.base64,
           img.mime,
@@ -181,8 +170,8 @@ export function createImageService(): PiImageService {
           img.dims ?? undefined,
         );
         const lines = comp.render(maxCols + 2);
-        const seq = lines[0] ?? "";
-        if (!seq.includes("\x1b_G")) {
+        const placement = placementFor(lines, { data: img.base64, mimeType: img.mime, name: img.name });
+        if (!placement) {
           // pi converts JPEG, GIF and WebP lazily after startup; look again shortly so the picture replaces the frame
           const tries = pending.get(key) ?? 0;
           if (tries < 8 && img.mime !== "image/png") {
@@ -192,23 +181,17 @@ export function createImageService(): PiImageService {
           }
           return null;
         }
-        const c = /\x1b_G[^;]*,c=(\d+)/.exec(seq);
-        // Read the IHDR of the actual transmission: JPEG conversion can apply EXIF rotation.
-        const payload = seq.indexOf(";") + 1;
-        const dims = getPngDimensions(seq.slice(payload, payload + 32));
-        if (!dims) return null;
-        p = {
-          sequence: seq.replace("\x1b_Ga=T,", DIRECT_UPLOAD),
-          dims,
-          cols: c ? Number(c[1]) : maxCols,
-          rows: lines.length,
-        };
+        if (p) {
+          placements.delete(key);
+          placedChars -= placementSize(p);
+        }
+        p = placement;
         placements.set(key, p);
-        placedChars += p.sequence.length;
+        placedChars += placementSize(p);
         for (const [k, old] of placements) {
           if (placements.size <= 1 || (placements.size <= 40 && placedChars <= CACHE_BUDGET)) break;
           placements.delete(k);
-          placedChars -= old.sequence.length;
+          placedChars -= placementSize(old);
         }
       }
       return { key, cols: p.cols, rows: p.rows };

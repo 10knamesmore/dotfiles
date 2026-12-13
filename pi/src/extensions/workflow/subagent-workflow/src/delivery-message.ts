@@ -1,4 +1,3 @@
-import { truncateHead } from "@earendil-works/pi-coding-agent";
 import type { UsageSummary } from "./types.ts";
 
 export const DELIVERY_MESSAGE_TYPE = "subagent-workflow:delivery";
@@ -14,7 +13,7 @@ export interface DeliveryRunResult {
   body?: {
     format: "markdown" | "json";
     text: string;
-    truncated: boolean;
+    truncated?: boolean;
   };
   failures?: readonly string[];
   recovery?: readonly string[];
@@ -23,6 +22,7 @@ export interface DeliveryRunResult {
   thinkingLevel?: string;
   usage?: UsageSummary;
   durationMs?: number;
+  children?: { completed: number; total: number };
   activity?: {
     tools: Readonly<Record<string, number>>;
     complete: boolean;
@@ -37,12 +37,11 @@ export interface DeliveryMessageDetails {
   runs: readonly DeliveryRunResult[];
 }
 
-/** Bound transcript storage; callers include the full result's location in artifacts. */
+/** Keep the delivered text stable when a later resume replaces result.json. */
 export function createDeliveryBody(
   value: unknown,
   format: "markdown" | "json",
 ): NonNullable<DeliveryRunResult["body"]> {
   const text = format === "markdown" ? String(value) : JSON.stringify(value, null, 2);
-  const preview = truncateHead(text, { maxBytes: 16_000, maxLines: 500 });
-  return { format, text: preview.content, truncated: preview.truncated };
+  return { format, text };
 }

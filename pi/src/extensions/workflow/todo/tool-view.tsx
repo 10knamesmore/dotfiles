@@ -1,69 +1,81 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import { Stack, Text } from "@dotfiles/pi-ui/components";
+import { divider, nameTint, resultText, type ToolViewContext } from "@dotfiles/pi-ui/tool-view";
 import { sanitizeTodoDisplayLine, sanitizeTodoDisplayText } from "./display.js";
 import { isClosedTodo, parseTodoPhases } from "./model.js";
-import { selectTodoPreview } from "./preview.js";
+import type { TodoParams } from "./schema.js";
 
-export function todoCall(args: { op?: unknown; task?: string; phase?: string }, theme: Theme, id: string) {
-  const op = typeof args.op === "string" ? sanitizeTodoDisplayLine(args.op) : "…";
-  const name = typeof args.task === "string" ? args.task : args.phase;
-  const target = typeof name === "string" ? ` ${JSON.stringify(sanitizeTodoDisplayLine(name))}` : "";
-  return (
-    <Text sourceId={`${id}:call`} selectable={!!args.op}>
-      {theme.fg("toolTitle", theme.bold("todo ")) + theme.fg("muted", op + target)}
-    </Text>
-  );
-}
+const markers = { in_progress: "→", completed: "✓", abandoned: "−", blocked: "!", pending: "○" };
+const colors = {
+  in_progress: "accent",
+  completed: "success",
+  abandoned: "dim",
+  blocked: "warning",
+  pending: "dim",
+} as const;
+type Snapshot = { phases: unknown; uiWarning?: string; changed?: string[] };
 
-const markers = { in_progress: "→", completed: "✓", abandoned: "-", blocked: "!", pending: "○" };
-
-export function todoResult(
-  details: { op?: string; phases?: unknown; uiWarning?: unknown } | undefined,
-  fallback: string,
-  expanded: boolean,
-  theme: Theme,
-  id: string,
-) {
+export function todoView(ctx: ToolViewContext<TodoParams, Snapshot>) {
+  const { args, result, expanded, theme, toolCallId: id } = ctx;
+  const details = result?.details;
   const phases = parseTodoPhases(details?.phases);
-  if (!phases) return <Text sourceId={id}>{sanitizeTodoDisplayText(fallback)}</Text>;
-  const selected = expanded ? undefined : selectTodoPreview(phases, 8);
-  const title = details?.op === "view" ? "Todo" : "✓ Todo updated";
-  const lines: Component[] = [<Text selectable={false}>{theme.fg("success", title)}</Text>];
-  let hidden = 0;
-  // Number the whole snapshot so expansion cannot move an anchor to a different task.
+  const op = typeof args.op === "string" ? sanitizeTodoDisplayLine(args.op) : "";
+  const title = op.charAt(0).toUpperCase() + op.slice(1);
+  const header = { name: "Todo", nameStyle: nameTint(theme, "syntaxString"), subject: title };
+  const fallback = resultText(result);
+  if (!phases)
+    return {
+      ...header,
+      body: fallback ? <Text sourceId={id}>{sanitizeTodoDisplayText(fallback)}</Text> : undefined,
+    };
+  const tasks = phases.flatMap((phase) => phase.tasks);
+  const progress = `${tasks.filter(isClosedTodo).length}/${tasks.length}`;
+  const changed = new Set(details?.changed ?? [args.task, ...(args.items ?? [])]);
+  const lines: Component[] = [];
+  if (expanded) lines.push(divider(theme, `Snapshot · ${progress}`));
+  else if (op === "rm") {
+    const target = args.task ?? args.phase ?? "All tasks";
+    lines.push(
+      <Text sourceId={`${id}:removed`} prefix={theme.fg("dim", "− ")}>
+        {sanitizeTodoDisplayLine(target)}
+      </Text>,
+    );
+  }
   let line = 0;
   for (const phase of phases) {
     line++;
-    if (!selected || phase.tasks.some((task) => selected.has(task))) {
+    if (expanded) {
       const closed = phase.tasks.filter(isClosedTodo).length;
       lines.push(
-        <Text sourceId={id} sourceLine={line} suffix={` (${closed}/${phase.tasks.length}):`}>
+        <Text sourceId={id} sourceLine={line} suffix={theme.fg("dim", ` · ${closed}/${phase.tasks.length}`)}>
           {phase.name}
         </Text>,
       );
     }
     for (const task of phase.tasks) {
       line++;
-      if (selected && !selected.has(task)) {
-        hidden++;
-        continue;
-      }
+      if (!expanded && task.status !== "in_progress" && !changed.has(task.content)) continue;
+      const prefix = theme.fg(colors[task.status], `${markers[task.status]} `);
       const reason = task.reason ? ` — ${task.reason}` : "";
       lines.push(
-        <Text sourceId={id} sourceLine={line} prefix={`  ${markers[task.status]} `}>
+        <Text sourceId={id} sourceLine={line} prefix={prefix}>
           {task.content + reason}
         </Text>,
       );
     }
   }
-  if (hidden) lines.push(<Text selectable={false}>{`… ${hidden} more`}</Text>);
-  const warning = details?.uiWarning;
-  if (typeof warning === "string" && warning)
+  if (details?.uiWarning)
     lines.push(
       <Text sourceId={id} sourceLine={line + 1}>
-        {theme.fg("warning", sanitizeTodoDisplayLine(warning))}
+        {theme.fg("warning", sanitizeTodoDisplayLine(details.uiWarning))}
       </Text>,
     );
-  return <Stack>{lines}</Stack>;
+  const text = tasks.map((task) => task.content + (task.reason ? ` — ${task.reason}` : "")).join("\n");
+  return {
+    ...header,
+    expandable: true,
+    status: theme.fg("muted", op === "init" ? `${tasks.length} task${tasks.length === 1 ? "" : "s"}` : progress),
+    body: <Stack>{lines}</Stack>,
+    copies: text ? [{ label: "tasks", text }] : [],
+  };
 }

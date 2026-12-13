@@ -39,6 +39,8 @@ export interface EditorMetrics {
 
 /** The editor requests contributions after all extension factories have registered. */
 export const PROMPT_EDITOR_CONFIGURE = "dotfiles:prompt-editor:configure";
+/** Tools registered during session_start can miss the initial configuration event. */
+export const REQUEST_TOOL_ACTIONS = "dotfiles:prompt-editor:tool-actions";
 
 export interface NeovimIndicator {
   file: string;
