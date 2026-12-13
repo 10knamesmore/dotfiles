@@ -44,7 +44,10 @@ function readMainMessages(ctx: ExtensionContext, main: MainRequest | undefined):
     // A compaction or edit after the captured request can replace messages before the anchor.
     if (anchor >= 0 && tail.every((entry) => entry.type !== "compaction" && entry.type !== "context_edit")) {
       const ids = new Set(tail.map((entry) => entry.id));
-      return [...main.messages, ...projection.entries.flatMap(({ sourceEntry, messages }) => ids.has(sourceEntry.id) ? messages : [])];
+      return [
+        ...main.messages,
+        ...projection.entries.flatMap(({ sourceEntry, messages }) => (ids.has(sourceEntry.id) ? messages : [])),
+      ];
     }
   }
   return projection.messages;
@@ -55,11 +58,12 @@ function withoutImages(message: Message): Message {
     (message.role !== "user" && message.role !== "toolResult") ||
     typeof message.content === "string" ||
     !message.content.some((block) => block.type === "image")
-  ) return message;
+  )
+    return message;
 
   const placeholder = "Image reading is disabled.";
   const content = message.content
-    .map((block) => block.type === "image" ? { type: "text" as const, text: placeholder } : block)
+    .map((block) => (block.type === "image" ? { type: "text" as const, text: placeholder } : block))
     .filter((block, index, blocks) => {
       const previous = blocks[index - 1];
       return !(block.text === placeholder && previous?.text === placeholder);
@@ -67,7 +71,9 @@ function withoutImages(message: Message): Message {
   return { ...message, content };
 }
 
-export function registerSideRequests(pi: ExtensionAPI): (
+export function registerSideRequests(
+  pi: ExtensionAPI,
+): (
   ctx: ExtensionContext,
   question: string,
   history: readonly Exchange[],
@@ -75,7 +81,9 @@ export function registerSideRequests(pi: ExtensionAPI): (
   onText: (text: string) => void,
 ) => Promise<string> {
   let main: MainRequest | undefined;
-  const clearMain = () => { main = undefined; };
+  const clearMain = () => {
+    main = undefined;
+  };
   pi.on("session_start", clearMain);
   pi.on("session_tree", clearMain);
   pi.on("session_shutdown", clearMain);
@@ -105,7 +113,9 @@ export function registerSideRequests(pi: ExtensionAPI): (
     }
 
     const previousSideExchanges = history.slice(-20).map(({ question, answer, askedAt }) => ({
-      askedAt: new Date(askedAt).toISOString(), question, answer,
+      askedAt: new Date(askedAt).toISOString(),
+      question,
+      answer,
     }));
     messages.push({
       role: "user",

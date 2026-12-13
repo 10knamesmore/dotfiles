@@ -61,12 +61,20 @@ interface StackProps {
 declare function Stack(props: StackProps): React.ReactElement;
 
 interface RowProps {
-  children?: Children<React.ReactElement<TextProps, typeof Text> | React.ReactElement<ButtonProps, typeof Button> | React.ReactElement<FileLinkProps, typeof FileLink> | string | number>;
+  children?: Children<
+    | React.ReactElement<TextProps, typeof Text>
+    | React.ReactElement<ButtonProps, typeof Button>
+    | React.ReactElement<FileLinkProps, typeof FileLink>
+    | string
+    | number
+  >;
 }
 declare function Row(props: RowProps): React.ReactElement;
 
 interface TextProps {
-  children: Children<string | number | React.ReactElement<SpanProps, typeof Span> | React.ReactElement<FileLinkProps, typeof FileLink>>;
+  children: Children<
+    string | number | React.ReactElement<SpanProps, typeof Span> | React.ReactElement<FileLinkProps, typeof FileLink>
+  >;
   variant?: "title" | "heading" | "body" | "muted" | "code";
   color?: string;
 }
@@ -204,9 +212,24 @@ declare function Image(props: ImageProps): React.ReactElement;
 interface TimelineProps {
   axis: "sequence" | "time";
   view?: "overview" | "detail" | "both";
-  overview?: { metric?: "count" | "sum"; unit?: string; thresholds?: Array<number>; categories?: Array<{ tag: string; color: string }> };
+  overview?: {
+    metric?: "count" | "sum";
+    unit?: string;
+    thresholds?: Array<number>;
+    categories?: Array<{ tag: string; color: string }>;
+  };
   tracks: Array<{ id: string; label: string }>;
-  events: Array<{ id: string; track: string; at: number; name: string; tags?: Array<string>; meta?: string; summary?: string; group?: string; value?: number }>;
+  events: Array<{
+    id: string;
+    track: string;
+    at: number;
+    name: string;
+    tags?: Array<string>;
+    meta?: string;
+    summary?: string;
+    group?: string;
+    value?: number;
+  }>;
   links?: Array<{ from: string; to: string }>;
   ranges?: Array<{ label: string; from: number; to: number; track?: string }>;
   title?: string;
@@ -411,15 +434,27 @@ declare function SeqNote(props: SeqNoteProps): React.ReactElement;
 interface SeqGroupProps {
   kind: "alt" | "opt" | "loop" | "par";
   label: string;
-  steps: Array<React.ReactElement<SeqMessageProps, typeof SeqMessage> | React.ReactElement<SeqNoteProps, typeof SeqNote> | React.ReactElement<SeqGroupProps, typeof SeqGroup>>;
-  elseSteps?: Array<React.ReactElement<SeqMessageProps, typeof SeqMessage> | React.ReactElement<SeqNoteProps, typeof SeqNote> | React.ReactElement<SeqGroupProps, typeof SeqGroup>>;
+  steps: Array<
+    | React.ReactElement<SeqMessageProps, typeof SeqMessage>
+    | React.ReactElement<SeqNoteProps, typeof SeqNote>
+    | React.ReactElement<SeqGroupProps, typeof SeqGroup>
+  >;
+  elseSteps?: Array<
+    | React.ReactElement<SeqMessageProps, typeof SeqMessage>
+    | React.ReactElement<SeqNoteProps, typeof SeqNote>
+    | React.ReactElement<SeqGroupProps, typeof SeqGroup>
+  >;
   elseLabel?: string;
 }
 declare function SeqGroup(props: SeqGroupProps): React.ReactElement;
 
 interface SequenceDiagramProps {
   participants: Array<React.ReactElement<SeqParticipantProps, typeof SeqParticipant>>;
-  steps: Array<React.ReactElement<SeqMessageProps, typeof SeqMessage> | React.ReactElement<SeqNoteProps, typeof SeqNote> | React.ReactElement<SeqGroupProps, typeof SeqGroup>>;
+  steps: Array<
+    | React.ReactElement<SeqMessageProps, typeof SeqMessage>
+    | React.ReactElement<SeqNoteProps, typeof SeqNote>
+    | React.ReactElement<SeqGroupProps, typeof SeqGroup>
+  >;
   title?: string;
   numbered?: boolean;
   links?: Array<React.ReactElement<FileLinkProps, typeof FileLink>>;

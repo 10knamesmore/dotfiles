@@ -8,8 +8,13 @@ import type { Block } from "./types.ts";
 import { cell, fromRows, padRow, textCells, vstack } from "./util.ts";
 
 function chartColor(el: El, i: number): string {
-  return el.props.series?.[i]?.props.color ?? el.props.colors?.[i] ??
-    (el.palette ? el.palette[i % el.palette.length] : seriesColors[(el.type === "BarChart" ? 0 : i) % seriesColors.length]);
+  return (
+    el.props.series?.[i]?.props.color ??
+    el.props.colors?.[i] ??
+    (el.palette
+      ? el.palette[i % el.palette.length]
+      : seriesColors[(el.type === "BarChart" ? 0 : i) % seriesColors.length])
+  );
 }
 const EIGHTHS = ["", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
@@ -102,7 +107,13 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
       ...Array.from({ length: lab - textWidth(t) + 1 }, () => cell(" ")),
     ];
     for (let x = 0; x < bwid; x++)
-      row.push(x >= from && x < to ? cell("█", `color.${chartColor(el, i)}`) : x === zero ? cell("│", "chart.axis") : cell(" "));
+      row.push(
+        x >= from && x < to
+          ? cell("█", `color.${chartColor(el, i)}`)
+          : x === zero
+            ? cell("│", "chart.axis")
+            : cell(" "),
+      );
     row.push(cell(" "), ...textCells(fmtNum(v) + unit, "chart.value"));
     rows.push(row);
     anchors.set(labels[i], { rect: { x: 0, y: head.length + i, w: width, h: 1 } });

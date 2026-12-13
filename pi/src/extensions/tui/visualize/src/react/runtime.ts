@@ -117,7 +117,9 @@ export async function mount(source: string, cwd: string, imageError?: (src: stri
       return exports.default ?? App; })(replyReact), ${JSON.stringify(cwd)});`);
     return {
       render(width: number, action?: number, ...args: unknown[]): { root: El; actionFailed: boolean } {
-        const { root, actionFailed } = JSON.parse(evaluate(`renderReply(${width}, ${JSON.stringify(action)}, ${JSON.stringify(args)})`));
+        const { root, actionFailed } = JSON.parse(
+          evaluate(`renderReply(${width}, ${JSON.stringify(action)}, ${JSON.stringify(args)})`),
+        );
         return { root: validateTree(root, imageError), actionFailed };
       },
       drawCanvas(width: number, height: number, draw: number): { height: number; commands: unknown[][] } {

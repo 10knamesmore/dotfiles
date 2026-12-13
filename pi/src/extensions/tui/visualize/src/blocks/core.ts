@@ -120,7 +120,8 @@ function textRuns(el: El, path: string, targets: Target[]): Run[] {
     if (span.type !== "FileLink") return { t, role: span.props.color ? `color.${span.props.color}` : role };
     const file = { path: span.props.path, line: span.props.line ?? undefined };
     return {
-      t, role: "md.link",
+      t,
+      role: "md.link",
       onLayout(rect) {
         targets.push({ id: `file:${path}:${index}:${rect.y}`, kind: "file", rect, label: t, file });
       },
@@ -136,9 +137,10 @@ export function row(el: El, width: number, ctx: Ctx, path: string): Block {
     if (x >= width) break;
     if (child.type === "Button" || child.type === ERROR_ELEMENT) {
       const id = String(child.instance ?? `${path}.${x}`);
-      const part = child.type === ERROR_ELEMENT
-        ? errorBlock(child.props.message, width - x, id)
-        : button(child, width - x, id, ctx, true);
+      const part =
+        child.type === ERROR_ELEMENT
+          ? errorBlock(child.props.message, width - x, id)
+          : button(child, width - x, id, ctx, true);
       cells.push(...part.rows[0]);
       targets.push(...shiftTargets(part.targets, x, 0));
     } else {
@@ -386,9 +388,16 @@ export function tabs(el: El, width: number, ctx: Ctx, path: string): Block {
   return vstack([strip, vstack([blank(width, 0), content], 0, width)], 0, width);
 }
 
-function disclosure(id: string, title: string, width: number, open: boolean, body: (innerWidth: number) => Block): Block {
+function disclosure(
+  id: string,
+  title: string,
+  width: number,
+  open: boolean,
+  body: (innerWidth: number) => Block,
+): Block {
   const rows = wrapText(title, width - 2, "faq.q");
-  const head = fromRows(width,
+  const head = fromRows(
+    width,
     rows.map((r, i) => [cell(i === 0 ? (open ? "▾" : "▸") : " ", "faq.mark"), cell(" "), ...r]),
     [{ id, kind: "disclosure", rect: { x: 0, y: 0, w: width, h: rows.length }, label: title }],
   );
@@ -398,18 +407,23 @@ function disclosure(id: string, title: string, width: number, open: boolean, bod
 }
 
 export function faq(el: El, width: number, ctx: Ctx, path: string): Block {
-  return vstack((el.props.items as El[]).map((item, i) => {
-    const id = `faq:${path}:${i}`;
-    const open = ctx.state.expanded[id] ??= !!el.props.firstOpen && i === 0;
-    return disclosure(id, item.props.question, width, open, w =>
-      markdownBlock(item.props.answer, w, ctx, `${path}.a${i}`, item.imageErrors));
-  }), 0, width);
+  return vstack(
+    (el.props.items as El[]).map((item, i) => {
+      const id = `faq:${path}:${i}`;
+      const open = (ctx.state.expanded[id] ??= !!el.props.firstOpen && i === 0);
+      return disclosure(id, item.props.question, width, open, (w) =>
+        markdownBlock(item.props.answer, w, ctx, `${path}.a${i}`, item.imageErrors),
+      );
+    }),
+    0,
+    width,
+  );
 }
 
 export function collapsible(el: El, width: number, ctx: Ctx, path: string): Block {
   const id = `collapsible:${path}`;
-  const open = ctx.state.expanded[id] ??= !!el.props.defaultOpen;
-  return disclosure(id, el.props.title, width, open, w => stack(el, w, ctx, path));
+  const open = (ctx.state.expanded[id] ??= !!el.props.defaultOpen);
+  return disclosure(id, el.props.title, width, open, (w) => stack(el, w, ctx, path));
 }
 
 export function image(el: El, width: number, path: string, ctx: Ctx): { block: Block; anchors: Map<string, Anchor> } {

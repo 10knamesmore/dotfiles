@@ -9,10 +9,14 @@ function entryFile(source: string): string | undefined {
   const call = body[0]?.type === "ExpressionStatement" ? body[0].expression : undefined;
   const path = call?.type === "CallExpression" && call.arguments.length === 1 ? call.arguments[0] : undefined;
   if (
-    body.length !== 1 || call?.type !== "CallExpression" ||
-    call.callee.type !== "Identifier" || call.callee.name !== "useFile" ||
-    path?.type !== "Literal" || typeof path.value !== "string"
-  ) throw Error('For an external JSX entry, use only useFile("path/to/App.jsx") in the block');
+    body.length !== 1 ||
+    call?.type !== "CallExpression" ||
+    call.callee.type !== "Identifier" ||
+    call.callee.name !== "useFile" ||
+    path?.type !== "Literal" ||
+    typeof path.value !== "string"
+  )
+    throw Error('For an external JSX entry, use only useFile("path/to/App.jsx") in the block');
   return path.value;
 }
 
@@ -26,8 +30,12 @@ const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =
   const visit: ts.Visitor = (node) => {
     const inner = ts.visitEachChild(node, visit, context);
     const child = ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent);
-    const expression = ts.isJsxExpression(inner) && child ? inner.expression
-      : ts.isJsxElement(inner) || ts.isJsxSelfClosingElement(inner) || ts.isJsxFragment(inner) ? inner : undefined;
+    const expression =
+      ts.isJsxExpression(inner) && child
+        ? inner.expression
+        : ts.isJsxElement(inner) || ts.isJsxSelfClosingElement(inner) || ts.isJsxFragment(inner)
+          ? inner
+          : undefined;
     if (!expression || suspends(expression)) return inner;
     used = true;
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -39,12 +47,25 @@ const isolateJsx: ts.TransformerFactory<ts.SourceFile> = (context) => (source) =
   };
   const body = ts.visitEachChild(source, visit, context);
   if (!used) return body;
-  const binding = f.createVariableStatement(undefined, f.createVariableDeclarationList([
-    f.createVariableDeclaration(guard, undefined, undefined, f.createPropertyAccessExpression(
-      f.createCallExpression(f.createIdentifier("require"), undefined, [f.createStringLiteral("react/jsx-dev-runtime")]),
-      "guard",
-    )),
-  ], ts.NodeFlags.Const));
+  const binding = f.createVariableStatement(
+    undefined,
+    f.createVariableDeclarationList(
+      [
+        f.createVariableDeclaration(
+          guard,
+          undefined,
+          undefined,
+          f.createPropertyAccessExpression(
+            f.createCallExpression(f.createIdentifier("require"), undefined, [
+              f.createStringLiteral("react/jsx-dev-runtime"),
+            ]),
+            "guard",
+          ),
+        ),
+      ],
+      ts.NodeFlags.Const,
+    ),
+  );
   return f.updateSourceFile(body, [binding, ...body.statements]);
 };
 
@@ -71,8 +92,10 @@ function transpile(source: string): string {
     reportDiagnostics: true,
     transformers: { before: [isolateJsx] },
     compilerOptions: {
-      jsx: ts.JsxEmit.ReactJSXDev, module: ts.ModuleKind.CommonJS,
-      esModuleInterop: true, target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSXDev,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+      target: ts.ScriptTarget.ES2022,
     },
   });
   if (diagnostics?.length) {

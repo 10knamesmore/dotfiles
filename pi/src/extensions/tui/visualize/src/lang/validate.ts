@@ -50,7 +50,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
       if (t === "inline") {
         if (!Array.isArray(value)) return check("string", value, prop, max);
         el.spans = check({ arr: { comp: inlineComponents } }, value, prop);
-        return check("string", el.spans!.map(s => s.props.text).join(""), prop, max);
+        return check("string", el.spans!.map((s) => s.props.text).join(""), prop, max);
       }
       if (t === "child") return drawable(value, t, depth + 1, colors);
       if (typeof t === "object") {
@@ -109,7 +109,8 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     if (el.type === "FileLink" && expected !== "child") {
       const { target, text } = el.props;
       if (expected.parent === "Row" || expected.parent === "Text") {
-        if (target != null || !text?.trim()) errors.push(`${where(el.line)}FileLink: use label text without target in ${expected.parent}`);
+        if (target != null || !text?.trim())
+          errors.push(`${where(el.line)}FileLink: use label text without target in ${expected.parent}`);
       } else if (!target || text != null) {
         errors.push(`${where(el.line)}FileLink: use target without children in ${expected.parent}.links`);
       }
@@ -164,7 +165,8 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     const mdText = el.type === "Markdown" ? pr.text : el.type === "FaqItem" ? pr.answer : undefined;
     const sources = el.type === "Image" ? [{ src: pr.src, index: 0 }] : mdText ? markdownImages(mdText) : [];
     for (const { src, index } of sources) {
-      const reason = pictures >= LIMITS.images ? `a widget allows at most ${LIMITS.images} pictures` : imageError?.(src);
+      const reason =
+        pictures >= LIMITS.images ? `a widget allows at most ${LIMITS.images} pictures` : imageError?.(src);
       if (!reason) {
         pictures++;
         continue;
@@ -183,13 +185,16 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         if (duplicates.has(target)) return false;
         if (ids.includes(target) && !ambiguous.has(target)) return true;
         const reason = ambiguous.has(target) ? "matches multiple elements" : "matches nothing";
-        (el.diagnostics ??= []).push(`${where(line)}${el.type}: FileLink target "${target}" ${reason}. ${TARGET_HELP[el.type]}`);
+        (el.diagnostics ??= []).push(
+          `${where(line)}${el.type}: FileLink target "${target}" ${reason}. ${TARGET_HELP[el.type]}`,
+        );
         return false;
       });
     }
     switch (el.type) {
       case "Timeline": {
-        const tracks = new Set<string>(), events = new Set<string>();
+        const tracks = new Set<string>(),
+          events = new Set<string>();
         const { metric, thresholds, categories = [] } = pr.overview ?? {};
         if (thresholds?.some((n: number, i: number) => !Number.isFinite(n) || n <= (i ? thresholds[i - 1] : 0)))
           err("overview.thresholds must contain three strictly increasing positive numbers");
@@ -202,8 +207,8 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           if (!id || tracks.has(id)) err(`empty or duplicate track id "${id}"`);
           tracks.add(id);
         }
-        const position = (n: number) => Number.isFinite(n) &&
-          (pr.axis !== "time" || (Number.isSafeInteger(n) && Math.abs(n) <= 8.64e15));
+        const position = (n: number) =>
+          Number.isFinite(n) && (pr.axis !== "time" || (Number.isSafeInteger(n) && Math.abs(n) <= 8.64e15));
         for (const { id, track, at, value } of pr.events) {
           if (!id || events.has(id)) err(`empty or duplicate event id "${id}"`);
           events.add(id);

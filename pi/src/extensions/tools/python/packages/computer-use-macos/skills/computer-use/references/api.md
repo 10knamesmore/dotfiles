@@ -28,7 +28,7 @@ display_image(small.png)
 元素支持 `attributes()`、`get("AXTitle")`、`value()`、`children()`、`actions()`、`writable("AXValue")`。用 `element.same(other)` 比较同一应用的 AX 引用。不支持的属性可能抛出 `NotImplementedError`。
 
 ```python
-field, = w.ax.find(role="AXTextField")
+(field,) = w.ax.find(role="AXTextField")
 if field.writable("AXValue"):
     w.background.ax.set(field, "AXValue", text)
     print(field.value())
@@ -87,12 +87,12 @@ with w.ax.watch("AXValueChanged", element=slider) as changes:
 
 前后台 `target.ax`、`target.menu.invoke` 和 `target.input` 的操作返回 `Receipt`；`hold` 是上下文管理器，按键的按下与释放分别记账。窗口移动、启动和截图仍返回对应对象。异常通过 `exc.receipt` 和 traceback 附注报告；`desktop.last_receipt` 仅保存最近一次，关闭后仍可查看。
 
-| `status` | 证据与处理 |
-| --- | --- |
-| `pre_dispatch_refusal` | 本次操作未投递。修正前提后再决定是否执行。只有此状态 `retry_safe=True` |
-| `dispatched_unverified` | 原始 AX、菜单或键鼠调用完成。检查应用实际变化 |
-| `indeterminate` | 发送或验证期间失败，可能已有部分或完整效果。先观察，避免重放 |
-| `verified` | 已读回本方法的目标状态。目标原本就满足时，`steps` 为空 |
+| `status`                | 证据与处理                                                             |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `pre_dispatch_refusal`  | 本次操作未投递。修正前提后再决定是否执行。只有此状态 `retry_safe=True` |
+| `dispatched_unverified` | 原始 AX、菜单或键鼠调用完成。检查应用实际变化                          |
+| `indeterminate`         | 发送或验证期间失败，可能已有部分或完整效果。先观察，避免重放           |
+| `verified`              | 已读回本方法的目标状态。目标原本就满足时，`steps` 为空                 |
 
 `operation`、`pid`、`window_id`、`foreground` 标识操作和路径。`steps` 是按顺序记录的 `(步骤名, 连续完成次数)`；`pending` 是未能确认返回的步骤。`events` 统计这次调用期间此路由实际发出的 Quartz 事件，含释放，AX 操作为零。`type_text` 的一步是一个字素，通常对应一对按下与释放。已投递字素数不保证等于应用插入的字符数。`observed` 记录读回的选区或数值。
 
@@ -100,15 +100,15 @@ with w.ax.watch("AXValueChanged", element=slider) as changes:
 
 `w.background.input` 与 `with desktop.foreground(w, timeout=45) as control` 中的 `control.input` 使用以下方法。前台接管会改变系统焦点和指针位置，面板确认超时单位为秒。
 
-| 方法 | 约定 |
-| --- | --- |
-| `move(x, y)`、`click(x, y, button="left", count=1)` | `left`、`right`、`middle`，支持单、双、三击 |
-| `button_down(x, y)`、`button_up(x, y)` | 可指定 `button`。成对使用，避免在两个 cell 之间保持按下 |
-| `drag((x1, y1), (x2, y2), steps=12, duration=0.3)` | 窗口内左键拖动。检查控件终值 |
-| `scroll(x, y, dy=..., dx=0)` | Quartz 像素滚动量，正数向上或向左 |
-| `press("a", modifiers=["cmd"])` | ANSI 键位名或虚拟键码 0–127；修饰键 `cmd`、`shift`、`option`、`ctrl` |
+| 方法                                                        | 约定                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `move(x, y)`、`click(x, y, button="left", count=1)`         | `left`、`right`、`middle`，支持单、双、三击                           |
+| `button_down(x, y)`、`button_up(x, y)`                      | 可指定 `button`。成对使用，避免在两个 cell 之间保持按下               |
+| `drag((x1, y1), (x2, y2), steps=12, duration=0.3)`          | 窗口内左键拖动。检查控件终值                                          |
+| `scroll(x, y, dy=..., dx=0)`                                | Quartz 像素滚动量，正数向上或向左                                     |
+| `press("a", modifiers=["cmd"])`                             | ANSI 键位名或虚拟键码 0–127；修饰键 `cmd`、`shift`、`option`、`ctrl`  |
 | `key_down(key)`、`key_up(key)`、`with input.hold("shift"):` | `hold` 只释放本层取得的键。`release()` 释放当前目标持有的全部键和按钮 |
-| `type_text(text)` | 按 Unicode 字素发送，不改剪贴板。单个字素最长 20 个 UTF-16 单元 |
+| `type_text(text)`                                           | 按 Unicode 字素发送，不改剪贴板。单个字素最长 20 个 UTF-16 单元       |
 
 所有指针方法均接受 `relative_to=shot`。当可读取的 AX 窗口范围与 Quartz 范围不一致时，指针操作和虚拟屏迁移会被拒绝，常见于台前调度缩略图或窗口动画。连续持有输入 60 秒会触发释放并撤销路由。键盘事件要求目标应用内部焦点窗口和焦点控件都属于目标窗口。应用菜单快捷键、Hover、拖动效果依赖具体控件，不能仅凭调用成功判定。macOS 15.3.1 上后台拖动滑块的终值不可靠，两机演示应用中的后台 `⌘A` 均未产生全选效果。
 

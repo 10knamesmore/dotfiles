@@ -28,14 +28,15 @@ type Plot = (x: number, y: number) => void;
 
 // Iterate only the visible part of the longer axis, even for distant off-screen endpoints.
 function line(x: number, y: number, x2: number, y2: number, w: number, h: number, plot: Plot) {
-  const dx = x2 - x, dy = y2 - y;
+  const dx = x2 - x,
+    dy = y2 - y;
   if (!dx && !dy) return plot(x, y);
   if (Math.abs(dx) >= Math.abs(dy)) {
     const end = Math.min(w - 1, Math.max(x, x2));
-    for (let i = Math.max(0, Math.min(x, x2)); i <= end; i++) plot(i, Math.round(y + (i - x) * dy / dx));
+    for (let i = Math.max(0, Math.min(x, x2)); i <= end; i++) plot(i, Math.round(y + ((i - x) * dy) / dx));
   } else {
     const end = Math.min(h - 1, Math.max(y, y2));
-    for (let i = Math.max(0, Math.min(y, y2)); i <= end; i++) plot(Math.round(x + (i - y) * dx / dy), i);
+    for (let i = Math.max(0, Math.min(y, y2)); i <= end; i++) plot(Math.round(x + ((i - y) * dx) / dy), i);
   }
 }
 
@@ -88,14 +89,16 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
   }
 
   function dot(x: number, y: number, style: string) {
-    const col = Math.floor(x / 2), row = Math.floor(y / 4);
+    const col = Math.floor(x / 2),
+      row = Math.floor(y / 4);
     const old = grid.getCh(col, row).charCodeAt(0);
     const base = old >= 0x2800 && old <= 0x28ff ? old : 0x2800;
     put(col, row, String.fromCharCode(base | dotBit(x, y)), style);
   }
 
   for (const [op, left, top, a, b, c, d] of commands) {
-    const x = coordinate(left), y = coordinate(top);
+    const x = coordinate(left),
+      y = coordinate(top);
     if (op === "text" || op === "set") {
       const style = role(b);
       let col = x;
@@ -115,35 +118,44 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
       circle(x, y, coordinate(a), width * 2, height * 4, (i, j) => dot(i, j, style));
       continue;
     }
-    const w = coordinate(a), h = coordinate(b);
+    const w = coordinate(a),
+      h = coordinate(b);
     if (op === "region") {
       const id = label(c, LIMITS.string);
       if (!id.trim() || regions.has(id)) throw Error(`empty or duplicate region ID ${JSON.stringify(id)}`);
       if (regions.size >= LIMITS.elements) throw Error(`at most ${LIMITS.elements} regions per Canvas`);
       regions.add(id);
       const hint = d == null ? undefined : label(d, 140);
-      const rx = Math.max(0, x), ry = Math.max(0, y);
+      const rx = Math.max(0, x),
+        ry = Math.max(0, y);
       const rect = { x: rx, y: ry, w: Math.min(width, x + w) - rx, h: Math.min(height, y + h) - ry };
       if (rect.w <= 0 || rect.h <= 0) continue;
       anchors.set(id, { rect });
       targets.push({
-        id: `canvas:${path}:${id}`, kind: "canvas", label: id, rect, onClick,
-        canvas: { id, x: rx, y: ry, onHover, onDrag }, tip: hint ? { hint } : undefined,
+        id: `canvas:${path}:${id}`,
+        kind: "canvas",
+        label: id,
+        rect,
+        onClick,
+        canvas: { id, x: rx, y: ry, onHover, onDrag },
+        tip: hint ? { hint } : undefined,
       });
       continue;
     }
     if (typeof op !== "string") throw Error("invalid drawing command");
     const dots = op.startsWith("dots.");
-    const cols = dots ? width * 2 : width, rows = dots ? height * 4 : height;
+    const cols = dots ? width * 2 : width,
+      rows = dots ? height * 4 : height;
     const style = role(dots || op === "rect" ? c : d);
     const char = dots || op === "rect" ? "" : glyph(c, true);
-    const plot = (i: number, j: number, ch = char) => dots ? dot(i, j, style) : put(i, j, ch, style);
+    const plot = (i: number, j: number, ch = char) => (dots ? dot(i, j, style) : put(i, j, ch, style));
     if (op === "line" || op === "dots.line") {
       line(x, y, w, h, cols, rows, plot);
       continue;
     }
     if (w <= 0 || h <= 0) continue;
-    const right = x + w - 1, bottom = y + h - 1;
+    const right = x + w - 1,
+      bottom = y + h - 1;
     if (op === "fillRect" || op === "dots.fillRect") {
       if (right < 0 || x >= cols) continue;
       for (let j = Math.max(0, y); j <= Math.min(rows - 1, bottom); j++)
@@ -158,8 +170,10 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
         plot(right, j, "│");
       }
       if (!dots && w > 1 && h > 1) {
-        plot(x, y, "┌"); plot(right, y, "┐");
-        plot(x, bottom, "└"); plot(right, bottom, "┘");
+        plot(x, y, "┌");
+        plot(right, y, "┐");
+        plot(x, bottom, "└");
+        plot(right, bottom, "┘");
       }
     } else throw Error("invalid drawing command");
   }

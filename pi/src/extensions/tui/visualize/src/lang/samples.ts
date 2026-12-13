@@ -5,7 +5,7 @@ export const samples = [
   {
     key: "canvas-bits",
     title: "八位二进制编辑器",
-    source: exampleSource(componentExamples.find(e => e.components.includes("Canvas"))!),
+    source: exampleSource(componentExamples.find((e) => e.components.includes("Canvas"))!),
   },
   {
     key: "canvas-line",
@@ -38,7 +38,7 @@ export const samples = [
   {
     key: "timeline-branches",
     title: "解码分支与发布区间",
-    source: exampleSource(componentExamples.find(e => e.components.includes("Timeline"))!),
+    source: exampleSource(componentExamples.find((e) => e.components.includes("Timeline"))!),
   },
   {
     key: "timeline-batches",
@@ -75,7 +75,7 @@ export const samples = [
   {
     key: "theme",
     title: "图表和文字共享颜色",
-    source: `function App() { return (${componentExamples.find(e => e.components.includes("Theme"))!.jsx}); }`,
+    source: `function App() { return (${componentExamples.find((e) => e.components.includes("Theme"))!.jsx}); }`,
   },
   {
     key: "counter",

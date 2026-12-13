@@ -2,8 +2,18 @@ import { fillPanelRows, type BottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import type { PromptEditorApi, ReplyBodyComponent } from "@dotfiles/pi-ui/prompt-editor";
 import { getSelectListTheme, UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import {
-  Editor, type KeybindingsManager, matchesKey, mixColors, replaceControlCharacters, ScrollView, stripTerminalSequences,
-  Text, truncateToWidth, type Component, type TUI, type TuiMouseEvent,
+  Editor,
+  type KeybindingsManager,
+  matchesKey,
+  mixColors,
+  replaceControlCharacters,
+  ScrollView,
+  stripTerminalSequences,
+  Text,
+  truncateToWidth,
+  type Component,
+  type TUI,
+  type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 
 export interface SideTurn {
@@ -34,7 +44,7 @@ function displayText(text: string): string {
   return stripTerminalSequences(text).replace(/\r\n/g, "\n").split("\n").map(replaceControlCharacters).join("\n");
 }
 
-const gutterWidth = (width: number) => width > 2 ? 2 : 0;
+const gutterWidth = (width: number) => (width > 2 ? 2 : 0);
 const promptMarkers = /^(?:\x1b\]133;[ABC](?:\x07|\x1b\\))*/;
 
 export function createPanel(
@@ -105,8 +115,12 @@ export function createPanel(
 
   return {
     capturesViewportInput: true,
-    get focused() { return editor.focused; },
-    set focused(value: boolean) { editor.focused = value; },
+    get focused() {
+      return editor.focused;
+    },
+    set focused(value: boolean) {
+      editor.focused = value;
+    },
     handleInput(data) {
       if (matchesKey(data, "escape")) conversation.dismiss(editor.getExpandedText());
       else if (matchesKey(data, "ctrl+c")) conversation.cancel();

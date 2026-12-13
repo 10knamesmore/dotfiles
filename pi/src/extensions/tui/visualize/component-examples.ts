@@ -2,7 +2,8 @@
 export const componentExamples = [
   {
     components: ["Canvas"],
-    caption: "点击一格翻转对应的位。第 0 位的权重为 1，点它会把 178 改成 179。悬停时显示该位的权重。少于 40 列时分两行显示，第 0 位在右下角。",
+    caption:
+      "点击一格翻转对应的位。第 0 位的权重为 1，点它会把 178 改成 179。悬停时显示该位的权重。少于 40 列时分两行显示，第 0 位在右下角。",
     state: `const [value, setValue] = React.useState(0b10110010);
 const columns = width => width >= 40 ? 8 : 4;`,
     jsx: `<Stack gap="s">
@@ -209,7 +210,8 @@ const columns = width => width >= 40 ? 8 : 4;`,
   },
   {
     components: ["FileLink"],
-    caption: "以 dotfiles 仓库为工作目录。点函数名或时序图的参与者看定义；点「创建资源」或「更新资源」的箭头，跳到各自的调用位置。",
+    caption:
+      "以 dotfiles 仓库为工作目录。点函数名或时序图的参与者看定义；点「创建资源」或「更新资源」的箭头，跳到各自的调用位置。",
     state: 'const file = "cli/dots/crates/dots/src/exec.rs";',
     jsx: `<Stack>
   <Text>由 <FileLink path={file} line={195}>execute_item</FileLink> 按操作类型选择分支。</Text>
@@ -277,7 +279,8 @@ const columns = width => width >= 40 ? 8 : 4;`,
   },
   {
     components: ["SequenceDiagram", "SeqParticipant", "SeqMessage", "SeqGroup", "SeqNote"],
-    caption: "顶部两列是参与者。实线箭头查订单，虚线箭头返回状态码；`alt` 框分出两种结果，「查询结果为空」是 API 列上的注释。",
+    caption:
+      "顶部两列是参与者。实线箭头查订单，虚线箭头返回状态码；`alt` 框分出两种结果，「查询结果为空」是 API 列上的注释。",
     jsx: `<SequenceDiagram
   participants={[<SeqParticipant id="client" label="客户端" />, <SeqParticipant id="api" label="API" />]}
   steps={[
@@ -294,7 +297,15 @@ const columns = width => width >= 40 ? 8 : 4;`,
 ];
 
 export function exampleSource({ jsx, state }: (typeof componentExamples)[number]): string {
-  const expression = jsx.split("\n").map((line) => `    ${line}`).join("\n");
-  const setup = state ? state.split("\n").map((line) => `  ${line}\n`).join("") : "";
+  const expression = jsx
+    .split("\n")
+    .map((line) => `    ${line}`)
+    .join("\n");
+  const setup = state
+    ? state
+        .split("\n")
+        .map((line) => `  ${line}\n`)
+        .join("")
+    : "";
   return `function App({ width }) {\n${setup}  return (\n${expression}\n  );\n}`;
 }

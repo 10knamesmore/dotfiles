@@ -92,7 +92,10 @@ function prepare(input: Input) {
       .map(oneLine)
       .filter(Boolean);
     const width = Math.max(1, ...lines.map(textWidth));
-    const category = (event.tags ?? []).reduce((best, tag) => Math.min(best, priority.get(tag) ?? best), categories.length);
+    const category = (event.tags ?? []).reduce(
+      (best, tag) => Math.min(best, priority.get(tag) ?? best),
+      categories.length,
+    );
     const entry = { ...event, position: position(event.at), lines, width, category };
     byTrack.get(event.track)!.events.push(entry);
     byId.set(event.id, entry);

@@ -61,7 +61,11 @@ export function renderTree(
   const warnings: string[] = [];
   const w = Math.max(20, width);
   const ctx: Ctx = {
-    state, warnings, services, tabs: [], canvasCells: w * MAX_ROWS,
+    state,
+    warnings,
+    services,
+    tabs: [],
+    canvasCells: w * MAX_ROWS,
     render: (el, w, path) => renderEl(el, w, path, ctx),
   };
   let base = capRows(renderEl(root, w, "0", ctx), warnings);
@@ -95,7 +99,11 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx): Block {
     case "Stack":
       return stack(el, width, ctx, path);
     case "Theme":
-      return vstack(p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)), 0, width);
+      return vstack(
+        p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)),
+        0,
+        width,
+      );
     case "Text":
       return text(el, width, path);
     case "Canvas":

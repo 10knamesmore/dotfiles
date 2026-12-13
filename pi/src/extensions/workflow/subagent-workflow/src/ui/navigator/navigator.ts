@@ -271,24 +271,11 @@ function openNavigator(
           if (state.level === "runs") {
             const runs = model.runs();
             state.reconcileRuns(runs);
-            state.scroll = scrollRunList(
-              runs.length,
-              state.cursor,
-              action.amount,
-              bodyRows,
-              state.scroll,
-            );
+            state.scroll = scrollRunList(runs.length, state.cursor, action.amount, bodyRows, state.scroll);
           } else if (state.level === "run" && state.runId) {
             const detail = model.detail(state.runId);
             state.reconcileChildren(orderedChildren(detail, state.filter));
-            state.scroll = scrollRunDetail(
-              detail,
-              state.cursor,
-              state.filter,
-              action.amount,
-              bodyRows,
-              state.scroll,
-            );
+            state.scroll = scrollRunDetail(detail, state.cursor, state.filter, action.amount, bodyRows, state.scroll);
           }
           break;
         case "pageMove": {
@@ -300,14 +287,7 @@ function openNavigator(
             const detail = model.detail(state.runId);
             const children = orderedChildren(detail, state.filter);
             state.reconcileChildren(children);
-            const page = pageRunDetail(
-              detail,
-              state.cursor,
-              state.filter,
-              action.delta,
-              pageSize,
-              state.scroll,
-            );
+            const page = pageRunDetail(detail, state.cursor, state.filter, action.delta, pageSize, state.scroll);
             state.setChildCursor(page.cursor, children);
             state.scroll = page.row;
           } else state.pageMove(action.delta, currentCount(), pageSize);

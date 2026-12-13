@@ -1,6 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { componentExamples, exampleSource } from "./component-examples.ts";
-import { callbackTypes, inlineComponents, LIMITS, SPECS, TARGET_HELP, type CompSpec, type Param, type T } from "./src/lang/library.ts";
+import {
+  callbackTypes,
+  inlineComponents,
+  LIMITS,
+  SPECS,
+  TARGET_HELP,
+  type CompSpec,
+  type Param,
+  type T,
+} from "./src/lang/library.ts";
 import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./src/preview.ts";
 
 function typeOf(t: T, forDocs = false): string {
@@ -16,7 +25,8 @@ function typeOf(t: T, forDocs = false): string {
   if ("callback" in t) return callbackTypes[t.callback];
   if ("enum" in t) return t.enum.map((s) => JSON.stringify(s)).join(" | ");
   if ("arr" in t) return `Array<${typeOf(t.arr, forDocs)}>`;
-  if ("fields" in t) return `{ ${t.fields.map(p => `${p.name}${p.opt ? "?" : ""}: ${typeOf(p.t, forDocs)}`).join("; ")} }`;
+  if ("fields" in t)
+    return `{ ${t.fields.map((p) => `${p.name}${p.opt ? "?" : ""}: ${typeOf(p.t, forDocs)}`).join("; ")} }`;
   if (forDocs) return t.comp.join(" | ");
   return t.comp.map((name) => `React.ReactElement<${name}Props, typeof ${name}>`).join(" | ");
 }
@@ -56,7 +66,8 @@ const examples = new Map<string, string>();
 for (const example of componentExamples) {
   const source = exampleSource(example);
   const { text, warnings, errors } = await renderPreview(source, {
-    width: DEFAULT_PREVIEW_WIDTH, cwd: process.cwd(),
+    width: DEFAULT_PREVIEW_WIDTH,
+    cwd: process.cwd(),
   });
   if (warnings.length || errors.length) {
     throw Error(`${example.components.join(", ")}: ${[...warnings, ...errors].join("\n")}`);
@@ -67,7 +78,9 @@ for (const example of componentExamples) {
     `\`\`\`text\n${text}\n\`\`\``,
     "## JSX 示例",
     `\`\`\`visualize\n${source}\n\`\`\``,
-  ].filter(Boolean).join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   for (const name of example.components) examples.set(name, section);
 }
 
@@ -94,24 +107,27 @@ for (const spec of SPECS) {
   const sections = [`# ${spec.name}`, spec.desc];
   if (spec.helper) {
     const slots = SPECS.flatMap((parent) =>
-      parent.params.filter((p) => slotComponents(p).includes(spec.name)).map((p) => {
-        const owner = parent === spec ? spec.name : link(parent.name);
-        const prop = p.name === parent.children ? "children" : p.name;
-        return `${owner} 的 \`${prop}\``;
-      }),
+      parent.params
+        .filter((p) => slotComponents(p).includes(spec.name))
+        .map((p) => {
+          const owner = parent === spec ? spec.name : link(parent.name);
+          const prop = p.name === parent.children ? "children" : p.name;
+          return `${owner} 的 \`${prop}\``;
+        }),
     );
     sections.push(`放入：${slots.join("、")}。`);
   }
   sections.push(example, "## 参数", props.join("\n"));
-  if (spec.name === "Canvas") sections.push(
-    "## 绘制与事件",
-    "把 Hook 放在 React 组件中，`draw` 只做同步绘制。状态或宽度变化时会重新绘制。`height` 取 1–1500 的整数，同一回复块里画布总面积受 1500 行的限制。",
-    "左上角是 `(0, 0)`，向右为 x 正方向，向下为 y 正方向。坐标四舍五入，超出画布的部分裁掉。`w`、`h` 表示宽和高，`line` 包含两端。颜色可用 Pi 主题色、`Theme` 中的名称或 `#RGB`、`#RRGGBB`。",
-    "- **字符格**：`measure` 返回文本列数。`text` 写单行文字，`set` 写一个字符。`line` 和 `fillRect` 用单列字符。写入会覆盖原内容；双列字符放不下时整字略过。\n- **点阵**：`c.dots` 每个字符格有 2 列 × 4 行点，点阵宽高分别为 `c.width * 2` 和 `c.height * 4`。同格的点共用最后一次绘制的颜色。先画曲线，再用 `c.text` 标注。\n- **交互区域**：`region` 始终使用字符格。每个区域用唯一的非空字符串 ID，`hint` 最多 140 字符。重叠时优先选择面积最小的区域，同面积按声明顺序。进入批注模式后可直接给区域写批注。",
-    "在 fullscreen 中，`onClick` 的 `point` 和 `onDrag` 的 `start`、`current` 相对于画布左上角，单位为字符格。按住左键并移动后触发 `start`、`move`，松开触发 `end`，调整终端宽度会取消拖动并触发 `cancel`。拖出区域仍跟踪原 ID。`onHover` 在区域变化时接收新 ID，离开时收到 `null`。regular 模式通过终端链接触发 `onClick(id)`，没有指针坐标。",
-    "用 `/visualize-gallery canvas-line` 试画一条线段，点击 `source` 查看点阵和拖动的完整写法。",
-    `\`\`\`ts\n${canvasApi}\n\`\`\``,
-  );
+  if (spec.name === "Canvas")
+    sections.push(
+      "## 绘制与事件",
+      "把 Hook 放在 React 组件中，`draw` 只做同步绘制。状态或宽度变化时会重新绘制。`height` 取 1–1500 的整数，同一回复块里画布总面积受 1500 行的限制。",
+      "左上角是 `(0, 0)`，向右为 x 正方向，向下为 y 正方向。坐标四舍五入，超出画布的部分裁掉。`w`、`h` 表示宽和高，`line` 包含两端。颜色可用 Pi 主题色、`Theme` 中的名称或 `#RGB`、`#RRGGBB`。",
+      "- **字符格**：`measure` 返回文本列数。`text` 写单行文字，`set` 写一个字符。`line` 和 `fillRect` 用单列字符。写入会覆盖原内容；双列字符放不下时整字略过。\n- **点阵**：`c.dots` 每个字符格有 2 列 × 4 行点，点阵宽高分别为 `c.width * 2` 和 `c.height * 4`。同格的点共用最后一次绘制的颜色。先画曲线，再用 `c.text` 标注。\n- **交互区域**：`region` 始终使用字符格。每个区域用唯一的非空字符串 ID，`hint` 最多 140 字符。重叠时优先选择面积最小的区域，同面积按声明顺序。进入批注模式后可直接给区域写批注。",
+      "在 fullscreen 中，`onClick` 的 `point` 和 `onDrag` 的 `start`、`current` 相对于画布左上角，单位为字符格。按住左键并移动后触发 `start`、`move`，松开触发 `end`，调整终端宽度会取消拖动并触发 `cancel`。拖出区域仍跟踪原 ID。`onHover` 在区域变化时接收新 ID，离开时收到 `null`。regular 模式通过终端链接触发 `onClick(id)`，没有指针坐标。",
+      "用 `/visualize-gallery canvas-line` 试画一条线段，点击 `source` 查看点阵和拖动的完整写法。",
+      `\`\`\`ts\n${canvasApi}\n\`\`\``,
+    );
   const children = [...new Set(spec.params.flatMap(slotComponents))].filter((name) => name !== spec.name);
   if (children.length) sections.push(`可搭配：${children.map(link).join("、")}。`);
   if (TARGET_HELP[spec.name]) sections.push(`\`Tooltip.target\`：${TARGET_HELP[spec.name]}`);

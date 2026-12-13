@@ -19,7 +19,7 @@ print([(w.pid, w.id, w.app.name, w.title, w.bounds) for w in desktop.windows()])
 按实际读到的 PID、窗口 ID 选择唯一窗口，不凭标题或位置猜测。按需执行：
 
 ```python
-w, = [w for w in desktop.windows(pid=pid) if w.id == window_id]
+(w,) = [w for w in desktop.windows(pid=pid) if w.id == window_id]
 print(desktop.capabilities(w))
 shot = w.capture()
 display_image(shot.png)
@@ -30,10 +30,10 @@ print(w.ax.tree(depth=3, limit=40))
 
 ## 选择操作路径
 
-| 用户需要的行为 | AX 语义操作 | 键鼠事件 |
-| --- | --- | --- |
+| 用户需要的行为 | AX 语义操作       | 键鼠事件             |
+| -------------- | ----------------- | -------------------- |
 | 不激活后台应用 | `w.background.ax` | `w.background.input` |
-| 显式接管前台 | `control.ax` | `control.input` |
+| 显式接管前台   | `control.ax`      | `control.input`      |
 
 后台操作要求目标进程处于后台，可能改变应用内部焦点。操作前检查窗口和控件。不要自动把后台操作升级为前台接管，或在 AX 和键鼠之间自动切换。
 
@@ -43,7 +43,7 @@ print(w.ax.tree(depth=3, limit=40))
 - Electron 仅有窗口外壳时，显式调用 `w.background.ax.enable_electron()`，再读目标窗口的 AX 树。应用可能延迟提供内容，超时后只重新观察。
 
 ```python
-button, = w.ax.find(role="AXButton", title=button_title)
+(button,) = w.ax.find(role="AXButton", title=button_title)
 print(button.actions())
 receipt = w.background.ax.perform(button, "AXPress")
 print(receipt)

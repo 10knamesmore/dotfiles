@@ -70,10 +70,10 @@ export function overview(
     const dots = new Dots(cols, 1);
     totals.forEach((total, x) => {
       if (total === 0) return;
-      const height = 1 + lowerBound(thresholds, n => n <= total);
+      const height = 1 + lowerBound(thresholds, (n) => n <= total);
       for (let j = 0; j < height; j++) dots.set(x, 3 - j, x >> 1);
     });
-    const row = dots.rows2cells(x => {
+    const row = dots.rows2cells((x) => {
       const match = categories[category[x]];
       if (match) return `color.${match.color}${lit[x] ? ".selectedBg" : ""}`;
       return lit[x] ? "color.success" : left <= x && x <= right ? "mark" : "wire";
@@ -83,9 +83,15 @@ export function overview(
       canvas.set(gutter + x, 0, row[x].ch, row[x].role);
       const total = totals[x * 2] + totals[x * 2 + 1];
       const amount = `${number.format(total)}${unit ? ` ${unit}` : ""}`;
-      const label = [track.label, metric === "sum" ? `合计 ${amount}` : amount,
-        metric === "sum" ? `${counts[x]} 个事件` : "", categories[category[x]]?.tag,
-        extent([boundary(x), boundary(x + 1)])].filter(Boolean).join(" · ");
+      const label = [
+        track.label,
+        metric === "sum" ? `合计 ${amount}` : amount,
+        metric === "sum" ? `${counts[x]} 个事件` : "",
+        categories[category[x]]?.tag,
+        extent([boundary(x), boundary(x + 1)]),
+      ]
+        .filter(Boolean)
+        .join(" · ");
       targets.push({
         id: `${path}:bin:${i}:${x}`,
         kind: "timeline",

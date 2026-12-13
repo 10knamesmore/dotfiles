@@ -41,7 +41,13 @@ const cells = (l: string) =>
  * code as the Image component (so pi-tui sizes and encodes it, and a terminal without graphics gets the labelled frame). Without
  * one (a quote, a tooltip panel) that syntax stays text. `path` makes the picture's target ids unique within the widget.
  */
-export function markdownBlock(src: string, width: number, ctx?: Ctx, path = "", imageErrors?: Record<number, string>): Block {
+export function markdownBlock(
+  src: string,
+  width: number,
+  ctx?: Ctx,
+  path = "",
+  imageErrors?: Record<number, string>,
+): Block {
   const lines = String(src ?? "")
     .replace(/\r/g, "")
     .split("\n");

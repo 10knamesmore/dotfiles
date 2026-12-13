@@ -85,29 +85,35 @@ function drawCanvas(width, heightForWidth, draw) {
   if (!Number.isSafeInteger(height) || height < 1 || height > MAX_ROWS)
     throw Error(`height must be an integer from 1 to ${MAX_ROWS}`);
   const commands = [];
-  const record = name => (...args) => {
-    commands.push([name, ...args]);
-  };
-  const result = draw(Object.freeze({
-    width, height,
-    measure: measureText,
-    set: record("set"),
-    text: record("text"),
-    line: record("line"),
-    rect: record("rect"),
-    fillRect: record("fillRect"),
-    region(id, { x, y, w, h, hint }) {
-      commands.push(["region", x, y, w, h, id, hint]);
-    },
-    dots: Object.freeze({
-      width: width * 2, height: height * 4,
-      set: record("dots.set"),
-      line: record("dots.line"),
-      rect: record("dots.rect"),
-      fillRect: record("dots.fillRect"),
-      circle: record("dots.circle"),
+  const record =
+    (name) =>
+    (...args) => {
+      commands.push([name, ...args]);
+    };
+  const result = draw(
+    Object.freeze({
+      width,
+      height,
+      measure: measureText,
+      set: record("set"),
+      text: record("text"),
+      line: record("line"),
+      rect: record("rect"),
+      fillRect: record("fillRect"),
+      region(id, { x, y, w, h, hint }) {
+        commands.push(["region", x, y, w, h, id, hint]);
+      },
+      dots: Object.freeze({
+        width: width * 2,
+        height: height * 4,
+        set: record("dots.set"),
+        line: record("dots.line"),
+        rect: record("dots.rect"),
+        fillRect: record("dots.fillRect"),
+        circle: record("dots.circle"),
+      }),
     }),
-  }));
+  );
   if (result?.then) throw Error("draw must be synchronous");
   return JSON.stringify({ height, commands });
 }
@@ -186,7 +192,7 @@ function mountTerminal(App, cwd) {
       for (const [name, callback] of Object.entries(node.props.callbacks ?? {})) {
         // Captured gestures can outlive a snapshot. Keep the ID tied to the mounted prop.
         node.actionIds ??= {};
-        const id = node.actionIds[name] ??= nextAction++;
+        const id = (node.actionIds[name] ??= nextAction++);
         props[name] = id;
         actions.set(id, { callback, node, origin });
       }

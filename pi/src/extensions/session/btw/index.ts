@@ -99,22 +99,28 @@ export default function registerBtw(pi: ExtensionAPI): void {
       else if (question) void ask(ctx, question);
 
       try {
-        await openBottomPanel(ctx.ui, (tui, theme, keys, done) => {
-          current.close = done;
-          current.redraw = () => tui.requestRender();
-          return createPanel(tui, theme, keys, host, {
-            turns: owner.turns,
-            outputPad: pi.getSettings().outputPad ?? 1,
-            draft: owner.draft,
-            answering: () => owner.request !== undefined,
-            submit: (text) => { void ask(ctx, text); },
-            cancel: () => owner.request?.abort(),
-            dismiss(draft) {
-              owner.draft = draft;
-              done();
-            },
-          });
-        }, { heightPercent: 40 });
+        await openBottomPanel(
+          ctx.ui,
+          (tui, theme, keys, done) => {
+            current.close = done;
+            current.redraw = () => tui.requestRender();
+            return createPanel(tui, theme, keys, host, {
+              turns: owner.turns,
+              outputPad: pi.getSettings().outputPad ?? 1,
+              draft: owner.draft,
+              answering: () => owner.request !== undefined,
+              submit: (text) => {
+                void ask(ctx, text);
+              },
+              cancel: () => owner.request?.abort(),
+              dismiss(draft) {
+                owner.draft = draft;
+                done();
+              },
+            });
+          },
+          { heightPercent: 40 },
+        );
       } finally {
         if (panel === current) {
           panel = undefined;

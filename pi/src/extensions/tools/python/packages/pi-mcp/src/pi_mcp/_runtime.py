@@ -265,7 +265,9 @@ class Runtime:
 
     async def list_tools(self, server):
         await self.servers[server].catalog_ready(targeted=True)
-        return [tool_definition(tool) for tool in self.catalog.definitions[server].values()]
+        return [
+            tool_definition(tool) for tool in self.catalog.definitions[server].values()
+        ]
 
     async def describe(self, server, tool):
         await self.servers[server].catalog_ready(targeted=True)

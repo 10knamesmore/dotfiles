@@ -1,6 +1,12 @@
 // Pictures for the Image component. pi-tui's own Image does the sizing and the Kitty encoding (so cell maths, image ids
 // and the alt-screen cropping metadata are pi's), this file loads the bytes and keeps the placements.
-import { getCapabilities, getImageDimensions, getPngDimensions, Image, type ImageDimensions } from "@earendil-works/pi-tui";
+import {
+  getCapabilities,
+  getImageDimensions,
+  getPngDimensions,
+  Image,
+  type ImageDimensions,
+} from "@earendil-works/pi-tui";
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import type { ImageService } from "../blocks/types.ts";
@@ -191,7 +197,12 @@ export function createImageService(): PiImageService {
         const payload = seq.indexOf(";") + 1;
         const dims = getPngDimensions(seq.slice(payload, payload + 32));
         if (!dims) return null;
-        p = { sequence: seq.replace("\x1b_Ga=T,", DIRECT_UPLOAD), dims, cols: c ? Number(c[1]) : maxCols, rows: lines.length };
+        p = {
+          sequence: seq.replace("\x1b_Ga=T,", DIRECT_UPLOAD),
+          dims,
+          cols: c ? Number(c[1]) : maxCols,
+          rows: lines.length,
+        };
         placements.set(key, p);
         placedChars += p.sequence.length;
         for (const [k, old] of placements) {

@@ -8,7 +8,17 @@ import { cell, fromRows, textCells, wrapText } from "./util.ts";
 const ICON: Record<string, string> = { actor: "⚇", service: "◇", database: "◎", queue: "≡", external: "◌" };
 
 type Ev =
-  | { t: "msg"; from: number; to: number; label: string; style: string; color?: string; id?: string; n: number; depth: number }
+  | {
+      t: "msg";
+      from: number;
+      to: number;
+      label: string;
+      style: string;
+      color?: string;
+      id?: string;
+      n: number;
+      depth: number;
+    }
   | { t: "note"; over: number; to?: number; text: string; depth: number }
   | { t: "open"; kind: string; label: string; depth: number }
   | { t: "else"; label: string; depth: number }

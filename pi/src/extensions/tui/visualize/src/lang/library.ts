@@ -112,18 +112,29 @@ const e = (...v: string[]): T => ({ enum: v });
 const color = p("color", "color", true);
 const itemColors = p("colors", { arr: "color", max: LIMITS.bars }, true);
 const numberControl = [
-  p("label", S), p("value", "number"), p("onChange", { callback: "number" }),
-  p("min", "number", true), p("max", "number", true), p("step", "number", true),
+  p("label", S),
+  p("value", "number"),
+  p("onChange", { callback: "number" }),
+  p("min", "number", true),
+  p("max", "number", true),
+  p("step", "number", true),
 ];
 
 export const SPECS: CompSpec[] = [
   {
-    name: "Theme", children: "children",
-    params: [p("colors", "colors", true), p("palette", { arr: "color", min: 1, max: LIMITS.bars }, true), p("children", kids)],
-    desc: `给子树中的颜色命名，或用 \`palette\` 指定图表循环使用的分类色。内层继承外层命名和色板，可单独覆盖。显式配色优先于色板。颜色值支持 \`#RGB\`、\`#RRGGBB\` 和 Pi 主题色：${[...foregroundColors].map(c => `\`${c}\``).join("、")}。`,
+    name: "Theme",
+    children: "children",
+    params: [
+      p("colors", "colors", true),
+      p("palette", { arr: "color", min: 1, max: LIMITS.bars }, true),
+      p("children", kids),
+    ],
+    desc: `给子树中的颜色命名，或用 \`palette\` 指定图表循环使用的分类色。内层继承外层命名和色板，可单独覆盖。显式配色优先于色板。颜色值支持 \`#RGB\`、\`#RRGGBB\` 和 Pi 主题色：${[...foregroundColors].map((c) => `\`${c}\``).join("、")}。`,
   },
   {
-    name: "Span", helper: true, children: "text",
+    name: "Span",
+    helper: true,
+    children: "text",
     params: [p("text", S, false, LIMITS.text), color],
     desc: "在 Text 的句子里给一段文字或数值着色，与周围文字一起折行。",
   },
@@ -136,7 +147,7 @@ export const SPECS: CompSpec[] = [
       p("gap", e("none", "xs", "s", "m", "l", "xl"), true),
       p("wrap", "boolean", true),
     ],
-    desc: "默认纵向排列子组件，间距为 `m`。`direction=\"row\"` 用于并排比较；子组件宽度不一时，加 `wrap` 可让放不下的内容另起一行。",
+    desc: '默认纵向排列子组件，间距为 `m`。`direction="row"` 用于并排比较；子组件宽度不一时，加 `wrap` 可让放不下的内容另起一行。',
   },
   {
     name: "Row",
@@ -211,7 +222,13 @@ export const SPECS: CompSpec[] = [
   {
     name: "Button",
     children: "label",
-    params: [p("label", S), p("onClick", { callback: "void" }, true), p("send", S, true, 500), p("copyUrl", S, true), color],
+    params: [
+      p("label", S),
+      p("onClick", { callback: "void" }, true),
+      p("send", S, true, 500),
+      p("copyUrl", S, true),
+      color,
+    ],
     desc: "`onClick` 执行本地 React 回调，`send` 向当前对话发送后续请求，`copyUrl` 复制链接。三种动作选一种；全部省略时，点击会发送按钮文字。",
   },
   {
@@ -256,7 +273,7 @@ export const SPECS: CompSpec[] = [
   {
     name: "Markdown",
     params: [p("text", S, false, LIMITS.markdown)],
-    desc: "用 `text` 传入 Markdown，可写标题、加粗、斜体、行内代码、列表、引用、表格、代码块及分隔线。图片语法 `![说明](path \"标题\")` 独占一行时，按 Image 的方式显示本地图片或 data URI。",
+    desc: '用 `text` 传入 Markdown，可写标题、加粗、斜体、行内代码、列表、引用、表格、代码块及分隔线。图片语法 `![说明](path "标题")` 独占一行时，按 Image 的方式显示本地图片或 data URI。',
   },
   {
     name: "CodeBlock",
@@ -273,23 +290,45 @@ export const SPECS: CompSpec[] = [
     params: [
       p("axis", e("sequence", "time")),
       p("view", e("overview", "detail", "both"), true),
-      p("overview", { fields: [
-        p("metric", e("count", "sum"), true), p("unit", S, true),
-        p("thresholds", { arr: "number", min: 3, max: 3 }, true),
-        p("categories", { arr: { fields: [p("tag", S), p("color", "color")] } }, true),
-      ] }, true),
+      p(
+        "overview",
+        {
+          fields: [
+            p("metric", e("count", "sum"), true),
+            p("unit", S, true),
+            p("thresholds", { arr: "number", min: 3, max: 3 }, true),
+            p("categories", { arr: { fields: [p("tag", S), p("color", "color")] } }, true),
+          ],
+        },
+        true,
+      ),
       p("tracks", { arr: { fields: [p("id", S), p("label", S)] }, min: 1, max: 32 }),
-      p("events", { arr: { fields: [
-        p("id", S), p("track", S), p("at", "number"), p("name", S),
-        p("tags", strs, true), p("meta", S, true), p("summary", S, true), p("group", S, true), p("value", "number", true),
-      ] }, min: 1, max: 20000 }),
+      p("events", {
+        arr: {
+          fields: [
+            p("id", S),
+            p("track", S),
+            p("at", "number"),
+            p("name", S),
+            p("tags", strs, true),
+            p("meta", S, true),
+            p("summary", S, true),
+            p("group", S, true),
+            p("value", "number", true),
+          ],
+        },
+        min: 1,
+        max: 20000,
+      }),
       p("links", { arr: { fields: [p("from", S), p("to", S)] }, max: 20000 }, true),
-      p("ranges", { arr: { fields: [
-        p("label", S), p("from", "number"), p("to", "number"), p("track", S, true),
-      ] } }, true),
+      p(
+        "ranges",
+        { arr: { fields: [p("label", S), p("from", "number"), p("to", "number"), p("track", S, true)] } },
+        true,
+      ),
       p("title", S, true),
     ],
-    desc: "多条轨道共用横轴。`sequence` 按 `at` 从小到大等距排列不同位置；`time` 按 Unix 毫秒的实际间隔定位，刻度使用 UTC。`links` 的 `from` 和 `to` 引用事件 ID。`ranges` 使用与 `at` 相同的坐标，包含两端；省略 `track` 的范围覆盖所有轨道。`╰`、`╯` 标出真实端点，`‹`、`›` 表示范围延续到视窗外。\n\n省略 `view` 时，标签能排下就显示详图，拥挤时增加 Braille 总览。也可指定 `overview` 只看总览、`detail` 只看详图，或 `both` 联动显示。点击总览定位，横拖选区，拖动视窗括线平移。\n\n总览默认按每轨、每半字符统计事件数。要看业务量，给每个事件提供非负数值 `value`，例如处理行数，再传入 `overview={{ metric: \"sum\", unit: \"行\", thresholds: [10000, 12000, 14000] }}`。零值留空，正值至少画一个点；三个递增的正阈值是第 2、3、4 个点的下限，默认 `[2, 4, 8]`。悬停显示整格两个半字符的合计及单位。\n\n`overview.categories` 按事件的 `tags` 着色。例如 `[{ tag: \"补录\", color: \"warning\" }, { tag: \"实时\", color: \"accent\" }]` 会在两类事件共占一格时使用排在前面的补录色。图例按声明顺序列出类别；悬停可读出该格采用的类别。\n\n详图按需用两层排列标签，仍有重叠时用 `‹`、`›` 翻页。点击事件或其标签可高亮同 `group` 的事件；点击段名或括线高亮范围内的事件。",
+    desc: '多条轨道共用横轴。`sequence` 按 `at` 从小到大等距排列不同位置；`time` 按 Unix 毫秒的实际间隔定位，刻度使用 UTC。`links` 的 `from` 和 `to` 引用事件 ID。`ranges` 使用与 `at` 相同的坐标，包含两端；省略 `track` 的范围覆盖所有轨道。`╰`、`╯` 标出真实端点，`‹`、`›` 表示范围延续到视窗外。\n\n省略 `view` 时，标签能排下就显示详图，拥挤时增加 Braille 总览。也可指定 `overview` 只看总览、`detail` 只看详图，或 `both` 联动显示。点击总览定位，横拖选区，拖动视窗括线平移。\n\n总览默认按每轨、每半字符统计事件数。要看业务量，给每个事件提供非负数值 `value`，例如处理行数，再传入 `overview={{ metric: "sum", unit: "行", thresholds: [10000, 12000, 14000] }}`。零值留空，正值至少画一个点；三个递增的正阈值是第 2、3、4 个点的下限，默认 `[2, 4, 8]`。悬停显示整格两个半字符的合计及单位。\n\n`overview.categories` 按事件的 `tags` 着色。例如 `[{ tag: "补录", color: "warning" }, { tag: "实时", color: "accent" }]` 会在两类事件共占一格时使用排在前面的补录色。图例按声明顺序列出类别；悬停可读出该格采用的类别。\n\n详图按需用两层排列标签，仍有重叠时用 `‹`、`›` 翻页。点击事件或其标签可高亮同 `group` 的事件；点击段名或括线高亮范围内的事件。',
   },
   {
     name: "DagNode",
@@ -464,7 +503,7 @@ export const SPECS: CompSpec[] = [
     name: "InfraLink",
     helper: true,
     params: [p("from", S), p("to", S), p("label", S, true), p("style", e("solid", "dashed"), true), color],
-    desc: "用 `from`、`to` 指定起点和终点的节点 ID。`label` 可标协议或数据，`style=\"dashed\"` 将箭头画成虚线。",
+    desc: '用 `from`、`to` 指定起点和终点的节点 ID。`label` 可标协议或数据，`style="dashed"` 将箭头画成虚线。',
   },
   {
     name: "InfraMap",
@@ -486,7 +525,14 @@ export const SPECS: CompSpec[] = [
   {
     name: "SeqMessage",
     helper: true,
-    params: [p("from", S), p("to", S), p("label", S), p("style", e("sync", "async", "return"), true), p("id", S, true), color],
+    params: [
+      p("from", S),
+      p("to", S),
+      p("label", S),
+      p("style", e("sync", "async", "return"), true),
+      p("id", S, true),
+      color,
+    ],
     desc: "从 `from` 指向 `to`，两者均为参与者 ID；相同表示自调用。`style` 区分同步、异步和返回。给消息绑定 FileLink 或 Tooltip 时，指定图内唯一的 `id`。",
   },
   {

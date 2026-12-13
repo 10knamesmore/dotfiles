@@ -194,9 +194,13 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
             const action = region.onDrag;
             return {
               startOn: "move",
-              handle: (phase, start, current) => dispatch(e, action, {
-                id: region.id, phase, start: canvasPoint(region, start), current: canvasPoint(region, current),
-              }),
+              handle: (phase, start, current) =>
+                dispatch(e, action, {
+                  id: region.id,
+                  phase,
+                  start: canvasPoint(region, start),
+                  current: canvasPoint(region, current),
+                }),
             };
           }
           const slider = target.slider;
@@ -717,16 +721,17 @@ function layout(e: Entry, width: number): CodeBlockBody<Target> {
   e.key = key;
   e.body = {
     targets: block.targets,
-    actions: e.actions && block.targets.some(t => t.file)
-      ? {
-          scope: e.actions,
-          version: key,
-          resolve(target) {
-            const location = fileTarget(e, target);
-            return location && { kind: "open", location };
-          },
-        }
-      : undefined,
+    actions:
+      e.actions && block.targets.some((t) => t.file)
+        ? {
+            scope: e.actions,
+            version: key,
+            resolve(target) {
+              const location = fileTarget(e, target);
+              return location && { kind: "open", location };
+            },
+          }
+        : undefined,
     copyText: () => rowsToLines(rendered.rows).join("\n"),
     draw: (appearance) => draw(e, block, warnings, width, appearance),
   };
@@ -776,7 +781,9 @@ function draw(
     if (control) return [...textCells("▸ ", "foot.mark"), ...textCells(control.label, "foot.text")];
     if (hovered) {
       const file = fileTarget(e, hovered);
-      const label = file ? `Open ${file.path}${file.line ? `:${file.line}` : ""}` : describe(hovered, !!overlayOf(e), notes);
+      const label = file
+        ? `Open ${file.path}${file.line ? `:${file.line}` : ""}`
+        : describe(hovered, !!overlayOf(e), notes);
       return [...textCells("▸ ", "foot.mark"), ...textCells(label, "foot.text")];
     }
     if (notes) return textCells("Click an element to add a note.", "foot.text");

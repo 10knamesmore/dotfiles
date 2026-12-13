@@ -358,10 +358,7 @@ export async function inspectContext(
         const filterLines =
           filterEditor?.input.render(innerWidth).map((line) => appearance.fill(line, innerWidth, appearance.section)) ??
           [];
-        const height = Math.max(
-          1,
-          panelRows - 2 - title.length - pageDetail.length - filterLines.length,
-        );
+        const height = Math.max(1, panelRows - 2 - title.length - pageDetail.length - filterLines.length);
         let visible: readonly string[];
         if (detail?.kind === "source") {
           visible = detail.content.renderViewport(innerWidth, height);
