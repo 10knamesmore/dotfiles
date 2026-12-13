@@ -21,6 +21,8 @@ export interface PromptEditorApi {
   readonly blockPointer: CodeBlockPointer;
   readonly actions: ToolActions;
   getSelection(): SelectionSnapshot | undefined;
+  /** Append a snapshot to this session's unsent draft. Returns its [#N] number. */
+  addAnnotation(source: string, text: string, comment: string): number;
   useAgentNavigation(navigation: InputNavigation): void;
   /** Register a footer status by its setStatus key, visited after the below-editor agents. */
   useFooterNavigation(key: string, navigation: InputNavigation): void;

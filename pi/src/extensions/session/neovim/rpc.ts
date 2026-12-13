@@ -112,7 +112,10 @@ export class Editor {
     });
   }
 
-  call<T>(method: "details" | "pair" | "preview" | "unpair" | "update", ...args: unknown[]): Promise<T> {
+  call<T>(
+    method: "details" | "pair" | "preview" | "surface_snapshot" | "surface_open" | "unpair" | "update",
+    ...args: unknown[]
+  ): Promise<T> {
     return this.request("nvim_exec_lua", [
       `return require("pi_bridge").${method}(...)`,
       [this.channel, this.instance.instance_id, ...args],

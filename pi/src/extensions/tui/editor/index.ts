@@ -129,6 +129,12 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       blockPointer: pointer,
       actions,
       getSelection: () => replies?.currentSelection(),
+      addAnnotation(source, text, comment) {
+        if (draft !== annotations) throw new Error("原 Pi 草稿已关闭");
+        const note = annotations.add({ source, text, anchors: [] }, comment);
+        requestRender?.();
+        return note.id;
+      },
       useAgentNavigation: (contribution) => {
         navigation = contribution;
       },

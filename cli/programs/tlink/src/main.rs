@@ -30,6 +30,17 @@ enum Command {
         #[command(flatten)]
         output: Output,
     },
+    /// Print a Pi Surface link using the current Rex or local origin.
+    Surface {
+        /// Hyphenated UUID of the Pi session.
+        #[arg(long, value_name = "UUID")]
+        session: String,
+        /// Hyphenated UUID of the Surface.
+        #[arg(long, value_name = "UUID")]
+        id: String,
+        #[command(flatten)]
+        output: Output,
+    },
     /// Read a JSON action from stdin. Use --label to wrap the URL in OSC 8.
     #[command(
         after_help = r#"Example: echo '{"action":"file.open","params":{"path":"src/main.rs","line":42}}' | tlink encode"#
@@ -42,14 +53,16 @@ enum Command {
     Context,
     /// Write a ready message and incoming events as JSONL until stdin closes.
     Listen,
-    /// Open a file or send an event and wait for acknowledgement.
+    /// Open a file, launch Pi Surface on macOS, or send an event and wait for acknowledgement.
     Open { url: String },
 }
 
 #[derive(Args)]
 struct Output {
+    /// Print the URL without OSC 8 formatting.
     #[arg(long, conflicts_with = "label")]
     url_only: bool,
+    /// Show this text as the clickable link.
     #[arg(long)]
     label: Option<String>,
 }
@@ -65,14 +78,20 @@ enum Input {
     },
     #[serde(rename = "event")]
     Event { receiver: String, token: String },
+    #[serde(rename = "surface")]
+    Surface { session: String, id: String },
 }
 
 impl Output {
     async fn emit(self, action: Action, default_label: Option<String>) -> Result<()> {
-        let link = Link {
-            origin: Origin::detect().await?,
-            action,
+        let origin = if matches!(action, Action::Surface { .. })
+            && env::var("TERM_PROGRAM").as_deref() != Ok("rex")
+        {
+            Origin::Local
+        } else {
+            Origin::detect().await?
         };
+        let link = Link { origin, action };
         match self.label.or(default_label) {
             Some(label) if !self.url_only => println!("{}", link.hyperlink(&label)?),
             _ => println!("{}", link.to_url()?),
@@ -134,6 +153,15 @@ async fn main() -> Result<()> {
             let file = OpenFile::new(path, env::current_dir()?, line)?;
             output.emit(Action::OpenFile(file), Some(label)).await
         }
+        Some(Command::Surface {
+            session,
+            id,
+            output,
+        }) => {
+            output
+                .emit(Action::surface(&session, &id)?, Some("Pi Surface".into()))
+                .await
+        }
         Some(Command::Encode { output }) => {
             let input = serde_json::from_reader(io::stdin().lock())?;
             let action = match input {
@@ -147,6 +175,7 @@ async fn main() -> Result<()> {
                 Input::Event { receiver, token } => {
                     Action::Event(Event::new(receiver.parse()?, token)?)
                 }
+                Input::Surface { session, id } => Action::surface(&session, &id)?,
             };
             output.emit(action, None).await
         }

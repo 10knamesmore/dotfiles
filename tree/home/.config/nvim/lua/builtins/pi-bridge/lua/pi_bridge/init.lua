@@ -213,6 +213,8 @@ end
 local function current_location()
   return {
     path = vim.api.nvim_buf_get_name(0),
+    buffer = vim.api.nvim_get_current_buf(),
+    version = vim.api.nvim_buf_get_changedtick(0),
     line = vim.api.nvim_win_get_cursor(0)[1],
     modified = vim.bo.modified,
     selection = current_selection(),
@@ -265,6 +267,72 @@ function M.reference(channel, instance_id, operation, arg, id)
     return references.preview(arg)
   end
   references.request(pairing, id, operation, arg)
+end
+
+local function verify_surface(channel, instance_id)
+  verify(instance_id)
+  if not pairing or pairing.channel ~= channel then
+    M.fail("pairing_mismatch")
+  end
+end
+
+-- Read the range, version and text in one editor callback, including unsaved edits.
+function M.surface_snapshot(channel, instance_id)
+  verify_surface(channel, instance_id)
+  if vim.bo.buftype ~= "" then
+    return vim.NIL
+  end
+  local item = current_location()
+  local anchor = item.selection and item.selection.anchor or item.line
+  item.first = math.min(anchor, item.line)
+  item.last = math.max(anchor, item.line)
+  item.start = math.max(1, item.line - 6)
+  local stop = math.min(vim.api.nvim_buf_line_count(0), item.line + 6)
+  local function size(first, last)
+    return vim.api.nvim_buf_get_offset(0, last) - vim.api.nvim_buf_get_offset(0, first - 1)
+  end
+  if size(item.start, stop) <= 65536 then
+    item.preview = vim.api.nvim_buf_get_lines(0, item.start - 1, stop, false)
+  else
+    item.preview = {}
+  end
+  if item.last - item.first >= 256 or size(item.first, item.last) > 32768 then
+    item.tooLarge = true
+    item.text = ""
+  elseif item.selection then
+    local mode = ({ line = "V", char = "v", block = "\22" })[item.selection.kind]
+    item.text = table.concat(
+      vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), {
+        type = mode,
+        exclusive = vim.o.selection == "exclusive",
+      }),
+      "\n"
+    )
+  else
+    item.text = vim.api.nvim_get_current_line()
+  end
+  return item
+end
+
+function M.surface_open(channel, instance_id, item)
+  verify_surface(channel, instance_id)
+  local buf = item.buffer
+  if
+    not vim.api.nvim_buf_is_loaded(buf)
+    or vim.api.nvim_buf_get_name(buf) ~= item.path
+    or vim.api.nvim_buf_get_changedtick(buf) ~= item.version
+  then
+    M.fail("snapshot_expired")
+  end
+  local win = vim.fn.bufwinid(buf)
+  if win ~= -1 then
+    vim.api.nvim_set_current_win(win)
+  else
+    vim.api.nvim_set_current_buf(buf)
+  end
+  vim.api.nvim_win_set_cursor(0, { item.line, 0 })
+  vim.cmd.normal({ args = { "zv" }, bang = true })
+  return true
 end
 
 function M.cancel_reference(channel, instance_id, id)
@@ -444,7 +512,9 @@ local function setup()
     "CursorMoved",
     "CursorMovedI",
     "ModeChanged",
-    "BufModifiedSet",
+    "BufWritePost",
+    "TextChanged",
+    "TextChangedI",
   }, {
     group = group,
     callback = notify_location,

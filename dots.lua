@@ -194,6 +194,15 @@ dots.install.cargo({
   root = "~/.local",
 })
 
+dots.install.cargo({
+  source = {
+    path = "cli/programs/pi-surface",
+    binary = "pi-surface",
+  },
+  root = "~/.local",
+  platforms = { "macos" },
+})
+
 local cargo_packages = {
   "matugen",
   "du-dust",

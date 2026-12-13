@@ -1,6 +1,6 @@
 # tlink
 
-在终端里输出可点击的文件位置，或把一次点击送回正在运行的程序。链接通过 OSC 8 附在文字上，应用通过 `tlink://` URL 指定目标。终端仍然管理选区和滚动历史。
+在终端里输出可点击的文件位置、Pi Surface，或把一次点击送回正在运行的程序。链接通过 OSC 8 附在文字上，应用通过 `tlink://` URL 指定目标。终端仍然管理选区和滚动历史。
 
 ## 打开文件
 
@@ -25,6 +25,28 @@ tlink open "$url"
 ```sh
 echo '{"action":"file.open","params":{"path":"dots.lua","line":36}}' | tlink encode
 ```
+
+## 打开 Pi Surface
+
+在运行 Pi 的 Rex 窗格或本机普通 shell 中生成链接。`--session` 填 Pi 会话的 UUID，`--id` 填 Surface 的 UUID，两者都保留连字符：
+
+```sh
+url=$(tlink surface --session 05ec1ef5-cbe4-4fd0-97bb-ef1f7c6e69cb \
+  --id 3e73d973-c220-4b71-90bc-a0c41d3297f5 --url-only)
+printf '%s\n' "$url"
+```
+
+普通 shell 输出：
+
+```text
+tlink://surface/3e73d973-c220-4b71-90bc-a0c41d3297f5?origin=local&session=05ec1ef5-cbe4-4fd0-97bb-ef1f7c6e69cb
+```
+
+Rex 中的链接使用 `origin=rex`，并自动带上服务器 `endpoint` 和窗格 `block`。Surface 链接只接受 `local` 和 `rex` 两种来源及对应字段。
+
+直接运行 `tlink surface` 时，省略 `--url-only` 会输出可点击的 `Pi Surface`，可用 `--label` 自定义文字。通过 `tlink encode` 生成时，`action` 为 `surface`，`params` 包含 `session` 和 `id`。
+
+在 Mac 上点击链接，或运行 `tlink open "$url"`。`Tlink.app` 和 `tlink open` 都会启动 `~/.local/bin/pi-surface`，将完整 URL 作为唯一参数传入。`open` 在进程启动后返回，不等待窗口打开。Linux 可以生成链接，打开 Surface 链接会报错。
 
 ## 安装与跨机使用
 
