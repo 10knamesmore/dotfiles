@@ -82,7 +82,6 @@ class Work {
     start: number;
     end?: number;
   };
-  private count = 0;
 
   constructor(
     private readonly guide: Guide,
@@ -125,7 +124,7 @@ class Work {
     if (!this.activity) {
       const span = { start, calls: 0, live: false };
       this.activity = { body: [], span, reads: [] };
-      this.body.push(new Fold(this.guide, item, span, this.activity.body, ++this.count));
+      this.body.push(new Fold(this.guide, item, span, this.activity.body, "section"));
     }
     const { span, body } = this.activity;
     if (item instanceof ToolExecutionComponent) {
@@ -160,13 +159,13 @@ class Work {
   finish(output: Component[], live: boolean) {
     this.flushThinking();
     this.flushReads();
-    if (!this.count) {
+    if (!this.body.some((item) => item instanceof Fold)) {
       output.push(...this.body);
       return;
     }
     this.span.live = live;
     if (this.activity) this.activity.span.live = live;
-    output.push(new Spacer(1), new Fold(this.guide, this.anchor, this.span, this.body));
+    output.push(new Spacer(1), new Fold(this.guide, this.anchor, this.span, this.body, "work"));
   }
 }
 

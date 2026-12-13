@@ -170,17 +170,17 @@ export class Fold extends Container {
     private readonly anchor: Component,
     private readonly span: Span,
     private readonly body: Component[],
-    private readonly section?: number,
+    private readonly kind: "work" | "section",
   ) {
     super();
     const { controls } = guide;
+    const section = kind === "section";
     this.closed = section ? guide.sections : guide.work;
-    const name = section ? "section" : "work";
     const prefix = section ? "│ " : "";
     this.header = new ButtonRow(
       controls,
       anchor,
-      name,
+      kind,
       prefix,
       () => this.title(),
       () => guide.toggleAtStart(this.closed, anchor),
@@ -188,11 +188,11 @@ export class Fold extends Container {
     this.footer = new ButtonRow(
       controls,
       anchor,
-      `end-${name}`,
+      `end-${kind}`,
       prefix,
       () =>
         controls.theme.style("╰─ ", { fg: section ? "dim" : guideEnd(controls.theme) }) +
-        controls.theme.fg("muted", `↑ Collapse ${name}`),
+        controls.theme.fg("muted", `↑ Collapse ${kind}`),
       () => {
         if (this.closed.has(anchor)) return;
         guide.collapseAtEnd(this.height);
@@ -209,15 +209,14 @@ export class Fold extends Container {
     const until = ticking ? Date.now() : live ? undefined : end;
     const elapsed = until && until >= start ? (until - start < 1000 ? "<1s" : formatDuration(until - start)) : "";
     const count = calls && (!live || ticking) ? `${calls} ${calls === 1 ? "call" : "calls"}` : "";
-    const title = this.section
-      ? `Activity ${String(this.section).padStart(2, "0")}`
-      : live
-        ? "Working"
-        : elapsed
-          ? `Worked for ${elapsed}`
-          : "Work";
-    const detail = (this.section ? [count, elapsed] : [live && elapsed, count]).filter(Boolean).join(" · ");
-    return theme.fg("text", `${this.open ? "▾" : "▸"} ${title}`) + (detail ? theme.fg("muted", ` · ${detail}`) : "");
+    const arrow = this.open ? "▾" : "▸";
+    if (this.kind === "section") {
+      const summary = [count, elapsed].filter(Boolean).join(" · ");
+      return theme.fg("text", arrow) + (summary ? theme.fg("muted", ` ${summary}`) : "");
+    }
+    const title = live ? "Working" : elapsed ? `Done with ${elapsed}` : "Work";
+    const detail = [live && elapsed, count].filter(Boolean).join(" · ");
+    return theme.fg("text", `${arrow} ${title}`) + (detail ? theme.fg("muted", ` · ${detail}`) : "");
   }
 
   override render(width: number) {
@@ -228,7 +227,7 @@ export class Fold extends Container {
     }
     const lines = super.render(width);
     this.height = lines.length;
-    return this.section ? lines : this.guide.paintWork(this.anchor, this["childLines"]!);
+    return this.kind === "section" ? lines : this.guide.paintWork(this.anchor, this["childLines"]!);
   }
 }
 
