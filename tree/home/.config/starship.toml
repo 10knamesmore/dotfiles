@@ -17,11 +17,6 @@ add_newline           = true
 
 palette               = 'catppuccin_mocha'
 
-[profiles]
-transient             = """
-$time[> ](fg:green)
-"""
-
 [os]
 disabled              = false
 format                = '[ $symbol]($style)'
@@ -173,13 +168,6 @@ symbol                = ""
 format                = "[ $version $symbol ]($style)"
 version_format        = "${raw}"
 style                 = "bg:rust fg:crust"
-
-
-[time]
-disabled              = false
-format                = '[\[$time\]]($style) '
-time_format           = '%T'
-utc_time_offset       = '+8'
 
 [status]
 style                 = 'bold bg:red fg:crust'

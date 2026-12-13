@@ -68,38 +68,7 @@ command -v zoxide >/dev/null && {
         }
     fi
 }
-command -v starship >/dev/null && eval "$(starship init zsh)"
-
-# transient prompt：命令被接受后简化历史行的提示符
-zle-line-init() {
-    emulate -L zsh
-    [[ $CONTEXT == start ]] || return 0
-
-    while true; do
-        zle .recursive-edit
-        local -i ret=$?
-        [[ $ret == 0 && $KEYS == $'\4' ]] || break
-        [[ -o ignore_eof ]] || exit 0
-    done
-
-    local saved_prompt=$PROMPT
-    local saved_rprompt=$RPROMPT
-    # 右提示符只要路径、不要时间：starship 的 rtransient 要多起一个子进程，
-    # 且 profile 里 $path 不生效、改不了配色，所以这里写死 catppuccin lavender。
-    PROMPT="$(starship prompt --profile transient)"
-    RPROMPT=$'%{\e[38;2;180;190;254m%}[ %~]%{\e[0m%}'
-    zle .reset-prompt
-    PROMPT=$saved_prompt
-    RPROMPT=$saved_rprompt
-
-    if ((ret)); then
-        zle .send-break
-    else
-        zle .accept-line
-    fi
-    return ret
-}
-zle -N zle-line-init
+command -v starship >/dev/null && source "$HOME/.config/zsh/50-prompt.zsh"
 
 # 语法高亮必须最后 source（包裹所有已定义 widget）
 source "$HOME/.config/zsh/90-syntax-highlighting.zsh"
