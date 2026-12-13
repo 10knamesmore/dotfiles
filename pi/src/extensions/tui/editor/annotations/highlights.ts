@@ -1,4 +1,9 @@
-import { AssistantMessageComponent, UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+  AssistantMessageComponent,
+  UserMessageComponent,
+  type Theme,
+  type ThemeStyle,
+} from "@earendil-works/pi-coding-agent";
 import {
   backgroundAnsi,
   getTerminalColorMode,
@@ -14,14 +19,14 @@ import {
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { Buttons, type ButtonEvent } from "@dotfiles/pi-ui/buttons";
 import { Locations, type Mark } from "./locations.js";
 import type { Annotation } from "./draft.js";
-import { inline, numberLabel, type Position } from "./panel.js";
+import { inline, numberLabel } from "./panel.js";
 import type { AnnotationView } from "./view.js";
 
 interface Hit extends Mark {
   note: Annotation;
-  badge: boolean;
 }
 
 type Uncovered = (row: number, start: number, end: number) => { start: number; end: number }[];
@@ -34,7 +39,7 @@ const colors = {
 export class Highlights {
   private hits: Hit[] = [];
   private over?: Hit;
-  private pressed?: Hit;
+  private readonly badges: Buttons<Annotation>;
   private shown?: Annotation;
   private timer?: NodeJS.Timeout;
   private shownInDraft = false;
@@ -50,7 +55,9 @@ export class Highlights {
     private readonly theme: Theme,
     private readonly pointer: CodeBlockPointer,
     private readonly annotations: AnnotationView,
-  ) {}
+  ) {
+    this.badges = new Buttons(tui, theme, pointer);
+  }
 
   invalidate() {
     this.dirty = true;
@@ -127,32 +134,16 @@ export class Highlights {
     this.tui.requestRender();
   };
 
-  mouse(event: Position & { button: number; release: boolean }) {
-    if (this.annotations.dialog.active) return false;
-    const motion = !!(event.button & 32),
-      left = (event.button & 3) === 0;
+  mouse(event: ButtonEvent) {
+    if (this.badges.handle(event)) return true;
+    if (event.type !== "move") return false;
     const hit = this.hits.find((h) => h.row === event.y && h.start <= event.x && h.end > event.x);
-    if (this.pressed && (motion || event.release)) {
-      const pressed = this.pressed;
-      if (event.release) {
-        this.pressed = undefined;
-        if (hit?.note === pressed.note && hit.badge && hit.start === pressed.start && hit.row === pressed.row) {
-          this.pointer.leave(this.leave);
-          this.annotations.dialog.details(hit.note, event, this.annotations.locate?.(hit.note));
-        }
-      }
-      return true;
-    }
-    if (hit && motion && !left) {
-      this.pointer.hover(this.leave, hit.badge);
+    if (hit) {
+      this.pointer.hover(this.leave, false);
       if (this.over?.note !== hit.note || this.over.row !== hit.row) {
         this.over = hit;
         this.tui.requestRender();
       }
-      return true;
-    }
-    if (hit?.badge && left && !motion && !event.release) {
-      this.pressed = hit;
       return true;
     }
     return false;
@@ -160,6 +151,9 @@ export class Highlights {
 
   paint(screen: string[], frame: LayoutFrame, visible: Uncovered, selecting: boolean) {
     this.hits = [];
+    this.badges.begin();
+    const hovered = this.badges.hovered;
+    const over = hovered?.owner ? { note: hovered.owner, row: hovered.y, start: hovered.x } : this.over;
     const { draft } = this.annotations;
     const scroll = frame.primaryScrollView;
     const box = scroll && getScrollViewBox(frame, scroll);
@@ -176,9 +170,23 @@ export class Highlights {
     const paint = (row: number, x: number, label: string, size: number) => {
       output[row] = compositeTuiLine(output[row]!, label, x, size, frame.width);
     };
+    const badge = (note: Annotation, label: string, x: number, y: number, style: ThemeStyle) => {
+      const size = visibleWidth(label);
+      const text = this.badges.button({
+        id: label,
+        owner: note,
+        x,
+        y,
+        label,
+        style,
+        activate: (at) => this.annotations.dialog.details(note, at, this.annotations.locate?.(note)),
+      });
+      paint(y, x, text, size);
+      this.hits.unshift({ row: y, start: x, end: x + size, note });
+    };
     for (const note of notes) {
       let numbered = false;
-      const active = note === draft.hover || this.over?.note === note || this.shown === note;
+      const active = note === draft.hover || over?.note === note || this.shown === note;
       const bg = colors[this.theme.appearance][active ? 1 : 0]!;
       const fill = backgroundAnsi(bg, getTerminalColorMode());
       for (const range of this.ranges(locations, note)) {
@@ -192,7 +200,7 @@ export class Highlights {
           if (visibleWidth(text) !== n) continue;
           // Read and user messages carry their own background inside the sliced ANSI text.
           paint(row, segment.start, fill + text.replace(/\x1b\[[\d;:]*m/g, `$&${fill}`) + "\x1b[49m", n);
-          this.hits.push({ ...segment, row, note, badge: false });
+          this.hits.push({ ...segment, row, note });
           if (numbered || selecting) continue;
           const label = numberLabel(note.id);
           const size = visibleWidth(label);
@@ -212,8 +220,13 @@ export class Highlights {
               !this.hits.some((hit) => hit.row === row && hit.start < col + size && hit.end > col),
           );
           if (slot === undefined) continue;
-          paint(row, slot, this.theme.style(label, { fg: "accent", bold: true, bg }), size);
-          this.hits.unshift({ row, start: slot, end: slot + size, note, badge: true });
+          badge(
+            note,
+            label,
+            slot,
+            row,
+            this.shown === note ? { fg: "accent", bold: true, inverse: true } : { fg: "accent", bold: true, bg },
+          );
           numbered = true;
         }
       }
@@ -231,13 +244,10 @@ export class Highlights {
           const x = box.rect.x + visibleWidth(text.slice(0, match.index)),
             n = match[0].length;
           if (!free(y, x, n)) continue;
-          const badge = this.theme.style(match[0], { fg: "accent", bold: true, underline: true });
-          paint(y, x, badge, n);
-          this.hits.unshift({ note, badge: true, row: y, start: x, end: x + n });
+          badge(note, match[0], x, y, { fg: "mdLink", underline: true });
         }
       }
     }
-    const over = this.over;
     if (
       over &&
       !selecting &&
@@ -260,6 +270,7 @@ export class Highlights {
   }
 
   dispose() {
+    this.badges.reset();
     this.pointer.leave(this.leave);
     clearTimeout(this.timer);
     this.annotations.locate = undefined;

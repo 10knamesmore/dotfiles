@@ -47,6 +47,8 @@
 
 在选区旁点 `Quote` 把快照加入草稿，或点 `Comment` 就地写评论。一次跨块拖选共用一个编号。评论框内 `Shift+Enter` 换行，`Enter` 保存，`Esc` 取消。保存后正文和光标位置不变。
 
+浮条、批注区、正文编号和弹窗中的按钮在悬停时加粗并加下划线，按住时反色。在同一按钮内松开即可执行，移到按钮外松开可取消。灰色翻页箭头表示已到边界。
+
 在输入框上方的 `Annotations` 区域点击条目回到原文，`[edit]` 修改评论，`[×]` 删除，点击标题折叠。`Ctrl+S` 暂存或恢复整份草稿，`Ctrl+G` 在外部编辑器里展开全部批注。未发的批注和暂存列表只在当前进程中保留。
 
 回到主输入框后按 `Enter` 一起发送。运行中 `Enter` 追加指示，`Alt+Enter` 排队追问。点击历史摘要或回复里的 `[#1]` 查看对应快照；能定位时可点 `[source]` 回到原文。
@@ -65,6 +67,6 @@
 [回复正文组件]: reply-body.ts
 [复制选择器]: copy.ts
 [复制高亮]: copy-highlight.ts
-[源码选区]: selection/index.ts#L94
+[源码选区]: selection/index.ts#L95
 [tlink]: ../../../../../cli/programs/tlink/README.md
 [事件接收端]: ../../../ui/terminal-links.ts

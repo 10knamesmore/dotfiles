@@ -14,6 +14,8 @@ import {
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 import { expandedTab } from "@dotfiles/pi-ui/selection";
+import { Buttons } from "@dotfiles/pi-ui/buttons";
+import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import type { Annotation, Annotations, Quote } from "./draft.js";
 import { inline, numberLabel, type Position } from "./panel.js";
 
@@ -41,11 +43,36 @@ function frame(theme: Theme, width: number, header: string, rows: readonly strin
 
 export class AnnotationDialog {
   private handle?: OverlayHandle;
+  private readonly buttons: Buttons;
   constructor(
     private readonly tui: TUI,
     private readonly theme: Theme,
+    pointer: CodeBlockPointer,
     private readonly state: Annotations,
-  ) {}
+    private readonly saved: (note: Annotation) => void,
+  ) {
+    this.buttons = new Buttons(tui, theme, pointer);
+  }
+
+  private footer(width: number, y: number, actions: readonly [string, string, () => void][], hint: string) {
+    this.buttons.begin();
+    const inner = width - 2;
+    const compact = actions.reduce((n, [label]) => n + visibleWidth(label) + 1, -1) > inner;
+    let text = "";
+    let x = 1;
+    for (const [id, short, activate] of actions) {
+      const label = compact ? short : id;
+      if (x > 1) {
+        text += " ";
+        x++;
+      }
+      if (x + visibleWidth(label) > width - 1) break;
+      text += this.buttons.button({ id, x, y, label, activate });
+      x += visibleWidth(label);
+    }
+    if (visibleWidth(hint) + x - 1 <= inner) text += this.theme.fg("muted", hint);
+    return text;
+  }
 
   get active() {
     return !!this.handle;
@@ -57,13 +84,14 @@ export class AnnotationDialog {
     );
   }
   close() {
+    this.buttons.reset();
     this.handle?.hide();
     this.handle = undefined;
     this.tui.requestRender();
   }
 
   edit(quote: Quote, at: Position, note?: Annotation) {
-    const { tui, theme, state } = this;
+    const { tui, theme, state, buttons } = this;
     const options = place(tui, at, Math.min(12, Math.max(6, Math.floor(tui.terminal.rows / 3))));
     const editor = new Editor(tui, {
       borderColor: (text) => theme.fg("border", text),
@@ -72,7 +100,7 @@ export class AnnotationDialog {
     editor.setText(note?.comment ?? "");
     const save = (comment = editor.getExpandedText().trim()) => {
       if (note) note.comment = comment;
-      else state.add(quote, comment);
+      this.saved(note ?? state.add(quote, comment));
       this.close();
     };
     editor.onSubmit = save;
@@ -92,7 +120,7 @@ export class AnnotationDialog {
         editor.handleInput(data);
         tui.requestRender();
       },
-      render(width: number) {
+      render: (width: number) => {
         const header =
           theme.fg("accent", `Comment${note ? ` ${numberLabel(note.id)}` : ""} · `) +
           theme.fg("muted", inline(quote.text));
@@ -102,20 +130,19 @@ export class AnnotationDialog {
         top = Math.max(0, Math.min(input.length - size, (cursor < 0 ? input.length : cursor) - size + 1));
         const lines = input.slice(top, top + size);
         footer = lines.length + 1;
-        const hints = width >= 56 ? "  Enter save · Shift+Enter new line · Esc cancel" : "";
-        return frame(
-          theme,
+        const actions = this.footer(
           width,
-          header,
-          lines,
-          theme.fg("accent", "[save]") + theme.fg("muted", " [cancel]" + hints),
+          footer,
+          [
+            ["[save]", "[✓]", () => save()],
+            ["[cancel]", "[×]", () => this.close()],
+          ],
+          "  Enter save · Shift+Enter new line · Esc cancel",
         );
+        return frame(theme, width, header, lines, actions);
       },
       handleMouse: (event: TuiMouseEvent) => {
-        if (event.type === "click" && event.button === "left" && event.y === footer) {
-          if (event.x >= 1 && event.x < 7) save();
-          else if (event.x >= 8 && event.x < 16) this.close();
-        } else if (event.y > 0 && event.y < footer)
+        if (!buttons.handle(event) && event.y > 0 && event.y < footer)
           editor.handleMouse({ ...event, x: event.x - 1, width: Math.max(1, event.width - 2), y: event.y + top });
         return { handled: true };
       },
@@ -149,7 +176,7 @@ export class AnnotationDialog {
           if (matchesKey(data, "pageUp")) scroll(-footer + 1);
           if (matchesKey(data, "pageDown")) scroll(footer - 1);
         },
-        render(width: number) {
+        render: (width: number) => {
           const caption = `${numberLabel(note.id)} ${inline(note.source)}`;
           const quote = stripTerminalSequences(note.text).replaceAll("\t", expandedTab);
           const inner = Math.max(1, width - 2);
@@ -164,15 +191,19 @@ export class AnnotationDialog {
           offset = Math.min(last, offset);
           const lines = rows.slice(offset, offset + page);
           footer = lines.length + 1;
-          const actions = `[close]${jump ? " [source]" : ""}${last ? ` · ${offset + 1}–${offset + page}/${rows.length}` : ""}`;
-          return frame(theme, width, theme.fg("accent", caption), lines, theme.fg("mdLink", actions));
+          const controls: [string, string, () => void][] = [["[close]", "[×]", () => this.close()]];
+          if (jump) controls.push(["[source]", "[↗]", source]);
+          const actions = this.footer(
+            width,
+            footer,
+            controls,
+            last ? ` · ${offset + 1}–${offset + page}/${rows.length}` : "",
+          );
+          return frame(theme, width, theme.fg("accent", caption), lines, actions);
         },
         handleMouse: (event: TuiMouseEvent) => {
           if (event.type === "wheel") scroll(event.wheelDelta ?? 0);
-          if (event.type === "click" && event.y === footer) {
-            if (event.x >= 1 && event.x < 8) this.close();
-            else if (jump && event.x >= 9 && event.x < 17) source();
-          }
+          this.buttons.handle(event);
           return { handled: true };
         },
         invalidate() {},

@@ -15,6 +15,7 @@ import {
 import { getScrollViewBox, getScrollViewsAt, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
+import { Buttons, type ButtonEvent } from "@dotfiles/pi-ui/buttons";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Highlights } from "../annotations/highlights.js";
 import { capture } from "../annotations/locations.js";
@@ -48,6 +49,8 @@ interface Viewport extends Pick<
   copySelection: NonNullable<TuiAltScreenOptions["copySelection"]>;
   currentLayout?: LayoutFrame;
   renderedOverlayLayouts: readonly OverlayBounds[];
+  mouseCapture?: unknown;
+  mousePressTarget?: unknown;
   isOverlayFocused(): boolean;
   selectionAnchor?: Point;
   selectionPressActive: boolean;
@@ -62,12 +65,10 @@ interface Viewport extends Pick<
   getActiveSelectionText(): string | undefined;
 }
 
-type Tool = "copy" | "quote" | "comment";
-interface Button {
-  x: number;
-  y: number;
-  width: number;
-  tool: Tool;
+function buttonEvent(event: Mouse): ButtonEvent {
+  const button = (["left", "middle", "right", "none"] as const)[event.button & 3]!;
+  const type = event.release ? "release" : !(event.button & 32) ? "press" : button === "none" ? "move" : "drag";
+  return { x: event.x, y: event.y, type, button };
 }
 const labels = { copy: COPY_LABEL, quote: "-[quote]-", comment: "-[comment]-" };
 const tools = ["copy", "quote", "comment"] as const;
@@ -99,14 +100,8 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   const { handleMouseEvent, getSelectionPoint, applySelection, getActiveSelectionText } = view;
   let cached: SelectionLayout | undefined;
   let dirty = false;
-  let buttons: Button[] = [];
+  const buttons = new Buttons(tui, theme, pointer);
   let feedback: CopyFeedback | undefined;
-  let pressing: Tool | undefined;
-  let hovered: Tool | undefined;
-  const leave = () => {
-    hovered = undefined;
-    view.requestRender();
-  };
 
   function clearFeedback() {
     clearTimeout(feedback?.timer);
@@ -165,6 +160,21 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
 
   const highlights = new Highlights(tui, theme, pointer, annotations);
   annotations.locate = (note) => highlights.locate(() => view.currentLayout, note);
+  function activate(tool: (typeof tools)[number], at: { x: number; y: number }) {
+    if (tool === "copy") {
+      const text = view.getActiveSelectionText();
+      if (text) void copy(text);
+      return;
+    }
+    const selected = transcript(view.currentLayout);
+    if (!selected) return;
+    const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
+    if (!quote) return;
+    clearFeedback();
+    buttons.reset();
+    view.resetTextSelection();
+    annotations.add(quote, at, tool === "comment");
+  }
   view.setCopyOnSelect(false);
   view.getSelectionPoint = (event, scroll) => {
     // Pi skips the scroll-view lookup whenever any overlay is visible, even a corner Todo panel.
@@ -183,9 +193,10 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     return getSelectionPoint.call(view, event, scroll);
   };
   view.handleMouseEvent = (event) => {
+    // A captured widget keeps its drag and release when the pointer crosses the transcript.
+    if (view.mousePressTarget || view.mouseCapture) return handleMouseEvent.call(view, event);
     if (annotations.dialog.active) {
-      // Preserve a release captured inside the dialog, but never start a second edit underneath it.
-      if (event.release || annotations.dialog.contains(event)) handleMouseEvent.call(view, event);
+      if (annotations.dialog.contains(event)) handleMouseEvent.call(view, event);
       return;
     }
     const anchor = view.selectionAnchor;
@@ -203,45 +214,14 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       view.handleSelectionMouseEvent(event);
       return;
     }
-    const hit = buttons.find((b) => event.y === b.y && event.x >= b.x && event.x < b.x + b.width);
-    if (hit && motion && !left) {
-      pointer.hover(leave, true);
-      if (hovered !== hit.tool) {
-        hovered = hit.tool;
-        view.requestRender();
-      }
-      return;
-    }
-    if (pressing && (motion || event.release)) {
-      if (event.release) {
-        const tool = pressing;
-        pressing = undefined;
-        if (hit?.tool !== tool) return;
-        if (tool === "copy") {
-          const text = view.getActiveSelectionText();
-          if (text) void copy(text);
-        } else {
-          const selected = transcript(view.currentLayout);
-          if (!selected) return;
-          const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
-          if (!quote) return;
-          clearFeedback();
-          buttons = [];
-          pointer.leave(leave);
-          view.resetTextSelection();
-          annotations.add(quote, hit, tool === "comment");
-        }
-      }
-      return;
-    }
+    const input = buttonEvent(event);
+    if (!view.isOverlayFocused() && buttons.handle(input)) return;
     if (!motion && !event.release) {
-      pressing = left ? hit?.tool : undefined;
-      if (pressing) return;
       clearFeedback();
-      buttons = [];
+      buttons.reset();
       cached = undefined;
     }
-    if (!hit && !view.isOverlayFocused() && highlights.mouse(event)) return;
+    if (!view.isOverlayFocused() && highlights.mouse(input)) return;
     handleMouseEvent.call(view, event);
   };
 
@@ -258,7 +238,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   };
 
   view.applySelection = (screen, frame) => {
-    buttons = [];
+    buttons.begin();
     const selection = transcript(frame);
     // Pi has already composited these panels into the screen. Keep them out of both highlight and Copy.
     const obstacles = [...view.renderedOverlayLayouts];
@@ -300,7 +280,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       endRow = y;
       endColumn = cursor;
     }
-    if (startRow !== undefined && !view.selectionPressActive && !annotations.dialog.active) {
+    if (startRow !== undefined && !view.selectionPressActive && !view.isOverlayFocused()) {
       const variants = [
         labels,
         { copy: COPY_LABEL, quote: "[quote]", comment: "[comment]" },
@@ -323,8 +303,14 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
                 ? { pending: "[…]", success: "[✓]", error: "[!]" }[state]
                 : feedbackLabels[state]
               : names[tool];
-            const label = theme.style(name, ACTION_STYLES[state ?? (hovered === tool ? "active" : "idle")]);
-            buttons.push({ tool, x, y, width: size });
+            const label = buttons.button({
+              id: tool,
+              label: name,
+              x,
+              y,
+              style: ACTION_STYLES[state ?? "idle"],
+              activate: (at) => activate(tool, at),
+            });
             result[y] = compositeTuiLine(result[y]!, label, x, size, frame.width);
             x += size + 1;
           }
@@ -355,6 +341,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     }
     if (!matchesKey(data, "escape")) return;
     clearFeedback();
+    buttons.reset();
     view.resetTextSelection();
     view.requestRender();
     return { consume: true };
@@ -363,7 +350,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     clearFeedback();
     highlights.dispose();
     removeInput();
-    pointer.leave(leave);
+    buttons.reset();
     view.setCopyOnSelect(copyOnSelect);
     Reflect.deleteProperty(view, "getSelectionPoint");
     Reflect.deleteProperty(view, "handleMouseEvent");

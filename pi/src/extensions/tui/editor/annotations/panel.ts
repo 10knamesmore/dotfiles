@@ -8,6 +8,8 @@ import {
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { Buttons } from "@dotfiles/pi-ui/buttons";
+import { FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
 import { type Annotation, type Annotations } from "./draft.js";
 
 export interface Position {
@@ -22,34 +24,46 @@ export interface PanelActions {
 export const numberLabel = (id: number) => (id <= 20 ? String.fromCodePoint(0x245f + id) : `#${id}`);
 export const inline = (text: string) => stripTerminalSequences(text).replace(/\s+/gu, " ").trim();
 
-type Hit = { row: number; start: number; end: number; note?: Annotation; click: (at: Position) => void };
+type Change = "Quoted" | "Saved" | "Removed";
 
 export class AnnotationPanel {
-  private hits: Hit[] = [];
-  private page = 1;
+  private readonly buttons: Buttons<Annotation>;
+  private feedback?: { note: Annotation; action: Change; timer: NodeJS.Timeout };
   constructor(
     private readonly tui: TUI,
     private readonly theme: Theme,
-    private readonly pointer: CodeBlockPointer,
+    pointer: CodeBlockPointer,
     private readonly draft: Annotations,
     private readonly actions: PanelActions,
-  ) {}
+  ) {
+    this.buttons = new Buttons(tui, theme, pointer, (note) => {
+      draft.hover = note;
+    });
+  }
 
-  private readonly leave = () => {
-    this.draft.hover = undefined;
+  changed(note: Annotation, action: Change) {
+    clearTimeout(this.feedback?.timer);
+    this.feedback = this.draft.notes.length
+      ? {
+          note,
+          action,
+          timer: setTimeout(() => {
+            this.feedback = undefined;
+            this.tui.requestRender();
+          }, FEEDBACK_DURATION_MS).unref(),
+        }
+      : undefined;
     this.tui.requestRender();
-  };
+  }
 
   render(width: number): string[] {
-    this.hits = [];
-    const { theme, draft } = this;
+    const { theme, draft, buttons } = this;
+    buttons.begin();
     const { notes, collapsed } = draft;
     if (!notes.length) return [];
     const maxRows = Math.min(7, Math.max(2, Math.floor(this.tui.terminal.rows / 4)));
-    this.page = maxRows - 1;
+    const page = maxRows - 1;
     const shown: string[] = [];
-    const hit = (start: number, end: number, click: Hit["click"], note?: Annotation) =>
-      this.hits.push({ row: shown.length, start, end, click, note });
     const jump = (delta: number) => {
       draft.first = Math.max(0, draft.first + delta);
       this.tui.requestRender();
@@ -62,59 +76,101 @@ export class AnnotationPanel {
           ]
         : [{ note, comment: false }],
     );
-    const pages = entries.length > this.page;
-    draft.first = Math.max(0, Math.min(draft.first, entries.length - this.page));
-    const count = pages && !collapsed ? ` · ${draft.first + 1}–${draft.first + this.page}/${entries.length}` : "";
-    const title = `${collapsed ? "▸" : "▾"} Annotations · ${notes.length}${count}`;
-    const arrows = pages && !collapsed && width > 32 ? " [↑] [↓]" : "";
-    const label = truncateToWidth(title, Math.max(1, width - arrows.length));
-    const fill = "─".repeat(Math.max(0, width - visibleWidth(label) - arrows.length));
-    hit(0, width - arrows.length, () => {
-      draft.collapsed = !collapsed;
-      this.tui.requestRender();
+    const pages = entries.length > page;
+    draft.first = Math.max(0, Math.min(draft.first, entries.length - page));
+    const arrows = pages && !collapsed && width >= 20;
+    const available = width - (arrows ? 8 : 0);
+    const marker = collapsed ? "▸" : "▾";
+    const title = `${marker} Annotations · ${notes.length}`;
+    const short = `${marker} Notes · ${notes.length}`;
+    const count = pages && !collapsed ? ` · ${draft.first + 1}–${draft.first + page}/${entries.length}` : "";
+    const label =
+      [title + count, title, short].find((text) => visibleWidth(text) <= available) ??
+      truncateToWidth(`${marker} ${notes.length}`, available);
+    const toggle = buttons.button({
+      id: collapsed ? "expand" : "collapse",
+      x: 0,
+      y: 0,
+      width: available,
+      label,
+      style: { fg: "accent" },
+      activate: () => {
+        draft.collapsed = !collapsed;
+        this.tui.requestRender();
+      },
     });
+    const notice = this.feedback;
+    const message =
+      notice && (notice.action === "Removed" || notes.includes(notice.note))
+        ? ` ✓ ${notice.action} ${numberLabel(notice.note.id)} `
+        : "";
+    const free = Math.max(0, available - visibleWidth(label));
+    const compact = notice && message ? ` ✓ ${numberLabel(notice.note.id)} ` : "";
+    const status = visibleWidth(message) <= free ? message : visibleWidth(compact) <= free ? compact : "";
+    const fill = "─".repeat(free - visibleWidth(status));
+    let header = toggle + theme.fg("success", status) + theme.fg("borderMuted", fill);
     if (arrows) {
-      hit(width - 8, width - 4, () => jump(-this.page));
-      hit(width - 4, width, () => jump(this.page));
+      const arrow = (label: string, x: number, delta: number, enabled: boolean) =>
+        enabled ? buttons.button({ id: label, x, y: 0, label, activate: () => jump(delta) }) : theme.fg("dim", label);
+      header +=
+        " " +
+        arrow("[↑]", width - 7, -page, draft.first > 0) +
+        " " +
+        arrow("[↓]", width - 3, page, draft.first + page < entries.length);
     }
-    shown.push(theme.fg("accent", label) + theme.fg("borderMuted", fill) + theme.fg("mdLink", arrows));
+    shown.push(header);
     if (collapsed) return shown;
-    for (const { note, comment } of entries.slice(draft.first, draft.first + this.page)) {
-      const hover = draft.hover === note;
-      const edit = comment ? "" : width >= 24 ? " [edit]" : " [✎]";
-      const remove = comment ? "" : " [×]";
-      const room = Math.max(0, width - edit.length - remove.length);
+    for (const { note, comment } of entries.slice(draft.first, draft.first + page)) {
+      const y = shown.length;
+      const edit = width >= 24 ? "[edit]" : "[✎]";
+      const remove = "[×]";
+      const controls = !comment && width >= 9;
+      const room = controls ? width - visibleWidth(edit) - visibleWidth(remove) - 2 : width;
       const name = note.source
         .split(" → ")
         .map((name) => basename(name))
         .join(" → ");
       const line = comment ? `  ↳ ${inline(note.comment)}` : `${numberLabel(note.id)} ${name}  ${inline(note.text)}`;
       const preview = truncateToWidth(line, room);
-      hit(0, room, (at) => this.actions.jump(note, at), note);
-      if (!comment) {
-        hit(room, room + edit.length, (at) => this.actions.edit(note, at), note);
-        hit(
-          room + edit.length,
-          width,
-          () => {
-            draft.remove(note);
-            this.pointer.leave(this.leave);
-            this.tui.requestRender();
-          },
-          note,
-        );
+      const recent = notice?.note === note;
+      const text = buttons.button({
+        id: comment ? "comment" : "quote",
+        owner: note,
+        x: 0,
+        y,
+        width: room,
+        label: preview,
+        style: recent ? { fg: "success", bold: true } : { fg: comment ? "muted" : "text" },
+        activate: (at) => this.actions.jump(note, at),
+      });
+      let row = text + " ".repeat(Math.max(0, room - visibleWidth(preview)));
+      if (controls) {
+        row +=
+          " " +
+          buttons.button({
+            id: "edit",
+            owner: note,
+            x: room + 1,
+            y,
+            label: edit,
+            activate: (at) => this.actions.edit(note, at),
+          });
+        row +=
+          " " +
+          buttons.button({
+            id: "remove",
+            owner: note,
+            x: width - visibleWidth(remove),
+            y,
+            label: remove,
+            style: { fg: "error" },
+            activate: () => {
+              draft.remove(note);
+              this.changed(note, "Removed");
+            },
+          });
       }
-      const text = theme.fg(hover ? "accent" : comment ? "muted" : "text", preview);
-      shown.push(
-        truncateToWidth(
-          text +
-            " ".repeat(Math.max(0, room - visibleWidth(preview))) +
-            theme.fg("mdLink", edit) +
-            theme.fg("error", remove),
-          width,
-          "",
-        ),
-      );
+      shown.push(row);
     }
     return shown;
   }
@@ -125,19 +181,11 @@ export class AnnotationPanel {
       this.tui.requestRender();
       return { handled: true };
     }
-    const target = this.hits.find((h) => h.row === event.y && h.start <= event.x && event.x < h.end);
-    if (!target) return;
-    if (event.type === "move") {
-      this.pointer.hover(this.leave, true);
-      if (this.draft.hover !== target.note) {
-        this.draft.hover = target.note;
-        this.tui.requestRender();
-      }
-    }
-    if (event.type === "click" && event.button === "left") target.click({ x: event.screenX, y: event.screenY });
+    this.buttons.handle(event);
     return { handled: true };
   }
   dispose() {
-    this.pointer.leave(this.leave);
+    clearTimeout(this.feedback?.timer);
+    this.buttons.reset();
   }
 }

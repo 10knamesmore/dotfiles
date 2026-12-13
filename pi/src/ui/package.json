@@ -8,6 +8,7 @@
     "./actions": "./actions.ts",
     "./action-targets": "./action-targets.ts",
     "./bottom-panel": "./bottom-panel.ts",
+    "./buttons": "./buttons.ts",
     "./inspector/*": "./inspector/*.ts",
     "./code-block": "./code-block.ts",
     "./components": "./components.ts",

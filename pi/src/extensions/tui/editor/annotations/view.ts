@@ -10,12 +10,11 @@ export class AnnotationView {
   readonly dialog: AnnotationDialog;
   locate?: (note: Annotation) => (() => void) | undefined;
   constructor(
-    private readonly tui: TUI,
+    tui: TUI,
     theme: Theme,
     pointer: CodeBlockPointer,
     readonly draft: Annotations,
   ) {
-    this.dialog = new AnnotationDialog(tui, theme, draft);
     this.panel = new AnnotationPanel(tui, theme, pointer, draft, {
       jump: (note, at) => {
         const jump = this.locate?.(note);
@@ -24,11 +23,11 @@ export class AnnotationView {
       },
       edit: (note, at) => this.dialog.edit(note, at, note),
     });
+    this.dialog = new AnnotationDialog(tui, theme, pointer, draft, (note) => this.panel.changed(note, "Saved"));
   }
   add(quote: Quote, at: Position, comment: boolean) {
     if (comment) this.dialog.edit(quote, at);
-    else this.draft.add(quote);
-    this.tui.requestRender();
+    else this.panel.changed(this.draft.add(quote), "Quoted");
   }
   dispose() {
     this.dialog.close();
