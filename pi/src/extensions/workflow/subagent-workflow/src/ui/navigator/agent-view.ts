@@ -17,11 +17,9 @@ interface AgentViewDeps {
   cwd: () => string;
   header: () => { label: string; model: string; thinking?: string; status: SubagentStatus; usage: UsageSummary };
   messages: () => { history: readonly TranscriptMessage[]; current?: AssistantMessage };
-  result: () => Pick<SubagentResult, "status" | "text" | "structured"> | undefined;
+  result: () => Pick<SubagentResult, "status" | "text"> | undefined;
   live: () => boolean;
   onSteer: (text: string) => void;
-  canMessage: () => boolean;
-  onMessage?: (text: string) => boolean;
   onSteerUnavailable: () => void;
   onStop: () => void;
   subscribe: (listener: () => void) => () => void;
@@ -80,7 +78,7 @@ export class AgentView {
     else if (keys.matches(data, "tui.altScreen.pageUp")) this.scroll.scrollBy(-this.scroll.viewportHeight);
     else if (keys.matches(data, "tui.altScreen.pageDown")) this.scroll.scrollBy(this.scroll.viewportHeight);
     else if (keys.matches(data, "tui.select.confirm")) {
-      if (this.deps.live() || this.deps.canMessage()) this.openComposer();
+      if (this.deps.live()) this.openComposer();
     } else if (keyId === "x") {
       if (this.deps.live()) {
         if (confirmStop) this.deps.onStop();
@@ -114,8 +112,6 @@ export class AgentView {
       if (this.deps.live()) {
         this.composer = undefined;
         if (text) this.deps.onSteer(text);
-      } else if (this.deps.canMessage()) {
-        if (this.deps.onMessage?.(text)) this.composer = undefined;
       } else this.deps.onSteerUnavailable();
     };
     input.onEscape = () => {
@@ -141,10 +137,9 @@ export class AgentView {
     const displayModel = sanitizeTerminalText(model ? modelEffort(model, thinking, 28) : "?");
     const title = `${glyph} ${theme.bold(sanitizeTerminalText(label))} ${theme.fg("dim", `· ${displayModel} · ${status} · ${formatTokenUsage(usage)}`)}`;
 
-    const hints = this.composer ? [canSteer ? "Steer" : "Message", "esc cancel"] : ["esc back"];
+    const hints = this.composer ? ["Steer", "esc cancel"] : ["esc back"];
     if (!this.composer) {
       if (canSteer) hints.push("enter steer", this.stopArmed ? "x again to stop" : "x stop");
-      else if (this.deps.canMessage()) hints.push("enter message");
       const tools = keyText("app.tools.expand");
       const thinking = keyText("app.thinking.toggle");
       if (tools) hints.push(`${tools} tools`);

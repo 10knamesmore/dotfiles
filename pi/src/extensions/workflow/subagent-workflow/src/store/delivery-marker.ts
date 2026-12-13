@@ -196,7 +196,11 @@ export function retryDeferredPublications(): void {
   }
 }
 
-/** Publish markers only after message_start consumes this delivery's custom message. */
+export function hasQueuedDelivery(sessionId: string): boolean {
+  return pendingDeliveries.has(sessionId);
+}
+
+/** Publish markers only after Pi has appended the custom message to its session. */
 export function queueAcknowledgedDelivery(
   pi: Pick<ExtensionAPI, "sendMessage">,
   request: {

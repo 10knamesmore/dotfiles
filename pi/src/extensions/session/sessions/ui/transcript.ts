@@ -6,6 +6,10 @@ export interface Session {
   cwd: string;
   file?: string;
   name?: string;
+  kind?: Peer["kind"];
+  label?: string;
+  group?: string;
+  parentSessionId?: string;
   question?: string;
   model?: string;
   thinkingLevel?: string;

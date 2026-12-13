@@ -14,7 +14,6 @@ import {
 import { dirname, join } from "node:path";
 import { runDirectory } from "./run-paths.ts";
 import type {
-  FollowUpReference,
   ResolvedSpec,
   SubagentEvent,
   SubagentSpec,
@@ -119,7 +118,6 @@ interface ChildRecord {
   spec: SubagentSpec;
   resolved?: ResolvedSpec;
   sessionFile?: string;
-  followUpOf?: FollowUpReference;
 }
 
 interface RunRecord {
@@ -132,10 +130,6 @@ interface RunRecord {
   phases?: Array<{ title: string; detail?: string }>;
   workflowPolicy?: { maxAgentsPerWorkflow: number };
   delivery: RunDeliveryIdentity;
-  /** Results go directly to a human (navigator follow-up); catch-up must never
-   * queue them to the model. If a third delivery mode ever appears, replace
-   * this boolean with a delivery-policy value rather than adding a sibling. */
-  directDelivery?: true;
 }
 
 interface RunStatus {
@@ -148,8 +142,6 @@ interface RunStoreOptions {
   kind?: "subagent" | "workflow";
   phases?: readonly Readonly<{ title: string; detail?: string }>[];
   maxAgentsPerWorkflow?: number;
-  /** Persisted in run.json before any child starts, so a crash can never leave the run catch-up eligible. */
-  directDelivery?: boolean;
   existingRunDir?: string;
   /** Policy-neutral pre-lock read supplied by a caller that already resolved the run. */
   existingSnapshot?: RunSnapshot;
@@ -179,7 +171,6 @@ export class GenerationPendingError extends Error {
 /** Owns all writes in a run directory. Initial layout is mandatory; later writes are best-effort. */
 export class RunStore {
   readonly runDir: string;
-  readonly sessionsDir: string;
   private record: RunRecord;
   private status: RunStatus = { status: "pending", children: {} };
   private readonly runId: string;
@@ -199,7 +190,6 @@ export class RunStore {
   ) {
     this.runId = runId;
     this.runDir = options.existingRunDir ?? runDirectory(parentSessionId, runId, options.rootDir);
-    this.sessionsDir = join(this.runDir, "sessions");
     if (options.existingRunDir) {
       // An atomically-created directory is the new-run reservation. Validate
       // that initialization reached its metadata commit before contending for
@@ -245,7 +235,6 @@ export class RunStore {
       ...(kind === "workflow" && options.maxAgentsPerWorkflow !== undefined
         ? { workflowPolicy: { maxAgentsPerWorkflow: options.maxAgentsPerWorkflow } }
         : {}),
-      ...(options.directDelivery ? { directDelivery: true as const } : {}),
     };
     this.validateWorkflowPolicy(this.record);
     // Reserve the run id before touching metadata. A repeated id must never
@@ -262,7 +251,6 @@ export class RunStore {
     }
     try {
       this.ensureOwnership();
-      mkdirSync(this.sessionsDir, { mode: 0o700 });
       this.writeJson("run.json", this.record);
       this.writeJson("status.json", this.status);
       this.appendLifecycle("created");
@@ -305,13 +293,13 @@ export class RunStore {
     return this.openedSnapshot;
   }
 
-  addChild(id: string, spec: SubagentSpec, followUpOf?: FollowUpReference): void {
+  addChild(id: string, spec: SubagentSpec): void {
     if (!isSafeChildId(id)) throw new TypeError("Child id must be a non-empty safe object key");
     if (this.record.children.some((child) => child.id === id))
       throw new TypeError(`Child id ${JSON.stringify(id)} already exists in this run`);
     this.writeOwned(
       () => {
-        this.record.children.push({ id, spec, ...(followUpOf ? { followUpOf } : {}) });
+        this.record.children.push({ id, spec });
         this.status.children[id] = { status: "pending", usage: EMPTY_USAGE() };
         if (this.record.kind === "subagent") this.status.status = "pending";
         this.writeJson("run.json", this.record);
@@ -330,7 +318,7 @@ export class RunStore {
   startWorkflowGeneration(
     script: string,
     phases: readonly Readonly<WorkflowPhase>[] | undefined,
-    inputs: { args?: { value: unknown }; rerunChildIds?: readonly string[] } = {},
+    inputs: { args?: { value: unknown } } = {},
     options: { requireExistingScript?: boolean } = {},
   ): void {
     this.writeOwned(
@@ -422,7 +410,6 @@ export class RunStore {
           timestamp: startedAt,
           type: "workflow_started",
           generation: nextGeneration,
-          ...(inputs.rerunChildIds?.length ? { rerunChildIds: [...inputs.rerunChildIds] } : {}),
         })}\n`;
 
         type FileChange = { path: string; content: string };

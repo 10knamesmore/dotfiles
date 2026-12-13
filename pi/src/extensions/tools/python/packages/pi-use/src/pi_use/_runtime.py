@@ -109,7 +109,7 @@ def todo() -> list[Record]:
 
 
 def subagents() -> list[Record]:
-    """Workflow runs in this session, excluding direct delivery."""
+    """This Peer's direct delegations and workflows, keyed by sessionId or workflowId."""
     return runtime()["subagents"]
 
 

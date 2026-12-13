@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { errorMessage } from "../util.ts";
+import type { WorkflowAgentResult } from "../workflow-api.d.ts";
 // Node loads this worker directly from source and does not remap .js imports to .ts.
 import { runInConstrainedContext, type SandboxHostBridge, type WorkflowSandboxInput } from "./vm-sandbox.ts";
 
@@ -18,7 +19,7 @@ export interface WorkflowCallIdentity {
 }
 
 export interface WorkflowVmApi {
-  agent: (prompt: string, options: Record<string, unknown> | undefined, call: WorkflowCallIdentity) => Promise<unknown>;
+  agent: (prompt: string, options: unknown, call: WorkflowCallIdentity) => Promise<WorkflowAgentResult | null>;
   log: (message: string) => void;
   /** Host-internal diagnostics channel; must never surface in user-facing workflow narration. */
   diagnostic?: (message: string) => void;
@@ -46,7 +47,7 @@ interface ExecutionScope {
 }
 
 interface PendingAgentRequest {
-  resolve: (resultJson: string | undefined) => void;
+  resolve: (resultJson: string) => void;
   reject: (error: Error) => void;
   scope: ExecutionScope;
 }
@@ -61,7 +62,7 @@ type WorkerRequest =
 
 type WorkerResponse =
   | { type: "ping" }
-  | { type: "agent-result"; id: number; resultJson?: string }
+  | { type: "agent-result"; id: number; resultJson: string }
   | { type: "agent-error"; id: number; message: string };
 
 /**
@@ -277,8 +278,7 @@ async function answerAgentRequest(
 ): Promise<void> {
   try {
     const prompt = JSON.parse(request.promptJson) as string;
-    const agentOptions =
-      request.optionsJson === undefined ? undefined : (JSON.parse(request.optionsJson) as Record<string, unknown>);
+    const agentOptions: unknown = request.optionsJson === undefined ? undefined : JSON.parse(request.optionsJson);
     const result = await api.agent(prompt, agentOptions, request.call);
     const resultJson = JSON.stringify(result);
     post({ type: "agent-result", id: request.id, resultJson });
@@ -362,7 +362,7 @@ async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
         const optionsJson = options === undefined ? undefined : serializeVmValue(options, "agent options");
         const call = { scope: scope.path, operation: scope.nextOperation++ } satisfies WorkflowCallIdentity;
         const id = nextAgentId++;
-        return new Promise<string | undefined>((resolve, reject) => {
+        return new Promise<string>((resolve, reject) => {
           pendingAgents.set(id, { resolve, reject, scope });
           try {
             port.postMessage({ type: "agent", id, promptJson, optionsJson, call } satisfies WorkerRequest);

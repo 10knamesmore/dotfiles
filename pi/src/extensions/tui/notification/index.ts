@@ -3,13 +3,8 @@ import { onSessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { sendSystemNotification } from "./backend.js";
 import { createSettledNotificationMessage } from "./message.js";
 
-/** Marker written only into subprocesses launched by the vendored workflow runtime. */
-const SUBAGENT_CHILD_MARKER = "PI_SUBAGENT_SHIM_SPEC";
-
 /** Register one settled notification per completed top-level TUI run sequence. */
 export function registerSettledNotification(pi: ExtensionAPI): void {
-  if (process.env[SUBAGENT_CHILD_MARKER] !== undefined) return;
-
   let armed = false;
   let pendingQuestions = 0;
   onSessionActivity(pi, ({ questions }) => {

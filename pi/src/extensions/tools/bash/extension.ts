@@ -95,13 +95,7 @@ interface ShellToolSettings {
 /** Node's timer limit, and the bound Pi's bash tool applies (`core/tools/bash.js:18`). */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-/** Register the background-capable `bash` tool in place of Pi's built-in one. */
-export function registerBashBackground(pi: ExtensionAPI): void {
-  // Each launch captures its session lifetime, including while its exit log is being written.
-  let lifetime = createBackgroundSession();
-  pi.on("session_start", () => {
-    lifetime = createBackgroundSession();
-  });
+function registerExitRenderer(pi: ExtensionAPI) {
   pi.registerMessageRenderer<BackgroundExitMessage>(BACKGROUND_EXIT_MESSAGE, (message, { outputPad }, theme) => {
     const result = message.details!;
     const color = result.timedOut || result.signal !== null ? "warning" : result.code === 0 ? "success" : "error";
@@ -121,12 +115,22 @@ export function registerBashBackground(pi: ExtensionAPI): void {
     );
     return box;
   });
-  const builtInBash = createBashToolDefinition(process.cwd());
+}
 
-  pi.registerTool<typeof bashSchema, BashResultDetails | undefined>({
+/** Register the background-capable `bash` tool in place of Pi's built-in one. */
+export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagent" = "peer"): void {
+  // Each launch captures its session lifetime, including while its exit log is being written.
+  let lifetime = createBackgroundSession();
+  pi.on("session_start", () => {
+    lifetime = createBackgroundSession();
+  });
+  const builtInBash = createBashToolDefinition(process.cwd());
+  const parameters = role === "peer" ? bashSchema : Type.Omit(bashSchema, ["sudo"], { additionalProperties: false });
+
+  pi.registerTool<typeof parameters, BashResultDetails | undefined>({
     ...builtInBash,
     description: `${builtInBash.description} Foreground commands default to a ${DEFAULT_FOREGROUND_TIMEOUT_SECONDS}-second timeout; set timeout explicitly to override it. With background: true the command runs detached with no default timeout and the call returns its pid instead of waiting; use it for long-running commands such as dev servers or watchers. An exit notification arrives as a steered message and triggers a turn when idle; do not poll for completion.`,
-    parameters: bashSchema,
+    parameters,
 
     renderCall(params, theme, context) {
       if (context.executionStarted) context.state.startedAt ??= Date.now();
@@ -149,7 +153,7 @@ export function registerBashBackground(pi: ExtensionAPI): void {
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const cwd = params.cwd === undefined ? ctx.cwd : resolve(ctx.cwd, expandHome(params.cwd));
       const spawnHook: BashSpawnHook = (spawn) => ({ ...spawn, cwd });
-      if (params.sudo === true) {
+      if ("sudo" in params && params.sudo === true) {
         if (params.background) throw new Error("sudo requires a foreground Bash command. Omit background: true.");
         if (ctx.mode !== "tui" || !process.stdin.isTTY || !process.stdout.isTTY) {
           throw new Error("sudo requires a local interactive Pi terminal. The command did not run.");
@@ -221,7 +225,10 @@ export function registerBashBackground(pi: ExtensionAPI): void {
     },
   });
 
-  registerBackgroundUi(pi, () => lifetime, killProcessGroup);
+  if (role === "peer") {
+    registerExitRenderer(pi);
+    registerBackgroundUi(pi, () => lifetime, killProcessGroup);
+  }
 
   pi.on("session_shutdown", () => {
     lifetime.active = false;

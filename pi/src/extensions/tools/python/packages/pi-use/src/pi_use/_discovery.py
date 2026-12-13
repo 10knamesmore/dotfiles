@@ -89,11 +89,14 @@ def _filter(
     candidates: Iterator[Session],
     cwd: Directory,
     project: Directory,
+    group: str | None,
     since: Time,
     until: Time,
     limit: int | None,
 ) -> list[Session]:
     check_limit(limit)
+    if group is not None and not group:
+        raise ValueError("group 不能为空")
     start, end = time_range(since, until)
     exact = Path(cwd).expanduser().resolve() if cwd else None
     root = name = None
@@ -106,6 +109,8 @@ def _filter(
     found = []
     for session in candidates:
         if not start <= session.updated_at < end:
+            continue
+        if group is not None and session.group != group:
             continue
         if not (exact or root or name):
             found.append(session)
@@ -129,23 +134,29 @@ def online(
     *,
     cwd: Directory = None,
     project: Directory = None,
+    group: str | None = None,
     since: Time = None,
     until: Time = None,
     limit: int | None = None,
 ) -> list[Session]:
-    return _filter(_live(), cwd, project, since, until, limit)
+    """Live instances, optionally only those in one collaboration group."""
+    return _filter(_live(), cwd, project, group, since, until, limit)
 
 
 def sessions(
     *,
     cwd: Directory = None,
     project: Directory = None,
+    group: str | None = None,
     since: Time = None,
     until: Time = None,
     limit: int | None = None,
 ) -> list[Session]:
-    """Live and saved sessions ordered by update time, in [since, until)."""
-    return _filter(_discover(), cwd, project, since, until, limit)
+    """Live and saved sessions ordered by update time, in [since, until).
+
+    `group` keeps one collaboration group and drops ungrouped sessions.
+    """
+    return _filter(_discover(), cwd, project, group, since, until, limit)
 
 
 def session(prefix: str) -> Session:

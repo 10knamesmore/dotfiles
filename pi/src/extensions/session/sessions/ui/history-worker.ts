@@ -21,20 +21,28 @@ function prefix(path: string, size: number): Buffer {
   }
 }
 
-function title(block: Buffer) {
-  const summary: Pick<Session, "name" | "question"> = {};
+function title(block: Buffer, sessionId: string) {
+  const summary: Partial<Session> = {};
   let start = block.indexOf(10) + 1;
   while (start) {
     const end = block.indexOf(10, start);
     if (end < 0) break;
     const line = block.subarray(start, end);
     start = end + 1;
-    if (!line.includes('"user"') && !line.includes('"session_info"')) continue;
+    if (!line.includes('"user"') && !line.includes('"session_info"') && !line.includes('"pi-collaboration"')) continue;
     const entry = parseLine(line);
+    if (entry?.type === "custom" && entry.customType === "pi-collaboration") {
+      const data = entry.data as Partial<Session> | undefined;
+      if (data?.sessionId === sessionId && (data.kind === "peer" || data.kind === "subagent")) {
+        summary.kind = data.kind;
+        summary.label = typeof data.label === "string" ? data.label : undefined;
+        summary.group = typeof data.group === "string" ? data.group : undefined;
+        summary.parentSessionId = typeof data.parentSessionId === "string" ? data.parentSessionId : undefined;
+      }
+    }
     if (entry?.type === "session_info" && typeof entry.name === "string") summary.name = entry.name;
     if (entry?.type !== "message" || entry.message?.role !== "user") continue;
-    summary.question = visible(entry)?.body.trim().slice(0, 100);
-    if (summary.question) break;
+    summary.question ||= visible(entry)?.body.trim().slice(0, 100);
   }
   return summary;
 }
@@ -76,11 +84,14 @@ function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequ
         const end = block.indexOf(10);
         const header = parseLine(end < 0 ? block : block.subarray(0, end));
         if (header?.type !== "session" || typeof header.cwd !== "string" || header.id === exclude) continue;
+        const summary = title(block, header.id);
         let profile = "";
-        try {
-          profile = prefix(join(root, "profiles", `${encodeURIComponent(header.id)}.md`), 8192).toString();
-        } catch {
-          // Profiles are optional.
+        if (summary.kind !== "subagent") {
+          try {
+            profile = prefix(join(root, "profiles", `${encodeURIComponent(header.id)}.md`), 8192).toString();
+          } catch {
+            // Profiles are optional.
+          }
         }
         history.push({
           session: {
@@ -89,7 +100,7 @@ function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequ
             file,
             lastActivity,
             profile,
-            ...title(block),
+            ...summary,
           },
         });
       } catch {
@@ -213,9 +224,16 @@ function run(job: HistoryRequest): Hit[] {
     }
     if (
       (!job.type || job.type === "session") &&
-      [session.sessionId, session.name, session.question, session.cwd, session.model, session.profile].some((s) =>
-        s?.toLowerCase().includes(query),
-      )
+      [
+        session.sessionId,
+        session.label,
+        session.group,
+        session.name,
+        session.question,
+        session.cwd,
+        session.model,
+        session.profile,
+      ].some((s) => s?.toLowerCase().includes(query))
     )
       sessions.push({ session });
     for (const message of messages.slice(0, perSessionLimit)) hits.push({ session, message });

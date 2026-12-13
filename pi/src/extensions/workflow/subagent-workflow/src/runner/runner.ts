@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { uuidv7 } from "@earendil-works/pi-ai";
+import { captureFork } from "../../../../session/sessions/launch.ts";
+import type { Peer } from "../../../../session/sessions/peers.ts";
 import { EventEmitter } from "node:events";
 import { cpus } from "node:os";
 import { performance } from "node:perf_hooks";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type {
-  FollowUpReference,
   ResolvedSpec,
   SubagentEvent,
   SubagentHandle,
@@ -31,21 +32,16 @@ import { readRunSnapshot, type RunSnapshot } from "../store/run-snapshot.ts";
 import { runDirectory, sessionRunIds } from "../store/run-paths.ts";
 import { runOwnerIsLive } from "../store/lease.ts";
 import { EMPTY_USAGE, RunStore } from "../store/run-store.ts";
-import { writeSessionClosedMarker } from "../store/session-closed-marker.ts";
 import { reportDiagnostic } from "../diagnostics.ts";
 import { errorMessage } from "../util.ts";
-import { followUpSpawn, resolveModel, submittedSpec, type ChildSpawnSpec, type ParentContext } from "./child.ts";
+import { resolveModel, type ParentContext } from "./child.ts";
 import { spawnSubprocessChild } from "./subprocess/spawn-child.ts";
 import type { ChildSession } from "./child-session.ts";
-import { STRUCTURED_REPAIR_PROMPT } from "./schema-tool.ts";
-import type { SchemaCapture } from "./schema-tool.ts";
 import { Semaphore } from "./semaphore.ts";
 
 interface SpawnRunOptions {
   runId?: string;
   store?: RunStore;
-  /** Results go directly to a human; persisted in run.json before any child starts. */
-  directDelivery?: boolean;
 }
 
 const SETTLE_GRACE_MS = 15_000;
@@ -79,15 +75,15 @@ export interface ChildRunEvent {
 
 class Handle implements SubagentHandle {
   readonly display: Pick<SpawnedRun, "model" | "thinking">;
-  readonly spec: SubagentSpec;
-  readonly forkSessionFile: string | undefined;
-  readonly followUpOf: FollowUpReference | undefined;
+  readonly construction = new AbortController();
+  readonly fork: ReturnType<typeof captureFork>;
+  readonly started: Promise<Peer | undefined>;
+  private resolveStarted!: (peer?: Peer) => void;
   resolved: ResolvedSpec | undefined;
   status: SubagentStatus = "pending";
   readonly startedAt = Date.now();
   readonly result: Promise<SubagentResult>;
   session?: ChildSession;
-  schemaCapture?: SchemaCapture;
   private resolveResult!: (result: SubagentResult) => void;
   private listeners = new Set<(event: SubagentEvent) => void>();
   private steering: string[] = [];
@@ -108,7 +104,7 @@ class Handle implements SubagentHandle {
   private startup?: Promise<void>;
   constructor(
     readonly id: string,
-    spawnSpec: ChildSpawnSpec,
+    readonly spec: SubagentSpec,
     readonly runId: string,
     readonly runDir: string,
     readonly generation: number,
@@ -116,14 +112,20 @@ class Handle implements SubagentHandle {
     private runner: SubagentRunner,
     readonly parent: ParentContext,
   ) {
-    this.spec = submittedSpec(spawnSpec);
-    this.display = spawnDisplaySpec(spawnSpec, parent);
-    const followUp = followUpSpawn(spawnSpec);
-    this.forkSessionFile = followUp?.forkSessionFile;
-    this.followUpOf = followUp?.followUpOf;
+    this.display = spawnDisplaySpec(spec, parent);
+    // Capture before semaphore admission; the source can change while this job is queued.
+    this.fork = captureFork(spec, parent);
+    void this.fork.catch(() => undefined);
+    this.started = new Promise((resolve) => {
+      this.resolveStarted = resolve;
+    });
     this.result = new Promise((resolve) => {
       this.resolveResult = resolve;
     });
+  }
+  accepted(peer: Peer): void {
+    this.resolveStarted(peer);
+    void this.flushSteering().catch((error) => reportDiagnostic(`Steering failed: ${errorMessage(error)}`));
   }
   emit(event: SubagentEvent): void {
     const timestamp = Date.now();
@@ -153,6 +155,8 @@ class Handle implements SubagentHandle {
   }
   finish(result: SubagentResult): void {
     if (this.terminal) return;
+    result.durationMs = Date.now() - this.startedAt;
+    this.resolveStarted();
     this.terminal = result;
     // The result event already carries the terminal status. Persist and emit it
     // once so RunStore can release ownership only after the complete result is
@@ -164,9 +168,12 @@ class Handle implements SubagentHandle {
   }
   async steer(text: string): Promise<void> {
     if (!this.isLive || this.externalCancellationRequested || this.sessionDisposal) {
-      throw new Error(`Child ${this.id} is ending or already ended; use subagent.followUp for a new turn`);
+      throw new Error(`Session ${this.id} 已结束，可通过 session_spawn 的 fork 继续`);
     }
-    if (this.session) return this.session.steer(text);
+    if (this.inFlightPrompt && this.session) {
+      if (!(await this.started) || !this.isLive) throw new Error("Subagent 已结束");
+      return this.session.steer(text);
+    }
     this.steering.push(text);
   }
   async flushSteering(): Promise<void> {
@@ -241,6 +248,7 @@ class Handle implements SubagentHandle {
     }
     // Construction window: start() owns teardown so it can release admission
     // before awaiting extension shutdown.
+    this.construction.abort();
     this.finish(this.runner.abortedResult(this));
     if (this.session) {
       this.constructionAbort ??= this.session.abort();
@@ -289,13 +297,6 @@ class Handle implements SubagentHandle {
         // Awaits real process exit, so callers that run after disposal never
         // race a live child.
         await session.dispose();
-        try {
-          // Terminal result publication can already have released run ownership,
-          // so continuation safety uses its own durable per-child publication.
-          writeSessionClosedMarker(this.runDir, this.id);
-        } catch (error) {
-          reportDiagnostic(`[subagent-workflow] child session closure marker failed: ${errorMessage(error)}`);
-        }
       } catch (error) {
         reportDiagnostic(`[subagent-workflow] child session disposal failed: ${errorMessage(error)}`);
       } finally {
@@ -336,20 +337,12 @@ export class SubagentRunner {
       isExpectedStop: (error: unknown) => boolean;
     }
   >();
-  private childCounter = 0;
   private finalizedRuns = new Set<string>();
   private deliveredRuns = new Set<string>();
   private agentTimeoutMinutes = 0;
   private spawnListeners = new Set<(run: SpawnedRun) => void>();
   private childEventListeners = new Set<(event: ChildRunEvent) => void>();
   private readonly liveStatusEvents = new EventEmitter();
-  // Per-process nonce so child IDs never collide across a process restart. On
-  // resume a fresh process restarts childCounter at 0; without the nonce the
-  // first newly-spawned child would reuse an existing persisted child's ID and
-  // corrupt the run record. Child IDs are not part of the resume-matching
-  // contract (that is async-lineage identity + payload hash), so process
-  // uniqueness is all they need.
-  private readonly nonce = randomUUID().replaceAll("-", "").slice(0, 8);
   private readonly semaphore = new Semaphore(Math.max(1, Math.min(16, cpus().length - 2)));
 
   /** Restore this session once at startup; UI reads use the retained projections. */
@@ -509,30 +502,26 @@ export class SubagentRunner {
     );
   }
 
-  spawnRun(spec: ChildSpawnSpec, parent: ParentContext, options: SpawnRunOptions = {}): SubagentHandle {
-    const runId = options.runId ?? `run-${Date.now().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+  spawnRun(spec: SubagentSpec, parent: ParentContext, options: SpawnRunOptions = {}): SubagentHandle {
+    const id = uuidv7();
+    const runId = options.runId ?? id;
     const existingStore = this.stores.get(runId);
     const store =
       options.store ??
       existingStore ??
-      new RunStore(runId, parent.ctx.sessionManager.getSessionId(), parent.ctx.sessionManager.getSessionFile(), {
-        directDelivery: options.directDelivery,
-      });
+      new RunStore(runId, parent.ctx.sessionManager.getSessionId(), parent.ctx.sessionManager.getSessionFile());
     const ownsUnregisteredStore = options.store === undefined && existingStore === undefined;
     const identity = store.deliveryIdentity;
     if (identity.generation < 1) {
       if (ownsUnregisteredStore) store.releaseOwnership();
       throw new Error(`Run ${runId} has no active delivery generation`);
     }
-    // Strip the kind prefix, whatever it is: slice(4) assumed "run-" and
-    // turned workflow run ids into "subagent-flow-..." child ids.
-    const id = `subagent-${runId.replace(/^[a-z]+-/, "")}-${this.nonce}-${(++this.childCounter).toString(36)}`;
     const handle = new Handle(id, spec, runId, store.runDir, identity.generation, store, this, parent);
     // Persist the child before it starts. If ownership was lost, the
     // unreturned child cannot run as an orphan and no fenced store is
     // retained in the runner registry.
     try {
-      store.addChild(handle.id, handle.spec, handle.followUpOf);
+      store.addChild(handle.id, handle.spec);
     } catch (error) {
       if (ownsUnregisteredStore) store.releaseOwnership();
       throw error;
@@ -543,7 +532,6 @@ export class SubagentRunner {
         type: "child",
         id: handle.id,
         spec: handle.spec,
-        followUpOf: handle.followUpOf,
       });
     } else {
       this.projections.set(runId, projectRunSnapshot(readRunSnapshot(store.runDir), runId));
@@ -754,17 +742,19 @@ export class SubagentRunner {
         releaseAdmission();
         return;
       }
-      const child = await spawnSubprocessChild(handle.spec, handle.parent, {
-        sessionsDir: store.sessionsDir,
-        forkSessionFile: handle.forkSessionFile,
-      });
+      const child = await spawnSubprocessChild(
+        handle.spec,
+        handle.parent,
+        handle.id,
+        await handle.fork,
+        handle.construction.signal,
+      );
       handle.session = child.session;
       if (handle.isTerminal) {
         await disposeSessionAndRetire();
         return;
       }
       handle.resolved = child.resolved;
-      handle.schemaCapture = child.schemaCapture;
       store.resolveChild(handle.id, child.resolved, child.session.sessionFile);
       this.foldRunProjection(handle.runId, {
         type: "resolved",
@@ -773,7 +763,6 @@ export class SubagentRunner {
         sessionFile: child.session.sessionFile,
       });
       this.subscribe(handle);
-      await handle.flushSteering();
       if (handle.isTerminal) {
         await disposeSessionAndRetire();
         return;
@@ -803,39 +792,20 @@ export class SubagentRunner {
 
   async runPrompt(handle: Handle, prompt: string, agentTimeoutMinutes: number): Promise<SubagentResult> {
     const session = handle.session;
-    const capture = handle.schemaCapture;
     if (!session || !handle.resolved) return this.failure(handle, "Child session is unavailable");
     const clearTimeout = this.trackPromptTimeout(handle, session, agentTimeoutMinutes);
     try {
-      // session.prompt() runs a full agent loop and resolves when settled.
-      await session.prompt(prompt);
-      let message = this.extractLatestAssistant(session);
-      // A schema child self-terminates through report_result -> session.abort(),
-      // so a captured result may override an aborted assistant only when that
-      // capture was the sole cancellation source. User abort, parent shutdown,
-      // and timeout provenance stays authoritative even if capture publishes late.
+      await session.prompt(prompt, (peer) => handle.accepted(peer));
+      const message = session.latestAssistant;
       if (handle.wasExternallyCancelled) return this.resultFor(handle, "aborted", message);
-      if (capture?.called) return { ...this.resultFor(handle, "completed", message), structured: capture.value };
-      // Never turn an aborted or failed model run into a fresh repair run. In
-      // particular, a timeout has already fired and cannot bound a second
-      // prompt, so repair here would defeat the configured wall limit.
+      if (!message) return this.failure(handle, "Subagent settled without an assistant response");
       if (message?.stopReason === "aborted") return this.resultFor(handle, "aborted", message);
       if (message?.stopReason === "error")
         return this.failure(handle, message.errorMessage ?? "Child model request failed", message);
-      if (capture) {
-        await session.prompt(STRUCTURED_REPAIR_PROMPT);
-        message = this.extractLatestAssistant(session);
-        if (handle.wasExternallyCancelled) return this.resultFor(handle, "aborted", message);
-        if (capture.called) return { ...this.resultFor(handle, "completed", message), structured: capture.value };
-        if (message?.stopReason === "aborted") return this.resultFor(handle, "aborted", message);
-        if (message?.stopReason === "error")
-          return this.failure(handle, message.errorMessage ?? "Child model request failed", message);
-        return this.failure(handle, "Child did not call report_result after one repair attempt", message);
-      }
       return this.resultFor(handle, "completed", message);
     } catch (error) {
       if (handle.wasExternallyCancelled) {
-        const message = this.extractLatestAssistant(session);
+        const message = session.latestAssistant;
         return this.resultFor(handle, "aborted", message);
       }
       return this.failure(handle, error);
@@ -864,16 +834,12 @@ export class SubagentRunner {
     });
     if (unsubscribe) handle.setEventUnsubscribe(unsubscribe);
   }
-  private extractLatestAssistant(session: ChildSession): AssistantMessage | undefined {
-    const message = session.latestAssistant;
-    session.clearLatestAssistant?.();
-    return message;
-  }
   private resultFor(handle: Handle, status: "completed" | "aborted", message?: AssistantMessage): SubagentResult {
     return {
       id: handle.id,
       generation: handle.generation,
       status,
+      entryId: handle.session?.entryId,
       ...sessionFileFrom(handle.session),
       text: assistantText(message),
       usage: usageFrom(handle.session),
@@ -882,11 +848,12 @@ export class SubagentRunner {
   }
   private failure(handle: Handle, error: unknown, message?: AssistantMessage): SubagentResult {
     const fallback = this.fallbackResolved(handle);
-    const extracted = message ?? (handle.session ? this.extractLatestAssistant(handle.session) : undefined);
+    const extracted = message ?? handle.session?.latestAssistant;
     return {
       id: handle.id,
       generation: handle.generation,
       status: "failed",
+      entryId: handle.session?.entryId,
       ...sessionFileFrom(handle.session),
       text: assistantText(extracted),
       error: errorMessage(error),
@@ -958,9 +925,9 @@ export class SubagentRunner {
   }
 }
 
-function spawnDisplaySpec(spec: ChildSpawnSpec, parent: ParentContext): Pick<SpawnedRun, "model" | "thinking"> {
+function spawnDisplaySpec(spec: SubagentSpec, parent: ParentContext): Pick<SpawnedRun, "model" | "thinking"> {
   try {
-    const resolved = resolveModel(submittedSpec(spec), parent.ctx, parent.thinkingLevel);
+    const resolved = resolveModel(spec, parent.ctx, parent.thinkingLevel);
     return { model: `${resolved.model.provider}/${resolved.model.id}`, thinking: resolved.thinking };
   } catch {
     // The child startup path remains authoritative for errors. This metadata is

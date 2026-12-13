@@ -30,9 +30,7 @@ import {
 
 interface WorkflowLaunchInput {
   plan: LaunchPlan;
-  resumeRunId?: string;
-  /** Persisted childIds authorized to re-execute despite environment drift; resume-only. */
-  rerunChildIds?: readonly string[];
+  resumeWorkflowId?: string;
   signal?: AbortSignal;
   onLog?: (message: string) => void;
 }
@@ -67,24 +65,24 @@ export async function launchWorkflow(
 ): Promise<LaunchedWorkflow> {
   const approvedPlan = await approveLaunch(input.plan, approval.ctx, approval.policy, () => {
     if (input.plan.args !== undefined) return input.plan.args;
-    return input.resumeRunId
-      ? readWorkflowResumeArgs(parent.ctx.sessionManager.getSessionId(), input.resumeRunId)
+    return input.resumeWorkflowId
+      ? readWorkflowResumeArgs(parent.ctx.sessionManager.getSessionId(), input.resumeWorkflowId)
       : null;
   });
   const { workflow, args } = approvedPlan;
   const modelTiers = readPersonalConfig()["model-tier"];
   const modelError = validateLiteralModels(workflow.literalModels, modelTiers, parent.ctx.modelRegistry);
-  if (modelError) throw new Error(modelError);
-  const launch = startParsedWorkflow(
-    runner,
-    { workflow, args, resumeRunId: input.resumeRunId, rerunChildIds: input.rerunChildIds },
-    parent,
-    {
-      modelTiers,
-      onLog: input.onLog,
-      signal: input.signal,
-    },
-  );
+  if (modelError) {
+    const recovery = input.resumeWorkflowId
+      ? " If the original model is unavailable, start a new workflow without resumeWorkflowId after fixing the binding."
+      : "";
+    throw new Error(modelError + recovery);
+  }
+  const launch = startParsedWorkflow(runner, { workflow, args, resumeWorkflowId: input.resumeWorkflowId }, parent, {
+    modelTiers,
+    onLog: input.onLog,
+    signal: input.signal,
+  });
   const phases: WorkflowPhase[] = (workflow.meta.phases ?? []).map((phase) => ({ ...phase }));
   const started: StartedWorkflow = {
     runId: launch.runId,
@@ -146,9 +144,14 @@ export function deliverWorkflowInBackground(
     });
 }
 
-function workflowRecovery(runId: string, runDir: string): string[] {
+function workflowRecovery(outcome: WorkflowRunResult | WorkflowRunError): string[] {
+  const suggestResume =
+    outcome instanceof WorkflowRunError ? outcome.reason === "failed" : outcome.failedChildren.length > 0;
+  if (!suggestResume) return [];
+  const workflowId = safeDeliveryValue(outcome.runId);
+  const runDir = safeDeliveryValue(outcome.runDir);
   return [
-    `workflow({ scriptPath: ${stringifyDeliveryJson(`${runDir}/script.js`)}, resumeRunId: ${stringifyDeliveryJson(runId)} })`,
+    `workflow({ scriptPath: ${stringifyDeliveryJson(`${runDir}/script.js`)}, resumeWorkflowId: ${stringifyDeliveryJson(workflowId)} })`,
   ];
 }
 
@@ -182,7 +185,7 @@ function workflowDeliveryResult(runner: SubagentRunner, result: WorkflowRunResul
       ? {}
       : { body: createDeliveryBody(result.result, typeof result.result === "string" ? "markdown" : "json") }),
     failures: formatGroupedFailures(result.failedChildren),
-    recovery: result.failedChildren.length > 0 ? workflowRecovery(result.runId, result.runDir) : [],
+    recovery: workflowRecovery(result),
     warnings: result.persistenceWarning ? [result.persistenceWarning] : [],
     activity: workflowDeliveryActivity(runner, result.runId),
     artifacts: workflowDeliveryArtifacts(result.runDir, result.result !== undefined),
@@ -205,7 +208,7 @@ function workflowFailureResult(runner: SubagentRunner, error: unknown): Delivery
     label: "workflow",
     status: error.status,
     failures: [formatFailureText(error.message), ...formatGroupedFailures(error.failedChildren)],
-    recovery: aborted ? [] : workflowRecovery(error.runId, error.runDir),
+    recovery: workflowRecovery(error),
     warnings: [
       ...(aborted ? ["The workflow was intentionally stopped. Do not resume it unless the user explicitly asks."] : []),
       ...(error.persistenceWarning ? [error.persistenceWarning] : []),
@@ -227,7 +230,7 @@ export function formatWorkflowFailure(runner: SubagentRunner, error: unknown): s
   const message = formatFailureText(errorMessage(error));
   if (!(error instanceof WorkflowRunError)) {
     return buildDeliveryEnvelope({
-      header: ["Workflow run", "Status: failed"],
+      header: ["Workflow", "Status: failed"],
       failures: [`Error: ${message}`],
     });
   }
@@ -241,13 +244,13 @@ export function formatWorkflowFailure(runner: SubagentRunner, error: unknown): s
   const activity = formatWorkflowActivity(runner, error.runId, error.runDir);
   return buildDeliveryEnvelope({
     header: [
-      `Workflow run ${runId}`,
+      `workflowId: ${runId}`,
       `Run directory: ${runDir}`,
       `Status: ${error.status}`,
       ...(aborted ? ["The workflow was intentionally stopped. Do not resume it unless the user explicitly asks."] : []),
     ],
     failures,
-    recovery: aborted ? [] : workflowRecovery(runId, runDir).map((command) => `Recovery: ${command}`),
+    recovery: workflowRecovery(error).map((command) => `Recovery: ${command}`),
     warnings: error.persistenceWarning ? [`Warning: ${safeDeliveryValue(error.persistenceWarning)}`] : [],
     artifacts: [`Run artifacts: ${runDir}`, ...(activity.artifact ? [activity.artifact] : [])],
     toolActivity: activity.text,
@@ -359,7 +362,7 @@ const TOOL_ACTIVITY_LABEL_MAX = 60;
 const TOOL_ACTIVITY_TEXT_BUDGET = 4_000;
 
 export interface ChildToolActivityExample {
-  /** The persisted childId: the unique, stable handle for follow-up. */
+  /** The Subagent's Session ID. */
   id: string;
   /** The authored label: readable but neither unique nor stable. */
   label: string;
@@ -592,21 +595,20 @@ function formatWorkflowEnvelope(runner: SubagentRunner, result: WorkflowRunResul
   const runDir = safeDeliveryValue(result.runDir);
   const resultJson = chunkDeliveryText(stringifyDeliveryJson({ type: "workflow_result", result: result.result }));
   const artifact = result.result === undefined ? runDir : `${runDir}/result.json`;
-  const failedCount = result.failedChildren.length;
   const status = workflowStatus(result);
   const resumeSummary = formatResumeSummary(result);
   const activity = formatWorkflowActivity(runner, result.runId, result.runDir);
   return buildDeliveryEnvelope({
     header: [
-      ...resumeSummary,
-      ...(resumeSummary.length === 0 ? [] : [`Result artifact: ${artifact}`]),
-      `Workflow run ${runId}`,
+      `workflowId: ${runId}`,
       `Run directory: ${runDir}`,
       `Status: ${status}`,
       `Phases: ${stringifyDeliveryJson(result.meta.phases ?? [])}`,
+      ...resumeSummary,
+      ...(resumeSummary.length === 0 ? [] : [`Result artifact: ${artifact}`]),
     ],
     failures: formatGroupedFailures(result.failedChildren),
-    recovery: failedCount === 0 ? [] : workflowRecovery(runId, runDir).map((command) => `Recovery: ${command}`),
+    recovery: workflowRecovery(result).map((command) => `Recovery: ${command}`),
     warnings: result.persistenceWarning ? [`Warning: ${safeDeliveryValue(result.persistenceWarning)}`] : [],
     artifacts: [
       ...(resumeSummary.length === 0 ? [`Result artifact: ${artifact}`] : []),

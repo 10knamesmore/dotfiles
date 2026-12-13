@@ -1,13 +1,13 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
 import type { UsageSummary } from "../types.ts";
+import type { Peer } from "../../../../session/sessions/peers.ts";
 
 /** Events consumed at the subprocess child-session seam. Pi coding-agent custom,
  * bash-execution, branch-summary, and compaction-summary messages are intentionally
  * outside this runner contract and are ignored by the RPC adapter. */
 export type ChildSessionEvent =
   | { type: "tool_execution_start"; toolCallId: string; toolName: string; args: unknown }
-  | { type: "tool_execution_end"; toolCallId: string; toolName: string; result: unknown; isError: boolean }
   | { type: "turn_end"; message: Message }
   | { type: "message_start"; message: Message }
   | { type: "message_update" }
@@ -23,7 +23,7 @@ export type ChildSessionEvent =
  */
 export interface ChildSession {
   subscribe(listener: (event: ChildSessionEvent) => void): () => void;
-  prompt(text: string): Promise<void>;
+  prompt(text: string, accepted: (peer: Peer) => void): Promise<void>;
   steer(text: string): Promise<void>;
   abort(): Promise<void>;
   /** Assistant message currently streaming, retained through message_end until
@@ -31,8 +31,7 @@ export interface ChildSession {
   readonly currentAssistant: AssistantMessage | undefined;
   /** Newest finalized assistant message, used for terminal result extraction. */
   readonly latestAssistant: AssistantMessage | undefined;
-  /** Drop the retained message after the runner copies it into a terminal result. */
-  clearLatestAssistant?(): void;
+  readonly entryId?: string;
   /** Cumulative assistant usage folded at message arrival so totals remain
    * monotonic across pi-side transcript compaction. */
   readonly usage: UsageSummary;

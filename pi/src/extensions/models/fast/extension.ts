@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { updatePersonalConfig, type FastMode } from "@dotfiles/pi-config";
 import { currentFastMode, openAIServiceTier, supportsFastMode } from "@dotfiles/pi-config/openai-service-tier";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
+import { registerPeerCommand } from "../../session/sessions/role.js";
 
 const FAST_MODE_LABELS: Record<FastMode, string> = {
   fast: "Fast",
@@ -33,7 +34,7 @@ export default function registerServiceTiers(pi: ExtensionAPI): void {
   });
 
   for (const mode of ["fast", "ultrafast"] as const) {
-    pi.registerCommand(mode, {
+    registerPeerCommand(pi, mode, {
       description: `Toggle ${FAST_MODE_LABELS[mode]} for the current OpenAI subscription model`,
       handler: async (args, ctx) => {
         if (args.trim()) {

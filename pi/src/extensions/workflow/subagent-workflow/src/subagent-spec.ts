@@ -1,4 +1,3 @@
-import { StringEnum } from "@earendil-works/pi-ai";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import type { SubagentSpec } from "./types.ts";
@@ -12,18 +11,20 @@ export type TierSubagentSpec = Omit<SubagentSpec, "model" | "modelTier"> & {
 /** Explicit overrides an orchestrator may pick. */
 const THINKING_LEVEL_OVERRIDES = ["medium", "xhigh", "max"] as const;
 
-/**
- * Omitting the field inherits the parent's level, and follow-ups replay the
- * persisted level, so the rest of pi's vocabulary still reaches children.
- */
-const ThinkingLevelSchema = StringEnum(THINKING_LEVEL_OVERRIDES, {
+export function choices<const Values extends readonly string[]>(
+  values: Values,
+  options: { description?: string } = {},
+) {
+  return Type.Unsafe<Values[number]>({ type: "string", enum: [...values], ...options });
+}
+
+const ThinkingLevelSchema = choices(THINKING_LEVEL_OVERRIDES, {
   description: "Child reasoning level. Omit to inherit the parent conversation's current level.",
 });
 
 export const SubagentPromptSchema = Type.String({
   minLength: 1,
-  description:
-    "Self-contained task for the child. The child does not receive the parent conversation; include every fact and output requirement it needs.",
+  description: "Initial instructions. Include the necessary context unless using fork.",
 });
 
 export const MODEL_DESCRIPTION =
@@ -31,23 +32,10 @@ export const MODEL_DESCRIPTION =
 
 /** Options shared by the subagent tool and workflow agent() calls. */
 export const PublicSubagentOptionFields = {
-  model: StringEnum(MODEL_TIERS, { description: MODEL_DESCRIPTION }),
+  model: choices(MODEL_TIERS, { description: MODEL_DESCRIPTION }),
   thinkingLevel: Type.Optional(ThinkingLevelSchema),
-  tools: Type.Optional(
-    Type.Array(Type.String(), {
-      description:
-        "Tool-name allowlist. Normally omit to use tools discovered for the child cwd; requesting an unavailable tool fails that child.",
-    }),
-  ),
-  excludeTools: Type.Optional(
-    Type.Array(Type.String(), {
-      description: "Tool-name denylist. Normally omit unless deliberately removing child capabilities.",
-    }),
-  ),
-  schema: Type.Optional(
-    Type.Record(Type.String(), Type.Unknown(), {
-      description: "JSON Schema requiring validated structured output through the child's report_result tool.",
-    }),
+  fork: Type.Optional(
+    Type.String({ minLength: 1, description: "Full source session ID. Copy its current branch into a new session." }),
   ),
   cwd: Type.Optional(
     Type.String({
@@ -57,7 +45,9 @@ export const PublicSubagentOptionFields = {
   ),
   label: Type.Optional(
     Type.String({
-      description: "Short display label for status and recovery output.",
+      minLength: 1,
+      maxLength: 128,
+      description: "Short display label.",
     }),
   ),
 };

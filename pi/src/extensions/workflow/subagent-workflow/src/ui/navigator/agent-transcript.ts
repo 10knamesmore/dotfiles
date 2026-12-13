@@ -7,7 +7,7 @@ import {
   type SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Text, type TUI } from "@earendil-works/pi-tui";
-import { FOLLOW_UP_PROMPT_PREFIX, type TranscriptMessage } from "../../store/session-transcript.ts";
+import type { TranscriptMessage } from "../../store/session-transcript.ts";
 import type { SubagentResult } from "../../types.ts";
 import { isRecord } from "../../util.ts";
 import {
@@ -17,7 +17,7 @@ import {
   UNTRUSTED_FIELD_MAX,
 } from "../sanitize.ts";
 
-type TranscriptResult = Pick<SubagentResult, "status" | "text" | "structured">;
+type TranscriptResult = Pick<SubagentResult, "status" | "text">;
 
 function messageTextParts(content: unknown): string[] {
   if (typeof content === "string") return [content];
@@ -95,7 +95,6 @@ export class AgentTranscript extends Container {
   private messages?: readonly TranscriptMessage[];
   private lastAssistant?: TranscriptMessage;
   private live?: boolean;
-  private structured = false;
   private current?: AssistantMessage;
   private streamingComponent?: AssistantMessageComponent;
   private resultKey = "";
@@ -125,11 +124,9 @@ export class AgentTranscript extends Container {
     result: TranscriptResult | undefined,
   ): void {
     const final = result?.status === "completed" ? result : undefined;
-    const structured = final !== undefined && Object.hasOwn(final, "structured");
-    if (messages !== this.messages || live !== this.live || structured !== this.structured) {
+    if (messages !== this.messages || live !== this.live) {
       this.messages = messages;
       this.live = live;
-      this.structured = structured;
       this.lastAssistant = undefined;
       for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index]!;
@@ -156,22 +153,15 @@ export class AgentTranscript extends Container {
       this.current = streaming;
     }
 
-    const finalText = structured
-      ? (JSON.stringify(final.structured, null, 2) ?? "")
-      : final?.text && final.text !== messageTextParts(this.lastAssistant?.content).join("\n")
-        ? final.text
-        : "";
-    const resultKey = structured ? `json:${finalText}` : finalText;
+    const finalText =
+      final?.text && final.text !== messageTextParts(this.lastAssistant?.content).join("\n") ? final.text : "";
+    const resultKey = finalText;
     if (resultKey === this.resultKey) return;
     this.resultKey = resultKey;
     this.outcome.clear();
     if (finalText) {
       const text = displayText([finalText]);
-      this.outcome.addChild(
-        structured
-          ? new Text(`Result\n${text}`, this.outputPad, 0)
-          : new Markdown(text, this.outputPad, 0, this.markdownTheme),
-      );
+      this.outcome.addChild(new Markdown(text, this.outputPad, 0, this.markdownTheme));
     }
   }
 
@@ -197,15 +187,10 @@ export class AgentTranscript extends Container {
         this.history.addChild(new Text(displayText(messageTextParts(message.content)), this.outputPad, 0));
       } else if (message.role === "user") {
         const raw = messageTextParts(message.content).join("\n");
-        const text = displayText([
-          raw.startsWith(FOLLOW_UP_PROMPT_PREFIX) ? raw.slice(FOLLOW_UP_PROMPT_PREFIX.length) : raw,
-        ]);
+        const text = displayText([raw]);
         if (text.trim()) this.history.addChild(new UserMessageComponent(text, this.markdownTheme, this.outputPad));
       } else if (message.role === "assistant") {
         const assistant = displayAssistant(message);
-        // A successful report_result stops the child's remaining turn via RPC abort.
-        if (this.structured && message === this.lastAssistant && assistant.stopReason === "aborted")
-          assistant.stopReason = "stop";
         const component = this.assistant();
         component.updateContent(assistant);
         this.history.addChild(component);

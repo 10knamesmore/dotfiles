@@ -16,27 +16,14 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 export interface SubagentSpec {
   /** Task prompt written by the orchestrator. Required. */
   prompt: string;
-  /** Internal provider/model-id, resolved from a tier or a persisted follow-up. */
+  /** Internal provider/model-id, resolved from a tier. */
   model?: string;
   /** Publicly selected tier, recorded alongside the pinned model for new children. */
   modelTier?: ModelTier;
   /** Thinking level for the child. Default: inherit from parent. */
   thinkingLevel?: ThinkingLevel;
-  /**
-   * Tool allowlist narrowing (names). The child process builds its toolset
-   * from builtins plus extensions it discovers for its own cwd, then narrows
-   * it with tools/excludeTools. Explicitly requested names that do not resolve
-   * fail the spawn.
-   */
-  tools?: string[];
-  /** Tool denylist narrowing (names). */
-  excludeTools?: string[];
-  /**
-   * JSON Schema for structured output. When present, the child receives a
-   * synthetic terminating tool and must finish by calling it; the validated
-   * arguments become the result value. Bounded repair turns on mismatch.
-   */
-  schema?: Record<string, unknown>;
+  fork?: string;
+  group?: string;
   /** Working directory for the child. Default: parent cwd. */
   cwd?: string;
   /** Short display label for UI and logs. Default: derived from the prompt. */
@@ -71,10 +58,10 @@ export interface SubagentResult {
   status: Extract<SubagentStatus, "completed" | "failed" | "aborted">;
   /** Persisted child session containing the full assistant transcript, when available. */
   sessionFile?: string;
-  /** Final assistant text (always present on completion, even with schema). */
+  /** Final assistant text. */
   text: string;
-  /** Schema-validated structured value, when the spec had a schema. */
-  structured?: unknown;
+  entryId?: string;
+  durationMs?: number;
   /** Error description when status is "failed". */
   error?: string;
   usage: UsageSummary;
@@ -90,12 +77,6 @@ export interface UsageSummary {
   cacheWrite: number;
   cost: number;
   turns: number;
-}
-
-/** What the runner resolved the spec into (recorded per run). */
-export interface FollowUpReference {
-  runId: string;
-  childId: string;
 }
 
 export interface ResolvedSpec {
@@ -131,6 +112,8 @@ export interface SubagentHandle {
   readonly contextUsage: ContextUsage | undefined;
   /** Resolves with the terminal result (never rejects; failures are results). */
   result: Promise<SubagentResult>;
+  /** Resolves after initial IPC acceptance, or with undefined if startup failed. */
+  started: Promise<import("../../../session/sessions/peers.ts").Peer | undefined>;
   /** Send a steering message to the child mid-run (buffered until ready). */
   steer(text: string): Promise<void>;
   abort(): Promise<void>;

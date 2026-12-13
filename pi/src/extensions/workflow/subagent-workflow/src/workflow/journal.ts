@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isRecord } from "../util.ts";
+import type { WorkflowAgentResult } from "../workflow-api.d.ts";
 import type { WorkflowCallIdentity, WorkflowCallScopeSegment } from "./vm.ts";
 
 /**
@@ -31,15 +32,11 @@ export interface JournalEntry {
   call: WorkflowCallIdentity;
   hash: string;
   fingerprint: CallFingerprint;
-  result: unknown;
-  childId: string;
+  result: WorkflowAgentResult;
 }
 
-export interface WorkflowJournal {
-  /** Latest durable result for each stable async-lineage call identity. */
-  entries: Map<string, JournalEntry>;
-  tornTail: boolean;
-}
+/** Latest durable success for each stable call identity. */
+export type WorkflowJournal = Map<string, JournalEntry>;
 
 export class JournalUnreadableError extends Error {
   constructor(
@@ -47,7 +44,9 @@ export class JournalUnreadableError extends Error {
     readonly lineNumber: number,
     reason: string,
   ) {
-    super(`Cannot resume workflow: journal ${path} line ${lineNumber} ${reason}. Re-run the workflow fresh.`);
+    super(
+      `Cannot resume workflow: journal ${path} line ${lineNumber} ${reason}. Start a new workflow without resumeWorkflowId.`,
+    );
     this.name = "JournalUnreadableError";
   }
 }
@@ -60,25 +59,27 @@ export function journalCallKey(call: WorkflowCallIdentity): string {
   return stableJson(call);
 }
 
-export function readJournal(path: string): WorkflowJournal {
-  const journal: WorkflowJournal = { entries: new Map(), tornTail: false };
-  if (!existsSync(path)) return journal;
-  const contents = readFileSync(path, "utf8");
-  const lines = contents.split("\n");
+export function readJournal(path: string, events: readonly unknown[] = []): WorkflowJournal {
+  const journal: WorkflowJournal = new Map();
+  let contents: string | undefined;
+  try {
+    contents = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const lines = (contents ?? "").split("\n");
   for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
     let value: unknown;
     try {
       value = JSON.parse(line);
     } catch {
-      if (index === lines.length - 1 && !contents.endsWith("\n")) {
-        journal.tornTail = true;
-        continue;
-      }
+      // Only successes are appended. Skipping even a partial last line could
+      // dispatch a completed Subagent again and repeat its side effects.
       throw new JournalUnreadableError(path, index + 1, "is unreadable because it contains invalid JSON");
     }
     if (isJournalEntry(value)) {
-      journal.entries.set(journalCallKey(value.call), value);
+      journal.set(journalCallKey(value.call), value);
       continue;
     }
     throw new JournalUnreadableError(
@@ -86,6 +87,22 @@ export function readJournal(path: string): WorkflowJournal {
       index + 1,
       "is unreadable because the entry does not match the current format",
     );
+  }
+  // A crash can persist the child result before the journal append. Only
+  // older generations can have been invalidated by edits. Invalidation always
+  // replaces the journal, even when empty, so a missing file loses all history.
+  const saved = new Set([...journal.values()].map((entry) => entry.result.sessionId));
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (!isRecord(event)) continue;
+    if (event.type === "workflow_started" && contents !== undefined) break;
+    if (event.type !== "status" && event.type !== "result") continue;
+    const status = isRecord(event.result) ? event.result.status : event.status;
+    if (status === "completed" && typeof event.id === "string" && !saved.has(event.id)) {
+      throw new Error(
+        `Cannot resume workflow: journal ${path} is missing completed session ${event.id}. Start a new workflow without resumeWorkflowId.`,
+      );
+    }
   }
   return journal;
 }
@@ -151,8 +168,10 @@ function isJournalEntry(value: unknown): value is JournalEntry {
     isWorkflowCallIdentity(value.call) &&
     typeof value.hash === "string" &&
     isCallFingerprint(value.fingerprint) &&
-    "result" in value &&
-    typeof value.childId === "string"
+    isRecord(value.result) &&
+    typeof value.result.sessionId === "string" &&
+    value.result.sessionId.trim().length > 0 &&
+    typeof value.result.content === "string"
   );
 }
 

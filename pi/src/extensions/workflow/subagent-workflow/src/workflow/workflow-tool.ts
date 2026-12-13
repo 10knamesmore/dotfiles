@@ -39,16 +39,11 @@ const WorkflowToolParameters = Type.Object(
           "JSON-serializable deterministic input exposed as deep-frozen args. On resume, omit to reuse persisted args; an explicit value overrides them.",
       }),
     ),
-    resumeRunId: Type.Optional(
+    resumeWorkflowId: Type.Optional(
       Type.String({
+        minLength: 1,
         description:
-          "Workflow run id from this parent session to resume with the supplied script or scriptPath; matching successful agent calls replay.",
-      }),
-    ),
-    rerunChildIds: Type.Optional(
-      Type.Array(Type.String({ minLength: 1 }), {
-        minItems: 1,
-        description: "Resume-only child ids explicitly authorized to rerun after execution-environment drift.",
+          "workflowId from this Peer session. Supply script or scriptPath again. Matching successful agent calls replay.",
       }),
     ),
   },
@@ -63,9 +58,9 @@ interface WorkflowToolServices {
   observeRun?: (run: StartedWorkflow, ctx: ExtensionContext) => void;
 }
 
-const DESCRIPTION = `Execute deterministic JavaScript orchestration over subagents. Use workflow when results feed later spawns, when you need phases, pipelines, or resumable control flow, or for more than about eight independent items; up to that many independent one-shot tasks are just that many subagent calls in one turn. You must read the workflow-authoring skill before calling this tool: it defines the script format, globals, agent options, determinism rules, and resume semantics.
+const DESCRIPTION = `Only a Peer can launch a workflow. Read the workflow-authoring skill before calling workflow. Use deterministic JavaScript to coordinate one-shot Subagents when steps depend on earlier results or need phases, pipelines, bounded concurrency, or resume. For independent sessions, use session_spawn directly.
 
-Every run is background: the call returns as soon as the workflow starts and completion arrives later as a steered parent message. Do not poll; use agents wait when the parent explicitly needs to block for the entire run. Use agents to list, peek, wait for an entire run, stop, or send_message to a live child. (In a host with no interactive UI the call instead blocks and returns the result inline.)`;
+With a UI, workflow returns a workflowId and delivers completion to this Peer later. Do not poll. Use sessions with a sessionId for individual children. Stopping one child makes its agent() resolve to null. The user can stop the whole workflow in /agents. Closing the parent session stops the workflow. Headless calls return the outcome inline.`;
 
 /**
  * UI-side launch receipt rendered for the workflow tool row.
@@ -75,7 +70,7 @@ Every run is background: the call returns as soon as the workflow starts and com
  */
 export interface WorkflowToolDetails {
   status: "running";
-  runId: string;
+  workflowId: string;
   runDir: string;
   phases: WorkflowPhase[];
 }
@@ -83,7 +78,7 @@ export interface WorkflowToolDetails {
 /** Compact tool-row summary; the model reads the result content, not this. */
 export function workflowSummaryLines(details: WorkflowToolDetails): string[] {
   const safe = (value: string | number): string => sanitizeTerminalText(String(value));
-  const lines = [`${safe(details.runId)} - ${safe(details.status)}`];
+  const lines = [`${safe(details.workflowId)} - ${safe(details.status)}`];
   // Persisted details are untrusted; keep the summary usable if phases are absent.
   const phases = Array.isArray(details.phases) ? details.phases : [];
   if (phases.length > 0) lines.push(`phases: ${phases.map((phase) => safe(phase.title)).join(", ")}`);
@@ -97,14 +92,15 @@ export function workflowSummaryLines(details: WorkflowToolDetails): string[] {
  * through to the result text rather than being treated as a run.
  */
 export function isWorkflowDetails(value: unknown): value is WorkflowToolDetails {
-  return isRecord(value) && typeof value.runId === "string" && typeof value.runDir === "string";
+  return isRecord(value) && typeof value.workflowId === "string" && typeof value.runDir === "string";
 }
 
-export function registerWorkflowTool(pi: ExtensionAPI, selfPath: string, services: WorkflowToolServices): void {
+export function registerWorkflowTool(pi: ExtensionAPI, services: WorkflowToolServices): void {
   const { runner } = services;
   const tool: ToolDefinition<typeof WorkflowToolParameters, WorkflowToolDetails | undefined> = {
     name: "workflow",
     label: "Workflow",
+    exposure: "model-only",
     description: DESCRIPTION,
     parameters: WorkflowToolParameters,
     async execute(
@@ -123,7 +119,6 @@ export function registerWorkflowTool(pi: ExtensionAPI, selfPath: string, service
       const parent: ParentContext = {
         ctx,
         thinkingLevel: pi.getThinkingLevel() as ThinkingLevel,
-        selfPath,
       };
       // Headless hosts (print/json mode) end the session when this turn ends,
       // which aborts the run - there is no later turn to steer a result into.
@@ -137,8 +132,7 @@ export function registerWorkflowTool(pi: ExtensionAPI, selfPath: string, service
         parent,
         {
           plan,
-          resumeRunId: params.resumeRunId,
-          rerunChildIds: params.rerunChildIds,
+          resumeWorkflowId: params.resumeWorkflowId,
           ...(headless
             ? {
                 signal,
@@ -170,20 +164,13 @@ export function registerWorkflowTool(pi: ExtensionAPI, selfPath: string, service
       // A background workflow outlives the turn: a later Esc must not abort
       // it - stop it from /agents instead.
       deliverWorkflowInBackground(pi, runner, execution, sessionId);
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              runId: started.runId,
-              runDir: started.runDir,
-              phases: started.phases,
-              status: "running",
-            }),
-          },
-        ],
-        details: { status: "running", runId: started.runId, runDir: started.runDir, phases: started.phases },
+      const details: WorkflowToolDetails = {
+        workflowId: started.runId,
+        runDir: started.runDir,
+        phases: started.phases,
+        status: "running",
       };
+      return { content: [{ type: "text", text: JSON.stringify(details) }], details };
     },
     renderResult(result, _options, theme) {
       const textParts = (result.content ?? []).filter((part) => part.type === "text").map((part) => part.text);
@@ -206,7 +193,7 @@ export function resolveScriptSource(params: WorkflowToolInput): { script: string
   const hasScript = params.script !== undefined;
   const hasPath = params.scriptPath !== undefined;
   if (hasScript === hasPath)
-    throw new Error("Provide exactly one of workflow script or scriptPath; resumeRunId does not replace the script");
+    throw new Error("Provide exactly one of workflow script or scriptPath, including when using resumeWorkflowId");
   if (hasPath) return { script: readAbsoluteScript(params.scriptPath!) };
   return { script: params.script! };
 }

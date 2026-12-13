@@ -3,8 +3,14 @@ import { join } from "node:path";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registrations, request, type Registration } from "./transport.js";
+import type { Identity } from "./role.js";
 
 export interface Peer {
+  kind: "peer" | "subagent";
+  label?: string;
+  group?: string;
+  parentSessionId?: string;
+  lastError?: string;
   instanceId: string;
   pid: number;
   sessionId: string;
@@ -28,13 +34,16 @@ export async function describePeer(
   ctx: ExtensionContext,
   activity: SessionActivity,
   lastActivity: number,
+  identity: Identity,
+  lastError?: string,
 ): Promise<Peer> {
   const { instanceId, pid, sessionId, cwd } = self;
   const { sessionManager, model, thinkingLevel } = ctx;
   const peer = {
     instanceId,
     pid,
-    sessionId,
+    ...identity,
+    lastError,
     cwd,
     file: sessionManager.getSessionFile(),
     name: sessionManager.getSessionName(),
@@ -42,10 +51,11 @@ export async function describePeer(
     thinkingLevel,
     contextUsage: ctx.getContextUsage(),
     activity,
-    rexBlock: process.env.REX_BLOCK,
+    rexBlock: identity.kind === "peer" && ctx.mode === "tui" ? process.env.REX_BLOCK : undefined,
     lastActivity,
     leafId: sessionManager.getLeafId(),
   };
+  if (identity.kind === "subagent") return { ...peer, profile: "" };
   const profile = await readFile(profilePath(sessionId), "utf8").catch(() => "");
   return { ...peer, profile: profile.length > 8192 ? `${profile.slice(0, 8192)}…` : profile };
 }
@@ -66,8 +76,7 @@ export async function listPeers(signal?: AbortSignal): Promise<Peer[]> {
 export const messageLimit = 16_384;
 
 /** Resolve the stable session ID again on every send, including sends from an old picker row. */
-export async function sendToPeer(from: Pick<Peer, "sessionId" | "cwd">, to: string, message: string): Promise<void> {
-  if (!message.trim() || message.length > messageLimit) throw new Error(`消息不能为空或超过 ${messageLimit} 字符`);
+export async function route(from: Pick<Peer, "sessionId" | "cwd">, to: string) {
   if (to === from.sessionId) throw new Error("请选择另一个 Pi 会话");
   const records = await registrations();
   const sender = records.find((r) => r.pid === process.pid && r.sessionId === from.sessionId && r.cwd === from.cwd);
@@ -77,7 +86,13 @@ export async function sendToPeer(from: Pick<Peer, "sessionId" | "cwd">, to: stri
     const online = await probe(targets);
     targets = targets.filter((r) => online.some((p) => p.instanceId === r.instanceId));
   }
-  if (!targets.length) throw new Error(`找不到在线 Pi 会话：${to}，请用 session_list 核对完整 ID`);
+  if (!targets.length) throw new Error(`找不到在线 Pi 会话：${to}，请用 sessions 核对完整 ID`);
   if (targets.length > 1) throw new Error(`会话 ${to} 在多个实例中打开，未发送。请先关闭多余实例。`);
-  await request(targets[0]!, { op: "send", sender: sender.instanceId, message });
+  return { target: targets[0]!, sender: sender.instanceId };
+}
+
+export async function sendToPeer(from: Pick<Peer, "sessionId" | "cwd">, to: string, message: string): Promise<Peer> {
+  if (!message.trim() || message.length > messageLimit) throw new Error(`消息不能为空或超过 ${messageLimit} 字符`);
+  const { target, sender } = await route(from, to);
+  return request<Peer>(target, { op: "send", sender, message });
 }

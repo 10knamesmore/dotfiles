@@ -18,8 +18,6 @@ export interface RpcExit {
 export interface RpcRequestOptions {
   /** Reject the request after this many ms if the child has not answered. */
   timeoutMs?: number;
-  /** Runs synchronously when the successful response frame is dispatched. */
-  onResponse?: (response: unknown) => void;
 }
 
 /** An explicit negative response rejects the correlated command. */
@@ -79,7 +77,6 @@ interface PendingRequest {
   resolve: (data: unknown) => void;
   reject: (error: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
-  onResponse: ((response: unknown) => void) | undefined;
 }
 
 export function spawnChildRpc(command: readonly string[], options: { cwd: string; env?: NodeJS.ProcessEnv }): ChildRpc {
@@ -243,12 +240,6 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
       pending.delete(message.id);
       if (request.timer) clearTimeout(request.timer);
       if (message.success) {
-        try {
-          request.onResponse?.(message.data);
-        } catch (error) {
-          request.reject(error instanceof Error ? error : new Error(String(error)));
-          return;
-        }
         request.resolve(message.data);
       } else {
         request.reject(
@@ -364,7 +355,6 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
           command: command.type,
           resolve,
           reject,
-          onResponse: requestOptions?.onResponse,
         };
         if (requestOptions?.timeoutMs !== undefined) {
           entry.timer = setTimeout(() => {

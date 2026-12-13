@@ -1,5 +1,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { currentWork } from "./work.js";
+import type { Peer } from "./peers.js";
+
+export interface SessionRuntime {
+  prompt: string;
+  receive(source: Peer, message: string, initial: boolean): void;
+  ready?(): void;
+  settled?(error: string | undefined): void;
+}
 
 /** Pi exposes the origins of registered tools and commands, but no list of hook-only extensions. */
 export function runtimeSnapshot(pi: ExtensionAPI) {
@@ -10,12 +18,16 @@ export function runtimeSnapshot(pi: ExtensionAPI) {
     ...tools.filter((tool) => !["builtin", "sdk"].includes(tool.sourceInfo.source)),
     ...commands.filter((command) => command.source === "extension"),
   ];
+  const { todo, subagents } = currentWork(pi);
   return {
     tools,
     commands,
     skills: commands.filter((command) => command.source === "skill"),
     extensions: [...new Set(origins.map(({ sourceInfo }) => sourceInfo.path))],
-    ...currentWork(pi),
+    todo,
+    subagents: subagents.map(({ runId, runDir, kind, ...summary }) =>
+      kind === "workflow" ? { kind, workflowId: runId, runDir, ...summary } : { kind, sessionId: runId, ...summary },
+    ),
   };
 }
 

@@ -7,6 +7,8 @@ export const DELIVERY_MESSAGE_TYPE = "subagent-workflow:delivery";
 export interface DeliveryRunResult {
   kind: "subagent" | "workflow" | "run";
   runId?: string;
+  group?: string;
+  cwd?: string;
   label: string;
   status: "completed" | "completed-with-failures" | "failed" | "aborted";
   body?: {

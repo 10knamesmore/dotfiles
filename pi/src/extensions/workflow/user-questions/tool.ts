@@ -638,13 +638,6 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
           cancelled: true,
         });
       }
-      if (ctx.mode !== "tui") {
-        return toolResult("Error: User questions require the interactive TUI", {
-          questions: params.questions,
-          answers: [],
-          cancelled: true,
-        });
-      }
       if (signal?.aborted) throw new Error("User questions were cancelled.");
 
       const { questions } = params;

@@ -1,71 +1,71 @@
 ---
 name: workflow-authoring
-description: Author scripts for the pi-subagent-workflow runtime. This skill explains determinism, replay, concurrency, and structured output; it does not execute or orchestrate workflows.
+description: Write, review, or resume a Peer’s JavaScript workflow for one-shot Subagents. Covers agent results, session forks, concurrent branches, and deterministic replay.
 ---
 
 # Authoring workflow scripts
 
-This skill is an authoring reference. The `pi-subagent-workflow` extension
-executes scripts and owns scheduling, concurrency, approval, journaling, and
-resume behavior.
+Only a Peer can call `workflow`. Use it for dependent steps, concurrent
+pipelines, or work that needs to resume. Inside the script, `agent()` starts
+one Subagent for one task. For independent sessions or conversations with a
+Peer, use the session tools outside the script.
 
-A workflow is a JavaScript module executed deterministically so completed work
-replays on resume. The script starts with a literal `meta` header and uses the
-injected globals; imports are unavailable.
+## Write and launch a workflow
+
+Supply exactly one of `script` (inline JavaScript) or `scriptPath` (absolute
+path), plus optional JSON input in `args`. The VM deep-freezes `args`; it
+defaults to `null` for a new workflow. A TUI approval prompt, when enabled,
+lets the user inspect and edit both the script and its inputs.
+
+Start with a literal `export const meta` declaration. Use a kebab-case `name`,
+a string `description`, and optional `phases` with `title` and optional
+`detail`. The VM supplies globals; imports are unavailable. Return a
+JSON-serializable value for the parent.
 
 ```js
 export const meta = {
-  name: "audit-routes",
-  description: "Audit routes",
-  phases: [{ title: "Discover" }, { title: "Audit" }],
+  name: "review-routes",
+  description: "Trace route registration and check for conflicts",
+  phases: [{ title: "Trace" }, { title: "Review" }],
 };
-const result = await agent("List route files", {
-  model: "mid",
-  schema: {
-    type: "object",
-    properties: { files: { type: "array", items: { type: "string" } } },
-    required: ["files"],
-    additionalProperties: false,
-  },
+const trace = await agent("Trace route registration. List paths and source locations.", { model: "mid" });
+if (trace === null) return { review: "Skipped: route trace unavailable." };
+phase("Review");
+log("Checking for conflicting routes");
+const review = await agent("Check the traced routes for conflicts. Cite the registration sites.", {
+  model: "high",
+  fork: trace.sessionId,
 });
-const files = result?.files.filter(Boolean) ?? [];
-phase("Audit");
-return parallel(files.map((file) => () => agent("Audit " + file, { model: "high" })));
+return { routes: trace.content, conflicts: review?.content ?? null };
 ```
 
-`meta.name` must be kebab-case; `description` is required; `phases` is
-optional. The header must be a literal - no computed values.
+With a UI, `workflow` returns a receipt with `workflowId` and `runDir`.
+Completion is pushed to the parent Peer; do not poll. Headless calls return
+the outcome inline. Closing the parent session stops the workflow and its
+children. Reopening the session leaves interrupted work stopped.
 
-Declare task inputs as literals in the script so Open in editor shows both
-the orchestration and its inputs for review. Supply the source through
-`script` or an absolute `scriptPath`.
+## Call a Subagent
 
-## Globals
+`await agent(prompt, { model, thinkingLevel?, label?, cwd?, phase?, fork? })`
+returns `{ sessionId, content }` on success. `sessionId` identifies the new
+Subagent and `content` is its final text. A failed or individually stopped
+Subagent yields `null`; check before using either field. Invalid arguments
+are script errors.
 
-- `agent(prompt, opts)` - run one subagent. Returns the schema-validated
-  value when `schema` is set, otherwise the child's final text. On child
-  failure it resolves to `null` (never throws) - guard results before
-  dereferencing.
-- `parallel(thunks, options?)` - explicit barrier over `() => Promise`
-  thunks; result order is preserved. A thunk that throws rejects the barrier
-  after launched branch work settles.
-- `pipeline(items, options?, ...stages)` - runs each item through the stages
-  concurrently. Stages are called as `stage(item, previous)`: the original
-  item first, the prior stage's return second (`undefined` in stage one), so
-  a later stage that needs the prior result must declare both parameters.
-- `phase(title)` - sets the phase for subsequently created agents. Root-idle
-  only; inside branches use `opts.phase` instead.
-- `log(message)` - progress line surfaced to the user. `console.log(...values)`
-  is an alias that stringifies and joins its arguments before forwarding.
+- Write a self-contained `prompt`. By default the Subagent starts without
+  the parent conversation. Interpolate any workflow variables it needs.
+- Resolve user decisions before launch. A Subagent can receive steering but
+  cannot ask the user, send messages, or delegate. Its group is recorded for
+  discovery. Give it explicit paths to shared files it needs to read.
+- Background sessions use a fixed set of execution extensions. For tasks that
+  need interactive UI or additional project extensions, start a Peer instead.
+- To reuse a conversation, set `fork` to the full source Session ID. A live
+  call starts a new Subagent with a snapshot of that session’s current
+  branch. The source session does not receive the prompt.
+- `label` names the child in the UI. `cwd` defaults to the Peer’s working directory.
+  `phase` overrides the current phase for this call.
 
-`options` on the helpers supports `{ concurrency: positiveInteger }`. Omit it:
-the session's agent limit already paces all spawns. Pass it only when a
-branch group should intentionally run below the global limit.
-
-## agent() options
-
-`model`, `thinkingLevel`, `tools`, `excludeTools`, `schema`, `cwd`,
-`label`, `phase`.
+### Choose a model
 
 - `model` is required and must be `"max"`, `"high"`, or `"mid"`. Direct
   provider/model-id values are rejected. The parent system prompt shows the
@@ -89,16 +89,33 @@ branch group should intentionally run below the global limit.
   field in `~/.pi/agent/config.json`. Unconfigured or unavailable tiers fail;
   ask the user to fix the binding instead of changing it or substituting a tier.
   Each launch/resume snapshots the mappings so in-flight calls keep their models.
-- An explicit `tools` list is a capability contract: a requested name that
-  does not resolve for the child fails that call with a missing-tool
-  diagnostic instead of silently running without it.
-- Every prompt must be self-contained. The child receives neither the parent
-  conversation nor workflow variables - interpolate what it needs.
-- Omit `tools`/`excludeTools` unless deliberately constraining a child.
-- Compose specs per task. Recurring shapes belong in skills or saved
-  workflows, never inline personas.
 
-## Concurrency model
+## Coordinate branches and show progress
+
+- `parallel(thunks, options?)` runs functions concurrently and returns
+  results in input order. A thrown error rejects the barrier after the
+  branches settle.
+- `pipeline(items, options?, ...stages)` runs items concurrently. Each item
+  passes through the stages in order. `stage(item, previous)` receives the
+  original item first and the prior stage's result second (`undefined` for
+  the first stage).
+- Both helpers accept `{ concurrency: positiveInteger }` to limit concurrent
+  branches below the session's limit.
+- `phase(title)` sets the phase for subsequent calls. Use it only at an idle
+  workflow root. Inside branches pass `phase` to `agent()`.
+- `log(message)` shows progress to the user. `console.log(...values)`
+  stringifies and joins its arguments into one message.
+
+```js
+export const meta = { name: "review-races", description: "Review three modules for race conditions" };
+const reviews = await parallel(
+  ["routing", "caching", "storage"].map(
+    (area) => () => agent(`Review ${area} for race conditions. Cite source locations.`, { model: "high", label: area }),
+  ),
+  { concurrency: 2 },
+);
+return reviews.map((review) => review?.content ?? null);
+```
 
 Each root or branch scope may have only one active `agent()` call or branch
 group; use `parallel`/`pipeline` for concurrency, never raw Promise
@@ -117,63 +134,47 @@ locale-sensitive APIs, `Intl`, `Math.random`, `Promise.all`/`allSettled`/
 timers, `process`, `require`, `fetch`, shared-memory intrinsics, and dynamic
 `import`. Construct Dates only as `new Date(epochMs)` from one primitive
 finite number (a `Date.UTC` value is fine); strings, Date objects, and
-component arguments are rejected. Declare external values such as timestamps
-and random seeds as literals in the script so they remain fixed on resume.
+component arguments are rejected. Pass external inputs such as timestamps or
+random seeds in `args` so they remain fixed on resume.
 
 ## Replay and resume
 
-Every completed `agent()` call is journaled under its stable causal call
-identity, a hash of its resolved prompt/options/phase, and a fingerprint of
-its resolved execution environment (provider, model, thinking level, cwd,
-statically declared extension tool names for the child's cwd). Resume
-(`resumeRunId` plus exactly one of `script`/`scriptPath`) re-executes from the
-top: matching entries replay instantly; an edited call and its causal tail run
-live while completed sibling branches are preserved. Failed calls are never
-journaled, so resume retries them.
-
-Changing a tier binding changes the resolved model fingerprint. A completed
-call whose environment changed fails the resume closed, naming
-the drifted fields and the childId. Recovery is one mechanism: resume with
-`rerunChildIds: ["<childId from the error>"]` to authorize re-running exactly
-that entry and its causal tail once, or run the workflow fresh. Repository
-contents are deliberately outside the fingerprint; when such state must
-participate in replay identity, interpolate it (e.g. a revision id) into the
-prompt - a changed prompt already reruns.
-
-To change task inputs on resume, edit their literals in the script; calls
-whose payloads change rerun. A `generation.pending` marker left by a crash
-quarantines the run directory: run the workflow fresh and delete the
-quarantined directory rather than removing the marker.
-
-## Observe and control a run
-
-The parent calls `agents` outside the workflow script:
+Resume from the original Peer session using `workflowId` and `runDir` from
+the receipt. Supply the script again. Omit `args` to reuse the saved input;
+supplying `args` replaces it.
 
 ```js
-agents({ action: "list", status: "live" });
-agents({ action: "peek", runId });
-agents({ action: "peek", runId, childId, messages: 6 });
-agents({ action: "wait", runId });
-agents({ action: "send_message", runId, childId, message: "Focus on the storage module." });
-agents({ action: "stop", runId, childId });
-agents({ action: "stop", runId });
+workflow({ scriptPath: `${runDir}/script.js`, resumeWorkflowId: workflowId });
 ```
 
-Runs belong to the parent session that created them. Views include that
-session's running and completed work, including after reopening the same
-session. Closing Pi releases execution resources but keeps run files on disk.
-Interrupted work requires an explicit resume; reopening a session does not restart it.
-Resume and subagent follow-up must use that original parent session;
-another session cannot inspect, resume, or follow up its runs through these tools.
-`list` and run-level `peek` accept `offset` and `limit` for pagination.
-Child-level `peek` includes bounded transcript and result previews plus full
-artifact paths. Completion is pushed to the parent; use these views for
-inspection, not polling. `wait` targets an entire run and rejects `childId`.
-It returns when the run ends or the user sends a steering message. On
-`reason: "user_input"`, the run continues in the background.
+The script starts at the top. For each `agent()` call the runtime checks
+its position in the branch, prompt, options, phase, and execution environment.
 
-`send_message` queues steering for a pending or running child; acceptance
-does not confirm consumption. Stopping one child makes its `agent()` call
-resolve to `null`, so the workflow can continue. Stop the run to cancel the
-workflow and its children together. Controls require the owning Pi process.
-Finished children use `subagent.followUp` to start a new turn.
+- A matching success replays the original `{ sessionId, content }` from
+  the journal. `fork` is keyed by source Session ID. **New turns in that
+  source do not dispatch another Subagent on replay.**
+- Failed or stopped calls have no journal entry and are retried. A changed
+  call and its dependent steps run again; successful sibling branches can
+  still replay. Repository contents are outside the fingerprint. Include a
+  revision in the prompt if it should affect replay.
+- A changed provider, resolved model, effective thinking level, working
+  directory, or set of statically declared extension tools blocks replay.
+  Start a new workflow without `resumeWorkflowId` to use the new environment.
+  A fresh workflow can repeat side effects. Check for them before starting
+  fresh if the journal is unreadable, a completed session is missing from
+  it, or an interrupted generation left a `generation.pending` marker.
+
+## Manage sessions outside the script
+
+These tools are available to the Peer outside the workflow VM:
+
+| Peer action                         | Tool call                                                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Start a one-shot Subagent or a Peer | `session_spawn({ kind, prompt, model, cwd?, label?, thinkingLevel?, fork? })`. Only `kind: "peer"` accepts `group?`. |
+| List sessions, optionally by group  | `sessions({ action: "list", group? })`                                                                               |
+| Wait for, stop, or close a session  | `sessions({ action, sessionId })` with `action: "wait"`, `"stop"`, or `"close"`                                      |
+| Message a Peer or steer a Subagent  | `session_send({ to, message })` with the recipient’s full Session ID in `to`                                         |
+
+Use a `sessionId` for a single session. Stopping a workflow child makes its
+`agent()` resolve to `null` and lets the script continue. To stop the entire
+workflow and its children, the user selects the workflow in `/agents`.

@@ -21,12 +21,15 @@ export interface Registration {
 }
 
 export interface IncomingMessage {
-  op: "send";
+  op: "send" | "start";
   sender: string;
   message: string;
 }
 
-type Request = { op: "info" | "runtime" | "context" | "entries" } | IncomingMessage;
+type Request =
+  | { op: "info" | "runtime" | "context" | "entries" | "branch" | "lastReply" }
+  | IncomingMessage
+  | { op: "seal"; sender: string };
 
 function socketPath(id: string): string {
   const path = join(directory, `${id}.sock`);
@@ -96,7 +99,7 @@ export async function request<T>(peer: Registration, payload: Request, signal?: 
   signal?.throwIfAborted();
   const socket = createConnection({ path: peer.socket, signal });
   try {
-    const response = readFrame(socket, 512 * 1024);
+    const response = readFrame(socket, payload.op === "branch" ? 128 * 1024 * 1024 : 512 * 1024);
     const { sessionId, instanceId } = peer;
     socket.write(`${JSON.stringify({ ...payload, sessionId, instanceId })}\n`);
     const result = JSON.parse(await response);
@@ -140,7 +143,7 @@ export async function listen(
     clients.add(socket);
     socket.once("close", () => clients.delete(socket));
     try {
-      const input = JSON.parse(await readFrame(socket, 128 * 1024));
+      const input = JSON.parse(await readFrame(socket, 2 * 1024 * 1024));
       if (input.instanceId !== instanceId || input.sessionId !== sessionId || !server.listening) {
         throw new Error("目标 Pi 已切换会话");
       }

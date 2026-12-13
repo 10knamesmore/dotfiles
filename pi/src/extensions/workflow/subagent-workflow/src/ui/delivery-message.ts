@@ -92,7 +92,9 @@ function appendRunResult(container: Box, run: DeliveryRunResult, theme: Theme): 
           : "Tool activity unavailable",
     );
   }
-  if (run.runId) metadata.push(`Run: ${run.runId}`);
+  if (run.runId) metadata.push(`${run.kind === "subagent" ? "Session" : "Workflow"}: ${run.runId}`);
+  if (run.group) metadata.push(`Group: ${run.group}`);
+  if (run.cwd) metadata.push(`cwd: ${run.cwd}`);
   const artifacts = run.artifacts ?? [];
   if (metadata.length > 0 || artifacts.length > 0) {
     container.addChild(new Spacer(1));

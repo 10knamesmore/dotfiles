@@ -13,7 +13,7 @@ export interface WorkflowSandboxInput {
 }
 
 export interface SandboxHostBridge {
-  agent: (prompt: unknown, options: unknown) => Promise<string | undefined>;
+  agent: (prompt: unknown, options: unknown) => Promise<string>;
   phase: (title: unknown) => void;
   log: (message: unknown) => void;
   beginBranchGroup: (kind: BranchKind) => number;
@@ -143,7 +143,7 @@ export async function runInConstrainedContext(data: WorkflowSandboxInput, bridge
           raw.then(
             (json) => {
               try {
-                resolve(json === undefined ? undefined : JSON.parse(json));
+                resolve(JSON.parse(json));
               } catch (error) {
                 reject(error);
               }

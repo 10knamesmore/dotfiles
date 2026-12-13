@@ -42,7 +42,7 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
         else editor.handleInput(data);
       },
       render(width) {
-        const target = [peer.sessionId, peer.name, peer.cwd].filter(Boolean).join(" · ");
+        const target = [peer.label || peer.name, peer.sessionId, peer.group, peer.cwd].filter(Boolean).join(" · ");
         return [
           theme.fg("accent", `私信 → ${clean(target)}`),
           theme.fg("muted", "对方空闲时立即唤醒，忙时在当前回复和工具调用结束后送达。"),
@@ -59,7 +59,7 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
   });
 }
 
-async function jump(block: string, signal: AbortSignal) {
+export async function jump(block: string, signal: AbortSignal) {
   const rex = (...args: string[]) => run("rex", ["--autostart=false", ...args], signal);
   const inspect = async (id: string): Promise<{ session_id: string; block: { window_id: string } }> =>
     JSON.parse(await rex("block", "inspect", "-s", id, id, "--json"));
@@ -67,9 +67,9 @@ async function jump(block: string, signal: AbortSignal) {
   const target = await inspect(block);
   const switchSession = !source || (await inspect(source)).session_id !== target.session_id;
   const client: string[] = [];
-  if (switchSession && source && !process.env.REX_CLIENT) {
-    const { clients } = JSON.parse(await rex("client", "ls", "-s", source, "--json"));
-    if (clients.length !== 1) throw new Error("无法确定当前 Rex 客户端，请设置 REX_CLIENT");
+  if (switchSession && !process.env.REX_CLIENT) {
+    const { clients } = JSON.parse(await rex("client", "ls", ...(source ? ["-s", source] : []), "--json"));
+    if (clients?.length !== 1) throw new Error("无法确定当前 Rex 客户端，请设置 REX_CLIENT");
     client.push("-C", clients[0].client_id);
   }
   await rex("block", "focus", "-s", block, block);

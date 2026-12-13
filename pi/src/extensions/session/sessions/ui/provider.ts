@@ -26,8 +26,13 @@ import {
 function state({ peer }: Session) {
   if (!peer) return "历史";
   const { work, questions } = peer.activity;
-  const status = work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind;
-  return [peer.pid === process.pid ? "当前" : "在线", status, questions.total ? `待答 ${questions.total}` : ""]
+  const status = peer.lastError ? "✗ 执行失败" : work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind;
+  return [
+    peer.pid === process.pid ? "当前" : "在线",
+    peer.kind,
+    status,
+    questions.total ? `待答 ${questions.total}` : "",
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -44,6 +49,7 @@ const messageTypes = {
 
 function statusHighlight({ peer }: Session) {
   if (!peer) return muted;
+  if (peer.lastError) return { fg: colors.red };
   if (peer.activity.questions.total) return { fg: colors.yellow };
   return { fg: peer.activity.work.kind === "ready" ? colors.green : colors.sky };
 }
@@ -56,7 +62,9 @@ function date(time: string | number) {
 }
 
 const short = (session: Session) =>
-  clean(session.name || session.question || session.profile.slice(0, 80) || session.sessionId.slice(0, 12));
+  clean(
+    session.label || session.name || session.question || session.profile.slice(0, 80) || session.sessionId.slice(0, 12),
+  );
 const location = (session: Session) => formatFooterCwd(session.cwd, homedir());
 const model = (s: Session) => [s.model, s.thinkingLevel].filter(Boolean).join(" · ");
 const quoteLimit = 64 * 1024;
@@ -81,11 +89,13 @@ function about(session: Session): string[] {
   return [
     `${state(session)} · ${date(session.lastActivity)}`,
     `Session  ${session.sessionId}`,
+    ...(session.group ? [`Group    ${clean(session.group)}`] : []),
+    ...(session.parentSessionId ? [`委托方   ${clean(session.parentSessionId)}`] : []),
+    ...(session.peer?.lastError ? [`错误     ${clean(session.peer.lastError)}`] : []),
     `目录     ${location(session)}`,
     `模型     ${model(session) || "未知"}`,
     ...(session.peer?.rexBlock ? [`Rex      ${session.peer.rexBlock}`] : []),
-    "",
-    `Profile\n${session.profile || "未填写"}`,
+    ...(session.kind === "subagent" ? [] : ["", `Profile\n${session.profile || "未填写"}`]),
   ];
 }
 
@@ -116,7 +126,7 @@ export class PiCandidate implements Candidate {
       message ? message.id : location(session),
       date(message?.timestamp ?? session.lastActivity),
     ];
-    this.fields = [session.sessionId, session.cwd, model(session), session.profile.slice(0, 256)];
+    this.fields = [session.sessionId, session.group ?? "", session.cwd, model(session), session.profile.slice(0, 256)];
     this.ids = message ? `session ${session.sessionId} · message ${message.id}` : session.sessionId;
     this.summary = message ? `${message.label} 原文 (${message.length} 字符) · ${this.ids}` : this.ids;
   }

@@ -1,20 +1,20 @@
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ParentContext } from "../src/runner/child.ts";
+import { resultMessage, resultView } from "../../../session/sessions/results.ts";
+import type { SubagentResult } from "../src/types.ts";
 import { reportWork } from "../../../session/sessions/work.ts";
 import { createDeliveryBody, DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails } from "../src/delivery-message.ts";
 import { SubagentRunner } from "../src/runner/runner.ts";
-import { preflightSubprocessChild } from "../src/runner/subprocess/spawn-child.ts";
 import {
   acknowledgeDeliveryMessage,
   claimRunDelivery,
   deliveryMarkerMatches,
+  hasQueuedDelivery,
   markSessionClosed,
   markSessionOpen,
   parseRunDeliveryIdentity,
   queueAcknowledgedDelivery,
   retryDeferredPublications,
+  releasePendingDeliveries,
   type ClaimedDeliveryTarget,
   type RunDeliveryIdentity,
 } from "../src/store/delivery-marker.ts";
@@ -33,65 +33,22 @@ import { readPersonalConfig } from "@dotfiles/pi-config";
 import { applyWorkflowSettings } from "../src/settings/runtime.ts";
 import { registerModelTiersCommand } from "../src/settings/model-tiers-command.ts";
 import { registerModelTierGuidance } from "../src/settings/model-tier-guidance.ts";
-import { fenceDirectlyDeliveredRun, registerSubagentTool, resolveFollowUpSpec } from "../src/tool/subagent-tool.ts";
-import { registerAgentsTool } from "../src/tool/agents-tool.ts";
 import { registerEntryMarkers } from "../src/ui/entry-markers.ts";
 import { registerDeliveryMessageRenderer } from "../src/ui/delivery-message.ts";
-import { registerNavigator, type NavigatorFollowUp } from "../src/ui/navigator/navigator.ts";
+import { registerNavigator } from "../src/ui/navigator/navigator.ts";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { FOLLOW_UP_PROMPT_PREFIX } from "../src/store/session-transcript.ts";
 import { SubagentStatusWidget } from "../src/ui/status-widget.ts";
 import { safeDeliveryValue } from "../src/ui/delivery-safe.ts";
 import { SubagentUsageFooter } from "../src/ui/usage-footer.ts";
 import { reportDiagnostic } from "../src/diagnostics.ts";
-import type { SubagentResult, ThinkingLevel } from "../src/types.ts";
 import { childLabel, errorMessage } from "../src/util.ts";
 import type { StartedWorkflow } from "../src/workflow/launch.ts";
 import { parseWorkflowScript } from "../src/workflow/parser.ts";
 import { registerWorkflowTool } from "../src/workflow/workflow-tool.ts";
 
-const selfPath = fileURLToPath(import.meta.url);
-const WORKFLOW_AUTHORING_SKILL = join(dirname(selfPath), "../skills/workflow-authoring/SKILL.md");
 const CATCH_UP_RUN_CAP = 10;
 
 type TerminalStatus = "completed" | "failed" | "aborted";
-
-function createNavigatorFollowUp(pi: ExtensionAPI, runner: SubagentRunner, extensionPath: string): NavigatorFollowUp {
-  return {
-    send(runId, childId, prompt, ctx) {
-      const message = prompt.trim();
-      if (!message) throw new Error("Follow-up message must not be empty");
-      if (message.startsWith("/")) throw new Error("Slash commands are not supported in agent follow-up messages");
-      const resolved = resolveFollowUpSpec(runner, `${runId}/${childId}`, `${FOLLOW_UP_PROMPT_PREFIX}${message}`);
-      const parent: ParentContext = {
-        ctx,
-        thinkingLevel: pi.getThinkingLevel() as ThinkingLevel,
-        selfPath: extensionPath,
-      };
-      const sessionId = ctx.sessionManager.getSessionId();
-      preflightSubprocessChild(resolved.spec, parent, {
-        forkSessionFile: resolved.forkSessionFile,
-      });
-      // directDelivery rides inside run.json, written before any child starts:
-      // a crash at any later point leaves a run catch-up already knows to skip.
-      const handle = runner.spawnRun(resolved, parent, { directDelivery: true });
-      // spawnRun has persisted and started the child, so the run is committed
-      // and nothing below may throw back to the caller: a thrown send() would
-      // report a started run as a failed message and invite a duplicate spawn.
-      void handle.result
-        .then((result: SubagentResult) => {
-          fenceDirectlyDeliveredRun(pi, runner, handle, result, sessionId, (degraded) => degraded);
-          // The reply is model-fenced (directDelivery), so this notify is the
-          // only signal a user who left the navigator gets that it arrived.
-          ctx.ui.notify(`Reply from ${safeDeliveryValue(result.resolved.label)} ready - see /agents`, "info");
-        })
-        .catch((error) => {
-          reportDiagnostic(`[subagent-workflow] navigator follow-up completion failed: ${errorMessage(error)}`);
-        });
-      return { runId: handle.runId, childId: handle.id };
-    },
-  };
-}
 
 export interface CatchUpRun {
   runId: string;
@@ -104,6 +61,8 @@ export interface CatchUpRun {
   recommendedAction: string;
   createdAt: number;
   generation: number;
+  result?: SubagentResult;
+  group?: string;
 }
 
 /** Claim terminal runs using the same ownership lock as workflow resume. */
@@ -115,9 +74,6 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
       const metadata = readRunMetadata(runDir);
       if (metadata.generationPending) continue;
       const record = jsonObject(metadata.record);
-      // Direct-delivery results were shown to the human in the navigator;
-      // queueing them to the model would leak a private follow-up thread.
-      if (record?.directDelivery === true) continue;
       const identity = parseRunDeliveryIdentity(record);
       if (!identity || deliveryMarkerMatches(runDir, identity)) continue;
       const parent = jsonObject(record?.parent);
@@ -149,7 +105,6 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
       const currentIdentity = parseRunDeliveryIdentity(record);
       if (
         snapshot.generationPending ||
-        record?.directDelivery === true ||
         parent?.sessionId !== sessionId ||
         !currentIdentity ||
         currentIdentity.generation !== identity.generation ||
@@ -169,8 +124,23 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
           continue;
         }
       }
+      const terminal =
+        record?.kind === "subagent"
+          ? [...snapshot.events]
+              .reverse()
+              .map(jsonObject)
+              .find((e) => e?.type === "result" && e.id === candidate.runId)
+          : undefined;
+      const result = jsonObject(terminal?.result);
       claimed.push({
         ...candidate,
+        ...(result?.id === candidate.runId &&
+        result.status === status &&
+        typeof result.text === "string" &&
+        jsonObject(result.resolved) &&
+        jsonObject(result.usage)
+          ? { result: result as unknown as SubagentResult, group: projection.detail.children[0]?.spec.group }
+          : {}),
         label: persistedRunLabel(record),
         status,
         ...catchUpDetails(snapshot, liveProjection, status, interruptedChildIds),
@@ -209,22 +179,37 @@ export function catchUpUndeliveredRuns(pi: ExtensionAPI, ctx: ExtensionContext, 
   retryDeferredPublications();
   const sessionId = ctx.sessionManager.getSessionId();
   const runs = claimCatchUpRuns(sessionId, runsRoot);
-  if (runs.length === 0) return runs;
-  const message = formatCatchUpMessage(runs);
-  queueAcknowledgedDelivery(pi, {
-    sessionId,
-    message,
-    catchUp: true,
-    runs: runs.map((run) => ({
-      kind: "run",
-      runId: run.runId,
-      label: run.label,
-      status: run.status,
-      body: createDeliveryBody(`${run.reason}\n\n${run.recommendedAction} ${run.runDir}`, "markdown"),
-      artifacts: [{ label: "Run artifacts", path: run.runDir }],
-    })),
-    targets: runs.map((run) => ({ runDir: run.runDir, identity: catchUpIdentity(run) })),
-  });
+  const summaries: CatchUpRun[] = [];
+  for (const run of runs) {
+    if (!run.result) {
+      summaries.push(run);
+      continue;
+    }
+    queueAcknowledgedDelivery(pi, {
+      sessionId,
+      catchUp: true,
+      message: `[Recovered Subagent result]\n${resultMessage(run.result)}`,
+      runs: [resultView(run.result, run.group)],
+      targets: [{ runDir: run.runDir, identity: catchUpIdentity(run) }],
+    });
+  }
+  for (let i = 0; i < summaries.length; i += CATCH_UP_RUN_CAP) {
+    const batch = summaries.slice(i, i + CATCH_UP_RUN_CAP);
+    queueAcknowledgedDelivery(pi, {
+      sessionId,
+      message: formatCatchUpMessage(batch),
+      catchUp: true,
+      runs: batch.map((run) => ({
+        kind: "run",
+        runId: run.runId,
+        label: run.label,
+        status: run.status,
+        body: createDeliveryBody(`${run.reason}\n\n${run.recommendedAction} ${run.runDir}`, "markdown"),
+        artifacts: [{ label: "Run artifacts", path: run.runDir }],
+      })),
+      targets: batch.map((run) => ({ runDir: run.runDir, identity: catchUpIdentity(run) })),
+    });
+  }
   return runs;
 }
 
@@ -309,12 +294,10 @@ function persistedRunLabel(record: Record<string, unknown> | undefined): string 
   return "subagent";
 }
 
-export default function subagentWorkflow(pi: ExtensionAPI): void {
-  pi.on("resources_discover", () => ({ skillPaths: [WORKFLOW_AUTHORING_SKILL] }));
-
+export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
   // Pi creates a new extension runtime for each session start, switch and reload.
   const runner = new SubagentRunner();
-  reportWork(pi, () => ({ subagents: runner.sessionRuns().filter((run) => !run.directDelivery) }));
+  reportWork(pi, () => ({ subagents: runner.sessionRuns() }));
   const widget = new SubagentStatusWidget(runner);
   const usageFooter = new SubagentUsageFooter(runner);
   const settings = readPersonalConfig()["subagent-workflow"];
@@ -323,16 +306,10 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
   registerDeliveryMessageRenderer(pi);
   registerModelTiersCommand(pi);
   registerModelTierGuidance(pi);
-  registerSubagentTool(pi, runner, selfPath);
-  registerAgentsTool(pi, runner);
   const observeRun = (run: StartedWorkflow, ctx: ExtensionContext) => usageFooter.trackRun(run.runId, ctx);
-  registerWorkflowTool(pi, selfPath, { runner, approvalPolicy: settings.workflowApproval, observeRun });
 
   // /agents is the canonical name; /workflows stays registered as a public alias.
-  const openNavigator = registerNavigator(pi, {
-    runner,
-    followUp: createNavigatorFollowUp(pi, runner, selfPath),
-  });
+  const openNavigator = registerNavigator(pi, { runner });
   pi.registerShortcut("shift+down", {
     description: "Open the agent navigator (/agents)",
     handler: async (ctx) => {
@@ -340,8 +317,7 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
       await openNavigator(ctx);
     },
   });
-  pi.events.on(PROMPT_EDITOR_CONFIGURE, (requested) => {
-    const editor = requested as PromptEditorApi;
+  function configureEditor(editor: PromptEditorApi) {
     editor.useAgentNavigation({
       selectNext: () => widget.selectRun(1),
       selectPrevious: () => widget.selectRun(-1),
@@ -361,14 +337,28 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
       setExpanded: (expanded) => widget.setExpanded(expanded),
       clearSelection: () => widget.clearSelectedRun(),
     });
-  });
+  }
+  if (editor) configureEditor(editor);
+  pi.events.on(PROMPT_EDITOR_CONFIGURE, (value) => configureEditor(value as PromptEditorApi));
   let editorContext: ExtensionContext | undefined;
-  pi.on("message_start", (event, ctx) => {
-    if (event.message.role !== "custom" || event.message.customType !== DELIVERY_MESSAGE_TYPE) return;
-    const details = event.message.details as DeliveryMessageDetails;
-    acknowledgeDeliveryMessage(ctx.sessionManager.getSessionId(), details.deliveryId);
+  // Both message_start and message_end run before Pi appends the custom entry.
+  const acknowledgeSaved = (ctx: ExtensionContext) => {
+    const id = ctx.sessionManager.getSessionId();
+    if (!hasQueuedDelivery(id)) return;
+    for (const entry of ctx.sessionManager.getBranch().reverse()) {
+      if (entry.type !== "custom_message" || entry.customType !== DELIVERY_MESSAGE_TYPE) continue;
+      const details = entry.details as DeliveryMessageDetails | undefined;
+      if (details?.deliveryId) acknowledgeDeliveryMessage(id, details.deliveryId);
+      if (!hasQueuedDelivery(id)) break;
+    }
+  };
+  pi.on("before_provider_request", (_event, ctx) => acknowledgeSaved(ctx));
+  pi.on("agent_settled", (event, ctx) => {
+    acknowledgeSaved(ctx);
+    if (event.aborted) releasePendingDeliveries(ctx.sessionManager.getSessionId());
   });
-  pi.on("session_start", (_event, ctx) => {
+  function startPeer(ctx: ExtensionContext): void {
+    registerWorkflowTool(pi, { runner, approvalPolicy: settings.workflowApproval, observeRun });
     const sessionId = ctx.sessionManager.getSessionId();
     markSessionOpen(sessionId);
     editorContext = ctx;
@@ -378,11 +368,13 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
       reportDiagnostic(`[subagent-workflow] startup catch-up failed: ${errorMessage(error)}`);
     }
     runner.restoreSession(sessionId, (script) => parseWorkflowScript(script).meta.name);
+    if (ctx.mode !== "tui") return;
     widget.attach(ctx);
     usageFooter.attach(ctx);
-  });
+  }
   pi.on("session_shutdown", async (_event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
+    acknowledgeSaved(ctx);
     markSessionClosed(sessionId);
     editorContext = undefined;
     try {
@@ -401,4 +393,5 @@ export default function subagentWorkflow(pi: ExtensionAPI): void {
       reportDiagnostic(`[subagent-workflow] child disposal failed: ${errorMessage(error)}`);
     }
   });
+  return { runner, startPeer };
 }

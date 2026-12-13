@@ -4,7 +4,7 @@ import { errorMessage } from "../util.ts";
 import { getPersonalConfigPath, readPersonalConfig, type ModelTier, type ModelTiers } from "@dotfiles/pi-config";
 
 const selectionGuidance = (tierLabel: (tier: ModelTier) => string = (tier) => tier) =>
-  `For subagent and workflow agent() calls, explicitly select model: "max", "high", or "mid" according to the child task.
+  `For session_spawn and workflow agent() calls, explicitly select model: "max", "high", or "mid" according to the task.
 - ${tierLabel("mid")}: first choice for code exploration, repository navigation, search, evidence gathering, initial triage, quick feedback, and well-scoped implementation or edits. Use it for exploration even in large or unfamiliar codebases.
 - ${tierLabel("high")}: implementation, debugging, or review requiring sustained reasoning across interacting behaviors and tradeoffs.
 - ${tierLabel("max")}: the hardest root-cause analysis, cross-module design with major uncertainty, or consequential decisions requiring the deepest judgment.
@@ -25,7 +25,7 @@ export function modelTierGuidance(
 /** Inject current tier mappings only into sessions that can delegate tasks. */
 export function registerModelTierGuidance(pi: ExtensionAPI): void {
   pi.on("before_agent_start", (event, ctx) => {
-    if (!pi.getActiveTools().some((name) => name === "subagent" || name === "workflow")) return;
+    if (!pi.getActiveTools().some((name) => name === "session_spawn" || name === "workflow")) return;
     let guidance: string;
     try {
       guidance = modelTierGuidance(readPersonalConfig()["model-tier"], ctx.modelRegistry);

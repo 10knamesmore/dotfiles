@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { loadChildExtensionEnvironment, resolveModel, type ParentContext } from "../runner/child.ts";
 import type { SubagentRunner } from "../runner/runner.ts";
+import { runDirectory, runsRoot } from "../store/run-paths.ts";
 import { readRunSnapshot } from "../store/run-snapshot.ts";
 import { RunStore } from "../store/run-store.ts";
 import { sanitizeTerminalText } from "../ui/sanitize.ts";
@@ -24,7 +24,6 @@ import {
   type WorkflowJournal,
 } from "./journal.ts";
 import type { ParsedWorkflow } from "./parser.ts";
-import { runDirectory } from "../store/run-paths.ts";
 import { executeWorkflowBody, type WorkflowCallIdentity, type WorkflowVmApi } from "./vm.ts";
 
 export const WORKFLOW_AGENT_CAP = 200;
@@ -34,9 +33,7 @@ interface ParsedWorkflowRunInput {
   readonly workflow: ParsedWorkflow;
   /** Already-decoded JSON input; undefined reuses persisted args on resume. */
   readonly args?: unknown;
-  readonly resumeRunId?: string;
-  /** Persisted childIds whose journal entries may re-execute despite environment drift. */
-  readonly rerunChildIds?: readonly string[];
+  readonly resumeWorkflowId?: string;
 }
 
 export interface WorkflowRunResult {
@@ -58,10 +55,14 @@ export class WorkflowRunError extends Error {
     readonly persistenceWarning?: string,
     readonly failedChildren: SubagentResult[] = [],
     readonly generation?: number,
-    readonly status: "failed" | "aborted" = "failed",
+    readonly reason: "failed" | "aborted" | "replay-refused" = "failed",
   ) {
     super(message);
     this.name = "WorkflowRunError";
+  }
+
+  get status(): "failed" | "aborted" {
+    return this.reason === "aborted" ? "aborted" : "failed";
   }
 }
 
@@ -78,22 +79,20 @@ export function startParsedWorkflow(
   parent: ParentContext,
   options: WorkflowRunnerOptions = {},
 ): { runId: string; runDir: string; execution: Promise<WorkflowRunResult> } {
-  const { workflow } = input;
+  const { workflow, resumeWorkflowId } = input;
   const modelTiers = { ...(options.modelTiers ?? readPersonalConfig()["model-tier"]) };
-  validateRerunChildIds(input.rerunChildIds, input.resumeRunId);
-  const rerunAuthorized = new Set(input.rerunChildIds ?? []);
   const inputArgs = input.args ?? null;
-  if (!input.resumeRunId || input.args !== undefined) validateWorkflowArgs(inputArgs);
-  const root = join(getAgentDir(), "subagent-workflow", "runs");
+  if (!resumeWorkflowId || input.args !== undefined) validateWorkflowArgs(inputArgs);
+  const root = runsRoot();
   const runId =
-    input.resumeRunId ?? `workflow-${Date.now().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    resumeWorkflowId ?? `workflow-${Date.now().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
   // RunStore guards ownership at the OS level. Keep this session check for the
   // more actionable stop-from-/agents error before touching the run directory.
-  if (input.resumeRunId && runner.isRunActive(runId)) {
-    throw new Error(`Cannot resume workflow: run ${runId} is still active in this session; stop it from /agents first`);
+  if (resumeWorkflowId && runner.isRunActive(runId)) {
+    throw new Error(`Cannot resume workflow ${runId}: it is still active in this session; stop it from /agents first`);
   }
   const sessionId = parent.ctx.sessionManager.getSessionId();
-  const existingRunDir = input.resumeRunId ? resolveResumeRunDir(root, sessionId, input.resumeRunId) : undefined;
+  const existingRunDir = resumeWorkflowId ? resolveResumeRunDir(root, sessionId, resumeWorkflowId) : undefined;
   const existingSnapshot = existingRunDir ? readRunSnapshot(existingRunDir) : undefined;
   // A run-owned controller lets navigator stop cancel live children and keep
   // the workflow loop from starting more work.
@@ -112,7 +111,7 @@ export function startParsedWorkflow(
   // replay decision in a long generation.
   const resolveCallFingerprint = async (spec: SubagentSpec): Promise<CallFingerprint> => {
     const { model, thinking } = resolveModel(spec, parent.ctx, parent.thinkingLevel);
-    const cwd = spec.cwd ?? parent.ctx.cwd;
+    const cwd = realpathSync(resolve(parent.ctx.cwd, spec.cwd ?? "."));
     const environment = await loadChildExtensionEnvironment(cwd);
     return {
       provider: model.provider,
@@ -135,12 +134,7 @@ export function startParsedWorkflow(
   let canonicalInputsUnchanged = false;
   /** True once this generation invalidated journal entries or spawned a child. */
   let generationMutated = false;
-  // Error identity does not survive the VM worker boundary (the sandbox
-  // re-wraps errors as plain Error), so refusals raised host-side in
-  // api.agent are tracked here instead of via instanceof at the catch.
-  let replayRefused = false;
   let generation = 0;
-  let generationInputs: { args?: { value: unknown }; rerunChildIds?: readonly string[] };
   // Every actual spawn becomes a persisted child. Seed from the store so the
   // run's lifetime cap remains a lifetime cap across repeated resumes.
   let agentAttemptCount = 0;
@@ -151,30 +145,13 @@ export function startParsedWorkflow(
       const persistedCap = store.maxAgentsPerWorkflow;
       validateAgentCap(persistedCap, `Cannot resume workflow ${runId}: persisted maxAgentsPerWorkflow`);
       agentCap = persistedCap;
-      args = input.args === undefined ? readPersistedArgs(existingRunDir) : inputArgs;
-      generationInputs = {
-        ...(input.args !== undefined ? { args: { value: args } } : {}),
-        ...(input.rerunChildIds?.length ? { rerunChildIds: input.rerunChildIds } : {}),
-      };
-    } else {
-      args = inputArgs;
-      generationInputs = { args: { value: args } };
     }
+    const reuseArgs = existingRunDir !== undefined && input.args === undefined;
+    args = reuseArgs ? readPersistedArgs(existingRunDir) : inputArgs;
     // Every fallible read needed to prepare replay happens before the
     // generation transaction can replace script.js or any other canonical
     // input. A bad journal therefore leaves a completed generation intact.
-    journal = readJournal(join(store.runDir, "journal.jsonl"));
-    if (rerunAuthorized.size > 0) {
-      // An authorization that matches nothing must fail here, before the
-      // generation commits, so no phantom grant is ever durably recorded.
-      const journaled = new Set([...journal.entries.values()].map((entry) => entry.childId));
-      const unknown = [...rerunAuthorized].filter((id) => !journaled.has(id));
-      if (unknown.length > 0) {
-        throw new Error(
-          `Cannot resume workflow ${runId}: rerunChildIds ${JSON.stringify(unknown)} match no journaled call; journaled childIds: ${[...journaled].sort().join(", ") || "none"}`,
-        );
-      }
-    }
+    journal = readJournal(join(store.runDir, "journal.jsonl"), store.resumeSnapshot?.events);
     const persistedStatus = (store.resumeSnapshot?.status as { status?: unknown } | undefined)?.status;
     if (persistedStatus === "completed" || persistedStatus === "failed" || persistedStatus === "aborted") {
       priorTerminalStatus = persistedStatus;
@@ -184,7 +161,7 @@ export function startParsedWorkflow(
       canonicalInputsUnchanged = persistedScript === workflow.script && input.args === undefined;
     }
     if (options.signal?.aborted) throw new WorkflowAbortedError();
-    store.startWorkflowGeneration(workflow.script, workflow.meta.phases, generationInputs, {
+    store.startWorkflowGeneration(workflow.script, workflow.meta.phases, reuseArgs ? {} : { args: { value: args } }, {
       requireExistingScript: existingRunDir !== undefined,
     });
     generation = store.deliveryIdentity.generation;
@@ -205,6 +182,13 @@ export function startParsedWorkflow(
   // not just the children currently in flight. An external signal (a wait-mode
   // turn's Esc) is folded in. The runner registers it under the run id.
   const abortSignal = runController.signal;
+  // A script can catch or ignore a rejected Promise. Stop the worker at the
+  // host boundary so it cannot turn a refused replay into a successful result.
+  const refuseReplay = (message: string): never => {
+    const error = new WorkflowReplayRefusedError(`${message}. Start a new workflow without resumeWorkflowId.`);
+    runController.abort(error);
+    throw error;
+  };
   let abortingChildren: Promise<void> | undefined;
   const abortLiveChildren = (): Promise<void> =>
     (abortingChildren ??= (async () => {
@@ -281,64 +265,48 @@ export function startParsedWorkflow(
       if (abortSignal.aborted) throw new WorkflowAbortedError();
       if (typeof prompt !== "string" || !prompt.trim())
         throw new TypeError("agent(prompt, opts) requires a non-empty prompt string");
-      // Validate the VM-origin value before it can affect call identity, replay,
-      // or spawning. This is the same runtime contract used by the direct tool.
+      // Validate the VM value before it can affect call identity, replay, or spawning.
       const rawOptions = validateWorkflowAgentOptions(suppliedOptions);
       const phase = rawOptions.phase ?? currentPhase;
       const { phase: _phase, ...optionsWithoutPhase } = rawOptions;
       const request: TierSubagentSpec = { prompt, ...optionsWithoutPhase, phase };
+      // fork identifies the source session. Only a live spawn takes a snapshot;
+      // new turns in that session must not invalidate completed work.
       const hash = hashAgentPayload({ prompt, opts: optionsWithoutPhase, phase });
       const key = journalCallKey(call);
-      const cached = journal.entries.get(key);
+      const cached = journal.get(key);
       let spec: SubagentSpec;
       let fingerprint: CallFingerprint;
       try {
         spec = resolveTierSpec(request, modelTiers, parent.ctx.modelRegistry);
         fingerprint = await resolveCallFingerprint(spec);
       } catch (error) {
-        // For a cached call this is a replay decision, and an unresolvable
-        // current environment (a pinned model no longer registered, a failed
-        // extension scan) must refuse recoverably rather than fail the run.
+        // An unavailable model or failed extension scan cannot establish a safe replay.
         if (cached?.hash === hash) {
-          replayRefused = true;
-          throw new WorkflowReplayRefusedError(
-            `Cannot replay workflow call ${cached.childId}${callLabel(request)}: the current execution environment cannot be resolved: ${errorMessage(error)}. ${REPLAY_RECOVERY_OPTIONS(cached.childId)}`,
+          refuseReplay(
+            `Cannot replay Subagent ${cached.result.sessionId}${callLabel(request)}: the current execution environment cannot be resolved: ${errorMessage(error)}`,
           );
         }
         throw error;
       }
-      // The extension scan suspends; a stop arriving during it must be seen
-      // before any replay decision, invalidation, or attempt accounting - an
-      // aborted rerun that already invalidated its entry would otherwise turn
-      // into an unauthorized cache miss on the next resume.
+      // A stop during the extension scan must precede any journal invalidation.
       if (abortSignal.aborted) throw new WorkflowAbortedError();
       if (cached?.hash === hash) {
-        // Drift permission is enforced on every hash match: a drifted entry
-        // must still refuse, not silently rerun.
         const drift = describeFingerprintDrift(cached.fingerprint, fingerprint);
-        if (drift.length > 0 && !rerunAuthorized.has(cached.childId)) {
-          // Re-executing a completed call can repeat side effects, so drift
-          // needs a childId-scoped authorization on this resume request. Fail
-          // closed; sibling branches that already replayed are unaffected.
-          replayRefused = true;
-          throw new WorkflowReplayRefusedError(
-            `Cannot replay workflow call ${cached.childId}${callLabel(spec)}: its execution environment changed: ${drift.join("; ")}. ${REPLAY_RECOVERY_OPTIONS(cached.childId)}`,
+        if (drift.length > 0) {
+          refuseReplay(
+            `Cannot replay Subagent ${cached.result.sessionId}${callLabel(spec)}: its execution environment changed: ${drift.join("; ")}`,
           );
         }
-        if (drift.length === 0) {
-          return cached.result;
-        }
+        return cached.result;
       }
 
-      const repairTornTail = journal.tornTail;
-      journal.tornTail = false;
-      const invalidated = invalidateJournalTail(journal, call);
-      if (invalidated.length > 0 || repairTornTail) store.rewriteJournal(sortedJournalEntries(journal));
-      generationMutated = true;
       agentAttemptCount += 1;
       if (agentAttemptCount > agentCap) {
         throw new Error(`Workflow agent lifetime cap is ${agentCap}; attempted call count ${agentAttemptCount}`);
       }
+      if (invalidateJournalTail(journal, call)) store.rewriteJournal(sortedJournalEntries(journal));
+      generationMutated = true;
       const handle = runner.spawnRun(spec, parent, { runId, store });
       liveHandles.add(handle);
       // A stop can arrive between the pre-spawn abort check and handle
@@ -369,20 +337,12 @@ export function startParsedWorkflow(
         liveHandles.delete(handle);
       }
       if (child.status === "failed") failedChildren.push({ key, result: child });
-      const result = child.status === "completed" ? (child.structured ?? child.text) : null;
-      // Only journal successful calls. A failed/aborted call left unjournaled
-      // becomes a cache miss on resume and re-executes - which is what the
-      // advertised "resume to recover" recovery path promises. Journaling its
-      // null would replay the failure verbatim, making recovery a no-op.
-      if (child.status === "completed") {
-        // The journaled fingerprint IS the prospective scan: resume recomputes
-        // that same scan, so recording anything else would manufacture drift.
-        // Its declared boundary: the scan reads the authored cwd; repository
-        // contents are deliberately outside the fingerprint.
-        const entry: JournalEntry = { call, hash, fingerprint, result, childId: child.id };
-        journal.entries.set(key, entry);
-        store.appendJournal(entry);
-      }
+      // Failed and individually stopped sessions stay eligible for retry.
+      if (child.status !== "completed") return null;
+      const result = { sessionId: child.id, content: child.text };
+      const entry: JournalEntry = { call, hash, fingerprint, result };
+      journal.set(key, entry);
+      store.appendJournal(entry);
       return result;
     },
   };
@@ -442,18 +402,16 @@ export function startParsedWorkflow(
       // while an agent request is still outstanding. Keep ownership until those
       // children are stopped and settled.
       await abortLiveChildren();
-      // A replay refusal that never mutated replay state must not tear down a
-      // terminal run: the refused generation keeps the prior result.json and
-      // reinstates the prior status, so declining to authorize a rerun costs
-      // nothing. Once anything spawned or invalidated, the failure is real.
-      const refusedIntact =
-        replayRefused && !generationMutated && priorTerminalStatus !== undefined && canonicalInputsUnchanged;
-      if (!resultWritten && !refusedIntact) {
+      // Preserve a terminal result only if it still matches the canonical inputs
+      // and the refused generation has neither spawned nor invalidated work.
+      const refusal = abortSignal.reason instanceof WorkflowReplayRefusedError ? abortSignal.reason : undefined;
+      const restoreStatus = refusal && !generationMutated && canonicalInputsUnchanged ? priorTerminalStatus : undefined;
+      if (!resultWritten && !restoreStatus) {
         try {
           store.writeWorkflowResult(undefined);
         } catch {}
       }
-      if (error instanceof WorkflowAbortedError || abortSignal.aborted) {
+      if (!refusal && (error instanceof WorkflowAbortedError || abortSignal.aborted)) {
         store.workflowFinished("aborted", "Workflow stopped");
         runner.foldRunProjection(runId, { type: "workflow_status", status: "aborted" });
         throw new WorkflowRunError(
@@ -466,16 +424,16 @@ export function startParsedWorkflow(
           "aborted",
         );
       }
-      const message = errorMessage(error);
-      if (refusedIntact) {
+      const message = refusal?.message ?? errorMessage(error);
+      if (restoreStatus) {
         const timestamp = Date.now();
-        store.restoreTerminalStatus(priorTerminalStatus!, message, timestamp);
+        store.restoreTerminalStatus(restoreStatus, message, timestamp);
         runner.foldRunProjection(runId, { type: "workflow_resume_refused", error: message, timestamp });
-        runner.foldRunProjection(runId, { type: "workflow_status", status: priorTerminalStatus! });
-        throw new WorkflowRunError(message, runId, store.runDir, persistenceWarningFor(store), [], generation);
+        runner.foldRunProjection(runId, { type: "workflow_status", status: restoreStatus });
+      } else {
+        store.workflowFinished("failed", message);
+        runner.foldRunProjection(runId, { type: "workflow_status", status: "failed" });
       }
-      store.workflowFinished("failed", message);
-      runner.foldRunProjection(runId, { type: "workflow_status", status: "failed" });
       // Carry the failed children: a script error like "cannot read properties
       // of null" is usually CAUSED by a failed agent() resolving to null, and
       // the child's own error is the actionable part.
@@ -486,6 +444,7 @@ export function startParsedWorkflow(
         persistenceWarningFor(store),
         orderedFailedChildren(),
         generation,
+        refusal ? "replay-refused" : "failed",
       );
     } finally {
       // Execution settlement releases in-memory runner resources. Durable parent
@@ -518,19 +477,6 @@ export function startParsedWorkflow(
   return { runId, runDir: store.runDir, execution };
 }
 
-function validateRerunChildIds(rerunChildIds: readonly string[] | undefined, resumeRunId: string | undefined): void {
-  if (rerunChildIds === undefined) return;
-  if (!resumeRunId)
-    throw new TypeError("rerunChildIds authorizes re-execution of persisted journal entries and requires resumeRunId");
-  if (
-    !Array.isArray(rerunChildIds) ||
-    rerunChildIds.length === 0 ||
-    !rerunChildIds.every((id) => typeof id === "string" && id.trim().length > 0)
-  ) {
-    throw new TypeError("rerunChildIds must be a non-empty array of persisted childId strings");
-  }
-}
-
 function readOptionalScript(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
@@ -561,20 +507,16 @@ function validateWorkflowArgs(args: unknown): void {
   }
 }
 
-function invalidateJournalTail(journal: WorkflowJournal, miss: WorkflowCallIdentity): JournalEntry[] {
-  const invalidated: JournalEntry[] = [];
-  for (const [key, entry] of journal.entries) {
-    if (!isInCausalTail(entry.call, miss)) continue;
-    journal.entries.delete(key);
-    invalidated.push(entry);
+function invalidateJournalTail(journal: WorkflowJournal, miss: WorkflowCallIdentity): boolean {
+  const previousSize = journal.size;
+  for (const [key, entry] of journal) {
+    if (isInCausalTail(entry.call, miss)) journal.delete(key);
   }
-  return invalidated;
+  return journal.size !== previousSize;
 }
 
 function sortedJournalEntries(journal: WorkflowJournal): JournalEntry[] {
-  return [...journal.entries.entries()]
-    .sort(([left], [right]) => compareCodeUnits(left, right))
-    .map(([, entry]) => entry);
+  return [...journal].sort(([left], [right]) => compareCodeUnits(left, right)).map(([, entry]) => entry);
 }
 
 function compareCodeUnits(left: string, right: string): number {
@@ -582,8 +524,7 @@ function compareCodeUnits(left: string, right: string): number {
 }
 
 export function readWorkflowResumeArgs(sessionId: string, runId: string): unknown {
-  const root = join(getAgentDir(), "subagent-workflow", "runs");
-  return readPersistedArgs(resolveResumeRunDir(root, sessionId, runId));
+  return readPersistedArgs(resolveResumeRunDir(runsRoot(), sessionId, runId));
 }
 
 function readPersistedArgs(runDir: string): unknown {
@@ -638,10 +579,6 @@ function callLabel(spec: SubagentSpec): string {
   return spec.label ? ` (${spec.label})` : "";
 }
 
-function REPLAY_RECOVERY_OPTIONS(childId: string): string {
-  return `Options: resume with rerunChildIds: [${JSON.stringify(childId)}] to authorize re-running it once, or run the workflow fresh without resumeRunId.`;
-}
-
 export function normalizeArgs(args: unknown): unknown {
   if (typeof args !== "string") return args ?? null;
   try {
@@ -656,9 +593,12 @@ export function readAbsoluteScript(path: string): string {
   return readFileSync(path, "utf8");
 }
 
-function resolveResumeRunDir(root: string, sessionId: string, runId: string): string {
+function resolveResumeRunDir(root: string, sessionId: string, workflowId: string): string {
+  if (!workflowId.startsWith("workflow-")) {
+    throw new TypeError("resumeWorkflowId requires the workflowId from a workflow receipt.");
+  }
   try {
-    return runDirectory(sessionId, runId, root);
+    return runDirectory(sessionId, workflowId, root);
   } catch (error) {
     const reason = errorMessage(error);
     throw new Error(`Cannot resume workflow: ${reason}`);

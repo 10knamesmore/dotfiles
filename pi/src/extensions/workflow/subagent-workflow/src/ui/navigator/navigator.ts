@@ -53,14 +53,8 @@ export interface NavigatorOpenTarget {
   childId?: string;
 }
 
-export interface NavigatorFollowUp {
-  /** Resolve + spawn; throws with a user-facing message on any refusal. */
-  send(runId: string, childId: string, prompt: string, ctx: NavigatorOpenContext): { runId: string; childId: string };
-}
-
 interface NavigatorServices {
   runner: SubagentRunner;
-  followUp?: NavigatorFollowUp;
 }
 
 /** Register `/agents` and its `/workflows` alias, returning their shared open path. */
@@ -159,39 +153,6 @@ function openNavigator(
           sourceRunId,
           sourceChildId,
           reportError,
-          services.followUp
-            ? {
-                onMessage: (text) => {
-                  let target: { runId: string; childId: string };
-                  try {
-                    target = services.followUp!.send(sourceRunId, sourceChildId, text, ctx);
-                  } catch (error) {
-                    reportError(
-                      `Could not message agent ${sanitizeTerminalText(sourceChildId)}: ${sanitizeTerminalText(errorMessage(error))}`,
-                    );
-                    return false;
-                  }
-
-                  try {
-                    state.filter = "all";
-                    const children = orderedChildren(model.detail(target.runId), state.filter);
-                    const childIndex = children.findIndex((child) => child.id === target.childId);
-                    if (childIndex < 0)
-                      throw new Error(`spawned child ${target.childId} is missing from run ${target.runId}`);
-                    state.switchRun(target.runId);
-                    state.setChildCursor(childIndex, children);
-                    if (state.drill(model) !== "agent")
-                      throw new Error(`spawned child ${target.childId} could not be opened`);
-                    openAgentView();
-                  } catch (error) {
-                    reportError(
-                      `Follow-up run ${sanitizeTerminalText(target.runId)} was started, but could not be opened: ${sanitizeTerminalText(errorMessage(error))}`,
-                    );
-                  }
-                  return true;
-                },
-              }
-            : undefined,
         );
         agentView.focused = focused;
       }
@@ -440,19 +401,6 @@ function orderedLiveRunIds(runs: readonly RunSummary[], liveRunIds: readonly str
   return runs.filter((run) => live.has(run.runId)).map((run) => run.runId);
 }
 
-interface AgentFollowUpControls {
-  onMessage: (text: string) => boolean;
-}
-
-/**
- * Display-time eligibility from the projection the view already renders; the
- * follow-up resolver revalidates authoritatively when the message is sent.
- */
-function isMessageableChild(child: ChildRow | undefined): boolean {
-  if (!child?.sessionFile) return false;
-  return child.status === "completed" || child.status === "failed" || child.status === "aborted";
-}
-
 function buildAgentView(
   runner: SubagentRunner,
   ui: { tui: TUI; theme: Theme; keybindings: KeybindingsManager; cwd: string },
@@ -460,7 +408,6 @@ function buildAgentView(
   runId: string,
   childId: string,
   reportError: (message: string) => void,
-  followUp?: AgentFollowUpControls,
 ): AgentView {
   // Share one child row across a render's header, transcript and controls.
   // The microtask reset lets the next frame observe runner updates.
@@ -565,8 +512,6 @@ function buildAgentView(
       return runner.get(childId) !== undefined && (status === "running" || status === "pending");
     },
     onSteer: (text) => runControl("steer", (handle) => handle.steer(text)),
-    canMessage: () => !!followUp && isMessageableChild(child()),
-    onMessage: followUp?.onMessage,
     onSteerUnavailable: () => reportError(`Agent ${sanitizeTerminalText(childId)} ended and cannot be steered`),
     onStop: () => runControl("stop", (handle) => handle.abort()),
     subscribe: (listener) => {

@@ -16,10 +16,6 @@ export interface TranscriptMessage {
   omitted?: boolean;
 }
 
-/** Model-facing framing persisted with navigator follow-ups, folded out of the human-facing task. */
-export const FOLLOW_UP_PROMPT_PREFIX =
-  "[Direct human follow-up: The reply will be shown to the person who sent this message in the agent transcript, not delivered to an orchestrator.]\n\n";
-
 const SESSION_SCAN_CHUNK_BYTES = 256 * 1024;
 export const SESSION_SCAN_MAX_BYTES = 4 * 1024 * 1024;
 export const SESSION_ENTRY_MAX_BYTES = 512 * 1024;
@@ -294,6 +290,9 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
           } else {
             invalidLines += 1;
           }
+        } else if (isRecord(entry) && entry.type === "custom_message" && entry.customType === "pi-session-message") {
+          newestEntries.push(entry as PersistedTranscriptEntry);
+          if (++messageEntries >= SESSION_ENTRY_MAX_COUNT) stopped = true;
         } else if (!isRecord(entry) || typeof entry.type !== "string") {
           invalidLines += 1;
         }
@@ -384,6 +383,10 @@ export function sessionEntriesToMessages(entries: PersistedTranscriptEntry[]): T
         content: omission.unproven ? OVERSIZED_RECORD_OMISSION : OVERSIZED_MESSAGE_OMISSION,
         ...(omission.role === "toolResult" ? { toolName: omission.toolName ?? "result" } : {}),
       });
+      continue;
+    }
+    if (entry.type === "custom_message" && "customType" in entry && entry.customType === "pi-session-message") {
+      messages.push({ role: "user", content: entry.content });
       continue;
     }
     if (entry.type !== "message") continue;

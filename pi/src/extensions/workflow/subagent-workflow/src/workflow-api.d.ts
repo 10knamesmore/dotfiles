@@ -4,24 +4,25 @@ export interface WorkflowAgentOptions {
   model: "mid" | "high" | "max";
   /** Omit to inherit the parent's thinking level. */
   thinkingLevel?: "medium" | "xhigh" | "max";
-  /** Tool allowlist. Omit to use tools discovered for the child's cwd. */
-  tools?: string[];
-  /** Tools to exclude from the child's available tools. */
-  excludeTools?: string[];
-  /** JSON Schema for the child's validated structured result. */
-  schema?: Record<string, unknown>;
   /** Omit to inherit the parent's working directory. */
   cwd?: string;
   /** Short name shown in workflow status. */
   label?: string;
   /** Phase for this child; use inside parallel and pipeline branches. */
   phase?: string;
+  /** Source Session ID. Replay reuses a successful result even if the source has newer turns. */
+  fork?: string;
 }
 
-/** Run a child with a self-contained prompt. Child failure resolves to null. */
-export function agent(prompt: string, options: WorkflowAgentOptions & { schema?: undefined }): Promise<string | null>;
-/** Return the schema-validated result, or null when the child fails. */
-export function agent(prompt: string, options: WorkflowAgentOptions): Promise<unknown>;
+export interface WorkflowAgentResult {
+  /** The new Subagent's Session ID. Pass it as fork to start another Subagent from its history. */
+  sessionId: string;
+  /** Final assistant text. */
+  content: string;
+}
+
+/** Run one Subagent. Failure or stopping the individual session resolves to null. */
+export function agent(prompt: string, options: WorkflowAgentOptions): Promise<WorkflowAgentResult | null>;
 
 export interface WorkflowConcurrency {
   /** Positive integer limiting this group. Omit to use the session's agent limit. */

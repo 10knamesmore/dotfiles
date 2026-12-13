@@ -3,7 +3,6 @@ import { EMPTY_USAGE, deriveRunStatus, sumUsage } from "./run-store.ts";
 import { activityFoldFromSnapshot, cloneActivityFold, foldActivity, type RunActivityFold } from "./activity-fold.ts";
 import type { FrozenJson, RunSnapshot } from "./run-snapshot.ts";
 import type {
-  FollowUpReference,
   ResolvedSpec,
   SubagentEvent,
   SubagentResult,
@@ -21,8 +20,6 @@ export interface RunSummary {
   runId: string;
   runDir: string;
   parentSessionId?: string;
-  /** Human-only navigator follow-ups must stay out of model-facing run views. */
-  directDelivery?: boolean;
   kind: RunKind;
   /** Epoch ms; used for newest-first ordering. */
   createdAt: number;
@@ -58,10 +55,9 @@ export interface ChildRow {
   activity?: string;
   resultLine?: string;
   /** Authoritative terminal output; transcript browsing must not infer it from the last message. */
-  result?: Pick<SubagentResult, "status" | "text" | "structured">;
+  result?: Pick<SubagentResult, "status" | "text">;
   error?: string;
   sessionFile?: string;
-  followUpOf?: FollowUpReference;
   spec: SubagentSpec;
 }
 
@@ -91,13 +87,11 @@ export interface RunRecordFile {
   kind?: string;
   createdAt?: string;
   parent?: { sessionId?: string };
-  directDelivery?: boolean;
   children?: Array<{
     id?: string;
     spec?: SubagentSpec;
     resolved?: ResolvedSpec;
     sessionFile?: string;
-    followUpOf?: FollowUpReference;
   }>;
   phases?: Array<{ title?: string }>;
 }
@@ -122,7 +116,7 @@ export interface SnapshotProjectionOptions {
 }
 
 export type RunProjectionEvent =
-  | { type: "child"; id: string; spec: SubagentSpec; followUpOf?: FollowUpReference; timestamp?: number }
+  | { type: "child"; id: string; spec: SubagentSpec; timestamp?: number }
   | { type: "resolved"; id: string; resolved: ResolvedSpec; sessionFile?: string; timestamp?: number }
   | { type: "workflow_started"; timestamp?: number }
   | { type: "log"; message: string; timestamp?: number }
@@ -208,7 +202,6 @@ export function projectRunSnapshot(
       result: events.result,
       error: events.error,
       sessionFile: events.sessionFile ?? optionalString(child.sessionFile),
-      followUpOf: child.followUpOf,
       spec: child.spec ?? { prompt: "" },
     };
   });
@@ -292,7 +285,6 @@ function buildSnapshotSummary(
       runId,
       runDir,
       parentSessionId: run.parent?.sessionId,
-      directDelivery: run.directDelivery,
       kind,
       createdAt: parseTimestamp(run.createdAt) || mtimeMs(runDir),
       label: labelForRun(kind, run.children, snapshot, options),
@@ -344,12 +336,11 @@ export function foldRunProjection(projection: RunProjection, event: RunProjectio
     if (projection.detail.children.some((child) => child.id === event.id)) return;
     projection.detail.children.push({
       id: event.id,
-      label: persistedChildLabel({ id: event.id, spec: event.spec, followUpOf: event.followUpOf }, event.id),
+      label: persistedChildLabel({ id: event.id, spec: event.spec }, event.id),
       model: "unknown",
       phase: event.spec.phase,
       status: "pending",
       usage: EMPTY_USAGE(),
-      followUpOf: event.followUpOf,
       spec: event.spec,
     });
     foldActivity(projection.activity, { type: "child", id: event.id, label: event.spec.label ?? event.id });
@@ -421,7 +412,6 @@ function foldChildEvent(state: Partial<ChildRow>, event: Record<string, unknown>
       state.result = {
         status: result.status,
         text: text ?? "",
-        ...(Object.hasOwn(result, "structured") ? { structured: result.structured } : {}),
       };
     }
     state.error = optionalString(result?.error);
@@ -520,7 +510,7 @@ function persistedChildLabel(child: NonNullable<RunRecordFile["children"]>[numbe
   const explicit = optionalString(spec?.label)?.trim();
   const prompt = optionalString(spec?.prompt);
   const label = explicit || (prompt === undefined ? fallback : childLabel({ prompt }));
-  return child.followUpOf ? `${label} (follow-up)` : label;
+  return label;
 }
 
 function optionalString(value: unknown): string | undefined {

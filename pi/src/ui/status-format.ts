@@ -6,7 +6,7 @@ import type { ActiveTool } from "./session-activity.ts";
 export function toolActivityLabel(tools: readonly ActiveTool[]): string {
   if (tools.length !== 1) return `TOOLS ${tools.length}`;
   const tool = tools[0]!;
-  return tool.name === "agents" && tool.action === "wait"
+  return tool.name === "sessions" && tool.action === "wait"
     ? "Waiting for subagent"
     : `TOOL · ${sanitizeFooterText(tool.name)}`;
 }

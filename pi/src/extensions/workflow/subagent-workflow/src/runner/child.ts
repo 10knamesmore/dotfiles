@@ -1,20 +1,20 @@
 /**
  * Child spec resolution shared by the subprocess backend and workflow
- * fingerprinting: model parsing/validation, thinking inheritance, the
- * subagent framing line, the missing-tool contract, and the prospective
- * extension-environment scan replay decisions compare against.
+ * fingerprinting: model resolution, thinking inheritance and extension discovery.
  */
 
 import {
   DefaultResourceLoader,
   getAgentDir,
+  hasTrustRequiringProjectResources,
+  ProjectTrustStore,
   SettingsManager,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { clampThinkingLevel } from "@earendil-works/pi-ai";
-import type { FollowUpReference, SubagentSpec, ResolvedSpec, ThinkingLevel } from "../types.ts";
+import type { SubagentSpec, ResolvedSpec, ThinkingLevel } from "../types.ts";
 import type { ChildSession } from "./child-session.ts";
-import type { SchemaCapture } from "./schema-tool.ts";
+import { subagentResources } from "./resources.ts";
 
 /** The slice of ExtensionContext the child spawn path actually consumes. */
 export type ParentExtensionContext = Pick<ExtensionContext, "cwd" | "sessionManager" | "modelRegistry" | "model">;
@@ -22,39 +22,12 @@ export type ParentExtensionContext = Pick<ExtensionContext, "cwd" | "sessionMana
 export interface ParentContext {
   ctx: ParentExtensionContext;
   thinkingLevel: ThinkingLevel;
-  selfPath: string;
 }
 
 export interface ConstructedChild {
   session: ChildSession;
   resolved: ResolvedSpec;
-  schemaCapture?: SchemaCapture;
 }
-
-export interface ResolvedFollowUpSpec {
-  spec: SubagentSpec;
-  forkSessionFile: string;
-  followUpOf: FollowUpReference;
-}
-
-export type ChildSpawnSpec = SubagentSpec | ResolvedFollowUpSpec;
-
-export function submittedSpec(spec: ChildSpawnSpec): SubagentSpec {
-  return "spec" in spec ? spec.spec : spec;
-}
-
-export function followUpSpawn(spec: ChildSpawnSpec): ResolvedFollowUpSpec | undefined {
-  return "spec" in spec ? spec : undefined;
-}
-
-/**
- * One line of framing appended to every child's system prompt. Children
- * otherwise have no idea they are subagents: small models hallucinate when
- * prompts reference orchestrator concepts, wrap answers in markdown fences,
- * and write for a human reader who is not there.
- */
-export const SUBAGENT_FRAMING =
-  "You are a subagent: an orchestrating agent spawned you for a single task. Your final message is returned to that agent as a result - it is not shown to a person. Respond with exactly what the task asks for: raw data or findings, no preamble, no markdown code fences unless explicitly requested, no closing questions.";
 
 export function parseModel(value: string, registry: ExtensionContext["modelRegistry"]): [string, string] {
   const slash = value.indexOf("/");
@@ -70,7 +43,7 @@ export function parseModel(value: string, registry: ExtensionContext["modelRegis
 }
 
 /**
- * Validate an internal model reference after tier or follow-up resolution.
+ * Validate an internal model reference after tier resolution.
  * Returns undefined when the model
  * resolves; otherwise a message with a near-miss suggestion (the exact id
  * under another provider, or the same name tokens in a different order, e.g.
@@ -146,10 +119,7 @@ export function resolveModel(
  * The prospective extension environment for a child cwd: what a child pi
  * process discovers there. Workflow call fingerprints record its statically
  * declared tool names, so replay decisions compare the same scan resume will
- * recompute. Deliberately unfiltered: subprocess children load every
- * discovered extension (the recursion guard excludes tool names per child,
- * not extensions), so a filtered scan would describe an environment no child
- * actually has.
+ * recompute. Never enable untrusted project configuration to perform a scan.
  */
 export interface ChildExtensionEnvironment {
   /** Sorted, deduped tool names declared by the extensions a child discovers. */
@@ -161,11 +131,14 @@ export async function loadChildExtensionEnvironment(cwd: string): Promise<ChildE
   // are resolved from the settings manager's package list, and an empty
   // in-memory settings object would silently strip every installed extension
   // from children - on a minimal-base pi that leaves them with builtins only.
-  const settingsManager = SettingsManager.create(cwd, getAgentDir());
+  const agentDir = getAgentDir();
+  const projectTrusted = new ProjectTrustStore(agentDir).get(cwd) ?? !hasTrustRequiringProjectResources(cwd);
+  const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted });
   const extensionTools = new Set<string>();
   const resourceLoader = new DefaultResourceLoader({
+    ...subagentResources(),
     cwd,
-    agentDir: getAgentDir(),
+    agentDir,
     settingsManager,
     extensionsOverride: (base) => {
       for (const extension of base.extensions) {
@@ -176,14 +149,4 @@ export async function loadChildExtensionEnvironment(cwd: string): Promise<ChildE
   });
   await resourceLoader.reload();
   return { extensionTools: [...extensionTools].sort() };
-}
-
-/**
- * The explicitly requested tool names that did not resolve to an active tool.
- * Deduplicated; empty when the request is satisfied (or there was none).
- */
-export function missingExplicitTools(requested: readonly string[] | undefined, active: readonly string[]): string[] {
-  if (!requested || requested.length === 0) return [];
-  const available = new Set(active);
-  return [...new Set(requested)].filter((name) => !available.has(name));
 }

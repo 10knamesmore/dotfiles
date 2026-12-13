@@ -7,6 +7,7 @@ import { executionText, renderPythonCall, renderPythonResult } from "./render.js
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
 import { McpDiscovery } from "./mcp.js";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
+import { identityOf, registerPeerCommand } from "../../session/sessions/role.js";
 import { describePythonEnvironment } from "./environment.js";
 import { currentNeovim } from "../../session/neovim/api.js";
 import { serverMenu } from "./mcp-inspector/catalog.js";
@@ -61,13 +62,19 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const resources = await getPluginResources(pi);
   const { servers } = resources;
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
-  pi.on("resources_discover", () => ({
-    skillPaths: [TERMINAL_USE_SKILL, BROWSER_USE_SKILL, NVIM_USE_SKILL, COMPUTER_USE_SKILL, PI_USE_SKILL],
+  pi.on("resources_discover", (_event, ctx) => ({
+    skillPaths: [
+      TERMINAL_USE_SKILL,
+      BROWSER_USE_SKILL,
+      COMPUTER_USE_SKILL,
+      PI_USE_SKILL,
+      ...(identityOf(ctx.sessionManager)?.kind === "subagent" ? [] : [NVIM_USE_SKILL]),
+    ],
   }));
 
   let session: PythonSession | undefined;
 
-  pi.registerCommand("mcp", {
+  registerPeerCommand(pi, "mcp", {
     description: "查看当前 Python MCP 连接、server 和工具的完整协议定义",
     handler: async (_args, ctx) => {
       if (ctx.mode !== "tui") return ctx.ui.notify("/mcp 需要交互式终端", "info");

@@ -18,16 +18,20 @@ from ._runtime import Peer, Record, agent_dir
 type Scope = Literal["branch", "tree", "context"]
 type Role = str | Collection[str] | None
 type Time = str | datetime | None
+type Kind = Literal["peer", "subagent"]
 
 _DIALOGUE = {"user", "assistant", "custom"}
 _SUMMARIES = {"branchSummary", "compactionSummary"}
 _OUTPUT = {"toolResult", "bashExecution"}
+_COLLABORATION = "pi-collaboration"
 
 
-def records(file: Path, *, names_only: bool = False) -> Iterator[Record]:
+def records(file: Path, *, marker: str | None = None) -> Iterator[Record]:
+    """Parse Pi entries, skipping lines whose JSON text lacks `marker`."""
+    needle = marker.encode() if marker else None
     with file.open("rb") as stream:
         for line in stream:
-            if names_only and b'"session_info"' not in line:
+            if needle is not None and needle not in line:
                 continue
             try:
                 entry = json.loads(line)
@@ -36,6 +40,56 @@ def records(file: Path, *, names_only: bool = False) -> Iterator[Record]:
                 continue
             if isinstance(entry, dict) and "type" in entry and "id" in entry:
                 yield entry
+
+
+@dataclass(frozen=True)
+class Collaboration:
+    """Role that the collaboration runtime recorded for a background session."""
+
+    kind: Kind
+    label: str | None = None
+    group: str | None = None
+    parent_session_id: str | None = None
+
+
+def _text(source: Record, key: str) -> str | None:
+    value = source.get(key)
+    return value if isinstance(value, str) and value else None
+
+
+def collaboration(source: Record) -> Collaboration | None:
+    """Read identity fields from peer info or a `pi-collaboration` entry payload."""
+    kind = source.get("kind")
+    if kind not in {"peer", "subagent"}:
+        return None
+    return Collaboration(
+        kind,
+        _text(source, "label"),
+        _text(source, "group"),
+        _text(source, "parentSessionId"),
+    )
+
+
+def own_collaboration(
+    entries: Iterable[Record], session_id: str
+) -> Collaboration | None:
+    """Latest collaboration entry that names `session_id` itself.
+
+    A fork copies its parent's entries. An entry for another ID describes the
+    ancestor, so this session keeps no role instead of inheriting one.
+    """
+    found = None
+    for entry in entries:
+        data = entry.get("data")
+        if (
+            entry["type"] == "custom"
+            and entry.get("customType") == _COLLABORATION
+            and isinstance(data, dict)
+            and data.get("sessionId") == session_id
+            and (parsed := collaboration(data)) is not None
+        ):
+            found = parsed
+    return found
 
 
 def time_range(since: Time, until: Time) -> tuple[datetime, datetime]:
@@ -96,13 +150,49 @@ class Session:
             return self._info.get("name")
         name = None
         if self.file:
-            for entry in records(self.file, names_only=True):
+            for entry in records(self.file, marker='"session_info"'):
                 if entry["type"] == "session_info":
                     name = entry["name"].strip() or None
         return name
 
     @cached_property
+    def _collaboration(self) -> Collaboration | None:
+        if self.online and (live := collaboration(self._info)) is not None:
+            return live
+        if self.file and self.file.is_file():
+            return own_collaboration(
+                records(self.file, marker=f'"{_COLLABORATION}"'), self.id
+            )
+        return None
+
+    @property
+    def kind(self) -> Kind | None:
+        """Peer or Subagent role, or None if no collaboration identity is recorded."""
+        return self._collaboration.kind if self._collaboration else None
+
+    @property
+    def label(self) -> str | None:
+        return self._collaboration.label if self._collaboration else None
+
+    @property
+    def group(self) -> str | None:
+        """Shared group name, or None when ungrouped."""
+        return self._collaboration.group if self._collaboration else None
+
+    @property
+    def parent_session_id(self) -> str | None:
+        """Delegating Peer ID for a Subagent. Peers do not have parents."""
+        return self._collaboration.parent_session_id if self._collaboration else None
+
+    @property
+    def last_error(self) -> str | None:
+        """Last failure reported by the live instance; None offline."""
+        return _text(self._info, "lastError") if self.online else None
+
+    @cached_property
     def profile(self) -> str:
+        if self.kind == "subagent":
+            return ""
         if self.online:
             return self._info["profile"]
         path = agent_dir() / "profiles" / f"{quote(self.id, safe='')}.md"
