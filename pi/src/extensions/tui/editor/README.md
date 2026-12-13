@@ -2,6 +2,12 @@
 
 管理 Pi 输入框、正文选区与批注、模型正文代码块和 `/copy` 选择器。
 
+## 引用 Rex 窗格
+
+在 Rex 中运行 Pi 时，输入 `@`，用左右方向键切到 **Rex**。列表优先显示当前 Tab 的其他终端，再列出当前 session 的其他 Tab、本机其他 session 和 `rex hosts` 中可连接的主机。远端窗格按主机分批出现，前台程序和工作目录稍后补齐。读取失败的主机会在 Rex 页顶部标出，选择器会自动重试。
+
+输入主机名、session 名、Tab 名、程序、目录或 ID 搜索。移动光标可预览窗格的当前屏幕。按 `Space` 可以跨主机、跨 session 多选，按 `Enter` 将主机、session、Tab、窗格名称及 session 和 block 的完整 ID 插入草稿。屏幕内容仅用于预览。
+
 ## 正文代码块
 
 [正文渲染] 通过 `registerMarkdownTransformer` 处理 assistant 正文。[普通代码块]用 `Frame`、`Source` 和 `CopyButton` 同时排版正文、按钮和选区。顶层 `visualize` 围栏闭合后挂载 React 组件；顶层 `mermaid` 围栏逐行生成字符图。两者使用同一个[代码块外框]。

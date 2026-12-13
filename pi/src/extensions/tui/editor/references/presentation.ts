@@ -85,9 +85,10 @@ interface Cell {
 }
 
 export function table(width: number, providers: Provider[], tab: Tab, filtered: boolean, searching: boolean) {
-  const headers = providers.find((p) => p.source === tab)?.headers;
+  const provider = providers.find((p) => p.source === tab);
+  const headers = provider?.headers;
   const source = !headers && width >= (filtered ? 42 : 52);
-  const type = !filtered && width >= 29;
+  const type = !filtered && provider?.types.length !== 1 && width >= 29;
   const fixed = [...(source ? [6] : []), ...(type ? [10] : [])];
   const space = Math.max(1, width - 2 - fixed.reduce((a, b) => a + b + 3, 0));
   const extra = (headers ?? ["详情"]).slice(0, Math.max(0, Math.floor((space - 10) / 13)));

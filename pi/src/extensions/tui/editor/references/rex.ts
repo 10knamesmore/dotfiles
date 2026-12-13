@@ -10,13 +10,12 @@ import type { Candidate, Provider, Preview } from "./types.js";
 
 const script = fileURLToPath(new URL("./rex.lua", import.meta.url));
 
-interface Pane {
-  id: string;
-  index: number;
-  tab: string;
-  pane: string;
-  host: string;
-  hostLabel?: string;
+interface Target {
+  session_id: string;
+  block_id: string;
+}
+
+interface Details {
   program?: string;
   pid?: number;
   cwd?: string;
@@ -25,13 +24,29 @@ interface Pane {
   screen?: string;
 }
 
+interface Pane {
+  target: Target;
+  session: string;
+  index: number;
+  tab: string;
+  pane?: string;
+  host: string;
+  hostLabel?: string;
+  details?: Details;
+}
+
 interface Layout {
-  source: { tab: number; host: string };
+  host: string;
+  source?: { session: string; tab: number };
+  servers?: string[];
   panes: Pane[];
 }
 
-function connect(source: string) {
-  const child = spawn("rex", ["do", "--autostart=false", "-s", source, "-b", source, script]);
+type Request = { method: "layout"; target?: string } | { method: "preview" | "details"; target: Target };
+
+function connect(server?: string) {
+  const args = server ? ["-S", server] : [];
+  const child = spawn("rex", [...args, "--autostart=false", "do", "--all", script]);
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let failure = "Rex 连接已关闭";
   child.stderr.on("data", (data) => (failure = label(data.toString().slice(0, 512))));
@@ -45,13 +60,13 @@ function connect(source: string) {
       const timer = setTimeout(() => child.kill("SIGKILL"), 1000);
       child.once("close", () => clearTimeout(timer));
     },
-    async read(target?: string) {
+    async read(request: Request) {
       const timer = setTimeout(() => {
         failure = "Rex 超时";
         child.kill("SIGKILL");
       }, 8000);
       try {
-        child.stdin.write(JSON.stringify({ target }) + "\n");
+        child.stdin.write(JSON.stringify(request) + "\n");
         const line = await lines.next();
         if (line.done) throw new Error(failure);
         return JSON.parse(line.value);
@@ -67,19 +82,19 @@ class Rex {
   private pending = Promise.resolve();
   private idle?: NodeJS.Timeout;
 
-  constructor(private readonly source: string) {}
+  constructor(readonly server?: string) {}
 
   // The Lua script sends one response per line. Consume it even if the selection changed during the read.
-  query<T>(signal: AbortSignal, target?: string): Promise<T> {
+  query<T>(signal: AbortSignal, request: Request): Promise<T> {
     const response = this.pending.then(async () => {
       signal.throwIfAborted();
       clearTimeout(this.idle);
-      const connection = (this.connection ??= connect(this.source));
-      const result = await connection.read(target).catch((error) => {
+      const connection = (this.connection ??= connect(this.server));
+      const result = await connection.read(request).catch((error) => {
         this.close();
         throw error;
       });
-      if (this.connection === connection) this.idle = setTimeout(() => this.close(), 4000);
+      if (this.connection === connection) this.idle = setTimeout(() => this.close(), 10_000);
       if (result.error) throw new Error(result.error);
       return result as T;
     });
@@ -97,51 +112,131 @@ class Rex {
   }
 }
 
-function candidate(rex: Rex, localHost: string, pane: Pane): Candidate {
+function candidate(rex: Rex, serverId: string, pane: Pane): Candidate {
+  const { target, details = {} } = pane;
+  const server = label(rex.server ?? hostname());
+  const host = pane.host === serverId ? server : `${server} → ${label(pane.hostLabel ?? pane.host)}`;
+  const session = label(pane.session);
   const tab = label(pane.tab);
-  const name = label(pane.pane);
-  const host = label(pane.hostLabel ?? (pane.host === localHost ? hostname() : pane.host));
-  const status = pane.exit !== undefined ? `exit ${pane.exit}` : pane.pid ? "running" : "";
-  const program = label(pane.program ?? status);
-  const cwd = label(pane.cwd ?? "");
-  const directory = formatFooterCwd(cwd, pane.home);
-  const screen = pane.screen ?? "";
+  const name = label(pane.pane || details.program || target.block_id);
+  const status = details.exit !== undefined ? `exit ${details.exit}` : details.pid ? "running" : "";
+  const program = label(details.program ?? status);
+  const cwd = label(details.cwd ?? "");
+  const directory = formatFooterCwd(cwd, details.home);
   return {
     provider: "rex",
     type: "pane",
-    id: pane.id,
+    id: `${serverId}:${target.block_id}`,
     name,
-    detail: [tab, program, directory].filter(Boolean).join(" · "),
-    columns: [tab, program, directory, screen, host],
+    detail: [rex.server && server, session, tab, program, directory].filter(Boolean).join(" · "),
+    columns: [host, session, program, tab, directory, details.screen ?? ""],
     status,
-    fields: [cwd, pane.host, String(pane.pid ?? ""), pane.id].filter(Boolean),
+    fields: [cwd, pane.host, String(details.pid ?? ""), target.session_id, target.block_id].filter(Boolean),
     async preview(signal): Promise<Preview> {
-      const { text, bottom } = await rex.query<Preview>(signal, pane.id);
+      const { text, rows } = await rex.query<{ text: string; rows?: number }>(signal, { method: "preview", target });
       return {
-        text,
+        text: rows ? text.split("\n").slice(-rows).join("\n") : text,
         format: "vt",
-        bottom,
-        title: [tab, name, program, directory, host].filter(Boolean).join(" · "),
+        bottom: rows !== undefined,
+        title: [host, session, tab, name, program, directory].filter(Boolean).join(" · "),
       };
     },
-    insert: () => `Rex ${tab} / ${name}（${pane.id}）`,
+    insert: () =>
+      `Rex ${rex.server ? server : "本机"} / ${session} / ${tab} / ${name}（${target.session_id}，${target.block_id}）`,
   };
 }
 
+class Remote extends Rex {
+  items: Candidate[] = [];
+  private details = new Map<string, Details>();
+  private detailsAt = 0;
+  private retryAt = 0;
+
+  get unavailable() {
+    return this.retryAt !== 0;
+  }
+
+  async refresh(signal: AbortSignal, localHost: string, publish: () => void) {
+    if (Date.now() < this.retryAt) return;
+    let layout: Layout | undefined;
+    try {
+      layout = await this.query<Layout>(signal, { method: "layout" });
+      signal.throwIfAborted();
+      this.retryAt = 0;
+      const { host, panes } = layout;
+      // Rex encodes an empty Lua table as {}.
+      const rows = host === localHost ? [] : Object.values(panes);
+      const update = () => {
+        this.items = rows.map((pane) => candidate(this, host, pane));
+        publish();
+      };
+      for (const pane of rows) pane.details = this.details.get(pane.target.block_id);
+      update();
+
+      // Queue one pane at a time so a preview needn't wait for every remote round trip.
+      const refreshAll = Date.now() >= this.detailsAt;
+      const next = new Map<string, Details>();
+      let changed = false;
+      for (const pane of rows) {
+        if (refreshAll || !pane.details) {
+          pane.details = await this.query<Details>(signal, { method: "details", target: pane.target });
+          signal.throwIfAborted();
+          changed = true;
+        }
+        next.set(pane.target.block_id, pane.details);
+      }
+      this.details = next;
+      if (refreshAll) this.detailsAt = Date.now() + 10_000;
+      if (changed) update();
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (!layout) this.items = [];
+      this.retryAt = Date.now() + 5000;
+      this.close();
+      publish();
+    }
+  }
+}
+
 export function rexProvider(block: string): Provider {
-  const rex = new Rex(block);
+  const local = new Rex();
+  const remotes = new Map<string, Remote>();
   return {
     source: "rex",
-    dispose: () => rex.close(),
+    dispose() {
+      local.close();
+      for (const remote of remotes.values()) remote.close();
+    },
     types: ["pane"],
-    headers: ["Tab", "前台程序", "cwd", "屏幕", "主机"],
-    highlight: { source: tint(colors.sky), columns: [undefined, { fg: colors.sky }] },
-    async load(signal) {
-      const { source, panes } = await rex.query<Layout>(signal);
-      // Rex encodes an empty Lua table as {}.
-      return Object.values(panes)
-        .sort((a, b) => Number(b.index === source.tab) - Number(a.index === source.tab))
-        .map((pane) => candidate(rex, source.host, pane));
+    headers: ["主机", "Session", "前台程序", "Tab", "cwd", "屏幕"],
+    highlight: { source: tint(colors.sky), columns: [undefined, undefined, { fg: colors.sky }] },
+    get notice() {
+      const failed = [...remotes].filter(([, remote]) => remote.unavailable).map(([name]) => label(name));
+      return failed.length ? `  读取失败，稍后重试：${failed.join("、")}` : undefined;
+    },
+    async load(signal, _live, publish) {
+      const { host, source, panes, servers } = await local.query<Layout>(signal, { method: "layout", target: block });
+      signal.throwIfAborted();
+      if (!source) throw new Error("找不到当前 Pi 窗格");
+      const rank = (pane: Pane) => (pane.target.session_id !== source.session ? 2 : pane.index === source.tab ? 0 : 1);
+      const items = Object.values(panes)
+        .sort((a, b) => rank(a) - rank(b))
+        .map((pane) => candidate(local, host, pane));
+      const labels = Object.values(servers ?? {});
+      for (const [name, remote] of remotes) {
+        if (labels.includes(name)) continue;
+        remote.close();
+        remotes.delete(name);
+      }
+      const hosts = labels.map((name) => {
+        if (!remotes.has(name)) remotes.set(name, new Remote(name));
+        return remotes.get(name)!;
+      });
+      const snapshot = () => items.concat(hosts.flatMap((remote) => remote.items));
+      const update = () => publish?.(snapshot());
+      if (hosts.length) update();
+      await Promise.all(hosts.map((remote) => remote.refresh(signal, host, update)));
+      return snapshot();
     },
   };
 }

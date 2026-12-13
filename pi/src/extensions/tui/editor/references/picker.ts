@@ -123,6 +123,10 @@ export class Picker implements BottomPanel {
     return this.life.signal.aborted;
   }
 
+  private get pending() {
+    return !!this.lookup || (this.tab === "all" ? this.loading.size > 0 : this.loading.has(this.tab));
+  }
+
   constructor(
     providers: Provider[],
     private readonly sessions: Sessions,
@@ -143,12 +147,24 @@ export class Picker implements BottomPanel {
     this.resetSearch();
   }
 
+  private async loadItems(provider: Provider, signal: AbortSignal, live: boolean) {
+    const notice = provider.notice;
+    const replace = (items: Candidate[]) => {
+      if (signal.aborted || this.batches.get(provider.source)?.matches(items)) return false;
+      this.batches.set(provider.source, new Candidates(items));
+      return true;
+    };
+    const items = await provider.load(signal, live, (partial) => {
+      if (replace(partial)) this.refresh(live ? this.rows[this.cursor]?.key : undefined);
+    });
+    return replace(items) || notice !== provider.notice;
+  }
+
   private async load(provider: Provider) {
     const { signal } = this.life;
     this.errors.delete(provider.source);
     try {
-      const items = await provider.load(signal);
-      if (!signal.aborted) this.batches.set(provider.source, new Candidates(items));
+      await this.loadItems(provider, signal, false);
     } catch (error) {
       this.errors.set(provider.source, errorText(error));
     } finally {
@@ -166,13 +182,9 @@ export class Picker implements BottomPanel {
         await delay(pollMs[source], undefined, { signal });
         if (this.committing || this.menu || this.editing || this.loading.has(source)) continue;
         if (this.lookup && (source === "pi" || source === "neovim")) continue;
-        const items = await provider.load(signal, true);
+        let changed = await this.loadItems(provider, signal, true);
         signal.throwIfAborted();
-        let changed = this.errors.delete(source);
-        if (!this.batches.get(source)?.matches(items)) {
-          this.batches.set(source, new Candidates(items));
-          changed = true;
-        }
+        if (this.errors.delete(source)) changed = true;
         if (source === "pi" && this.tab === "pi") {
           const rows = await this.sessions.rows(this.scope?.item.hit.session, query, this.type, signal);
           signal.throwIfAborted();
@@ -327,7 +339,7 @@ export class Picker implements BottomPanel {
     this.showPreview();
     if (this.rows.length) {
       for (const key of this.pendingKeys.splice(0)) this.handleInput(key);
-    } else if (!this.loading.size && !this.lookup) {
+    } else if (!this.pending) {
       this.pendingKeys = [];
     }
   }
@@ -518,7 +530,7 @@ export class Picker implements BottomPanel {
     if (
       !this.menu &&
       !this.rows.length &&
-      (this.loading.size || this.lookup) &&
+      this.pending &&
       ((enter && !this.selected.size) ||
         step ||
         edge ||
@@ -629,13 +641,13 @@ export class Picker implements BottomPanel {
 
   render(width: number, height: number): string[] {
     const wide = width >= 112;
-    const pending = this.loading.size || this.lookup;
+    const pending = this.pending;
     const capped = this.tab === "pi" && this.type !== "session" && (this.type || this.input.getValue());
     const context = this.scope
       ? ` › 当前分支 · ${clean(this.scope.item.hit.session.sessionId)}`
       : capped
         ? ` · ${this.sessions.limits}`
-        : "";
+        : (this.providers.find((provider) => provider.source === this.tab)?.notice ?? "");
     const progress = pending ? "…" : "";
     const lines: string[] = [];
     if (this.browser) {
