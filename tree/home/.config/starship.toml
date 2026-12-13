@@ -3,7 +3,7 @@
 format                = """
 [╭─](fg:overlay2)$os$username$hostname\
 $directory\
-$git_branch$git_state$git_status\
+$git_branch$git_commit$git_state$git_metrics$git_status\
 $fill\
 $status$cmd_duration$python$rust$nodejs$memory_usage$jobs[─╮](fg:overlay2)
 [╰─](fg:overlay2)$character
@@ -81,9 +81,23 @@ symbol                = "[](fg:peach bg:yellow) on  "
 style                 = "bg:yellow fg:crust"
 format                = '[$symbol$branch( \($remote_name/$remote_branch\))]($style)'
 always_show_remote    = true
+only_attached         = true
+
+[git_commit]
+only_detached         = true
+commit_hash_length    = 7
+format                = '[](fg:peach bg:yellow)[ on  $hash]($style)'
+style                 = "bg:yellow fg:crust"
 
 [git_state]
 style                 = "bg:yellow fg:crust"
+
+[git_metrics]
+disabled              = false
+only_nonzero_diffs    = true
+format                = '([ +$added]($added_style))([ -$deleted]($deleted_style))'
+added_style           = "bold fg:dark_green bg:yellow"
+deleted_style         = "bold fg:dark_red bg:yellow"
 
 [git_status]
 # 用细粒度变量替掉 $all_status：git status 的 X 列（已暂存）→ 大写 A/M/D/T，Y 列（未暂存）→ 小写 a/m/d/t。
@@ -181,6 +195,9 @@ signal_symbol         = "[](fg:red)[ ](bg:red)SIG "
 not_found_symbol      = '[](fg:red)[ ](bg:red) \[$common_meaning|$int\]'
 not_executable_symbol = "[](fg:red)[ ](bg:red)😡 not executable"
 pipestatus            = true
+pipestatus_format     = '[](fg:overlay0)[ pipe $pipestatus ](bold fg:text bg:overlay0)'
+pipestatus_segment_format = '[$int]($style)'
+pipestatus_separator  = '[|](fg:subtext1 bg:overlay0)'
 recognize_signal_code = true
 map_symbol            = true
 disabled              = false
