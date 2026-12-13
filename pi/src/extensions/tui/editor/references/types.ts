@@ -55,7 +55,8 @@ export interface Provider {
   types: readonly string[];
   headers: string[];
   highlight?: RowHighlight | ((item: Candidate) => RowHighlight);
-  load(signal: AbortSignal): Promise<Candidate[]>;
+  load(signal: AbortSignal, live?: boolean): Promise<Candidate[]>;
+  dispose?(): void;
   /** Extra candidates whose discovery depends on the query, e.g. workspace symbols. */
   search?(query: string, signal: AbortSignal): Promise<Candidate[]>;
 }

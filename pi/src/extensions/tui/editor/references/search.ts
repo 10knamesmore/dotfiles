@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { loadNative, type FuzzyMatcher } from "@dotfiles/pi-native";
 import type { Candidate, Source } from "./types.js";
 
@@ -45,6 +46,25 @@ export class Candidates {
     }
     const { FuzzyMatcher } = loadNative();
     this.matcher = new FuzzyMatcher(this.fields.map(({ text }) => text));
+  }
+
+  matches(items: Candidate[]): boolean {
+    if (this.items === items) return true;
+    if (items.length !== this.items.length) return false;
+    return items.every((item, i) => {
+      const old = this.items[i]!;
+      if (item === old) return true;
+      if (item.provider === "pi" || item.provider === "git") return false;
+      return (
+        item.id === old.id &&
+        item.type === old.type &&
+        item.name === old.name &&
+        item.status === old.status &&
+        item.detail === old.detail &&
+        isDeepStrictEqual(item.fields, old.fields) &&
+        isDeepStrictEqual(item.columns, old.columns)
+      );
+    });
   }
 
   filter(query: string, type?: string): Row[] {

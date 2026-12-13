@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import { decodeMultiStream, encode } from "@msgpack/msgpack";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import type { PreviewFrame, RenderedPreview } from "../../tui/editor/references/types.js";
@@ -145,19 +146,28 @@ class EmbeddedNeovim {
 export class PreviewRenderer {
   private client?: EmbeddedNeovim;
   private current?: Request;
+  private last?: { document: Document; signal: AbortSignal; preview: RenderedPreview };
   private running = false;
   private dirty = false;
   private closed = false;
 
   preview(document: Document, title: string, signal: AbortSignal): RenderedPreview {
-    signal.addEventListener(
-      "abort",
-      () => {
-        if (this.current?.document === document) this.current = undefined;
-      },
-      { once: true },
-    );
-    return {
+    signal.throwIfAborted();
+    if (this.last?.signal === signal) {
+      if (this.last.preview.title === title && isDeepStrictEqual(this.last.document, document))
+        return this.last.preview;
+    } else {
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (this.last?.signal !== signal) return;
+          this.last = undefined;
+          this.current = undefined;
+        },
+        { once: true },
+      );
+    }
+    const preview: RenderedPreview = {
       title,
       draw: (width, height, publish) => {
         if (signal.aborted || this.closed) return;
@@ -165,6 +175,8 @@ export class PreviewRenderer {
         this.refresh();
       },
     };
+    this.last = { document, signal, preview };
+    return preview;
   }
 
   private refresh() {
@@ -202,6 +214,7 @@ export class PreviewRenderer {
   async close() {
     this.closed = true;
     this.current = undefined;
+    this.last = undefined;
     await this.client?.close();
   }
 }

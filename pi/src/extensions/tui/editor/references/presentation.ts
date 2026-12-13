@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { highlightCode } from "@earendil-works/pi-coding-agent";
 import {
   replaceControlCharacters,
@@ -173,21 +174,34 @@ export class PreviewPane {
   private lines: string[] = [];
   private scrolled = false;
   constructor(
-    private readonly content: Preview | RenderedPreview,
+    private content: Preview | RenderedPreview,
     private readonly redraw?: () => void,
   ) {}
 
+  update(content: Preview | RenderedPreview) {
+    if (isDeepStrictEqual(this.content, content)) return;
+    this.content = content;
+    this.width = 0;
+    this.redraw?.();
+  }
+
+  // Rex returns only the current screen. Holding a line number cannot pin text as it scrolls offscreen.
+  get paused() {
+    return this.scrolled && "bottom" in this.content && this.content.bottom;
+  }
+
   scroll(delta: number) {
-    if (delta && this.lines.length > this.height) this.scrolled = true;
     this.top = Math.max(0, Math.min(this.lines.length - this.height, this.top + delta));
+    if (delta && this.lines.length > this.height) this.scrolled = true;
+    if (this.paused && this.top + this.height === this.lines.length) this.scrolled = false;
   }
 
   private layout(width: number) {
     const content = this.content;
     if ("draw" in content) {
-      this.lines = ["渲染中…"];
-      this.scrolled = false;
+      if (!this.lines.length) this.lines = ["渲染中…"];
       content.draw(Math.max(1, width - 2), this.height, ({ lines, first, last }) => {
+        if (this.content !== content) return;
         this.lines = lines.map(
           (line, i) => (first && i + 1 >= first && i + 1 <= (last ?? first) ? c.lavender("▌ ") : "  ") + line,
         );
@@ -217,6 +231,7 @@ export class PreviewPane {
       const lines = language ? highlightCode(cleanText.join("\n"), language) : cleanText;
       this.lines = lines.flatMap((line) => wrapTextWithAnsi(line, width));
     }
+    if (this.scrolled) return;
     this.top = bottom ? this.lines.length : 0;
     if (anchor?.query) this.top = this.lines.findIndex((line) => line.includes("\x1b")) - Math.floor(this.height / 3);
   }

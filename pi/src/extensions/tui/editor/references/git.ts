@@ -1,3 +1,4 @@
+import { watch, type FSWatcher } from "node:fs";
 import { constants, lstat, open, readlink } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
@@ -163,6 +164,33 @@ function stashes(cwd: string, output: string) {
 }
 
 export function gitProvider(cwd: string): Provider {
+  let history: { head: string; rows: Candidate[] } | undefined;
+  let snapshot: Candidate[] | undefined;
+  let revision = 0;
+  const watchers: FSWatcher[] = [];
+  function close() {
+    for (const watcher of watchers.splice(0)) watcher.close();
+    snapshot = undefined;
+  }
+
+  function observe(root: string, gitDir: string, commonDir: string) {
+    // macOS offers a tree-wide stream. Node's recursive Linux watcher walks the entire working tree.
+    if (process.platform !== "darwin" || watchers.length) return;
+    try {
+      for (const path of new Set([root, gitDir, commonDir])) {
+        if (path !== root && path.startsWith(root + "/")) continue;
+        const watcher = watch(path, { recursive: true }, () => {
+          revision++;
+          snapshot = undefined;
+        });
+        watchers.push(watcher);
+        watcher.on("error", close);
+      }
+    } catch {
+      close();
+    }
+  }
+
   const source = tint(colors.peach);
   const types = new Map([
     ["change", tint(colors.peach, 0.26)],
@@ -178,6 +206,7 @@ export function gitProvider(cwd: string): Provider {
   const muted = { fg: colors.overlay2 };
   return {
     source: "git",
+    dispose: close,
     types: [...types.keys()],
     headers: ["状态 / 摘要", "路径", "日期"],
     highlight(item) {
@@ -186,8 +215,25 @@ export function gitProvider(cwd: string): Provider {
       return { source, type, detail: summary, columns: [summary, muted, muted] };
     },
     async load(signal) {
-      const info = await run("git", ["rev-parse", "--show-cdup", "--revs-only", "HEAD"], signal, { cwd });
-      const [up = "", head] = info.split("\n");
+      if (snapshot) return snapshot;
+      const info = await run(
+        "git",
+        [
+          "rev-parse",
+          "--show-cdup",
+          "--absolute-git-dir",
+          "--path-format=absolute",
+          "--git-common-dir",
+          "--revs-only",
+          "HEAD",
+        ],
+        signal,
+        { cwd },
+      );
+      signal.throwIfAborted();
+      const [up = "", gitDir, commonDir, head] = info.split("\n");
+      observe(resolve(cwd, up), gitDir!, commonDir!);
+      const start = revision;
       const root = up ? ["-C", up] : [];
       const git = (...args: string[]) => run("git", ["--no-optional-locks", ...root, ...args], signal, { cwd });
       const stats = ["diff", ...diffOptions, "--numstat", "-z"];
@@ -195,7 +241,7 @@ export function gitProvider(cwd: string): Provider {
         git(...stats),
         git(...stats, "--cached"),
         git("ls-files", "--others", "--exclude-standard", "-z"),
-        head
+        head && head !== history?.head
           ? git(
               "log",
               "-100",
@@ -209,7 +255,7 @@ export function gitProvider(cwd: string): Provider {
               head,
               "--",
             )
-          : "",
+          : undefined,
         git(
           "for-each-ref",
           "--sort=-committerdate",
@@ -219,14 +265,18 @@ export function gitProvider(cwd: string): Provider {
         ),
         git("stash", "list", "--no-color", "--no-show-signature", "--format=%gd%x00%cs%x00%gs"),
       ]);
-      return [
+      signal.throwIfAborted();
+      if (log !== undefined && head) history = { head, rows: commits(cwd, log) };
+      const rows = [
         ...changes(cwd, root, "Unstaged", unstaged),
         ...changes(cwd, root, "Staged", staged),
         ...untracked(cwd, up, others),
-        ...commits(cwd, log),
+        ...(head && history ? history.rows : []),
         ...branches(cwd, refs),
         ...stashes(cwd, stash),
       ];
+      if (watchers.length && revision === start) snapshot = rows;
+      return rows;
     },
   };
 }

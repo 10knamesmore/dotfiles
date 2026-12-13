@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { loadNative } from "@dotfiles/pi-native";
 import { openBottomPanel, type BottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { inspectorAction } from "@dotfiles/pi-ui/inspector/controls";
@@ -68,6 +70,8 @@ class TypeMenu {
   }
 }
 
+const pollMs = { neovim: 850, rex: 1500, git: 2200, pi: 2000 };
+
 interface Browser {
   query: string;
   send(peer: Peer): Promise<boolean>;
@@ -83,6 +87,7 @@ interface FilterSnapshot {
 
 export class Picker implements BottomPanel {
   private readonly life = new AbortController();
+  private live = new AbortController();
   private readonly input: Input;
   private editing?: FilterSnapshot;
   private readonly providers: Provider[];
@@ -106,7 +111,6 @@ export class Picker implements BottomPanel {
   private lookupTimer?: NodeJS.Timeout;
   private preview = new PreviewPane({ text: "" });
   private previewRequest?: AbortController;
-  private previewTimer?: NodeJS.Timeout;
   private previewItem?: Candidate;
   private previewHeight = 1;
   private listWidth = 1;
@@ -135,8 +139,8 @@ export class Picker implements BottomPanel {
     if (browser) {
       this.tab = "pi";
       this.input.setValue(browser.query);
-      this.resetSearch();
     }
+    this.resetSearch();
   }
 
   private async load(provider: Provider) {
@@ -150,6 +154,56 @@ export class Picker implements BottomPanel {
     } finally {
       this.loading.delete(provider.source);
       if (!signal.aborted) this.refresh();
+    }
+  }
+
+  private async watch(provider: Provider, signal: AbortSignal) {
+    const { source } = provider;
+    const query = this.input.getValue();
+    let nextSymbols = Date.now() + 5000;
+    while (!signal.aborted) {
+      try {
+        await delay(pollMs[source], undefined, { signal });
+        if (this.committing || this.menu || this.editing || this.loading.has(source)) continue;
+        if (this.lookup && (source === "pi" || source === "neovim")) continue;
+        const items = await provider.load(signal, true);
+        signal.throwIfAborted();
+        let changed = this.errors.delete(source);
+        if (!this.batches.get(source)?.matches(items)) {
+          this.batches.set(source, new Candidates(items));
+          changed = true;
+        }
+        if (source === "pi" && this.tab === "pi") {
+          const rows = await this.sessions.rows(this.scope?.item.hit.session, query, this.type, signal);
+          signal.throwIfAborted();
+          if (!isDeepStrictEqual(this.sessionRows, rows)) {
+            this.sessionRows = rows;
+            changed = true;
+          }
+        } else if (
+          provider.search &&
+          (this.type === "symbol" || (!this.type && query)) &&
+          (changed || Date.now() >= nextSymbols)
+        ) {
+          nextSymbols = Date.now() + 5000;
+          const symbols = await provider.search(query, signal);
+          signal.throwIfAborted();
+          if (!this.symbols?.matches(symbols)) {
+            this.symbols = new Candidates(symbols);
+            changed = true;
+          }
+        }
+        if (changed) {
+          const row = this.rows[this.cursor];
+          // An editor jump can turn the previous cursor position into a jump-list row with the same key.
+          const follow = !this.moved && (this.scope || row?.item.type === "cursor" || row?.item.type === "selection");
+          this.refresh(follow ? undefined : row?.key);
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        this.errors.set(source, errorText(error));
+        this.redraw();
+      }
     }
   }
 
@@ -182,7 +236,6 @@ export class Picker implements BottomPanel {
     this.resetSearch(previous.key, previous.rows);
     if (previous.rows && previous.key && previous.preview) {
       this.previewRequest?.abort();
-      clearTimeout(this.previewTimer);
       this.previewRequest = undefined;
       this.preview = previous.preview;
     }
@@ -195,6 +248,12 @@ export class Picker implements BottomPanel {
   }
 
   private resetSearch(focus?: string, savedRows?: Row[]) {
+    this.live.abort();
+    this.live = new AbortController();
+    for (const provider of this.providers) {
+      if (this.type && !provider.types.includes(this.type)) continue;
+      if (this.tab === "all" || this.tab === provider.source) void this.watch(provider, this.live.signal);
+    }
     this.pendingKeys = [];
     this.moved = !!focus;
     this.message = undefined;
@@ -255,12 +314,16 @@ export class Picker implements BottomPanel {
     // Keep a fast @ Enter from taking a Git row while the editor position is in flight.
     const waiting = !query && !this.type && this.tab === "all" && this.loading.has("neovim");
     this.rows = this.sessionRows ?? (waiting ? [] : results(this.batches, this.symbols, this.tab, query, this.type));
-    this.cursor = current
-      ? Math.max(
-          0,
-          this.rows.findIndex((row) => row.key === current),
-        )
-      : 0;
+    const index = current ? this.rows.findIndex((row) => row.key === current) : 0;
+    this.cursor = index >= 0 ? index : Math.max(0, Math.min(this.cursor, this.rows.length - 1));
+    if (this.selected.size) {
+      for (const row of this.rows) {
+        const selected = this.selected.get(row.key);
+        if (!selected || selected === row.item) continue;
+        this.selected.set(row.key, row.item);
+        if (!isPi(row.item)) void this.insertion(row.item).catch(() => {});
+      }
+    }
     this.showPreview();
     if (this.rows.length) {
       for (const key of this.pendingKeys.splice(0)) this.handleInput(key);
@@ -271,27 +334,41 @@ export class Picker implements BottomPanel {
 
   private showPreview() {
     const item = this.rows[this.cursor]?.item;
-    if (this.previewItem === item) return this.redraw();
+    const previous = this.previewItem;
+    if (previous === item) return this.redraw();
+    const same = item && previous?.provider === item.provider && previous.id === item.id;
     this.previewItem = item;
     this.previewRequest?.abort();
     this.previewRequest = undefined;
-    clearTimeout(this.previewTimer);
-    this.preview = new PreviewPane({ text: item ? "读取中…" : "" });
+    if (!same) this.preview = new PreviewPane({ text: item ? "读取中…" : "" }, this.redraw);
     this.redraw();
     if (!item) return;
     const { signal } = (this.previewRequest = new AbortController());
-    this.previewTimer = setTimeout(async () => {
-      if (!isPi(item)) void this.insertion(item).catch(() => {});
+    void this.readPreview(item, signal);
+  }
+
+  private async readPreview(item: Candidate, signal: AbortSignal) {
+    const interval = item.provider === "rex" ? 350 : pollMs[item.provider];
+    let first = true;
+    while (!signal.aborted) {
       try {
-        const content = await item.preview(signal);
-        if (!signal.aborted) this.preview = new PreviewPane(content, this.redraw);
+        await delay(first ? 55 : interval, undefined, { signal });
+        if (first && !isPi(item)) void this.insertion(item).catch(() => {});
+        if (!this.preview.paused) {
+          const content = await item.preview(signal);
+          if (!signal.aborted && !this.preview.paused) this.preview.update(content);
+        }
       } catch (error) {
-        if (!signal.aborted) this.preview = new PreviewPane({ text: errorText(error) });
+        if (signal.aborted) return;
+        if (first) this.preview.update({ text: errorText(error) });
       }
       if (signal.aborted) return;
-      this.previewRequest = undefined;
-      this.redraw();
-    }, 55);
+      if (isPi(item) || item.provider === "git") {
+        this.previewRequest = undefined;
+        return;
+      }
+      first = false;
+    }
   }
 
   private insertion(item: Candidate): Promise<string> {
@@ -638,9 +715,10 @@ export class Picker implements BottomPanel {
   }
   dispose() {
     this.life.abort();
+    this.live.abort();
     this.lookup?.abort();
     this.previewRequest?.abort();
     clearTimeout(this.lookupTimer);
-    clearTimeout(this.previewTimer);
+    for (const provider of this.providers) provider.dispose?.();
   }
 }

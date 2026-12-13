@@ -1,9 +1,11 @@
+import { spawn } from "node:child_process";
 import { hostname } from "node:os";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd } from "@dotfiles/pi-ui/status-format";
 import { tint } from "./highlight.js";
-import { label, run } from "./process.js";
+import { label } from "./process.js";
 import type { Candidate, Provider, Preview } from "./types.js";
 
 const script = fileURLToPath(new URL("./rex.lua", import.meta.url));
@@ -28,13 +30,74 @@ interface Layout {
   panes: Pane[];
 }
 
-async function query<T>(source: string, signal: AbortSignal, target?: string): Promise<T> {
-  const params = JSON.stringify({ source, target });
-  const args = ["do", "--autostart=false", "-s", source, "-b", source, script, "--args", params, "--json"];
-  return JSON.parse(await run("rex", args, signal));
+function connect(source: string) {
+  const child = spawn("rex", ["do", "--autostart=false", "-s", source, "-b", source, script]);
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let failure = "Rex 连接已关闭";
+  child.stderr.on("data", (data) => (failure = label(data.toString().slice(0, 512))));
+  child.on("error", (error) => (failure = error.message));
+  child.stdin.on("error", () => child.kill("SIGKILL"));
+  return {
+    close() {
+      // io.lines() waits for EOF and can outlive SIGTERM while blocked on stdin.
+      child.stdin.end();
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const timer = setTimeout(() => child.kill("SIGKILL"), 1000);
+      child.once("close", () => clearTimeout(timer));
+    },
+    async read(target?: string) {
+      const timer = setTimeout(() => {
+        failure = "Rex 超时";
+        child.kill("SIGKILL");
+      }, 8000);
+      try {
+        child.stdin.write(JSON.stringify({ target }) + "\n");
+        const line = await lines.next();
+        if (line.done) throw new Error(failure);
+        return JSON.parse(line.value);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
 }
 
-function candidate(source: string, localHost: string, pane: Pane): Candidate {
+class Rex {
+  private connection?: ReturnType<typeof connect>;
+  private pending = Promise.resolve();
+  private idle?: NodeJS.Timeout;
+
+  constructor(private readonly source: string) {}
+
+  // The Lua script sends one response per line. Consume it even if the selection changed during the read.
+  query<T>(signal: AbortSignal, target?: string): Promise<T> {
+    const response = this.pending.then(async () => {
+      signal.throwIfAborted();
+      clearTimeout(this.idle);
+      const connection = (this.connection ??= connect(this.source));
+      const result = await connection.read(target).catch((error) => {
+        this.close();
+        throw error;
+      });
+      if (this.connection === connection) this.idle = setTimeout(() => this.close(), 4000);
+      if (result.error) throw new Error(result.error);
+      return result as T;
+    });
+    this.pending = response.then(
+      () => {},
+      () => {},
+    );
+    return response;
+  }
+
+  close() {
+    clearTimeout(this.idle);
+    this.connection?.close();
+    this.connection = undefined;
+  }
+}
+
+function candidate(rex: Rex, localHost: string, pane: Pane): Candidate {
   const tab = label(pane.tab);
   const name = label(pane.pane);
   const host = label(pane.hostLabel ?? (pane.host === localHost ? hostname() : pane.host));
@@ -53,7 +116,7 @@ function candidate(source: string, localHost: string, pane: Pane): Candidate {
     status,
     fields: [cwd, pane.host, String(pane.pid ?? ""), pane.id].filter(Boolean),
     async preview(signal): Promise<Preview> {
-      const { text, bottom } = await query<Preview>(source, signal, pane.id);
+      const { text, bottom } = await rex.query<Preview>(signal, pane.id);
       return {
         text,
         format: "vt",
@@ -66,17 +129,19 @@ function candidate(source: string, localHost: string, pane: Pane): Candidate {
 }
 
 export function rexProvider(block: string): Provider {
+  const rex = new Rex(block);
   return {
     source: "rex",
+    dispose: () => rex.close(),
     types: ["pane"],
     headers: ["Tab", "前台程序", "cwd", "屏幕", "主机"],
     highlight: { source: tint(colors.sky), columns: [undefined, { fg: colors.sky }] },
     async load(signal) {
-      const { source, panes } = await query<Layout>(block, signal);
+      const { source, panes } = await rex.query<Layout>(signal);
       // Rex encodes an empty Lua table as {}.
       return Object.values(panes)
         .sort((a, b) => Number(b.index === source.tab) - Number(a.index === source.tab))
-        .map((pane) => candidate(block, source.host, pane));
+        .map((pane) => candidate(rex, source.host, pane));
     },
   };
 }

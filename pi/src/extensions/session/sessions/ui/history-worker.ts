@@ -1,10 +1,9 @@
 import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 import {
   parseLine,
   perSessionLimit,
-  searchLimit,
   visible,
   type HistoryRequest,
   type Hit,
@@ -40,8 +39,9 @@ function title(block: Buffer) {
   return summary;
 }
 
-function list({ root, directories, peers, exclude }: Extract<HistoryRequest, { job: "list" }>): Hit[] {
+function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequest, { job: "list" }>): Hit[] {
   const sessions = peers.filter((p) => p.sessionId !== exclude).map((peer) => ({ session: { ...peer, peer } }));
+  const previous = new Map(cached?.filter((s) => !s.peer).map((s) => [s.file, s]));
   const files = new Set<string>();
   const dirs = new Set(directories.filter(Boolean).map((dir) => resolve(dir)));
   for (const peer of peers) {
@@ -65,6 +65,12 @@ function list({ root, directories, peers, exclude }: Extract<HistoryRequest, { j
       if (!entry.isFile() || !entry.name.endsWith(".jsonl") || files.has(file)) continue;
       files.add(file);
       try {
+        const lastActivity = statSync(file).mtimeMs;
+        const old = previous.get(file);
+        if (old?.lastActivity === lastActivity) {
+          history.push({ session: old });
+          continue;
+        }
         // Bound title discovery even when the first prompt includes images or a large system message.
         const block = prefix(file, 64 * 1024);
         const end = block.indexOf(10);
@@ -81,7 +87,7 @@ function list({ root, directories, peers, exclude }: Extract<HistoryRequest, { j
             sessionId: header.id,
             cwd: header.cwd,
             file,
-            lastActivity: statSync(file).mtimeMs,
+            lastActivity,
             profile,
             ...title(block),
           },
@@ -212,12 +218,9 @@ function run(job: HistoryRequest): Hit[] {
       )
     )
       sessions.push({ session });
-    for (const message of messages.slice(0, perSessionLimit)) {
-      if (hits.length >= searchLimit) break;
-      hits.push({ session, message });
-    }
+    for (const message of messages.slice(0, perSessionLimit)) hits.push({ session, message });
   }
   return [...sessions, ...hits];
 }
 
-parentPort!.postMessage(run(workerData));
+parentPort!.on("message", (request: HistoryRequest) => parentPort!.postMessage(run(request)));

@@ -1,6 +1,8 @@
+import { once } from "node:events";
 import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Worker } from "node:worker_threads";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
@@ -20,24 +22,6 @@ import {
   type Message,
   type Session,
 } from "./transcript.js";
-
-function history(request: HistoryRequest, signal: AbortSignal): Promise<Hit[]> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./history-worker.ts", import.meta.url), { workerData: request });
-    const cancel = () => {
-      void worker.terminate();
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", cancel, { once: true });
-    worker.once("error", reject);
-    worker.once("message", resolve);
-    worker.once("exit", (code) => {
-      signal.removeEventListener("abort", cancel);
-      if (code !== 0 && !signal.aborted) reject(new Error("读取会话时意外退出"));
-    });
-  });
-}
 
 function state({ peer }: Session) {
   if (!peer) return "历史";
@@ -193,8 +177,13 @@ export class Sessions implements Provider {
   readonly headers = ["状态 / 来源", "目录 / ID", "时间"];
   readonly limits = `消息最多 ${searchLimit} 条 · 每会话 ${perSessionLimit} 条`;
   private peers?: Promise<Peer[]>;
+  private idle?: Worker;
+  private idleTimer?: NodeJS.Timeout;
+  private online = new Map<string, PiCandidate>();
   private catalog?: Session[];
-  private branch?: Hit[];
+  private listed?: Promise<Peer[]>;
+  private matches?: { query: string; type?: string; hits: Map<Session, Hit[]> };
+  private branch?: { session: Session; query: string; type?: string; hits: Hit[] };
   private readonly exclude?: string;
   private readonly directories: string[];
 
@@ -219,29 +208,118 @@ export class Sessions implements Provider {
     return { source: piSource, detail: status, columns: [status, undefined, muted] };
   }
 
-  async load(signal: AbortSignal) {
-    this.catalog = undefined;
-    this.branch = undefined;
-    this.peers = listPeers(signal);
-    const peers = await this.peers;
-    return peers
-      .filter((peer) => peer.sessionId !== this.exclude)
-      .map((peer) => new PiCandidate({ session: { ...peer, peer } }, this, ""));
+  async load(signal: AbortSignal, live = false) {
+    const request = listPeers(signal);
+    if (!live) {
+      this.peers = request;
+      this.online.clear();
+      this.catalog = undefined;
+      this.branch = undefined;
+      this.matches = undefined;
+    }
+    const peers = await request;
+    signal.throwIfAborted();
+    this.peers = request;
+    const online = new Map<string, PiCandidate>();
+    for (const peer of peers) {
+      if (peer.sessionId === this.exclude) continue;
+      const old = this.online.get(peer.instanceId);
+      const item =
+        old && isDeepStrictEqual(old.hit.session.peer, peer)
+          ? old
+          : new PiCandidate({ session: { ...peer, peer } }, this, "");
+      online.set(peer.instanceId, item);
+    }
+    this.online = online;
+    return [...online.values()];
   }
 
-  private async context(session: Session, signal: AbortSignal) {
-    if (this.branch?.[0]?.session === session) return this.branch;
-    const hits = await history({ job: "branch", session, query: "" }, signal);
+  // Search and preview can overlap. Only reuse a worker after consuming its reply.
+  private async history(request: HistoryRequest, signal: AbortSignal): Promise<Hit[]> {
     signal.throwIfAborted();
-    Object.assign(session, hits[0]!.session);
-    for (const hit of hits) hit.session = session;
-    return (this.branch = hits);
+    clearTimeout(this.idleTimer);
+    const worker = this.idle ?? new Worker(new URL("./history-worker.ts", import.meta.url));
+    this.idle = undefined;
+    try {
+      worker.postMessage(request);
+      const [hits] = await once(worker, "message", { signal });
+      signal.throwIfAborted();
+      if (!this.idle) {
+        this.idle = worker;
+        this.idleTimer = setTimeout(() => this.dispose(), 5000);
+      }
+      return hits;
+    } finally {
+      if (this.idle !== worker) void worker.terminate();
+    }
+  }
+
+  dispose() {
+    clearTimeout(this.idleTimer);
+    void this.idle?.terminate();
+    this.idle = undefined;
+  }
+
+  private async list(signal: AbortSignal) {
+    const request = this.peers;
+    if (this.catalog && this.listed === request) return this.catalog;
+    const peers = (await request?.catch(() => [])) ?? [];
+    const items = await this.history(
+      {
+        job: "list",
+        root: getAgentDir(),
+        directories: this.directories,
+        peers,
+        exclude: this.exclude,
+        cached: this.catalog,
+      },
+      signal,
+    );
+    signal.throwIfAborted();
+    const previous = new Map(this.catalog?.map((s) => [s.peer?.instanceId ?? s.file, s]));
+    this.listed = request;
+    this.catalog = items.map(({ session }) => {
+      const old = previous.get(session.peer?.instanceId ?? session.file);
+      return old && isDeepStrictEqual(old, session) ? old : session;
+    });
+    return this.catalog;
+  }
+
+  private async searchHistory(sessions: Session[], query: string, type: string | undefined, signal: AbortSignal) {
+    const cached = this.matches?.query === query && this.matches.type === type ? this.matches.hits : undefined;
+    const changed = sessions.filter((s) => !cached?.has(s));
+    const fresh = changed.length ? await this.history({ job: "search", sessions: changed, query, type }, signal) : [];
+    signal.throwIfAborted();
+    const hits = new Map(sessions.map((s) => [s, cached?.get(s) ?? []]));
+    const originals = new Map(changed.map((s) => [s.peer?.instanceId ?? s.file, s]));
+    for (const hit of fresh) {
+      const session = originals.get(hit.session.peer?.instanceId ?? hit.session.file)!;
+      hits.get(session)!.push(hit);
+    }
+    const titles: Hit[] = [];
+    const messages: Hit[] = [];
+    for (const group of hits.values()) {
+      for (const hit of group) (hit.message ? messages : titles).push(hit);
+    }
+    // Apply the global limit after merging: another session may move ahead of a cached result.
+    this.matches = { query, type, hits };
+    return [...titles, ...messages.slice(0, searchLimit)];
+  }
+
+  private async context(session: Session, signal: AbortSignal, query = "", type?: string) {
+    const previous = this.branch;
+    if (previous?.session === session && previous.query === query && previous.type === type) return previous.hits;
+    const hits = await this.history({ job: "branch", session, query, type }, signal);
+    signal.throwIfAborted();
+    this.branch = { session, query, type, hits };
+    return hits;
   }
 
   async preview(session: Session, signal: AbortSignal, query: string): Promise<Preview> {
     let recent: string[];
     try {
       const hits = await this.context(session, signal);
+      session = hits[0]!.session;
       recent = hits.slice(1, 9).map(({ message: m }) => `${m!.label} · ${m!.id}\n${clean(m!.snippet)}`);
     } catch (error) {
       signal.throwIfAborted();
@@ -258,25 +336,19 @@ export class Sessions implements Provider {
 
   async rows(scope: Session | undefined, query: string, type: string | undefined, signal: AbortSignal): Promise<Row[]> {
     query = query.trim();
+    const sessions = await this.list(signal);
     let hits: Hit[];
     if (scope) {
-      hits = query
-        ? (await history({ job: "branch", session: scope, query, type }, signal)).slice(1)
-        : (await this.context(scope, signal)).slice(1).filter(({ message }) => !type || message!.type === type);
+      const current =
+        sessions.find((s) => s.sessionId === scope.sessionId && s.peer?.instanceId === scope.peer?.instanceId) ??
+        sessions.find((s) => s.sessionId === scope.sessionId);
+      if (!current) return [];
+      hits = (await this.context(current, signal, query, type)).slice(1);
     } else {
-      if (!this.catalog) {
-        const peers = (await this.peers?.catch(() => [])) ?? [];
-        const items = await history(
-          { job: "list", root: getAgentDir(), directories: this.directories, peers, exclude: this.exclude },
-          signal,
-        );
-        signal.throwIfAborted();
-        this.catalog = items.map(({ session }) => session);
-      }
       hits =
         query || (type && type !== "session")
-          ? await history({ job: "search", sessions: this.catalog, query, type }, signal)
-          : this.catalog.map((session) => ({ session }));
+          ? await this.searchHistory(sessions, query, type, signal)
+          : sessions.map((session) => ({ session }));
     }
     return hits.map((hit) => {
       const item = new PiCandidate(hit, this, query);

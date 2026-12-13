@@ -34,7 +34,7 @@ export const searchLimit = 300;
 export const perSessionLimit = 8;
 
 export type HistoryRequest =
-  | { job: "list"; root: string; directories: string[]; peers: Peer[]; exclude?: string }
+  | { job: "list"; root: string; directories: string[]; peers: Peer[]; exclude?: string; cached?: Session[] }
   | { job: "search"; sessions: Session[]; query: string; type?: string }
   | { job: "branch"; session: Session; query: string; type?: string };
 
