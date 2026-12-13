@@ -2,6 +2,7 @@ packages:
   - "src/*"
   - "src/extensions/*/*"
   - "src/extensions/*/*/*"
+  - "!src/extensions/*/*/dist"
 catalog:
   "@earendil-works/pi-ai": latest
   "@earendil-works/pi-coding-agent": latest

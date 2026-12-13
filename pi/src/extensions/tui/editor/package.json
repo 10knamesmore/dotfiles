@@ -18,7 +18,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
-    "watch": "tsc --watch"
+    "build": "sh ../../../../scripts/build-tui.sh",
+    "watch": "sh ../../../../scripts/build-tui.sh --watch"
   }
 }
