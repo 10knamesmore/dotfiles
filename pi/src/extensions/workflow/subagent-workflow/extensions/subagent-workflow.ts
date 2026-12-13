@@ -1,11 +1,11 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ParentContext } from "../src/runner/child.js";
-import { reportWork } from "../../../session/sessions/work.js";
-import { createDeliveryBody, DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails } from "../src/delivery-message.js";
-import { SubagentRunner } from "../src/runner/runner.js";
-import { preflightSubprocessChild } from "../src/runner/subprocess/spawn-child.js";
+import type { ParentContext } from "../src/runner/child.ts";
+import { reportWork } from "../../../session/sessions/work.ts";
+import { createDeliveryBody, DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails } from "../src/delivery-message.ts";
+import { SubagentRunner } from "../src/runner/runner.ts";
+import { preflightSubprocessChild } from "../src/runner/subprocess/spawn-child.ts";
 import {
   acknowledgeDeliveryMessage,
   claimRunDelivery,
@@ -17,38 +17,38 @@ import {
   retryDeferredPublications,
   type ClaimedDeliveryTarget,
   type RunDeliveryIdentity,
-} from "../src/store/delivery-marker.js";
-import { runOwnerIsLive } from "../src/store/lease.js";
+} from "../src/store/delivery-marker.ts";
+import { runOwnerIsLive } from "../src/store/lease.ts";
 import {
   isLiveStatus,
   projectRunSnapshot,
   reconcileDeadOwnerProjection,
   snapshotSaysLive,
   type RunProjection,
-} from "../src/store/run-projection.js";
-import { persistReconciledProjection } from "../src/store/run-store.js";
-import { runDirectory, sessionRunIds } from "../src/store/run-paths.js";
-import { jsonObject, readRunMetadata, readRunSnapshot, type RunSnapshot } from "../src/store/run-snapshot.js";
+} from "../src/store/run-projection.ts";
+import { persistReconciledProjection } from "../src/store/run-store.ts";
+import { runDirectory, sessionRunIds } from "../src/store/run-paths.ts";
+import { jsonObject, readRunMetadata, readRunSnapshot, type RunSnapshot } from "../src/store/run-snapshot.ts";
 import { readPersonalConfig } from "@dotfiles/pi-config";
-import { applyWorkflowSettings } from "../src/settings/runtime.js";
-import { registerModelTiersCommand } from "../src/settings/model-tiers-command.js";
-import { registerModelTierGuidance } from "../src/settings/model-tier-guidance.js";
-import { fenceDirectlyDeliveredRun, registerSubagentTool, resolveFollowUpSpec } from "../src/tool/subagent-tool.js";
-import { registerAgentsTool } from "../src/tool/agents-tool.js";
-import { registerEntryMarkers } from "../src/ui/entry-markers.js";
-import { registerDeliveryMessageRenderer } from "../src/ui/delivery-message.js";
-import { registerNavigator, type NavigatorFollowUp } from "../src/ui/navigator/navigator.js";
+import { applyWorkflowSettings } from "../src/settings/runtime.ts";
+import { registerModelTiersCommand } from "../src/settings/model-tiers-command.ts";
+import { registerModelTierGuidance } from "../src/settings/model-tier-guidance.ts";
+import { fenceDirectlyDeliveredRun, registerSubagentTool, resolveFollowUpSpec } from "../src/tool/subagent-tool.ts";
+import { registerAgentsTool } from "../src/tool/agents-tool.ts";
+import { registerEntryMarkers } from "../src/ui/entry-markers.ts";
+import { registerDeliveryMessageRenderer } from "../src/ui/delivery-message.ts";
+import { registerNavigator, type NavigatorFollowUp } from "../src/ui/navigator/navigator.ts";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { FOLLOW_UP_PROMPT_PREFIX } from "../src/store/session-transcript.js";
-import { SubagentStatusWidget } from "../src/ui/status-widget.js";
-import { safeDeliveryValue } from "../src/ui/delivery-safe.js";
-import { SubagentUsageFooter } from "../src/ui/usage-footer.js";
-import { reportDiagnostic } from "../src/diagnostics.js";
-import type { SubagentResult, ThinkingLevel } from "../src/types.js";
-import { childLabel, errorMessage } from "../src/util.js";
-import type { StartedWorkflow } from "../src/workflow/launch.js";
-import { parseWorkflowScript } from "../src/workflow/parser.js";
-import { registerWorkflowTool } from "../src/workflow/workflow-tool.js";
+import { FOLLOW_UP_PROMPT_PREFIX } from "../src/store/session-transcript.ts";
+import { SubagentStatusWidget } from "../src/ui/status-widget.ts";
+import { safeDeliveryValue } from "../src/ui/delivery-safe.ts";
+import { SubagentUsageFooter } from "../src/ui/usage-footer.ts";
+import { reportDiagnostic } from "../src/diagnostics.ts";
+import type { SubagentResult, ThinkingLevel } from "../src/types.ts";
+import { childLabel, errorMessage } from "../src/util.ts";
+import type { StartedWorkflow } from "../src/workflow/launch.ts";
+import { parseWorkflowScript } from "../src/workflow/parser.ts";
+import { registerWorkflowTool } from "../src/workflow/workflow-tool.ts";
 
 const selfPath = fileURLToPath(import.meta.url);
 const WORKFLOW_AUTHORING_SKILL = join(dirname(selfPath), "../skills/workflow-authoring/SKILL.md");

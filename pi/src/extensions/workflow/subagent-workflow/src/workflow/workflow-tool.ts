@@ -1,23 +1,23 @@
 import type { AgentToolResult, ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
-import type { ParentContext } from "../runner/child.js";
-import type { SubagentRunner } from "../runner/runner.js";
-import type { ThinkingLevel, WorkflowPhase } from "../types.js";
-import { sanitizeTerminalText, sanitizeTerminalTextChunks, UNTRUSTED_FIELD_MAX } from "../ui/sanitize.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage, isRecord } from "../util.js";
-import { linesComponent } from "../ui/component.js";
-import type { LaunchPlan, WorkflowApprovalPolicy } from "./approval.js";
+import type { ParentContext } from "../runner/child.ts";
+import type { SubagentRunner } from "../runner/runner.ts";
+import type { ThinkingLevel, WorkflowPhase } from "../types.ts";
+import { sanitizeTerminalText, sanitizeTerminalTextChunks, UNTRUSTED_FIELD_MAX } from "../ui/sanitize.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage, isRecord } from "../util.ts";
+import { linesComponent } from "../ui/component.ts";
+import type { LaunchPlan, WorkflowApprovalPolicy } from "./approval.ts";
 import {
   completeWorkflowFailureInline,
   completeWorkflowInline,
   deliverWorkflowInBackground,
   launchWorkflow,
   type StartedWorkflow,
-} from "./launch.js";
-import { normalizeArgs, readAbsoluteScript, type WorkflowRunResult } from "./workflow-runner.js";
-import { parseWorkflowScript } from "./parser.js";
+} from "./launch.ts";
+import { normalizeArgs, readAbsoluteScript, type WorkflowRunResult } from "./workflow-runner.ts";
+import { parseWorkflowScript } from "./parser.ts";
 
 const WorkflowToolParameters = Type.Object(
   {

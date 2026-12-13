@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
-import { EMPTY_USAGE, deriveRunStatus, sumUsage } from "./run-store.js";
-import { activityFoldFromSnapshot, cloneActivityFold, foldActivity, type RunActivityFold } from "./activity-fold.js";
-import type { FrozenJson, RunSnapshot } from "./run-snapshot.js";
+import { EMPTY_USAGE, deriveRunStatus, sumUsage } from "./run-store.ts";
+import { activityFoldFromSnapshot, cloneActivityFold, foldActivity, type RunActivityFold } from "./activity-fold.ts";
+import type { FrozenJson, RunSnapshot } from "./run-snapshot.ts";
 import type {
   FollowUpReference,
   ResolvedSpec,
@@ -10,9 +10,9 @@ import type {
   SubagentSpec,
   SubagentStatus,
   UsageSummary,
-} from "../types.js";
-import { childLabel, countStatuses, firstLine, shortModel } from "../ui/format.js";
-import { sanitizeTerminalText } from "../ui/sanitize.js";
+} from "../types.ts";
+import { childLabel, countStatuses, firstLine, shortModel } from "../ui/format.ts";
+import { sanitizeTerminalText } from "../ui/sanitize.ts";
 
 export type RunKind = "subagent" | "workflow";
 

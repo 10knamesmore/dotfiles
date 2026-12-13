@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage } from "../util.js";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage } from "../util.ts";
 import { getPersonalConfigPath, readPersonalConfig, type ModelTier, type ModelTiers } from "@dotfiles/pi-config";
 
 const selectionGuidance = (tierLabel: (tier: ModelTier) => string = (tier) => tier) =>

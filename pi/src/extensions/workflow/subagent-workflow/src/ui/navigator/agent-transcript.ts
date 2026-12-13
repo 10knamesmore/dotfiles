@@ -7,15 +7,15 @@ import {
   type SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Text, type TUI } from "@earendil-works/pi-tui";
-import { FOLLOW_UP_PROMPT_PREFIX, type TranscriptMessage } from "../../store/session-transcript.js";
-import type { SubagentResult } from "../../types.js";
-import { isRecord } from "../../util.js";
+import { FOLLOW_UP_PROMPT_PREFIX, type TranscriptMessage } from "../../store/session-transcript.ts";
+import type { SubagentResult } from "../../types.ts";
+import { isRecord } from "../../util.ts";
 import {
   sanitizeTerminalText,
   sanitizeTerminalTextTailChunks,
   TerminalTextSanitizer,
   UNTRUSTED_FIELD_MAX,
-} from "../sanitize.js";
+} from "../sanitize.ts";
 
 type TranscriptResult = Pick<SubagentResult, "status" | "text" | "structured">;
 

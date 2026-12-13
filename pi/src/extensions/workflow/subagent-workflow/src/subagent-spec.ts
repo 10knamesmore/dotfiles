@@ -1,7 +1,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
-import type { SubagentSpec } from "./types.js";
+import type { SubagentSpec } from "./types.ts";
 import { MODEL_TIERS, type ModelTier } from "@dotfiles/pi-config";
 
 /** Public requests select a tier; the runner receives its resolved model. */

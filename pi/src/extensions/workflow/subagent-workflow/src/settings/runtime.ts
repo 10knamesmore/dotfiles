@@ -1,7 +1,7 @@
 import { cpus } from "node:os";
 import type { WorkflowSettings } from "@dotfiles/pi-config";
-import type { SubagentRunner } from "../runner/runner.js";
-import type { SubagentStatusWidget } from "../ui/status-widget.js";
+import type { SubagentRunner } from "../runner/runner.ts";
+import type { SubagentStatusWidget } from "../ui/status-widget.ts";
 
 /** Apply the configuration loaded with this extension to the runner and widget. */
 export function applyWorkflowSettings(

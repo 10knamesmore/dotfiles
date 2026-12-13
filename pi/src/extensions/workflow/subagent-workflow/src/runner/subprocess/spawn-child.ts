@@ -7,20 +7,20 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { childLabel } from "../../util.js";
+import { childLabel } from "../../util.ts";
 import {
   missingExplicitTools,
   resolveModel,
   SUBAGENT_FRAMING,
   type ConstructedChild,
   type ParentContext,
-} from "../child.js";
-import type { SchemaCapture } from "../schema-tool.js";
-import type { SubagentSpec } from "../../types.js";
-import { buildChildArgs, PARENT_AGENT_TOOLS } from "./child-args.js";
-import { RpcChildSession } from "./rpc-child-session.js";
-import { spawnChildRpc, type ChildRpc } from "./rpc-transport.js";
-import { readToolReport, SHIM_SPEC_ENV, type ShimToolReport } from "./shim-contract.js";
+} from "../child.ts";
+import type { SchemaCapture } from "../schema-tool.ts";
+import type { SubagentSpec } from "../../types.ts";
+import { buildChildArgs, PARENT_AGENT_TOOLS } from "./child-args.ts";
+import { RpcChildSession } from "./rpc-child-session.ts";
+import { spawnChildRpc, type ChildRpc } from "./rpc-transport.ts";
+import { readToolReport, SHIM_SPEC_ENV, type ShimToolReport } from "./shim-contract.ts";
 
 /** How long a child pi process gets to boot, load extensions, and report its toolset. */
 const TOOL_REPORT_TIMEOUT_MS = 60_000;

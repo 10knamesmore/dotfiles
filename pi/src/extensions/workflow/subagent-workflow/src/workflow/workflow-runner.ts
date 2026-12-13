@@ -2,17 +2,17 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { loadChildExtensionEnvironment, resolveModel, type ParentContext } from "../runner/child.js";
-import type { SubagentRunner } from "../runner/runner.js";
-import { readRunSnapshot } from "../store/run-snapshot.js";
-import { RunStore } from "../store/run-store.js";
-import { sanitizeTerminalText } from "../ui/sanitize.js";
-import { validateWorkflowAgentOptions, type TierSubagentSpec } from "../subagent-spec.js";
+import { loadChildExtensionEnvironment, resolveModel, type ParentContext } from "../runner/child.ts";
+import type { SubagentRunner } from "../runner/runner.ts";
+import { readRunSnapshot } from "../store/run-snapshot.ts";
+import { RunStore } from "../store/run-store.ts";
+import { sanitizeTerminalText } from "../ui/sanitize.ts";
+import { validateWorkflowAgentOptions, type TierSubagentSpec } from "../subagent-spec.ts";
 import { readPersonalConfig, type ModelTiers } from "@dotfiles/pi-config";
-import { resolveTierSpec } from "../runner/model-tier.js";
-import type { SubagentHandle, SubagentResult, SubagentSpec } from "../types.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { bindAbort, errorMessage } from "../util.js";
+import { resolveTierSpec } from "../runner/model-tier.ts";
+import type { SubagentHandle, SubagentResult, SubagentSpec } from "../types.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { bindAbort, errorMessage } from "../util.ts";
 import {
   describeFingerprintDrift,
   hashAgentPayload,
@@ -22,10 +22,10 @@ import {
   type CallFingerprint,
   type JournalEntry,
   type WorkflowJournal,
-} from "./journal.js";
-import type { ParsedWorkflow } from "./parser.js";
-import { runDirectory } from "../store/run-paths.js";
-import { executeWorkflowBody, type WorkflowCallIdentity, type WorkflowVmApi } from "./vm.js";
+} from "./journal.ts";
+import type { ParsedWorkflow } from "./parser.ts";
+import { runDirectory } from "../store/run-paths.ts";
+import { executeWorkflowBody, type WorkflowCallIdentity, type WorkflowVmApi } from "./vm.ts";
 
 export const WORKFLOW_AGENT_CAP = 200;
 const MAX_WORKFLOW_AGENT_CAP = 1_000;

@@ -12,7 +12,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { runDirectory } from "./run-paths.js";
+import { runDirectory } from "./run-paths.ts";
 import type {
   FollowUpReference,
   ResolvedSpec,
@@ -21,20 +21,20 @@ import type {
   SubagentStatus,
   UsageSummary,
   WorkflowPhase,
-} from "../types.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage, isRecord } from "../util.js";
+} from "../types.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage, isRecord } from "../util.ts";
 import {
   commitAtomicFile,
   discardAtomicFile,
   replaceAtomicFile,
   stageAtomicFile,
   syncDirectoryDurably,
-} from "./atomic-file.js";
-import { DELIVERED_FILE, parseRunDeliveryIdentity, type RunDeliveryIdentity } from "./delivery-marker.js";
-import { acquireRunOwnership, RunOwnershipConflictError, type RunOwnership } from "./lease.js";
-import type { RunProjection } from "./run-projection.js";
-import { readRunSnapshot, type FrozenJson, type RunSnapshot } from "./run-snapshot.js";
+} from "./atomic-file.ts";
+import { DELIVERED_FILE, parseRunDeliveryIdentity, type RunDeliveryIdentity } from "./delivery-marker.ts";
+import { acquireRunOwnership, RunOwnershipConflictError, type RunOwnership } from "./lease.ts";
+import type { RunProjection } from "./run-projection.ts";
+import { readRunSnapshot, type FrozenJson, type RunSnapshot } from "./run-snapshot.ts";
 
 export const EMPTY_USAGE = (): UsageSummary => ({
   input: 0,

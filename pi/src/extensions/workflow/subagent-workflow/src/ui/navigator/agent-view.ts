@@ -2,12 +2,12 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { keyText, SettingsManager, type KeybindingsManager, type Theme } from "@earendil-works/pi-coding-agent";
 import { Input, ScrollView, truncateToWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { fillPanelRows } from "@dotfiles/pi-ui/bottom-panel";
-import type { TranscriptMessage } from "../../store/session-transcript.js";
-import type { SubagentResult, SubagentStatus, UsageSummary } from "../../types.js";
-import { formatTokenUsage, modelEffort, statusGlyph } from "../format.js";
-import { sanitizeTerminalText } from "../sanitize.js";
-import { AgentTranscript } from "./agent-transcript.js";
-import { keyToAction, scrollDistance } from "./controls.js";
+import type { TranscriptMessage } from "../../store/session-transcript.ts";
+import type { SubagentResult, SubagentStatus, UsageSummary } from "../../types.ts";
+import { formatTokenUsage, modelEffort, statusGlyph } from "../format.ts";
+import { sanitizeTerminalText } from "../sanitize.ts";
+import { AgentTranscript } from "./agent-transcript.ts";
+import { keyToAction, scrollDistance } from "./controls.ts";
 
 interface AgentViewDeps {
   tui: TUI;

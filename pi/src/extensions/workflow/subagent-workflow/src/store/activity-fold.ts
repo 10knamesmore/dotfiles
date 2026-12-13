@@ -1,5 +1,5 @@
-import { safeDeliveryValue } from "../ui/delivery-safe.js";
-import type { RunSnapshot } from "./run-snapshot.js";
+import { safeDeliveryValue } from "../ui/delivery-safe.ts";
+import type { RunSnapshot } from "./run-snapshot.ts";
 
 export interface ChildActivityFold {
   label: string;

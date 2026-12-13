@@ -6,27 +6,27 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createDeliveryBody, type DeliveryRunResult } from "../delivery-message.js";
-import type { ParentContext } from "../runner/child.js";
-import type { SubagentRunner } from "../runner/runner.js";
-import { activityFoldFromSnapshot, type RunActivityFold } from "../store/activity-fold.js";
-import { queueAcknowledgedDelivery, writeDeliveryMarker, type RunDeliveryIdentity } from "../store/delivery-marker.js";
-import { readRunSnapshot } from "../store/run-snapshot.js";
-import type { WorkflowPhase } from "../types.js";
-import { buildDeliveryEnvelope } from "../ui/delivery-envelope.js";
-import { chunkDeliveryText, formatFailureText, safeDeliveryValue, stringifyDeliveryJson } from "../ui/delivery-safe.js";
-import { appendEntrySafely } from "../ui/entry-markers.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage, isRecord } from "../util.js";
-import { resolveTierModel } from "../runner/model-tier.js";
+import { createDeliveryBody, type DeliveryRunResult } from "../delivery-message.ts";
+import type { ParentContext } from "../runner/child.ts";
+import type { SubagentRunner } from "../runner/runner.ts";
+import { activityFoldFromSnapshot, type RunActivityFold } from "../store/activity-fold.ts";
+import { queueAcknowledgedDelivery, writeDeliveryMarker, type RunDeliveryIdentity } from "../store/delivery-marker.ts";
+import { readRunSnapshot } from "../store/run-snapshot.ts";
+import type { WorkflowPhase } from "../types.ts";
+import { buildDeliveryEnvelope } from "../ui/delivery-envelope.ts";
+import { chunkDeliveryText, formatFailureText, safeDeliveryValue, stringifyDeliveryJson } from "../ui/delivery-safe.ts";
+import { appendEntrySafely } from "../ui/entry-markers.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage, isRecord } from "../util.ts";
+import { resolveTierModel } from "../runner/model-tier.ts";
 import { readPersonalConfig, type ModelTiers } from "@dotfiles/pi-config";
-import { approveLaunch, type ApprovalContext, type LaunchPlan, type WorkflowApprovalPolicy } from "./approval.js";
+import { approveLaunch, type ApprovalContext, type LaunchPlan, type WorkflowApprovalPolicy } from "./approval.ts";
 import {
   readWorkflowResumeArgs,
   startParsedWorkflow,
   WorkflowRunError,
   type WorkflowRunResult,
-} from "./workflow-runner.js";
+} from "./workflow-runner.ts";
 
 interface WorkflowLaunchInput {
   plan: LaunchPlan;

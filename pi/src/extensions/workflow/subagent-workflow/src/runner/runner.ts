@@ -13,8 +13,8 @@ import type {
   SubagentStatus,
   ThinkingLevel,
   UsageSummary,
-} from "../types.js";
-import { cloneActivityFold, type RunActivityFold } from "../store/activity-fold.js";
+} from "../types.ts";
+import { cloneActivityFold, type RunActivityFold } from "../store/activity-fold.ts";
 import {
   foldRunProjection as foldProjection,
   projectRunSnapshot,
@@ -26,20 +26,20 @@ import {
   type RunSummary,
   type RunProjection,
   type RunProjectionEvent,
-} from "../store/run-projection.js";
-import { readRunSnapshot, type RunSnapshot } from "../store/run-snapshot.js";
-import { runDirectory, sessionRunIds } from "../store/run-paths.js";
-import { runOwnerIsLive } from "../store/lease.js";
-import { EMPTY_USAGE, RunStore } from "../store/run-store.js";
-import { writeSessionClosedMarker } from "../store/session-closed-marker.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage } from "../util.js";
-import { followUpSpawn, resolveModel, submittedSpec, type ChildSpawnSpec, type ParentContext } from "./child.js";
-import { spawnSubprocessChild } from "./subprocess/spawn-child.js";
-import type { ChildSession } from "./child-session.js";
-import { STRUCTURED_REPAIR_PROMPT } from "./schema-tool.js";
-import type { SchemaCapture } from "./schema-tool.js";
-import { Semaphore } from "./semaphore.js";
+} from "../store/run-projection.ts";
+import { readRunSnapshot, type RunSnapshot } from "../store/run-snapshot.ts";
+import { runDirectory, sessionRunIds } from "../store/run-paths.ts";
+import { runOwnerIsLive } from "../store/lease.ts";
+import { EMPTY_USAGE, RunStore } from "../store/run-store.ts";
+import { writeSessionClosedMarker } from "../store/session-closed-marker.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage } from "../util.ts";
+import { followUpSpawn, resolveModel, submittedSpec, type ChildSpawnSpec, type ParentContext } from "./child.ts";
+import { spawnSubprocessChild } from "./subprocess/spawn-child.ts";
+import type { ChildSession } from "./child-session.ts";
+import { STRUCTURED_REPAIR_PROMPT } from "./schema-tool.ts";
+import type { SchemaCapture } from "./schema-tool.ts";
+import { Semaphore } from "./semaphore.ts";
 
 interface SpawnRunOptions {
   runId?: string;

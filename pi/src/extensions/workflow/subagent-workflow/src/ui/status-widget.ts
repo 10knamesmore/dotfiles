@@ -1,11 +1,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { reportDiagnostic } from "../diagnostics.js";
-import type { SubagentRunner } from "../runner/runner.js";
-import { errorMessage } from "../util.js";
-import { formatContextUsage, formatFullModel, tokenUsageColumns } from "./format.js";
-import { sanitizeTerminalText } from "./sanitize.js";
-import { renderStatusRows, type StatusRow } from "./status-layout.js";
+import { reportDiagnostic } from "../diagnostics.ts";
+import type { SubagentRunner } from "../runner/runner.ts";
+import { errorMessage } from "../util.ts";
+import { formatContextUsage, formatFullModel, tokenUsageColumns } from "./format.ts";
+import { sanitizeTerminalText } from "./sanitize.ts";
+import { renderStatusRows, type StatusRow } from "./status-layout.ts";
 
 const WIDGET_KEY = "subagent-workflow";
 const CHILD_PREVIEW = 3;

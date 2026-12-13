@@ -20,15 +20,15 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { matchesKey, parseKey, truncateToWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { fillPanelRows, openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
-import type { ChildSession } from "../../runner/child-session.js";
-import type { SubagentRunner } from "../../runner/runner.js";
-import { EMPTY_USAGE } from "../../store/run-store.js";
-import type { SubagentHandle } from "../../types.js";
-import { reportDiagnostic } from "../../diagnostics.js";
-import { errorMessage } from "../../util.js";
-import type { ThemeLike } from "../format.js";
-import { sanitizeTerminalText } from "../sanitize.js";
-import { AgentView } from "./agent-view.js";
+import type { ChildSession } from "../../runner/child-session.ts";
+import type { SubagentRunner } from "../../runner/runner.ts";
+import { EMPTY_USAGE } from "../../store/run-store.ts";
+import type { SubagentHandle } from "../../types.ts";
+import { reportDiagnostic } from "../../diagnostics.ts";
+import { errorMessage } from "../../util.ts";
+import type { ThemeLike } from "../format.ts";
+import { sanitizeTerminalText } from "../sanitize.ts";
+import { AgentView } from "./agent-view.ts";
 import {
   cycleFilter,
   footerHint,
@@ -36,11 +36,11 @@ import {
   orderedChildren,
   runActionAvailability,
   type RunActionAvailability,
-} from "./controls.js";
-import { NavigatorModel, NavigatorState } from "./model.js";
-import { pageRunDetail, renderRunDetail, renderRunList, scrollRunDetail, scrollRunList } from "./render.js";
-import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.js";
-import { readSessionMessages, type TranscriptMessage } from "../../store/session-transcript.js";
+} from "./controls.ts";
+import { NavigatorModel, NavigatorState } from "./model.ts";
+import { pageRunDetail, renderRunDetail, renderRunList, scrollRunDetail, scrollRunList } from "./render.ts";
+import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.ts";
+import { readSessionMessages, type TranscriptMessage } from "../../store/session-transcript.ts";
 
 export type NavigatorOpenContext = Pick<
   ExtensionContext,

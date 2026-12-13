@@ -1,5 +1,5 @@
 import { truncateHead } from "@earendil-works/pi-coding-agent";
-import type { UsageSummary } from "./types.js";
+import type { UsageSummary } from "./types.ts";
 
 export const DELIVERY_MESSAGE_TYPE = "subagent-workflow:delivery";
 

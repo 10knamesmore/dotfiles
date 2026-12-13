@@ -1,8 +1,8 @@
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage } from "../util.js";
-import type { ThemeLike } from "./format.js";
-import { sanitizeTerminalText } from "./sanitize.js";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage } from "../util.ts";
+import type { ThemeLike } from "./format.ts";
+import { sanitizeTerminalText } from "./sanitize.ts";
 
 /** Shown in place of a view that threw. Kept short, and clamped to the width. */
 const NOTICE = "[subagent-workflow] render failed";

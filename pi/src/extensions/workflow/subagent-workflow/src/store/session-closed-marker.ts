@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../util.js";
-import { replaceAtomicFile } from "./atomic-file.js";
+import { isRecord } from "../util.ts";
+import { replaceAtomicFile } from "./atomic-file.ts";
 
 /** Hash the persisted id so malformed ids cannot escape the run directory. */
 export function sessionClosedMarkerPath(runDir: string, childId: string): string {

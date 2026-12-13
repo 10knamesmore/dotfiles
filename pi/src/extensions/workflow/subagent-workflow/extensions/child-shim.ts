@@ -15,8 +15,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createReportResultTool, type SchemaCapture } from "../src/runner/schema-tool.js";
-import { readShimSpec, SHIM_SPEC_ENV, writeToolReport } from "../src/runner/subprocess/shim-contract.js";
+import { createReportResultTool, type SchemaCapture } from "../src/runner/schema-tool.ts";
+import { readShimSpec, SHIM_SPEC_ENV, writeToolReport } from "../src/runner/subprocess/shim-contract.ts";
 
 export default function childShim(pi: ExtensionAPI): void {
   const specPath = process.env[SHIM_SPEC_ENV];

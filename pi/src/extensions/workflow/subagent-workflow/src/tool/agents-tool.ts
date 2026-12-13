@@ -8,18 +8,18 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import type { SubagentRunner } from "../runner/runner.js";
-import { isLiveStatus } from "../store/run-projection.js";
-import type { ChildRow, RunSummary } from "../store/run-projection.js";
-import { readSessionMessages, type TranscriptMessage } from "../store/session-transcript.js";
-import { isRecord } from "../util.js";
+import type { SubagentRunner } from "../runner/runner.ts";
+import { isLiveStatus } from "../store/run-projection.ts";
+import type { ChildRow, RunSummary } from "../store/run-projection.ts";
+import { readSessionMessages, type TranscriptMessage } from "../store/session-transcript.ts";
+import { isRecord } from "../util.ts";
 import {
   renderAgentsCall,
   renderAgentsResult,
   type AgentControlRow,
   type AgentsToolRenderState,
   type AgentsToolSnapshot,
-} from "../ui/agents-tool-render.js";
+} from "../ui/agents-tool-render.ts";
 
 const Action = Type.Union(
   [

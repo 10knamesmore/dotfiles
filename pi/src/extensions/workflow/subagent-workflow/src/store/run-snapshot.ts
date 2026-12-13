@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage, isRecord } from "../util.js";
+import { errorMessage, isRecord } from "../util.ts";
 
 export type FrozenJson =
   null | boolean | number | string | readonly FrozenJson[] | { readonly [key: string]: FrozenJson };

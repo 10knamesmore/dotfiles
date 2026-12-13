@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { isRecord } from "../util.js";
-import type { WorkflowCallIdentity, WorkflowCallScopeSegment } from "./vm.js";
+import { isRecord } from "../util.ts";
+import type { WorkflowCallIdentity, WorkflowCallScopeSegment } from "./vm.ts";
 
 /**
  * The resolved execution environment a completed call ran under. Replay

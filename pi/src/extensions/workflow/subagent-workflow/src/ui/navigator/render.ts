@@ -20,11 +20,11 @@ import {
   padStart,
   statusGlyph,
   type ThemeLike,
-} from "../format.js";
-import { sumUsage } from "../../store/run-store.js";
-import { sanitizeTerminalText } from "../sanitize.js";
-import { orderedChildren, scrollDistance, type FilterMode, type ScrollAmount } from "./controls.js";
-import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.js";
+} from "../format.ts";
+import { sumUsage } from "../../store/run-store.ts";
+import { sanitizeTerminalText } from "../sanitize.ts";
+import { orderedChildren, scrollDistance, type FilterMode, type ScrollAmount } from "./controls.ts";
+import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.ts";
 
 const LABEL_MAX = 30;
 const MODEL_MAX = 22;

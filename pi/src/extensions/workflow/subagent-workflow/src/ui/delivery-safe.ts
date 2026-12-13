@@ -1,4 +1,4 @@
-import { sanitizeTerminalText } from "./sanitize.js";
+import { sanitizeTerminalText } from "./sanitize.ts";
 
 export function safeDeliveryValue(value: string): string {
   return sanitizeTerminalText(value);

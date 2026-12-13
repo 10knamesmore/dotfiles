@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { reportDiagnostic } from "../diagnostics.js";
-import { sanitizeTerminalText } from "../ui/sanitize.js";
-import { errorMessage } from "../util.js";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { sanitizeTerminalText } from "../ui/sanitize.ts";
+import { errorMessage } from "../util.ts";
 import {
   MODEL_TIERS,
   getPersonalConfigPath,

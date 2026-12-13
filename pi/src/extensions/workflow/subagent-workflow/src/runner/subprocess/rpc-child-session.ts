@@ -6,11 +6,11 @@
 
 import { ToolCallArgumentsStream, type AssistantMessage, type Message, type ToolCall } from "@earendil-works/pi-ai";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
-import type { UsageSummary } from "../../types.js";
-import { errorMessage, isRecord } from "../../util.js";
-import { reportDiagnostic } from "../../diagnostics.js";
-import type { ChildSession, ChildSessionEvent } from "../child-session.js";
-import type { ChildRpc } from "./rpc-transport.js";
+import type { UsageSummary } from "../../types.ts";
+import { errorMessage, isRecord } from "../../util.ts";
+import { reportDiagnostic } from "../../diagnostics.ts";
+import type { ChildSession, ChildSessionEvent } from "../child-session.ts";
+import type { ChildRpc } from "./rpc-transport.ts";
 
 /** SIGTERM-to-SIGKILL escalation window on dispose. */
 const DISPOSE_KILL_GRACE_MS = 2_000;

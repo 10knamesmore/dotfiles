@@ -3,9 +3,9 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { isRecord } from "../util.js";
-import { replaceAtomicFile } from "./atomic-file.js";
-import { acquireSqliteLock, probeSqliteLock, SqliteLockBusyError, type SqliteLockHandle } from "./sqlite-lock.js";
+import { isRecord } from "../util.ts";
+import { replaceAtomicFile } from "./atomic-file.ts";
+import { acquireSqliteLock, probeSqliteLock, SqliteLockBusyError, type SqliteLockHandle } from "./sqlite-lock.ts";
 
 interface RunOwnerRecord {
   pid: number;

@@ -17,11 +17,11 @@
  */
 
 import { wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
-import type { SubagentHandle, SubagentSpec, ThinkingLevel } from "../types.js";
-import { guardedLines, linesComponent, quotedLines } from "./component.js";
-import { childLabel, formatFullModel, shortModel, type ThemeLike } from "./format.js";
-import { sanitizeTerminalText, sanitizeTerminalTextChunks, UNTRUSTED_FIELD_MAX } from "./sanitize.js";
-import { isRecord } from "../util.js";
+import type { SubagentHandle, SubagentSpec, ThinkingLevel } from "../types.ts";
+import { guardedLines, linesComponent, quotedLines } from "./component.ts";
+import { childLabel, formatFullModel, shortModel, type ThemeLike } from "./format.ts";
+import { sanitizeTerminalText, sanitizeTerminalTextChunks, UNTRUSTED_FIELD_MAX } from "./sanitize.ts";
+import { isRecord } from "../util.ts";
 
 /**
  * Serializable per-child row snapshot carried in the tool result details.

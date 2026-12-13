@@ -3,7 +3,7 @@
 import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { sanitizeTerminalText } from "./ui/sanitize.js";
+import { sanitizeTerminalText } from "./ui/sanitize.ts";
 
 const DIAGNOSTICS_LOG_CAP_BYTES = 5 * 1024 * 1024;
 

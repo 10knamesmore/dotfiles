@@ -4,7 +4,7 @@
  * report_result schema tool travels via the child-shim extension (`-e`).
  */
 
-import type { ThinkingLevel } from "../../types.js";
+import type { ThinkingLevel } from "../../types.ts";
 
 export interface ChildProcessConfig {
   provider: string;

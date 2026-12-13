@@ -7,8 +7,8 @@
 
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { reportDiagnostic } from "../../diagnostics.js";
-import { errorMessage } from "../../util.js";
+import { reportDiagnostic } from "../../diagnostics.ts";
+import { errorMessage } from "../../util.ts";
 
 export interface RpcExit {
   code: number | null;

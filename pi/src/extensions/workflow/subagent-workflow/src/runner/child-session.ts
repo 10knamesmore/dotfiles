@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
-import type { UsageSummary } from "../types.js";
+import type { UsageSummary } from "../types.ts";
 
 /** Events consumed at the subprocess child-session seam. Pi coding-agent custom,
  * bash-execution, branch-summary, and compaction-summary messages are intentionally

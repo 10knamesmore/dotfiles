@@ -7,10 +7,10 @@ import {
   SubagentPromptSchema,
   assertSchemaValue,
   type TierSubagentSpec,
-} from "../subagent-spec.js";
+} from "../subagent-spec.ts";
 import { isModelTier, readPersonalConfig } from "@dotfiles/pi-config";
-import { resolveTierSpec } from "../runner/model-tier.js";
-import type { SubagentHandle, SubagentResult, SubagentStatus, ThinkingLevel } from "../types.js";
+import { resolveTierSpec } from "../runner/model-tier.ts";
+import type { SubagentHandle, SubagentResult, SubagentStatus, ThinkingLevel } from "../types.ts";
 import {
   resolveModel,
   submittedSpec,
@@ -18,18 +18,18 @@ import {
   type ChildSpawnSpec,
   type ParentContext,
   type ResolvedFollowUpSpec,
-} from "../runner/child.js";
-import { queueAcknowledgedDelivery, writeDeliveryMarker, type RunDeliveryIdentity } from "../store/delivery-marker.js";
-import { sumUsage } from "../store/run-store.js";
-import { hasSessionClosedMarker } from "../store/session-closed-marker.js";
-import type { SubagentRunner } from "../runner/runner.js";
-import { initialDetails, renderCallHeader, renderSubagentResult, type SubagentDetails } from "../ui/tool-render.js";
-import { appendEntrySafely } from "../ui/entry-markers.js";
-import { buildDeliveryEnvelope } from "../ui/delivery-envelope.js";
-import { chunkDeliveryText, formatFailureText, safeDeliveryValue, stringifyDeliveryJson } from "../ui/delivery-safe.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { createDeliveryBody, type DeliveryRunResult } from "../delivery-message.js";
-import { bindAbort, childLabel, errorMessage } from "../util.js";
+} from "../runner/child.ts";
+import { queueAcknowledgedDelivery, writeDeliveryMarker, type RunDeliveryIdentity } from "../store/delivery-marker.ts";
+import { sumUsage } from "../store/run-store.ts";
+import { hasSessionClosedMarker } from "../store/session-closed-marker.ts";
+import type { SubagentRunner } from "../runner/runner.ts";
+import { initialDetails, renderCallHeader, renderSubagentResult, type SubagentDetails } from "../ui/tool-render.ts";
+import { appendEntrySafely } from "../ui/entry-markers.ts";
+import { buildDeliveryEnvelope } from "../ui/delivery-envelope.ts";
+import { chunkDeliveryText, formatFailureText, safeDeliveryValue, stringifyDeliveryJson } from "../ui/delivery-safe.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { createDeliveryBody, type DeliveryRunResult } from "../delivery-message.ts";
+import { bindAbort, childLabel, errorMessage } from "../util.ts";
 
 export const SubagentToolParameters = Type.Object(
   {

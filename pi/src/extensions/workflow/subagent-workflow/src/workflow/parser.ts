@@ -1,6 +1,6 @@
 import { parse } from "acorn";
-import type { WorkflowMeta } from "../types.js";
-import { errorMessage, isRecord } from "../util.js";
+import type { WorkflowMeta } from "../types.ts";
+import { errorMessage, isRecord } from "../util.ts";
 
 interface Node {
   type: string;

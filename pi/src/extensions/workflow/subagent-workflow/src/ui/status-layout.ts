@@ -1,6 +1,6 @@
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { SubagentStatus } from "../types.js";
-import { statusGlyph, type ThemeLike } from "./format.js";
+import type { SubagentStatus } from "../types.ts";
+import { statusGlyph, type ThemeLike } from "./format.ts";
 
 export interface StatusRow {
   key: string;

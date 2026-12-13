@@ -1,12 +1,12 @@
 /** Session-scoped child usage shown through pi's native footer status line. */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ChildRunEvent, SpawnedRun, SubagentRunner } from "../runner/runner.js";
-import { sumUsage } from "../store/run-store.js";
-import type { ResolvedSpec, UsageSummary } from "../types.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage, isRecord } from "../util.js";
-import { formatTokens } from "./format.js";
+import type { ChildRunEvent, SpawnedRun, SubagentRunner } from "../runner/runner.ts";
+import { sumUsage } from "../store/run-store.ts";
+import type { ResolvedSpec, UsageSummary } from "../types.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage, isRecord } from "../util.ts";
+import { formatTokens } from "./format.ts";
 
 export const USAGE_STATUS_KEY = "subagent-workflow:usage";
 

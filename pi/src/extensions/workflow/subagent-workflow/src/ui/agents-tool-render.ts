@@ -1,9 +1,9 @@
 import type { AgentToolResult, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
-import type { SubagentStatus } from "../types.js";
-import { linesComponent, quotedLines } from "./component.js";
-import type { ThemeLike } from "./format.js";
-import { sanitizeTerminalText } from "./sanitize.js";
+import type { SubagentStatus } from "../types.ts";
+import { linesComponent, quotedLines } from "./component.ts";
+import type { ThemeLike } from "./format.ts";
+import { sanitizeTerminalText } from "./sanitize.ts";
 
 export interface AgentControlRow {
   name: string;

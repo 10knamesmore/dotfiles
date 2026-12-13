@@ -12,9 +12,9 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { clampThinkingLevel } from "@earendil-works/pi-ai";
-import type { FollowUpReference, SubagentSpec, ResolvedSpec, ThinkingLevel } from "../types.js";
-import type { ChildSession } from "./child-session.js";
-import type { SchemaCapture } from "./schema-tool.js";
+import type { FollowUpReference, SubagentSpec, ResolvedSpec, ThinkingLevel } from "../types.ts";
+import type { ChildSession } from "./child-session.ts";
+import type { SchemaCapture } from "./schema-tool.ts";
 
 /** The slice of ExtensionContext the child spawn path actually consumes. */
 export type ParentExtensionContext = Pick<ExtensionContext, "cwd" | "sessionManager" | "modelRegistry" | "model">;

@@ -15,11 +15,11 @@ import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { SettingsManager, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { WorkflowSettings } from "@dotfiles/pi-config";
-import { reportDiagnostic } from "../diagnostics.js";
-import { sanitizeTerminalText } from "../ui/sanitize.js";
-import { errorMessage } from "../util.js";
-import { writeWorkflowEditorProject } from "./editor-project.js";
-import { parseWorkflowScript, type ParsedWorkflow } from "./parser.js";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { sanitizeTerminalText } from "../ui/sanitize.ts";
+import { errorMessage } from "../util.ts";
+import { writeWorkflowEditorProject } from "./editor-project.ts";
+import { parseWorkflowScript, type ParsedWorkflow } from "./parser.ts";
 
 /** Run mode; mirrors pi's ExtensionMode, which the package does not re-export. */
 export type ExtensionMode = "tui" | "rpc" | "json" | "print";

@@ -1,8 +1,8 @@
 import { DynamicBorder, getMarkdownTheme, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Markdown, Spacer, Text, TruncatedText } from "@earendil-works/pi-tui";
-import { DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails, type DeliveryRunResult } from "../delivery-message.js";
-import { countStatuses, formatDuration, formatTokenUsage, statusGlyph } from "./format.js";
-import { sanitizeTerminalText } from "./sanitize.js";
+import { DELIVERY_MESSAGE_TYPE, type DeliveryMessageDetails, type DeliveryRunResult } from "../delivery-message.ts";
+import { countStatuses, formatDuration, formatTokenUsage, statusGlyph } from "./format.ts";
+import { sanitizeTerminalText } from "./sanitize.ts";
 import { createExpandableMessageRenderer } from "@dotfiles/pi-ui/expandable-message";
 
 export function registerDeliveryMessageRenderer(pi: ExtensionAPI): void {

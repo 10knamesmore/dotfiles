@@ -7,12 +7,12 @@
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
-import type { SubagentStatus, UsageSummary } from "../types.js";
-import { reportDiagnostic } from "../diagnostics.js";
-import { errorMessage } from "../util.js";
-import { countStatuses, formatDuration, formatTokenUsage, statusGlyph, type ThemeLike } from "./format.js";
-import { linesComponent } from "./component.js";
-import { sanitizeTerminalText } from "./sanitize.js";
+import type { SubagentStatus, UsageSummary } from "../types.ts";
+import { reportDiagnostic } from "../diagnostics.ts";
+import { errorMessage } from "../util.ts";
+import { countStatuses, formatDuration, formatTokenUsage, statusGlyph, type ThemeLike } from "./format.ts";
+import { linesComponent } from "./component.ts";
+import { sanitizeTerminalText } from "./sanitize.ts";
 
 interface RunStartedData {
   runId: string;

@@ -6,10 +6,10 @@
  * files; this module only produces strings and counts.
  */
 
-import type { SubagentStatus, UsageSummary } from "../types.js";
+import type { SubagentStatus, UsageSummary } from "../types.ts";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
 
-export { childLabel } from "../util.js";
+export { childLabel } from "../util.ts";
 
 /**
  * Minimal slice of pi's Theme used by the renderers. The real Theme class

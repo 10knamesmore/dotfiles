@@ -4,10 +4,10 @@
  * Current-session runs render from the runner's retained state, including completed work.
  */
 
-import type { FilterMode, Level } from "./controls.js";
-import { orderedChildren } from "./controls.js";
-import type { SubagentRunner } from "../../runner/runner.js";
-import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.js";
+import type { FilterMode, Level } from "./controls.ts";
+import { orderedChildren } from "./controls.ts";
+import type { SubagentRunner } from "../../runner/runner.ts";
+import type { ChildRow, RunDetail, RunSummary } from "../../store/run-projection.ts";
 
 export class NavigatorModel {
   constructor(private readonly runner: SubagentRunner) {}
