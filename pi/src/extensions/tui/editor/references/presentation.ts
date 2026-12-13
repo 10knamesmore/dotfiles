@@ -9,9 +9,9 @@ import {
 } from "@earendil-works/pi-tui";
 import { palette as c, paletteColors } from "@dotfiles/pi-ui/palette";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
-import { activeRow, paint } from "./highlight.js";
+import { activeRow, activeTab, paint, tint } from "./highlight.js";
 import { plainText } from "./process.js";
-import { labels, type Row, type Tab } from "./search.js";
+import { adjacentTab, labels, sources, type Row, type Tab } from "./search.js";
 import type { CellHighlight, Preview, Provider, RenderedPreview } from "./types.js";
 
 const graphemes = new Intl.Segmenter();
@@ -20,6 +20,44 @@ const bar = c.overlay2(" │ ");
 export function fit(text: string, width: number): string {
   const clipped = truncateToWidth(text, width, "…");
   return clipped + " ".repeat(Math.max(0, width - visibleWidth(clipped)));
+}
+
+const tabs = sources.map((source) => ({ source, label: ` ${labels[source]} ` }));
+const tabsWidth = visibleWidth(tabs.map(({ label }) => label).join(" "));
+const compactWidth = Math.max(...tabs.map(({ label }) => visibleWidth(label)));
+
+export function tabBar(width: number, active: Tab, type: string | undefined, count: string, context: string) {
+  const filter = type ? paint(` ^T ${type} `, tint(paletteColors.sky)) : c.sky(" ^T 类型 ");
+  const status = filter + bar + c.overlay2(count);
+  const statusStart = width - visibleWidth(status);
+  const targets: { start: number; end: number; action: Tab | "type" }[] = [];
+  let strip = "";
+  function addTab(source: Tab, label: string) {
+    if (strip) strip += " ";
+    const start = visibleWidth(strip);
+    strip += source === active ? paint(label, activeTab) : c.overlay2(label);
+    targets.push({ start, end: start + visibleWidth(label), action: source });
+  }
+  const compact = tabsWidth + 2 > statusStart;
+  if (compact) {
+    const pad = Math.floor((compactWidth - visibleWidth(labels[active])) / 2);
+    addTab(adjacentTab(active, -1), "‹");
+    addTab(active, fit(" ".repeat(pad) + labels[active], compactWidth));
+    addTab(adjacentTab(active, 1), "›");
+  } else {
+    for (const { source, label } of tabs) addTab(source, label);
+  }
+  const room = statusStart - visibleWidth(strip) - 2;
+  const hint = "  ← → 切换";
+  const detail = context || (!compact && room >= visibleWidth(hint) ? hint : "");
+  let text = strip;
+  if (room >= 0) {
+    text += fit(c.overlay2(detail), room) + "  " + status;
+    targets.push({ start: statusStart, end: statusStart + visibleWidth(filter), action: "type" });
+  } else {
+    text = fit(`${strip}  ${type ?? count}`, width);
+  }
+  return { text, target: (x: number) => targets.find(({ start, end }) => x >= start && x < end)?.action };
 }
 
 export function marked(text: string, positions: number[], width: number): string {
@@ -49,30 +87,31 @@ export function table(width: number, providers: Provider[], tab: Tab, filtered: 
   const headers = providers.find((p) => p.source === tab)?.headers;
   const source = !headers && width >= (filtered ? 42 : 52);
   const type = !filtered && width >= 29;
-  const fixed = [4, ...(source ? [6] : []), ...(type ? [10] : [])];
-  const space = Math.max(1, width - fixed.reduce((a, b) => a + b + 3, 0));
+  const fixed = [...(source ? [6] : []), ...(type ? [10] : [])];
+  const space = Math.max(1, width - 2 - fixed.reduce((a, b) => a + b + 3, 0));
   const extra = (headers ?? ["详情"]).slice(0, Math.max(0, Math.floor((space - 10) / 13)));
   if (searching && extra.length) extra[extra.length - 1] = "命中 / 详情";
   const colWidth = Math.floor(space / (extra.length + 1));
   const widths = [...fixed, space - colWidth * extra.length, ...extra.map(() => colWidth - 3)];
-  function line(cells: Cell[], active = false, hit?: Row["match"]) {
-    return widths
+  function line(cells: Cell[], active = false, selected = false, hit?: Row["match"]) {
+    const marker = selected ? "✓" : active ? "→" : " ";
+    const content = widths
       .map((w, i) => {
         const { text: raw, highlight } = cells[i]!;
-        const text = i === 0 ? raw : stripTerminalSequences(raw).replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
+        const text = stripTerminalSequences(raw).replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
         const value = fit(hit?.field === raw ? marked(text, hit.positions, w) : text, w);
         return highlight ? paint(value, active ? { fg: highlight.fg } : highlight) : value;
       })
       .join(bar);
+    return `${marker} ${content}`;
   }
-  const titles = ["   #", ...(source ? ["来源"] : []), ...(type ? ["类型"] : []), "对象", ...extra];
+  const titles = [...(source ? ["来源"] : []), ...(type ? ["类型"] : []), "对象", ...extra];
   return {
     header: paint(line(titles.map((text) => ({ text }))), { fg: paletteColors.overlay2 }),
-    row({ item, match }: Row, active: boolean, order: number) {
+    row({ item, match }: Row, active: boolean, selected: boolean) {
       const provider = providers.find((p) => p.source === item.provider);
       const colors = typeof provider?.highlight === "function" ? provider.highlight(item) : provider?.highlight;
-      const marker = `${active ? "→" : " "}${order ? String(order).padStart(3) : ""}`;
-      const cells: Cell[] = [{ text: marker }];
+      const cells: Cell[] = [];
       if (source) cells.push({ text: labels[item.provider], highlight: colors?.source });
       if (type) {
         const highlight = source ? colors?.type : { ...colors?.source, ...colors?.type };
@@ -91,7 +130,7 @@ export function table(width: number, providers: Provider[], tab: Tab, filtered: 
       const summary = cells[summaryIndex];
       let hit = match;
       // A status can also match the longer All detail. Mark it in place instead of repeating the summary.
-      if (match && summary && !cells.some((cell, i) => i > 0 && cell.text === match.field)) {
+      if (match && summary && !cells.some((cell) => cell.text === match.field)) {
         const status = item.status;
         if (
           status &&
@@ -110,7 +149,7 @@ export function table(width: number, providers: Provider[], tab: Tab, filtered: 
       } else if (!source && !type) {
         name.highlight = { fg: colors?.type?.fg ?? colors?.source?.fg, ...colors?.name };
       }
-      const text = line(cells, active, hit);
+      const text = line(cells, active, selected, hit);
       return active ? paint(text, activeRow) : text;
     },
   };

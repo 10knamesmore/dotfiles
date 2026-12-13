@@ -4,7 +4,7 @@ import { inspectorAction } from "@dotfiles/pi-ui/inspector/controls";
 import { palette as c } from "@dotfiles/pi-ui/palette";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Input, matchesKey, truncateToWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { Input, matchesKey, truncateToWidth, visibleWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { currentNeovim } from "../../../session/neovim/api.js";
 import { neovimProvider } from "../../../session/neovim/references.js";
 import type { PreviewRenderer } from "../../../session/neovim/renderer.js";
@@ -12,8 +12,8 @@ import { isPi, type PiCandidate, Sessions } from "../../../session/sessions/ui/p
 import type { Peer } from "../../../session/sessions/peers.js";
 import { gitProvider } from "./git.js";
 import { rexProvider } from "./rex.js";
-import { fit, marked, PreviewPane, table } from "./presentation.js";
-import { Candidates, labels, results, sources, type Row, type Tab } from "./search.js";
+import { fit, marked, PreviewPane, tabBar, table } from "./presentation.js";
+import { adjacentTab, Candidates, labels, results, type Row, type Tab } from "./search.js";
 import type { Candidate, Provider, Source } from "./types.js";
 
 export function pickReference(
@@ -95,6 +95,7 @@ export class Picker implements BottomPanel {
   private readonly insertions = new WeakMap<Candidate, Promise<string>>();
   private readonly text = new WeakMap<Candidate, string>();
   private menu?: TypeMenu;
+  private tabTarget?: (x: number) => Tab | "type" | undefined;
   private tab: Tab = "all";
   private type?: string;
   private rows: Row[] = [];
@@ -398,6 +399,21 @@ export class Picker implements BottomPanel {
     }
   }
 
+  private switchTab(tab: Tab) {
+    if (tab === this.tab) return;
+    this.menu = undefined;
+    this.scope = undefined;
+    this.tab = tab;
+    this.type = undefined;
+    this.resetSearch();
+  }
+
+  private toggleTypes() {
+    this.pendingKeys = [];
+    this.menu = this.menu ? undefined : new TypeMenu(this.tab, this.providers, !!this.scope);
+    if (this.menu) this.menu.input.focused = this.focused;
+  }
+
   handleInput(data: string) {
     if (this.life.signal.aborted) return;
     const escape = matchesKey(data, "escape") || matchesKey(data, "ctrl+c");
@@ -436,11 +452,8 @@ export class Picker implements BottomPanel {
       this.pendingKeys.push(data);
       return;
     }
-    if (matchesKey(data, "ctrl+t")) {
-      this.pendingKeys = [];
-      this.menu = this.menu ? undefined : new TypeMenu(this.tab, this.providers, !!this.scope);
-      if (this.menu) this.menu.input.focused = this.focused;
-    } else if (edge) this.select(action.type === "last" ? this.rows.length - 1 : 0);
+    if (matchesKey(data, "ctrl+t")) this.toggleTypes();
+    else if (edge) this.select(action.type === "last" ? this.rows.length - 1 : 0);
     else if (step) this.move(step);
     else if (this.menu) {
       if (escape) this.menu = undefined;
@@ -501,10 +514,7 @@ export class Picker implements BottomPanel {
       (data === "[" || data === "]" || matchesKey(data, "left") || matchesKey(data, "right"))
     ) {
       const step = data === "[" || matchesKey(data, "left") ? -1 : 1;
-      this.scope = undefined;
-      this.tab = sources[(sources.indexOf(this.tab) + sources.length + step) % sources.length]!;
-      this.type = undefined;
-      this.resetSearch();
+      this.switchTab(adjacentTab(this.tab, step));
     } else if (!this.browser) this.editQuery(data);
   }
 
@@ -520,10 +530,19 @@ export class Picker implements BottomPanel {
       const action = this.selected.size ? "插入" : isPi(item) && item.hit.message ? "引用原文" : "插入 ID";
       return `Enter ${action} · ^O 上下文 · ^Y 仅 ID · Space 多选 · ${back} · ^D/U/F/B 预览`;
     }
-    return "Ctrl+T 类型 · Tab 移动 · Space 多选 · Enter 插入 · Esc 取消 · ^D/U/F/B 预览";
+    return "Tab 移动 · Space 多选 · Enter 插入 · Esc 取消 · ^D/U/F/B 预览";
   }
 
   handleMouse(event: TuiMouseEvent) {
+    if (event.y === 0 && event.button === "left" && !this.committing) {
+      const target = this.tabTarget?.(event.x);
+      if (!target) return;
+      if (event.type === "press") return { handled: true, render: false };
+      if (event.type !== "click") return;
+      if (target === "type") this.toggleTypes();
+      else this.switchTab(target);
+      return { handled: true };
+    }
     if (event.type !== "wheel" || !event.wheelDelta) return;
     if (!this.menu && (event.x >= this.listWidth || event.y >= this.listHeight + 3))
       this.preview.scroll(event.wheelDelta);
@@ -533,20 +552,25 @@ export class Picker implements BottomPanel {
 
   render(width: number, height: number): string[] {
     const wide = width >= 112;
-    const filter = this.type || "All";
-    const tabs = this.browser
-      ? c.lavender("◆ Pi 会话")
-      : sources.map((s) => (s === this.tab ? c.lavender(`◆ ${labels[s]}`) : c.overlay2(labels[s]))).join("  ");
     const pending = this.loading.size || this.lookup;
     const capped = this.tab === "pi" && this.type !== "session" && (this.type || this.input.getValue());
     const context = this.scope
-      ? ` › ${clean(this.scope.item.hit.session.sessionId)} · 当前分支`
+      ? ` › 当前分支 · ${clean(this.scope.item.hit.session.sessionId)}`
       : capped
         ? ` · ${this.sessions.limits}`
         : "";
-    const position = this.browser ? `${this.rows.length ? this.cursor + 1 : 0}/` : "";
-    const heading = `${tabs}  ${c.sky(`^T ${filter}`)}  ${position}${this.rows.length}${pending ? "…" : ""}${context}`;
-    const lines = [fit(heading, width)];
+    const progress = pending ? "…" : "";
+    const lines: string[] = [];
+    if (this.browser) {
+      const position = this.rows.length ? this.cursor + 1 : 0;
+      const title = `${c.lavender("◆ Pi 会话")}  ${c.sky(`^T ${this.type || "All"}`)}`;
+      lines.push(fit(`${title}  ${position}/${this.rows.length}${progress}${context}`, width));
+    } else {
+      const count = `${String(this.rows.length).padStart(3)} 项${progress}`;
+      const tabs = tabBar(width, this.tab, this.type, count, context);
+      this.tabTarget = tabs.target;
+      lines.push(tabs.text);
+    }
     if (this.browser && !this.editing && !this.menu) {
       const query = clean(this.input.getValue());
       const search = query ? `/ ${query}` : "/ 搜索";
@@ -565,10 +589,10 @@ export class Picker implements BottomPanel {
       return lines.map((line) => truncateToWidth(line, width));
     }
     const targets = this.browser ? [] : this.targets();
+    const label = targets.length > 1 ? `将插入 (${targets.length}) ` : "将插入 ";
     const summaries = targets.slice(0, Math.max(1, Math.min(3, height - 9))).map((item, i) => {
-      const suffix = i === 0 && targets.length > 1 ? ` (${targets.length})` : "";
-      const prefix = i === 0 ? `将插入${suffix} ` : `     ${i + 1}. `;
-      return c.green(prefix) + clean(isPi(item) ? item.summary : (this.text.get(item) ?? item.name));
+      const prefix = i === 0 ? c.green(label) : " ".repeat(visibleWidth(label));
+      return prefix + clean(isPi(item) ? item.summary : (this.text.get(item) ?? item.name));
     });
     const remaining = Math.max(1, height - lines.length - Math.max(1, summaries.length) - 1);
     this.listWidth = wide ? Math.floor(width * 0.53) : width;
@@ -578,12 +602,11 @@ export class Picker implements BottomPanel {
       0,
       Math.min(this.cursor - Math.floor(this.listHeight / 2), this.rows.length - this.listHeight),
     );
-    const order = [...this.selected.keys()];
     const left = [
       list.header,
       ...this.rows
         .slice(top, top + this.listHeight)
-        .map((row, i) => list.row(row, top + i === this.cursor, order.indexOf(row.key) + 1)),
+        .map((row, i) => list.row(row, top + i === this.cursor, this.selected.has(row.key))),
     ];
     if (!this.rows.length) {
       const status = this.tab === "all" ? undefined : this.errors.get(this.tab);

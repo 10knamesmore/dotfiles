@@ -5,6 +5,10 @@ export const sources = ["all", "neovim", "git", "rex", "pi"] as const;
 export type Tab = (typeof sources)[number];
 export const labels = { all: "All", neovim: "Neovim", git: "Git", rex: "Rex", pi: "Pi" };
 
+export function adjacentTab(tab: Tab, step: -1 | 1): Tab {
+  return sources[(sources.indexOf(tab) + sources.length + step) % sources.length]!;
+}
+
 interface Match {
   field: string;
   positions: number[];
