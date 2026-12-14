@@ -31,6 +31,7 @@ import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
 import { installTranscript } from "./transcript/index.js";
+import type { ToolStates } from "./transcript/tool-state.js";
 import { UserBanner } from "./transcript/rows.js";
 import { attachWebLinks } from "./web-links.js";
 
@@ -387,6 +388,7 @@ export function createReplyBodies(
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
   actions: EditorActions,
   draft: Annotations,
+  tools: ToolStates,
 ) {
   const { pointer } = actions.host;
   const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
@@ -408,7 +410,7 @@ export function createReplyBodies(
   }
   let mounted = attachRenderer();
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
-  const transcript = installTranscript(tui, ctx, pointer, replies);
+  const transcript = installTranscript(tui, ctx, pointer, replies, tools);
   const users = new Map<UserMessageComponent, { original: Markdown; layout: Selectable }>();
   const detachUser = (user: UserMessageComponent) => {
     const entry = users.get(user);

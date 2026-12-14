@@ -1,5 +1,13 @@
 import type { AssistantMessageComponent, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
-import { Container, Markdown, mixColors, Spacer, type Component, type TuiAltScreen } from "@earendil-works/pi-tui";
+import {
+  Container,
+  Markdown,
+  mixColors,
+  Spacer,
+  visibleWidth,
+  type Component,
+  type TuiAltScreen,
+} from "@earendil-works/pi-tui";
 import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
@@ -10,7 +18,7 @@ import { ReadList } from "./read-list.js";
 export interface Span {
   start: number;
   end?: number;
-  calls: number;
+  calls: ToolExecutionComponent[];
   live: boolean;
 }
 
@@ -182,7 +190,7 @@ export class Fold extends Container {
       anchor,
       kind,
       prefix,
-      () => this.title(),
+      (width) => this.title(width),
       () => guide.toggleAtStart(this.closed, anchor),
     );
     this.footer = new ButtonRow(
@@ -201,22 +209,27 @@ export class Fold extends Container {
     );
   }
 
-  private title() {
-    const { theme, tui } = this.guide.controls;
+  private title(width: number) {
+    const { theme, tui, tools } = this.guide.controls;
     const { start, end, calls, live } = this.span;
     // Updating a header above the regular viewport makes Pi clear and replay all scrollback.
     const ticking = live && tui.mode === "fullscreen";
     const until = ticking ? Date.now() : live ? undefined : end;
     const elapsed = until && until >= start ? (until - start < 1000 ? "<1s" : formatDuration(until - start)) : "";
-    const count = calls && (!live || ticking) ? `${calls} ${calls === 1 ? "call" : "calls"}` : "";
+    const n = calls.length;
+    const count = n && (!live || ticking) ? `${n} ${n === 1 ? "call" : "calls"}` : "";
     const arrow = this.open ? "▾" : "▸";
-    if (this.kind === "section") {
-      const summary = [count, elapsed].filter(Boolean).join(" · ");
-      return theme.fg("text", arrow) + (summary ? theme.fg("muted", ` ${summary}`) : "");
-    }
+    const section = this.kind === "section";
     const title = live ? "Working" : elapsed ? `Done with ${elapsed}` : "Work";
-    const detail = [live && elapsed, count].filter(Boolean).join(" · ");
-    return theme.fg("text", `${arrow} ${title}`) + (detail ? theme.fg("muted", ` · ${detail}`) : "");
+    const lead = theme.fg("text", section ? arrow : `${arrow} ${title}`);
+    const detail = (section ? [count, elapsed] : [live && elapsed, count]).filter(Boolean).join(" · ");
+    const meta = detail ? theme.fg("muted", (section ? " " : " · ") + detail) : "";
+    if (!n || (section && this.open) || (live && !ticking && this.open)) return lead + meta;
+    const room = width - visibleWidth(lead);
+    const compact = section || width < 68;
+    const status = tools.summary(calls, room - visibleWidth(meta), compact);
+    if (status && visibleWidth(status + meta) > room) return lead + status;
+    return lead + meta + status;
   }
 
   override render(width: number) {

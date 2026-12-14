@@ -102,6 +102,6 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
       return toolResult(replyText(questions, interaction), { questions, ...interaction });
     },
 
-    ...toolView(pi, questionView),
+    ...toolView(pi, questionView, { waiting: (ctx) => ctx.executionStarted && !ctx.args.async }),
   });
 }

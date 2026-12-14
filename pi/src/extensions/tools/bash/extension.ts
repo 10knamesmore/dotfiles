@@ -149,7 +149,7 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
     description: `${builtInBash.description} Foreground commands default to a ${DEFAULT_FOREGROUND_TIMEOUT_SECONDS}-second timeout; set timeout explicitly to override it. With background: true the command runs detached with no default timeout and the call returns its pid instead of waiting; use it for long-running commands such as dev servers or watchers. An exit notification arrives as a steered message and triggers a turn when idle; do not poll for completion.`,
     parameters,
 
-    ...toolView(pi, bashView),
+    ...toolView(pi, bashView, { waiting: (ctx) => ctx.result?.details?.sudoApproval === "pending" }),
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const cwd = params.cwd === undefined ? ctx.cwd : resolve(ctx.cwd, expandHome(params.cwd));

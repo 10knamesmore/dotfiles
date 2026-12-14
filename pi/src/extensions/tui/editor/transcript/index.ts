@@ -15,6 +15,7 @@ import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Answer, Fold, Guide, type Span } from "./guide.js";
 import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
 import { isRead } from "./read-list.js";
+import type { ToolStates } from "./tool-state.js";
 
 type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
 type Replies = ReadonlyMap<
@@ -88,7 +89,7 @@ class Work {
     private readonly anchor: Component,
     start: number,
   ) {
-    this.span = { start, calls: 0, live: false };
+    this.span = { start, calls: [], live: false };
   }
 
   through(end?: number) {
@@ -122,14 +123,14 @@ class Work {
 
   private append(item: Component, start: number, end?: number) {
     if (!this.activity) {
-      const span = { start, calls: 0, live: false };
+      const span: Span = { start, calls: [], live: false };
       this.activity = { body: [], span, reads: [] };
       this.body.push(new Fold(this.guide, item, span, this.activity.body, "section"));
     }
     const { span, body } = this.activity;
     if (item instanceof ToolExecutionComponent) {
-      this.span.calls++;
-      span.calls++;
+      this.span.calls.push(item);
+      span.calls.push(item);
     }
     if (end && end >= start) span.end = Math.max(span.end ?? 0, end);
     this.through(end);
@@ -308,11 +309,17 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
   return output;
 }
 
-export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: CodeBlockPointer, replies: Replies) {
+export function installTranscript(
+  tui: TUI,
+  ctx: ExtensionContext,
+  pointer: CodeBlockPointer,
+  replies: Replies,
+  tools: ToolStates,
+) {
   const document = tui.children[0];
   const chat = document instanceof Container ? document.children.at(-1) : undefined;
   if (!(chat instanceof Container)) return;
-  const controls = new Controls(tui, ctx.ui.theme, pointer);
+  const controls = new Controls(tui, ctx.ui.theme, pointer, tools);
   const guide = new Guide(controls);
   const times = new Times();
   let previous: Component[] = [];
@@ -321,6 +328,7 @@ export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: Code
   let dirty = true;
   let width: number | undefined;
   let clock: NodeJS.Timeout | undefined;
+  let interval = 0;
   let toggled = false;
   const handleMouse = chat.handleMouse;
   chat.handleMouse = (event) => {
@@ -338,14 +346,9 @@ export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: Code
   // Keep chat.children intact: Pi addresses those direct children for Ctrl+O, Ctrl+T,
   // live tool updates and transcript replacement. Only the rendered layout is grouped.
   chat.render = (columns) => {
+    tools.beginFrame();
     const current = chat.children;
     const ready = ctx.isIdle();
-    if (!ready && tui.mode === "fullscreen") {
-      clock ??= setInterval(() => tui.requestRender(), 1000).unref();
-    } else if (clock) {
-      clearInterval(clock);
-      clock = undefined;
-    }
     const changed = current.length !== previous.length || current.some((child, i) => child !== previous[i]);
     if (times.sync(ctx.sessionManager) || changed || dirty || ready !== idle) {
       if (changed) {
@@ -365,6 +368,15 @@ export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: Code
       guide.expandAtStart(chat["childLines"].lines.length - before.lines.length);
     toggled = false;
     controls.endFrame();
+    // The editor normally repaints faster than this. Only wake up when those
+    // frames stop, e.g. when running without the session activity extension.
+    const delay = !ready && tui.mode === "fullscreen" ? (tools.animating ? 100 : 1000) : 0;
+    if (delay === interval) clock?.refresh();
+    else {
+      clearTimeout(clock);
+      interval = delay;
+      clock = delay ? setTimeout(() => tui.requestRender(), delay).unref() : undefined;
+    }
     return chat["childLines"].lines;
   };
   return {
@@ -376,7 +388,7 @@ export function installTranscript(tui: TUI, ctx: ExtensionContext, pointer: Code
       dirty = true;
     },
     dispose() {
-      clearInterval(clock);
+      clearTimeout(clock);
       controls.dispose();
       Reflect.deleteProperty(chat, "handleMouse");
       Reflect.deleteProperty(chat, "render");

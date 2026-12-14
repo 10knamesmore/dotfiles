@@ -34,6 +34,8 @@ type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
 export interface ToolViewContext<Args, Details> extends Omit<RenderContext, "args" | "state" | "lastComponent"> {
   args: Args;
+  /** Whole seconds since execution began, only while the fullscreen timer is live. */
+  elapsedSeconds?: number;
   result?: AgentToolResult<Details>;
   images?: ToolImages;
   scope?: ActionScope;
@@ -59,6 +61,7 @@ export interface ToolView {
 
 export interface ToolRecord extends Selectable {
   nameColor?: ThemeStyle["fg"];
+  waiting?: () => boolean;
   readonly images?: ToolImages;
   listItem?: {
     readonly summary: ListSummary;
@@ -103,8 +106,11 @@ export function toolDuration(ms: number | undefined): string {
 }
 
 export function toolStatus(ctx: ToolViewContext<unknown, unknown>): string {
-  const { theme, isPartial, isError, executionStarted, durationMs } = ctx;
-  const label = isPartial ? (executionStarted ? "Running" : "Preparing") : isError ? "Failed" : "";
+  const { theme, isPartial, isError, executionStarted, durationMs, elapsedSeconds } = ctx;
+  if (isPartial && !executionStarted) return "";
+  if (isPartial && elapsedSeconds !== undefined)
+    return theme.fg("muted", elapsedSeconds ? formatDuration(elapsedSeconds * 1000) : "<1s");
+  const label = isPartial ? "Running" : isError ? "Failed" : "";
   return theme.fg(isError ? "error" : "muted", [label, toolDuration(durationMs)].filter(Boolean).join(" · "));
 }
 
@@ -326,6 +332,7 @@ export function clickTarget(
 interface Expansion {
   global: boolean;
   expanded?: boolean;
+  startedAt?: number;
   args: boolean;
   listWidth?: number;
   hover?: { owner: Component; args: boolean; leaveArgs(): void; leave(): void };
@@ -333,7 +340,7 @@ interface Expansion {
 
 type RecordContext = Pick<
   ToolViewContext<unknown, unknown>,
-  "toolCallId" | "theme" | "scope" | "isError" | "expanded" | "outputPad" | "invalidate" | "images"
+  "toolCallId" | "theme" | "scope" | "isError" | "expanded" | "outputPad" | "invalidate" | "images" | "elapsedSeconds"
 >;
 
 function argsButton(ctx: RecordContext, state: Expansion, anchor: (url: string) => void) {
@@ -591,7 +598,7 @@ function record(
         view.body && indent(view.body, "  "),
       ],
     });
-    return clickTarget(ctx.scope, indent(stack, " ".repeat(ctx.outputPad + (grouped ? 2 : 0))), toggle, {
+    return clickTarget(ctx.scope, indent(stack, " ".repeat(ctx.outputPad)), toggle, {
       onLink: args
         ? undefined
         : (url) => {
@@ -629,6 +636,16 @@ function record(
       if (history && (history.width !== width || ctx.scope?.host.pointer.tui?.mode !== "regular")) {
         history.overlay.dispose();
         history = undefined;
+      }
+      if (state.startedAt !== undefined) {
+        const seconds =
+          ctx.scope?.host.pointer.tui?.mode === "fullscreen"
+            ? Math.floor((performance.now() - state.startedAt) / 1000)
+            : undefined;
+        if (ctx.elapsedSeconds !== seconds) {
+          ctx.elapsedSeconds = seconds;
+          block = undefined;
+        }
       }
       block ??= build();
       mounted?.();
@@ -687,9 +704,12 @@ export function toolView<Args, Details>(
   {
     listSummary,
     images,
+    waiting,
   }: {
     listSummary?: (ctx: ToolViewContext<Args, Details>) => ListSummary;
     images?: boolean;
+    /** An in-flight call paused for human input, including when its section is closed. */
+    waiting?: (ctx: ToolViewContext<Args, Details>) => boolean;
   } = {},
 ): Required<ToolRenderers> {
   const empty = { render: () => [], invalidate() {} };
@@ -700,6 +720,8 @@ export function toolView<Args, Details>(
         global: context.expanded,
         args: false,
       });
+      if (!context.isPartial) state.startedAt = undefined;
+      else if (context.executionStarted) state.startedAt ??= performance.now();
       // Retaining lastComponent would chain every streaming snapshot to the next one.
       const { lastComponent: _previous, state: storage, ...current } = context;
       const ctx: ToolViewContext<Args, Details> = {
@@ -723,6 +745,7 @@ export function toolView<Args, Details>(
         },
         () => JSON.stringify(args, null, 2) ?? "{}",
       );
+      if (waiting) component.waiting = () => waiting(ctx);
       if (listSummary) {
         let summary: ListSummary | undefined;
         component.listItem = {

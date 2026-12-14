@@ -29,6 +29,7 @@ import { registerDraftStash } from "./draft-stash.js";
 import { chainInputNavigation } from "./navigation.js";
 import { createReplyMarkdown } from "./reply-markdown.js";
 import { createReplyBody, createReplyBodies } from "./reply-body.js";
+import { trackToolCalls, ToolStates } from "./transcript/tool-state.js";
 import { createFileLinkTransform } from "./file-links.js";
 import { pickReference } from "./references/picker.js";
 import { PreviewRenderer } from "../../session/neovim/renderer.js";
@@ -50,6 +51,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let previewRenderer: PreviewRenderer | undefined;
   let sessionActions: EditorActions | undefined;
   const replyMarkdown = createReplyMarkdown();
+  const pendingTools = trackToolCalls(pi);
   pi.registerMarkdownTransformer((markdown, context) =>
     context.messageType === "user" &&
     currentContext?.mode === "tui" &&
@@ -195,7 +197,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       if (links) links.attach(tui);
       removeFileLinks?.();
       removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
-      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions, annotations));
+      const tools = new ToolStates(ctx.ui.theme, tui, pendingTools);
+      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions, annotations, tools));
     });
   });
 

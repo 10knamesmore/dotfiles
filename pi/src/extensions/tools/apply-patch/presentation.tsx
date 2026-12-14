@@ -245,8 +245,9 @@ export function patchView(ctx: Context): ToolView {
   if (single && ctx.expanded) body.push(fileDiff(single, ctx));
   const labels: string[] = [];
   const diagnostic = !isPartial && (isError || status !== "applied") ? resultText(result) : "";
-  if (isPartial) labels.push(theme.fg("muted", ctx.executionStarted ? "Applying…" : "Generating…"));
-  else if (status === "cancelled" || diagnostic === "Operation aborted")
+  if (isPartial) {
+    if (ctx.executionStarted) labels.push(theme.fg("muted", "Applying…"));
+  } else if (status === "cancelled" || diagnostic === "Operation aborted")
     labels.push(theme.fg("warning", "Interrupted"));
   else if (isError || status === "failed")
     labels.push(theme.fg("error", status === "applied" ? "Verification failed" : "Failed"));

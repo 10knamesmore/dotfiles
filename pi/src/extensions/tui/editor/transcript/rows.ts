@@ -17,6 +17,7 @@ import { linkGaps, LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import type { ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
 import { markdownLayout } from "#markdown-layout";
 import { fade, progressInk, workBar } from "./fade.js";
+import type { ToolStates } from "./tool-state.js";
 
 /** Registrations follow the chat, including TUI mode changes and branch replacement. */
 export class Controls {
@@ -29,6 +30,7 @@ export class Controls {
     readonly tui: TUI,
     readonly theme: Theme,
     readonly pointer: CodeBlockPointer,
+    readonly tools: ToolStates,
   ) {
     this.links = new LinkScope(tui);
   }
@@ -201,7 +203,7 @@ function recordColor(child: Component) {
   return record?.nameColor ?? "muted";
 }
 
-export function renderTool(tool: ToolExecutionComponent, width: number, group?: readonly ToolImages[]) {
+function renderTool(tool: ToolExecutionComponent, width: number, group?: readonly ToolImages[]) {
   const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
   const images = record?.images;
   if (!images || !tool["imageComponents"].length) return tool.render(width);
@@ -217,6 +219,49 @@ export function renderTool(tool: ToolExecutionComponent, width: number, group?: 
   } finally {
     // Applying pending arguments can replace the whole renderer during render().
     if (tool["imageComponents"] === empty) tool["imageComponents"] = attachments;
+  }
+}
+
+/** The mark precedes the disclosure. Keep Pi's first spacer and shift the
+ * whole remaining block, including mouse targets and selectable text. */
+export class ToolGutter {
+  inset = 0;
+  source: readonly string[] = [];
+  private lines: readonly string[] = [];
+  private mark = "";
+
+  constructor(
+    private readonly tool: ToolExecutionComponent,
+    private readonly tools: ToolStates,
+  ) {}
+
+  render(width: number, group?: readonly ToolImages[]) {
+    this.inset = width >= 4 ? 2 : 0;
+    const source = renderTool(this.tool, width - this.inset, group);
+    if (!this.inset || source.length < 2) {
+      this.mark = "";
+      return (this.source = source);
+    }
+    const icon = this.tools.mark(this.tool);
+    const mark = this.tool["outputPad"] ? ` ${icon}` : `${icon} `;
+    if (
+      this.mark === mark &&
+      source.length === this.source.length &&
+      source.every((line, i) => line === this.source[i])
+    )
+      return this.lines;
+    this.source = source;
+    this.mark = mark;
+    // Native tool boxes can add vertical padding inside the leading spacer.
+    const title =
+      this.tool.children[1] === this.tool["selfRenderContainer"]
+        ? 1
+        : source.findIndex((line) => !!stripTerminalSequences(line).trim());
+    return (this.lines = source.map((line, i) => (i === 0 ? line : (i === title ? mark : "  ") + line)));
+  }
+
+  handleMouse(event: TuiMouseEvent) {
+    return this.tool.handleMouse({ ...event, x: Math.max(0, event.x - this.inset), width: event.width - this.inset });
   }
 }
 
@@ -257,6 +302,7 @@ function withGuide(
 
 /** The same inset applies to rendering, pointer dispatch, and source-based selections. */
 export class GuidedRow implements Selectable {
+  private readonly gutter?: ToolGutter;
   private inset = 0;
   private width = 0;
   private source: readonly string[] = [];
@@ -269,13 +315,14 @@ export class GuidedRow implements Selectable {
     readonly child: Component,
     readonly kind: "progress" | "activity" | "thinking",
     private readonly disclosure?: ButtonRow,
-  ) {}
+  ) {
+    if (child instanceof ToolExecutionComponent) this.gutter = new ToolGutter(child, controls.tools);
+  }
 
   render(width: number): readonly string[] {
     this.inset = Math.min(this.kind === "progress" ? 2 : 4, Math.max(0, width - 1));
     const room = width - this.inset;
-    const source =
-      this.child instanceof ToolExecutionComponent ? renderTool(this.child, room) : this.child.render(room);
+    const source = (this.gutter ?? this.child).render(room);
     const ink = this.kind === "thinking" ? "thinkingText" : recordColor(this.child);
     const { colors } = this.controls.theme;
     // ToolExecutionComponent's self shell copies its child lines on every frame.
@@ -305,11 +352,12 @@ export class GuidedRow implements Selectable {
   handleMouse(event: TuiMouseEvent) {
     if (this.disclosure && event.y > 0) return this.disclosure.handleAction(event);
     if (event.x < this.inset) return;
-    return dispatchMouseEvent(this.child, {
+    const local = {
       ...event,
       x: event.x - this.inset,
       width: event.width - this.inset,
-    });
+    };
+    return this.gutter ? this.gutter.handleMouse(local) : dispatchMouseEvent(this.child, local);
   }
 
   selectionRows(first = 0, last = this.source.length - 1) {
@@ -321,17 +369,19 @@ export class GuidedRow implements Selectable {
         ? child["selfRenderContainer"]
         : undefined;
     const offset = self ? 1 : 0;
-    const rows = collectRows(self ?? child, this.inset, Math.max(0, first - offset), last - offset);
+    const inset = this.inset + (this.gutter?.inset ?? 0);
+    const rows = collectRows(self ?? child, inset, Math.max(0, first - offset), last - offset);
+    const source = this.gutter?.source ?? this.source;
     const result = new Map<number, readonly SourceRow[]>();
-    for (let y = first; y <= last && y < this.source.length; y++) {
-      const line = this.source[y]!;
+    for (let y = first; y <= last && y < source.length; y++) {
+      const line = source[y]!;
       const runs = rows.get(y - offset);
       if (runs) result.set(y, runs);
       else if (!line || isImageLine(line)) result.set(y, []);
       else
         result.set(
           y,
-          visibleRuns(line).map((run) => ({ ...run, column: run.column + this.inset })),
+          visibleRuns(line).map((run) => ({ ...run, column: run.column + inset })),
         );
     }
     return result;

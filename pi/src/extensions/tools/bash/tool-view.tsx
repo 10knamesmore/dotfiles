@@ -103,7 +103,7 @@ export function bashView(ctx: BashContext) {
     body: (
       <Stack>
         {meta.length > 0 && <Text selectable={false}>{meta.join(" · ")}</Text>}
-        {divider(theme, bashStatus(ctx))}
+        {(!ctx.isPartial || ctx.executionStarted) && divider(theme, bashStatus(ctx))}
         {ctx.expanded ? source : tail}
         {truncation?.truncated && (
           <Text selectable={false}>
