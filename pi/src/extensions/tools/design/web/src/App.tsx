@@ -1,12 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Check, CircleAlert, LoaderCircle, Moon, Redo2, Sun, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Check,
+  CircleAlert,
+  LoaderCircle,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Play,
+  Redo2,
+  Sun,
+  Undo2,
+  X,
+} from "lucide-react";
 import { DesignConnection } from "@pi-design/react/client";
-import type { CommentAnchor, DesignComment, ElementBounds, Mode } from "@pi-design/react/protocol";
+import type { ConnectionSnapshot } from "@pi-design/react/client";
+import type { CommentAnchor, DesignComment, ElementBounds, Mode, Selection } from "@pi-design/react/protocol";
 import { Canvas } from "./Canvas";
 import type { CanvasHandle } from "./Canvas";
 import { Comments } from "./Comments";
+import type { CommentDraft } from "./Comments";
 import { Inspector } from "./Inspector";
 import { Layers } from "./Layers";
+import { Panel, usePanels } from "./Panels";
+import { Parameters } from "./Parameters";
+import { Preview } from "./Preview";
 import { IconButton } from "./ui";
 
 export function App() {
@@ -16,15 +33,56 @@ export function App() {
     [],
   );
   const snapshot = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+  useEffect(() => connection.start(), [connection]);
+  return <Editor key={snapshot.state?.project?.id} connection={connection} snapshot={snapshot} />;
+}
+
+type Tab = "tune" | "design" | "comments";
+
+function Editor({ connection, snapshot }: { connection: DesignConnection; snapshot: ConnectionSnapshot }) {
   const { state, pending, error, failed, connected } = snapshot;
+  const panels = usePanels();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [mode, setMode] = useState<Mode>("select");
-  const [tab, setTab] = useState<"design" | "comments">("design");
+  const [tab, setTab] = useState<Tab>(() =>
+    state && !state.selection.artboard && Object.keys(state.design.parameters).length ? "tune" : "design",
+  );
   const [bounds, setBounds] = useState<Record<string, ElementBounds[]>>({});
-  const [draft, setDraft] = useState<CommentAnchor | null>(null);
+  const [draft, setDraft] = useState<CommentDraft | null>(null);
   const [activeComment, setActiveComment] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
-  useEffect(() => connection.start(), [connection]);
+  const boards = state?.workspace.artboards ?? [];
+  const board = boards.find((item) => item.id === state?.selection.artboard);
+  const preview = state?.preview_url && boards.find((item) => item.id === previewId);
+  const canPreview = !!state?.preview_url && boards.length > 0 && !failed;
+  const openComments = state?.workspace.comments.filter((item) => !item.resolved).length ?? 0;
+
+  function startPreview() {
+    if (canPreview) setPreviewId((board ?? boards[0]).id);
+  }
+  function chooseTab(next: Tab) {
+    setTab(next);
+    if (next !== "comments") setMode("select");
+  }
+  function chooseMode(next: Mode) {
+    setMode(next);
+    if (next === "comment") {
+      setTab("comments");
+      panels.show("right", true);
+    } else if (tab === "comments") setTab("design");
+  }
+  function select(selection: Selection) {
+    // An artboard intercepts pointerdown, so the browser can leave a field focused until it unmounts.
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select"))
+      document.activeElement.blur();
+    setActiveComment(null);
+    if (selection.artboard) chooseTab("design");
+    void connection.select(selection);
+  }
+  useEffect(() => {
+    if (!preview) setPreviewId(null);
+  }, [preview]);
   useEffect(() => {
     void connection
       .request<{ theme: "dark" | "light" }>("/api/preferences")
@@ -39,50 +97,53 @@ export function App() {
     setTheme(next);
     void connection.request("/api/preferences", { theme: next }).catch((error) => connection.report(error));
   }
-  useEffect(() => {
-    setBounds({});
-    setDraft(null);
-    setActiveComment(null);
-  }, [state?.project?.id]);
-  useEffect(() => {
-    function keyboard(event: KeyboardEvent) {
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.matches("input,textarea,select") || target.isContentEditable))
-        return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+  const keyboard = useEffectEvent((event: KeyboardEvent) => {
+    if (preview || event.defaultPrevented || event.isComposing || !state?.project) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.matches("input,textarea,select") || target.isContentEditable)) return;
+    const key = event.key.toLowerCase();
+    if (event.metaKey || event.ctrlKey) {
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      void connection.history(event.shiftKey || key === "y" ? "redo" : "undo");
+    } else if (!event.altKey && !event.repeat) {
+      if (key === "p") {
         event.preventDefault();
-        void connection.history(event.shiftKey ? "redo" : "undo");
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
+        startPreview();
+      } else if (
+        key === "tab" &&
+        !event.shiftKey &&
+        !(target instanceof HTMLElement && target.matches(":focus-visible"))
+      ) {
         event.preventDefault();
-        void connection.history("redo");
-      }
-      if (event.key === "Escape") {
-        setDraft(null);
-        setMode("select");
+        panels.toggleAll();
+      } else if (key === "escape") {
+        if (!draft?.text) setDraft(null);
+        if (mode === "comment") chooseMode("select");
       }
     }
+  });
+  useEffect(() => {
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [connection]);
+  }, []);
   const receiveBounds = useCallback(
     (artboard: string, elements: ElementBounds[]) => setBounds((previous) => ({ ...previous, [artboard]: elements })),
     [],
   );
-  const comment = useCallback((anchor: CommentAnchor) => {
-    setDraft(anchor);
-    setTab("comments");
+  function comment(anchor: CommentAnchor) {
+    setDraft((current) => (current?.text.trim() ? { ...current, blocked: true } : { anchor, text: "" }));
+    chooseMode("comment");
     setActiveComment(null);
-  }, []);
-  const selectComment = useCallback(
-    (comment: DesignComment) => {
-      setActiveComment(comment.id);
-      setDraft(null);
-      setTab("comments");
-      void connection.select({ artboard: comment.anchor.artboard, element: comment.anchor.element ?? null });
-    },
-    [connection],
-  );
+  }
+  function selectComment(comment: DesignComment) {
+    setActiveComment(comment.id);
+    setDraft((current) => (current?.text ? current : null));
+    setTab("comments");
+    panels.show("right", true);
+    const selection = { artboard: comment.anchor.artboard, element: comment.anchor.element ?? null };
+    void connection.select(selection);
+  }
   const element = state?.selection.artboard
     ? bounds[state.selection.artboard]?.find((item) => item.id === state.selection.element)
     : undefined;
@@ -98,7 +159,20 @@ export function App() {
             <path d="M14 14h8v4a4 4 0 0 1-4 4h-4v-8Z" fill="currentColor" />
           </svg>
         </div>
-        <span className="project-switcher">{state?.project?.name ?? "Pi Design"}</span>
+        <span className="project-name">{state?.project?.name ?? "Pi Design"}</span>
+        <span className="topbar-divider" />
+        <IconButton
+          icon={PanelLeft}
+          title={panels.left ? "Hide artboards" : "Show artboards"}
+          active={panels.left}
+          onClick={() => panels.show("left", !panels.left)}
+        />
+        <IconButton
+          icon={PanelRight}
+          title={panels.right ? "Hide inspector" : "Show inspector"}
+          active={panels.right}
+          onClick={() => panels.show("right", !panels.right)}
+        />
         <span className="topbar-divider" />
         <IconButton
           icon={Undo2}
@@ -112,10 +186,6 @@ export function App() {
           disabled={!state?.can_redo || pending > 0}
           onClick={() => void connection.history("redo")}
         />
-        <div className="topbar-center">
-          <span className="document-dot" />
-          {state?.design.name ?? "Pi Design"}
-        </div>
         <div
           className={`save-status ${failed ? "save-failed" : ""}`}
           title={connected ? "Service connected" : "Reconnecting to service"}
@@ -137,6 +207,14 @@ export function App() {
           title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         />
+        <button
+          className="toolbar-action preview-button"
+          disabled={!canPreview}
+          onClick={startPreview}
+          title={canPreview ? `Preview ${board?.name ?? boards[0].name} from the beginning · P` : "Preview unavailable"}
+        >
+          <Play size={14} fill="currentColor" /> Preview <kbd>P</kbd>
+        </button>
       </header>
       {error && (
         <div className="error-banner" role="alert">
@@ -149,56 +227,86 @@ export function App() {
       )}
       {state?.project ? (
         <main className="workspace">
-          <Layers
-            state={state}
-            connection={connection}
-            bounds={bounds}
-            onFocus={(id) => canvas.current?.focus(id)}
-            pending={pending > 0}
-          />
+          <Panel side="left" open={panels.left}>
+            <Layers
+              state={state}
+              connection={connection}
+              onSelect={select}
+              bounds={bounds}
+              onFocus={(id) => canvas.current?.focus(id)}
+              pending={pending > 0}
+            />
+          </Panel>
           <Canvas
             ref={canvas}
             state={state}
             connection={connection}
             mode={mode}
-            onMode={setMode}
+            onMode={chooseMode}
+            onSelect={select}
+            suspended={!!preview}
             bounds={bounds}
             onBounds={receiveBounds}
             onComment={comment}
             onCommentClick={selectComment}
             activeComment={activeComment}
-            draft={draft}
+            draft={draft?.anchor ?? null}
           />
-          <aside className="inspector">
-            <div className="inspector-tabs">
-              <button className={tab === "design" ? "active" : ""} onClick={() => setTab("design")}>
-                Design
-              </button>
-              <button className={tab === "comments" ? "active" : ""} onClick={() => setTab("comments")}>
-                Comments
-                {state.workspace.comments.some((item) => !item.resolved) && (
-                  <span>{state.workspace.comments.filter((item) => !item.resolved).length}</span>
-                )}
-              </button>
-            </div>
-            {tab === "design" ? (
-              <Inspector
-                key={`${state.selection.artboard}:${state.selection.element}`}
-                state={state}
-                connection={connection}
-                element={element}
-              />
-            ) : (
-              <Comments
-                state={state}
-                connection={connection}
-                draft={draft}
-                onCancel={() => setDraft(null)}
-                active={activeComment}
-                onActive={selectComment}
-              />
-            )}
-          </aside>
+          <Panel side="right" open={panels.right}>
+            <aside className="inspector">
+              <div className="inspector-tabs">
+                {(["tune", "design", "comments"] as const).map((item) => (
+                  <button
+                    key={item}
+                    aria-pressed={tab === item}
+                    className={tab === item ? "active" : ""}
+                    onClick={() => chooseTab(item)}
+                  >
+                    {{ tune: "Tune", design: "Design", comments: "Comments" }[item]}
+                    {item === "comments" && openComments > 0 && <span>{openComments}</span>}
+                    {item === "comments" && draft?.text && <i title="Draft" aria-label="Draft" />}
+                  </button>
+                ))}
+              </div>
+              {tab === "tune" ? (
+                <div className="inspector-scroll">
+                  <Parameters parameters={state.design.parameters} connection={connection} />
+                </div>
+              ) : tab === "design" ? (
+                <Inspector
+                  key={`${state.selection.artboard}:${state.selection.element}`}
+                  state={state}
+                  connection={connection}
+                  element={element}
+                  sharedCount={
+                    boards.filter((item) => bounds[item.id]?.some((entry) => entry.id === state.selection.element))
+                      .length
+                  }
+                />
+              ) : (
+                <Comments
+                  state={state}
+                  connection={connection}
+                  draft={draft}
+                  onDraft={setDraft}
+                  active={activeComment}
+                  onActive={(item) => {
+                    selectComment(item);
+                    canvas.current?.focus(item.anchor.artboard);
+                  }}
+                />
+              )}
+            </aside>
+          </Panel>
+          {preview && (
+            <Preview
+              board={preview}
+              boards={boards}
+              endpoint={connection.endpoint}
+              onSwitch={setPreviewId}
+              onExit={() => setPreviewId(null)}
+            />
+          )}
         </main>
       ) : (
         <main className="empty-workspace">

@@ -1,6 +1,9 @@
-import { Check, History as HistoryIcon } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronRight, History as HistoryIcon } from "lucide-react";
 import type { DesignConnection } from "@pi-design/react/client";
 import type { State } from "@pi-design/react/protocol";
+
+const scope = "This session’s design data only. Source code is excluded.";
 
 export function History({
   history,
@@ -11,32 +14,43 @@ export function History({
   connection: DesignConnection;
   pending: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
   if (!history) return null;
   return (
-    <section className="history-panel" aria-label="Design history">
-      <div className="history-heading">
+    <section className="layers-history" aria-label="Design history">
+      <button
+        className="layers-history-toggle"
+        aria-expanded={expanded}
+        title={scope}
+        onClick={() => setExpanded(!expanded)}
+      >
         <HistoryIcon size={14} />
-        <h2>History</h2>
-      </div>
-      <div className="history-scroll">
-        {[...history.entries].reverse().map((entry) => {
-          const current = entry.id === history.current;
-          return (
-            <button
-              key={entry.id}
-              className={`history-row ${current ? "selected" : ""}`}
-              aria-current={current ? "step" : undefined}
-              title={entry.summary}
-              disabled={pending}
-              onClick={() => void connection.restoreSnapshot(entry.id)}
-            >
-              <span className="history-marker">{current ? <Check size={12} /> : <span />}</span>
-              <span className="history-summary">{entry.summary}</span>
-              <code>r{entry.id}</code>
-            </button>
-          );
-        })}
-      </div>
+        Design history
+        <ChevronRight size={14} />
+      </button>
+      {expanded && (
+        <>
+          <p>{scope}</p>
+          <div className="layers-snapshots">
+            {[...history.entries].reverse().map((entry) => {
+              const current = entry.id === history.current;
+              return (
+                <button
+                  key={entry.id}
+                  aria-current={current ? "step" : undefined}
+                  title={`${current ? "Current" : "Restore"} · ${entry.summary}`}
+                  disabled={pending || current}
+                  onClick={() => void connection.restoreSnapshot(entry.id)}
+                >
+                  <Check size={13} />
+                  <span>{entry.summary}</span>
+                  <code>r{entry.id}</code>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </section>
   );
 }

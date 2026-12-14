@@ -1,160 +1,220 @@
-import { ArrowDown, ArrowRight, Box, Circle, Hash, Layers2, Palette, Trash2, Type } from "lucide-react";
+import { useLayoutEffect, useState } from "react";
+import { Box, Frame, Link2, RotateCcw, Trash2, Type } from "lucide-react";
 import type { DesignConnection } from "@pi-design/react/client";
 import type { Artboard, ElementBounds, State } from "@pi-design/react/protocol";
-import { Field, IconButton, Section, TextArea } from "./ui";
-import { Parameters } from "./Parameters";
+import { ColorField, Field, IconButton, Section, TextArea } from "./ui";
+import "./inspector.css";
 
 interface Props {
   state: State;
   connection: DesignConnection;
   element?: ElementBounds;
+  sharedCount: number;
 }
-const numeric = (value: string): string | number | null =>
-  value.trim() === "" ? null : /^-?(?:\d+\.?\d*|\.\d+)$/.test(value.trim()) ? Number(value) : value;
 
-export function Inspector({ state, connection, element }: Props) {
-  const selected = state.selection.element;
-  const artboard = state.workspace.artboards.find((item) => item.id === state.selection.artboard);
+const sections = {
+  Layout: [
+    ["width", "Width"],
+    ["height", "Height"],
+    ["padding", "Padding"],
+    ["gap", "Gap"],
+    ["display", "Display", ["block", "flex", "grid", "inline", "inline-block", "inline-flex", "inline-grid", "none"]],
+    ["position", "Position", ["static", "relative", "absolute", "fixed", "sticky"]],
+    ["flexDirection", "Direction", ["row", "column", "row-reverse", "column-reverse"]],
+    [
+      "alignItems",
+      "Align items",
+      ["normal", "start", "center", "end", "stretch", "baseline", "flex-start", "flex-end"],
+    ],
+    [
+      "justifyContent",
+      "Justify",
+      ["normal", "start", "center", "end", "space-between", "space-around", "space-evenly"],
+    ],
+    ["borderRadius", "Radius"],
+  ],
+  Typography: [
+    ["fontFamily", "Font family", ["sans-serif", "serif", "monospace", "system-ui"]],
+    ["fontSize", "Font size"],
+    ["fontWeight", "Weight"],
+    ["lineHeight", "Line height"],
+    ["letterSpacing", "Letter spacing"],
+    ["textAlign", "Text alignment", ["start", "left", "center", "right", "end", "justify"]],
+    ["color", "Color", "color"],
+  ],
+  Appearance: [
+    ["backgroundColor", "Fill", "color"],
+    ["borderColor", "Border", "color"],
+    ["borderWidth", "Border width"],
+    ["borderStyle", "Border style", ["solid", "dashed", "dotted", "double", "none"]],
+    ["opacity", "Opacity"],
+    ["boxShadow", "Shadow"],
+  ],
+} as const;
+const fields = Object.values(sections).flat();
+type Property = (typeof fields)[number][0];
+type ComputedStyles = Partial<Record<Property, string>>;
+
+function useComputedStyles(board: string | null, id: string | null, element?: ElementBounds) {
+  const [values, setValues] = useState<ComputedStyles>({});
+  useLayoutEffect(() => {
+    if (!board || !id) return;
+    const frame = document.querySelector<HTMLIFrameElement>(`iframe[data-artboard-id="${CSS.escape(board)}"]`);
+    const doc = frame?.contentDocument;
+    const view = doc?.defaultView;
+    if (!doc || !view) {
+      setValues({});
+      return;
+    }
+    const selector = `[data-design-id="${CSS.escape(id)}"]`;
+    let pending = 0;
+    const read = () => {
+      pending = 0;
+      const node = doc.querySelector(selector);
+      const next: ComputedStyles = {};
+      if (node) {
+        const style = view.getComputedStyle(node);
+        for (const [property] of fields) next[property] = style[property];
+      }
+      setValues((prev) => (fields.every(([key]) => prev[key] === next[key]) ? prev : next));
+    };
+    function schedule() {
+      if (!pending) pending = requestAnimationFrame(read);
+    }
+    // A color or font change can leave the bounds message unchanged.
+    const observer = new MutationObserver(schedule);
+    observer.observe(doc, { subtree: true, attributes: true, childList: true, characterData: true });
+    doc.addEventListener("transitionend", schedule);
+    view.addEventListener("resize", schedule);
+    read();
+    return () => {
+      cancelAnimationFrame(pending);
+      observer.disconnect();
+      doc.removeEventListener("transitionend", schedule);
+      view.removeEventListener("resize", schedule);
+    };
+  }, [board, id, element]);
+  return values;
+}
+
+function styleValue(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return /^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed) ? Number(trimmed) : trimmed;
+}
+
+export function Inspector({ state, connection, element, sharedCount }: Props) {
+  const { artboard: board, element: selected } = state.selection;
+  const artboard = state.workspace.artboards.find((item) => item.id === board);
   const saved = selected ? state.design.elements[selected] : undefined;
   const style = saved?.style ?? {};
-  function changeStyle(property: string, value: string | number | null) {
-    if (selected) connection.edit([{ type: "style", element: selected, style: { [property]: value } }]);
-  }
-  const styleField = (property: string, prefix: React.ReactNode, placeholder?: string) => (
-    <Field
-      key={property}
-      aria-label={property}
-      prefix={prefix}
-      value={style[property] ?? ""}
-      placeholder={placeholder}
-      onCommit={(value) => changeStyle(property, numeric(value))}
-    />
-  );
-  const color = (property: string, title: string, fallback: string) => (
-    <div className="color-row">
-      <span className="property-name">{title}</span>
-      <div className="color-field">
-        <input
-          aria-label={title}
-          type="color"
-          value={/^#[0-9a-f]{6}$/i.test(String(style[property])) ? String(style[property]) : fallback}
-          onChange={(event) => changeStyle(property, event.target.value)}
-        />
-        <Field
-          aria-label={`${title} value`}
-          value={style[property] ?? ""}
-          placeholder={fallback}
-          onCommit={(value) => changeStyle(property, value || null)}
-        />
+  const computed = useComputedStyles(board, selected, element);
+  const overrides = fields.filter(([name]) => style[name] !== undefined).length;
+  const isText = element?.kind === "text";
+  const order: (keyof typeof sections)[] = isText
+    ? ["Typography", "Layout", "Appearance"]
+    : ["Layout", "Appearance", "Typography"];
+
+  function control([property, label, kind]: (typeof fields)[number]) {
+    const override = style[property];
+    const actual = computed[property];
+    const value = String(override ?? actual ?? "");
+    const title = actual ? `Computed: ${actual}` : undefined;
+    function change(next: string | number | null) {
+      if (!selected || next === (override ?? null)) return;
+      connection.edit([{ type: "style", element: selected, style: { [property]: next } }]);
+    }
+    return (
+      <div className="style-control" data-property={property} key={property} title={title}>
+        <div className="style-label">
+          <span>{label}</span>
+          {override !== undefined && (
+            <>
+              {actual && actual !== value && actual !== `${value}px` && <small>{actual}</small>}
+              <IconButton icon={RotateCcw} title={`Reset ${label}`} onClick={() => change(null)} />
+            </>
+          )}
+        </div>
+        {kind === "color" ? (
+          <ColorField
+            label={label}
+            valueLabel={`${label} value`}
+            value={value}
+            color={actual ?? ""}
+            onCommit={(color) => change(color.trim() || null)}
+          />
+        ) : kind ? (
+          <select aria-label={property} value={value} onChange={(event) => change(event.target.value)}>
+            {!kind.some((item) => item === value) && <option value={value}>{value || "—"}</option>}
+            {kind.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        ) : (
+          <Field
+            aria-label={property}
+            value={value}
+            placeholder="—"
+            suffix={actual === `${value}px` ? "px" : undefined}
+            onCommit={(text) => change(styleValue(text))}
+          />
+        )}
       </div>
-    </div>
-  );
-  const selectStyle = (property: string, options: string[], placeholder: string) => (
-    <select
-      aria-label={property}
-      value={style[property] ?? ""}
-      onChange={(event) => changeStyle(property, event.target.value || null)}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((value) => (
-        <option key={value}>{value}</option>
-      ))}
-    </select>
-  );
+    );
+  }
   return (
     <div className="inspector-scroll">
       {selected ? (
         <>
           <div className="selection-heading">
-            <span className="selection-icon">
-              <Box size={17} />
-            </span>
+            <span className="selection-icon">{isText ? <Type size={16} /> : <Box size={16} />}</span>
             <div>
-              <strong>{selected}</strong>
-              <code>{element?.tag ?? "element"}</code>
+              <strong title={selected}>{selected}</strong>
+              <span className="selection-source">
+                {element && <code>{`<${element.tag}>`}</code>}
+                {artboard?.name}
+              </span>
             </div>
-            <span className="selection-badge">#{selected}</span>
-          </div>
-          <Section title="Layout">
-            <div className="field-grid">
-              {styleField("width", "W", element ? String(Math.round(element.rect.width)) : "auto")}
-              {styleField("height", "H", element ? String(Math.round(element.rect.height)) : "auto")}
-              {styleField("padding", <Box size={13} />, "padding")}
-              {styleField("gap", "↔", "gap")}
-            </div>
-            <div className="field-grid select-row">
-              {selectStyle("display", ["block", "flex", "grid", "inline", "inline-block", "none"], "Display")}
-              {selectStyle("position", ["static", "relative", "absolute", "fixed", "sticky"], "Position")}
-            </div>
-            <div className="field-grid select-row">
-              {selectStyle("flexDirection", ["row", "column", "row-reverse", "column-reverse"], "Direction")}
-              {selectStyle("alignItems", ["start", "center", "end", "stretch", "baseline"], "Align")}
-            </div>
-            <div className="field-grid select-row">
-              {selectStyle(
-                "justifyContent",
-                ["start", "center", "end", "space-between", "space-around", "space-evenly"],
-                "Distribute",
-              )}
-              {styleField("borderRadius", <Circle size={13} />, "radius")}
-            </div>
-          </Section>
-          <Section title="Typography">
-            {element?.kind === "text" && (
-              <TextArea
-                key={selected}
-                aria-label="Element text"
-                className="element-text"
-                rows={3}
-                value={saved?.text ?? element?.text ?? ""}
-                onCommit={(text) => connection.edit([{ type: "text", element: selected, text }])}
-              />
+            {overrides > 0 && (
+              <span className="override-count">
+                {overrides} {overrides === 1 ? "override" : "overrides"}
+              </span>
             )}
-            <div className="field-grid">
-              {styleField("fontSize", <Type size={13} />, "size")}
-              {styleField("fontWeight", "B", "weight")}
-              {styleField("lineHeight", <ArrowDown size={13} />, "line height")}
-              {styleField("letterSpacing", <ArrowRight size={13} />, "spacing")}
+          </div>
+          {sharedCount > 1 && (
+            <div className="shared-scope">
+              <Link2 size={14} />
+              Edits apply to {sharedCount} artboards
             </div>
-            <div className="select-row">
-              {selectStyle("fontFamily", ["sans-serif", "serif", "monospace", "system-ui"], "Font family")}
-            </div>
-            <div className="select-row">
-              {selectStyle("textAlign", ["left", "center", "right", "justify"], "Text alignment")}
-            </div>
-            {color("color", "Color", "#202027")}
-          </Section>
-          <Section title="Appearance">
-            {color("backgroundColor", "Fill", "#ffffff")}
-            {color("borderColor", "Border", "#dddddd")}
-            <div className="field-grid">
-              {styleField("borderWidth", <Hash size={13} />, "border")}
-              {styleField("opacity", <Palette size={13} />, "opacity")}
-            </div>
-            <div className="select-row">
-              {selectStyle("borderStyle", ["solid", "dashed", "dotted", "none"], "Border style")}
-            </div>
-            <Field
-              aria-label="boxShadow"
-              prefix={<Layers2 size={13} />}
-              value={style.boxShadow ?? ""}
-              placeholder="box-shadow"
-              onCommit={(value) => changeStyle("boxShadow", value || null)}
-            />
-          </Section>
+          )}
+          {order.map((name) => (
+            <Section title={name} key={name}>
+              {name === "Typography" && isText && (
+                <TextArea
+                  aria-label="Element text"
+                  title="Enter to apply · Shift+Enter for a new line · Esc to cancel"
+                  className="element-text"
+                  rows={3}
+                  value={saved?.text ?? element.text}
+                  onCommit={(text) => connection.edit([{ type: "text", element: selected, text }])}
+                />
+              )}
+              <div className="style-grid">{sections[name].map(control)}</div>
+            </Section>
+          ))}
         </>
       ) : artboard ? (
         <ArtboardInspector artboard={artboard} connection={connection} />
       ) : (
         <Section title="Canvas">
           <div className="canvas-summary">
-            <Box size={16} />
+            <Frame size={16} />
             <strong>{state.workspace.artboards.length}</strong>
-            <span>artboards</span>
+            <span>{state.workspace.artboards.length === 1 ? "artboard" : "artboards"}</span>
           </div>
+          <p className="selection-hint">Select an artboard or element to edit its properties.</p>
         </Section>
       )}
-      <Parameters parameters={state.design.parameters} connection={connection} />
     </div>
   );
 }
@@ -167,15 +227,11 @@ function ArtboardInspector({ artboard, connection }: { artboard: Artboard; conne
       aria-label={`Artboard ${property}`}
       prefix={prefix}
       type="number"
+      step="any"
+      required
       value={artboard[property]}
       onCommit={(value) => {
-        if (
-          value !== "" &&
-          Number.isFinite(Number(value)) &&
-          (!["width", "height"].includes(property) || Number(value) > 0)
-        ) {
-          change({ [property]: Number(value) });
-        }
+        if (property === "x" || property === "y" || Number(value) > 0) change({ [property]: Number(value) });
       }}
     />
   );
@@ -183,7 +239,7 @@ function ArtboardInspector({ artboard, connection }: { artboard: Artboard; conne
     <>
       <div className="selection-heading">
         <span className="selection-icon">
-          <Box size={17} />
+          <Frame size={17} />
         </span>
         <strong>{artboard.name}</strong>
         <IconButton
@@ -194,18 +250,14 @@ function ArtboardInspector({ artboard, connection }: { artboard: Artboard; conne
       </div>
       <Section title="Artboard">
         <Field aria-label="Artboard name" value={artboard.name} onCommit={(value) => change({ name: value })} />
-        <Field
-          aria-label="Artboard route"
-          prefix="/"
-          value={artboard.route}
-          onCommit={(value) => change({ route: value })}
-        />
+        <Field aria-label="Artboard route" value={artboard.route} onCommit={(value) => change({ route: value })} />
         <div className="field-grid">
           {numberField("x", "X")}
           {numberField("y", "Y")}
           {numberField("width", "W")}
           {numberField("height", "H")}
         </div>
+        <p className="selection-hint">Press P to interact with this artboard, or C to add a comment.</p>
       </Section>
     </>
   );

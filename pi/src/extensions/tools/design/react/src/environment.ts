@@ -1,5 +1,6 @@
+import type { RuntimeMessage } from "./types.js";
+
 export interface EditorEnvironment {
-  endpoint: string;
   origin: string;
   artboard: string;
 }
@@ -14,8 +15,16 @@ export const editorEnvironment: EditorEnvironment | null = (() => {
     const url = new URL(endpoint);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     const origin = document.referrer ? new URL(document.referrer).origin : url.origin;
-    return { endpoint: url.href.replace(/\/$/, ""), origin, artboard };
+    return { origin, artboard };
   } catch {
     return null;
   }
 })();
+
+type MessageBody<T> = T extends RuntimeMessage ? Omit<T, "source" | "artboard"> : never;
+
+export function send(message: MessageBody<RuntimeMessage>) {
+  if (!editorEnvironment) return;
+  const { origin, artboard } = editorEnvironment;
+  window.parent.postMessage({ ...message, source: "pi-design", artboard }, origin);
+}

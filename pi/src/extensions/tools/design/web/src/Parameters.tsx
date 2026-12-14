@@ -1,7 +1,8 @@
 import { useRef } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import type { DesignConnection } from "@pi-design/react/client";
 import type { Parameter, ParameterValue } from "@pi-design/react/protocol";
-import { Field, Section } from "./ui";
+import { ColorField, Field, Section } from "./ui";
 
 export function Parameters({
   parameters,
@@ -11,17 +12,33 @@ export function Parameters({
   connection: DesignConnection;
 }) {
   const entries = Object.entries(parameters);
-  if (!entries.length) return null;
+  if (!entries.length) {
+    return (
+      <div className="parameters-empty">
+        <SlidersHorizontal size={24} strokeWidth={1.5} aria-hidden />
+        <strong>No parameters yet</strong>
+        <p>Ask Pi to add controls for colors, spacing, or other project settings.</p>
+      </div>
+    );
+  }
   return (
-    <Section title="Parameters">
+    <Section title="Project parameters" action={<span className="parameter-count">{entries.length}</span>}>
       {entries.map(([name, parameter]) => {
         const update = (value: ParameterValue) => connection.edit([{ type: "parameter", name, value }]);
         const label = parameter.label ?? name;
         return (
           <div className={`parameter parameter-${parameter.control}`} key={name}>
-            <div className="parameter-name">{label}</div>
+            <div className="parameter-name">
+              {label}
+              {parameter.control === "range" && parameter.min !== undefined && parameter.max !== undefined && (
+                <span>
+                  {parameter.min} – {parameter.max}
+                </span>
+              )}
+            </div>
             {parameter.control === "boolean" ? (
               <button
+                type="button"
                 role="switch"
                 aria-checked={Boolean(parameter.value)}
                 aria-label={label}
@@ -48,37 +65,31 @@ export function Parameters({
                 <Field
                   aria-label={`${label} value`}
                   type="number"
+                  required
                   value={Number(parameter.value)}
                   min={parameter.min}
                   max={parameter.max}
                   step={parameter.step ?? 1}
-                  onCommit={(value) => {
-                    if (value !== "" && Number.isFinite(Number(value))) update(Number(value));
-                  }}
+                  onCommit={(value) => update(Number(value))}
                 />
               </div>
             ) : parameter.control === "color" ? (
-              <div className="color-field">
-                <input
-                  type="color"
-                  aria-label={label}
-                  value={String(parameter.value)}
-                  onChange={(event) => update(event.target.value)}
-                />
-                <Field aria-label={`${label} color`} value={String(parameter.value)} onCommit={update} />
-              </div>
+              <ColorField
+                label={label}
+                valueLabel={`${label} color`}
+                value={String(parameter.value)}
+                onCommit={update}
+              />
             ) : (
               <Field
                 aria-label={label}
                 type={parameter.control === "number" ? "number" : "text"}
+                required={parameter.control === "number"}
                 value={String(parameter.value)}
                 min={parameter.min}
                 max={parameter.max}
-                step={parameter.step}
-                onCommit={(value) => {
-                  if (parameter.control !== "number") update(value);
-                  else if (value !== "" && Number.isFinite(Number(value))) update(Number(value));
-                }}
+                step={parameter.step ?? "any"}
+                onCommit={(value) => update(parameter.control === "number" ? Number(value) : value)}
               />
             )}
           </div>

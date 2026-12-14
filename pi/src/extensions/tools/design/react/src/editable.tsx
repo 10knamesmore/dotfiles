@@ -1,6 +1,7 @@
 import { createElement, forwardRef, useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithoutRef, ElementType, ForwardedRef, ReactNode } from "react";
 import { useDesign } from "./context.js";
+import { send } from "./environment.js";
 
 type EditableProps<T extends ElementType> = {
   id: string;
@@ -24,13 +25,13 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
     const frozenChildren = useRef<ReactNode>(undefined);
     const previousEditing = useRef(false);
     if (editing && !previousEditing.current) {
-      originalText.current = node.current?.innerText ?? saved?.text ?? "";
       frozenChildren.current = saved?.text ?? children;
     }
     previousEditing.current = editing;
 
     useLayoutEffect(() => {
       if (!editing || !node.current) return;
+      originalText.current = node.current.textContent ?? "";
       node.current.focus();
       const selection = window.getSelection();
       const range = document.createRange();
@@ -54,28 +55,26 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
         "data-design-text": kind === "text" ? "true" : undefined,
         contentEditable: editing ? "plaintext-only" : props.contentEditable,
         suppressContentEditableWarning: editing || props.suppressContentEditableWarning,
-        onInput: (event: React.FormEvent<HTMLElement>) => {
-          if (editing) runtime.connection?.edit([{ type: "text", element: id, text: event.currentTarget.innerText }]);
-          props.onInput?.(event);
-        },
         onBlur: (event: React.FocusEvent<HTMLElement>) => {
           if (editing) {
-            const text = event.currentTarget.innerText;
+            const target = event.currentTarget;
+            const text = target.childElementCount ? target.innerText : target.textContent;
             runtime.setEditing(null);
-            runtime.connection?.edit([{ type: "text", element: id, text }]);
+            if (text !== originalText.current) send({ type: "text", element: id, text });
           }
           onBlur?.(event);
         },
         onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
-          if (editing && (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey))) {
+          if (
+            editing &&
+            !event.nativeEvent.isComposing &&
+            event.nativeEvent.keyCode !== 229 &&
+            (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey))
+          ) {
             event.preventDefault();
             event.stopPropagation();
-            if (event.key === "Escape") {
-              event.currentTarget.textContent = originalText.current;
-              runtime.connection?.edit([{ type: "text", element: id, text: originalText.current }]);
-              runtime.setEditing(null);
-              event.currentTarget.blur();
-            } else event.currentTarget.blur();
+            if (event.key === "Escape") event.currentTarget.textContent = originalText.current;
+            event.currentTarget.blur();
           }
           onKeyDown?.(event);
         },

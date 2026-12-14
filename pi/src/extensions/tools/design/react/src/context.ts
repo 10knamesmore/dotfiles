@@ -1,11 +1,10 @@
 import { createContext, useContext } from "react";
-import type { DesignConnection } from "./client.js";
 import type { DesignData, Mode } from "./types.js";
 import type { EditorEnvironment } from "./environment.js";
 
 export interface RuntimeContext {
   data: DesignData;
-  connection: DesignConnection | null;
+  setData: (data: DesignData) => void;
   environment: EditorEnvironment | null;
   mode: Mode;
   setMode: (mode: Mode) => void;

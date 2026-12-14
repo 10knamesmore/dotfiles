@@ -221,22 +221,28 @@ WebSocket upgrades for HMR. Without a preview those requests return 404.
 The editor resolves artboard paths at the origin of the service URL as seen
 by the browser, so the editor, its API, Vite assets and HMR work through one
 port forward even when the client port changes. The editor renders the project
-in iframes. It appends `__pi_design=<service-url>`
-and `__pi_artboard=<id>` query parameters. The React runtime reads those once,
-connects to the service for state updates, and uses `window.parent.postMessage`
-for editor interactions. Outside the editor it renders from the imported
-`design.json` and has no service dependency.
+in iframes. For editing, it appends `__pi_design=<service-url>` and
+`__pi_artboard=<id>` query parameters. The editor owns one service subscription
+and edit queue for all artboards. The React runtime reads the parameters once
+and exchanges messages with the editor via `postMessage`.
+
+Preview and Replay open a fresh iframe at the artboard's original route without
+editor parameters. The application starts with the imported `design.json` and
+handles its own input. The editing iframes stay mounted behind the preview.
 
 Messages have `source: "pi-design"`.
 
 Editor → runtime:
 
-- `{ type: "mode", mode: "select" | "comment" | "play" }`
+- `{ type: "design", data: State["design"] }`
+- `{ type: "mode", mode: "select" | "comment" }`
 - `{ type: "select", element: string|null }`
 
 Runtime → editor:
 
 - `{ type: "ready", artboard }`
+- `{ type: "text", artboard, element, text }`
+- `{ type: "resize", artboard, element, width, height }`
 - `{ type: "selection", artboard, element, rect, text, tag }`
 - `{ type: "comment", artboard, element?, x, y }`
 - `{ type: "bounds", artboard, elements: [{ id, tag, text, rect }] }`
@@ -245,7 +251,7 @@ Rects use artboard viewport coordinates `{ x, y, width, height }`.
 Bounds also include `kind: "text" | "box"` so only text components expose
 inline text editing; editing containers preserves their React children.
 Receivers check source window and origin; browser messages are UI data.
-Runtime text edits and resize gestures persist through `/api/edit`.
+The editor submits committed text edits and resize gestures through `/api/edit`.
 The UI never sends model prompts.
 
 The runtime's `@pi-design/react/vite` plugin sends design JSON changes as

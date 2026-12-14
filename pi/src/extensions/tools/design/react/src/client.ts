@@ -160,9 +160,13 @@ export class DesignConnection {
     return data as T;
   }
 
-  private receive(state: State) {
+  private receive(state: State, source: "response" | "event" = "response") {
     if (this.canonical && state.revision < this.canonical.revision) return;
-    this.canonical = state;
+    // Selection changes have no revision. An edit response can arrive after a newer selection event.
+    this.canonical =
+      source === "response" && this.canonical?.project && this.canonical.project.id === state.project?.id
+        ? { ...state, selection: this.canonical.selection }
+        : state;
     this.publish();
     void this.flush();
   }
@@ -175,7 +179,7 @@ export class DesignConnection {
     };
     this.events.addEventListener("state", (event) => {
       try {
-        this.receive(JSON.parse((event as MessageEvent<string>).data) as State);
+        this.receive(JSON.parse((event as MessageEvent<string>).data) as State, "event");
       } catch (error) {
         this.report(error);
       }

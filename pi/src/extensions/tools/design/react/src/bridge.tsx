@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDesign } from "./context.js";
-import type { ElementBounds, Rect, RuntimeMessage } from "./types.js";
+import { send } from "./environment.js";
+import type { EditorMessage, ElementBounds, Rect } from "./types.js";
 
 function rectOf(element: HTMLElement): Rect {
   const rect = element.getBoundingClientRect();
@@ -25,12 +26,6 @@ export function RuntimeBridge() {
   useEffect(() => {
     const environment = current.current.environment;
     if (!environment) return;
-    const send = (message: Omit<RuntimeMessage, "source" | "artboard"> | Record<string, unknown>) => {
-      window.parent.postMessage(
-        { ...message, source: "pi-design", artboard: environment.artboard },
-        environment.origin,
-      );
-    };
     let frame = 0;
     let previous = "";
     const observed = new Set<HTMLElement>();
@@ -89,7 +84,7 @@ export function RuntimeBridge() {
     }
     function click(event: MouseEvent) {
       const value = current.current;
-      if (value.mode === "play" || value.editing) return;
+      if (value.editing) return;
       if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) return;
       event.preventDefault();
       event.stopPropagation();
@@ -104,7 +99,7 @@ export function RuntimeBridge() {
       } else select(node);
     }
     function pointerdown(event: PointerEvent) {
-      if (current.current.mode === "play" || current.current.editing) return;
+      if (current.current.editing) return;
       if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) return;
       event.preventDefault();
       event.stopPropagation();
@@ -119,41 +114,23 @@ export function RuntimeBridge() {
       current.current.setEditing(node.dataset.designId!);
     }
     function pointermove(event: PointerEvent) {
-      if (current.current.mode === "play") return;
       setHovered(editableFrom(event.target)?.dataset.designId ?? null);
     }
-    function keyboard(event: KeyboardEvent) {
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input,textarea,select")))
-        return;
-      if (!(event.ctrlKey || event.metaKey)) return;
-      if (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        event.stopPropagation();
-        void current.current.connection?.history(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
-      }
-    }
-    function message(event: MessageEvent) {
+    function message(event: MessageEvent<EditorMessage>) {
       if (event.source !== window.parent || event.origin !== environment!.origin) return;
-      const data: unknown = event.data;
-      if (!data || typeof data !== "object" || !("source" in data) || data.source !== "pi-design" || !("type" in data))
-        return;
-      if (
-        data.type === "mode" &&
-        "mode" in data &&
-        (data.mode === "select" || data.mode === "comment" || data.mode === "play")
-      ) {
+      const data = event.data;
+      if (data?.source !== "pi-design") return;
+      if (data.type === "design" && data.data?.elements && data.data?.parameters) current.current.setData(data.data);
+      if (data.type === "mode" && (data.mode === "select" || data.mode === "comment")) {
         current.current.setMode(data.mode);
-        if (data.mode === "play") current.current.setEditing(null);
       }
-      if (data.type === "select" && "element" in data && (typeof data.element === "string" || data.element === null))
+      if (data.type === "select" && (typeof data.element === "string" || data.element === null))
         current.current.setSelected(data.element);
     }
     document.addEventListener("click", click, true);
     document.addEventListener("pointerdown", pointerdown, true);
     document.addEventListener("dblclick", doubleClick, true);
     document.addEventListener("pointermove", pointermove, true);
-    document.addEventListener("keydown", keyboard, true);
     window.addEventListener("message", message);
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
@@ -168,7 +145,6 @@ export function RuntimeBridge() {
       document.removeEventListener("pointerdown", pointerdown, true);
       document.removeEventListener("dblclick", doubleClick, true);
       document.removeEventListener("pointermove", pointermove, true);
-      document.removeEventListener("keydown", keyboard, true);
       window.removeEventListener("message", message);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
@@ -181,7 +157,7 @@ export function RuntimeBridge() {
   }, [runtime.data, runtime.selected, runtime.editing]);
   const selected = bounds.find((item) => item.id === runtime.selected);
   const hover = bounds.find((item) => item.id === hovered && item.id !== runtime.selected);
-  if (!runtime.environment || runtime.mode === "play") return null;
+  if (!runtime.environment) return null;
 
   function resize(event: React.PointerEvent) {
     event.preventDefault();
@@ -210,9 +186,7 @@ export function RuntimeBridge() {
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
       move(pointer);
-      current.current.connection?.edit([
-        { type: "style", element: node!.dataset.designId!, style: { width: nextWidth, height: nextHeight } },
-      ]);
+      send({ type: "resize", element: node!.dataset.designId!, width: nextWidth, height: nextHeight });
     }
     function cancel() {
       window.removeEventListener("pointermove", move);
@@ -237,7 +211,7 @@ export function RuntimeBridge() {
           width: item.rect.width,
           height: item.rect.height,
           boxSizing: "border-box",
-          border: `1.5px solid ${active ? "#6856e8" : "#9a8ff0"}`,
+          boxShadow: `0 0 0 calc(1.5px / var(--pi-design-scale, 1)) ${active ? "#6856e8" : "#9a8ff0"}`,
           pointerEvents: "none",
         }}
       >
@@ -250,6 +224,8 @@ export function RuntimeBridge() {
               bottom: -4,
               width: 8,
               height: 8,
+              boxSizing: "border-box",
+              transform: "scale(calc(1 / var(--pi-design-scale, 1)))",
               background: "white",
               border: "1px solid #6856e8",
               pointerEvents: "auto",

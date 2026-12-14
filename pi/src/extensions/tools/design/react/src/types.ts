@@ -65,7 +65,7 @@ export type Edit =
   | { type: "remove_artboard"; id: string }
   | { type: "comment"; comment: DesignComment }
   | { type: "remove_comment"; id: string };
-export type Mode = "select" | "comment" | "play";
+export type Mode = "select" | "comment";
 export interface Rect {
   x: number;
   y: number;
@@ -81,6 +81,8 @@ export interface ElementBounds {
 }
 export type RuntimeMessage =
   | { source: "pi-design"; type: "ready"; artboard: string }
+  | { source: "pi-design"; type: "text"; artboard: string; element: string; text: string }
+  | { source: "pi-design"; type: "resize"; artboard: string; element: string; width: number; height: number }
   | {
       source: "pi-design";
       type: "selection";
@@ -93,4 +95,6 @@ export type RuntimeMessage =
   | { source: "pi-design"; type: "comment"; artboard: string; element?: string; x: number; y: number }
   | { source: "pi-design"; type: "bounds"; artboard: string; elements: ElementBounds[] };
 export type EditorMessage =
-  { source: "pi-design"; type: "mode"; mode: Mode } | { source: "pi-design"; type: "select"; element: string | null };
+  | { source: "pi-design"; type: "mode"; mode: Mode }
+  | { source: "pi-design"; type: "select"; element: string | null }
+  | { source: "pi-design"; type: "design"; data: DesignData };

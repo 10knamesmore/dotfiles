@@ -52,8 +52,8 @@ import design from "../design.json";
 
 `elements[id].text` 优先于 `children`。
 `elements[id].style` 优先于 JSX `style` 中的同名属性。
-用户双击进入文字编辑，输入时自动保存；Enter 或失焦结束编辑，
-Shift+Enter 换行，Escape 恢复进入编辑前的文字。
+用户双击进入文字编辑，Enter 或失焦时保存为一次修改；
+Shift+Enter 换行，Escape 放弃本次输入。
 
 有链接、强调等嵌套结构的段落，拆成多个独立文本节点，不将整段富文本
 放在一个可直接改写的 `Editable.Text` 中。
