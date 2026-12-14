@@ -1,20 +1,32 @@
 import { basename, relative, resolve } from "node:path";
-import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
+import { getLanguageFromPath, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { FileLink, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import { fileDisclosure, nameTint, resultText, toolStatus, type ToolViewContext } from "@dotfiles/pi-ui/tool-view";
+import {
+  fileDisclosure,
+  nameTint,
+  resultText,
+  toolStatus,
+  toolView,
+  type ToolViewContext,
+} from "@dotfiles/pi-ui/tool-view";
+import { createCompactLabeler } from "./compact-label.js";
 import { splitNumberedRead, type NumberedReadDetails } from "./numbered-text.js";
 
 type Args = { path?: string; offset?: number; limit?: number };
 type ReadContext = ToolViewContext<Args, NumberedReadDetails | undefined>;
 
-function readInfo({ args, result, isError, cwd, images }: ReadContext) {
+const tagColors = { skill: "customMessageLabel", docs: "mdHeading", resource: "syntaxVariable" } as const;
+
+function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabeler>) {
+  const { args, result, isError, cwd, images, theme, expanded } = ctx;
   const details = result?.details;
   const requested = details?.sourcePath ?? args.path;
   const path = typeof requested === "string" ? requested : "";
+  const file = path ? resolve(cwd, path) : undefined;
   const local = path.startsWith("/") ? relative(cwd, path) : path;
-  const label = sanitizeFooterText(local.startsWith("../") ? path : local);
+  const pathLabel = local.startsWith("../") ? path : local;
   const firstLine = details?.sourceRange?.firstLine ?? Math.max(1, args.offset ?? 1);
   const count = details?.sourceRange?.lineCount ?? args.limit;
   const suffix = count
@@ -26,12 +38,18 @@ function readInfo({ args, result, isError, cwd, images }: ReadContext) {
   const picture = images?.pictures[0];
   if (picture) picture.name = basename(path);
   const diagnostic = isError || !!details?.truncation?.firstLineExceedsLimit;
+  const short = file && !expanded && !diagnostic ? compact(file, pathLabel) : undefined;
+  const prefix = short ? theme.style(`[${short.kind}]`, { fg: tagColors[short.kind], bold: true }) + " " : "";
+  const label = sanitizeFooterText(short?.label ?? pathLabel);
+  const showRange = !image && (!short || args.offset != null || args.limit != null);
   const hasText = !!(
     details?.sourceRange?.lineCount ?? result?.content.some((part) => part.type === "text" && part.text)
   );
   return {
     path,
-    label: image ? label : label + suffix,
+    file,
+    prefix,
+    label: showRange ? label + suffix : label,
     firstLine,
     image,
     diagnostic,
@@ -44,31 +62,35 @@ function title({ theme }: ReadContext) {
   return { name: "Read", nameStyle: nameTint(theme, "mdLink") };
 }
 
-export function readSummary(ctx: ReadContext) {
-  const { path, label, expandable, diagnostic } = readInfo(ctx);
-  return {
-    ...title(ctx),
-    file: path ? resolve(ctx.cwd, path) : undefined,
-    subjectWidth: visibleWidth(label),
-    expandable,
-    failed: diagnostic,
-  };
+export function readRenderers(pi: ExtensionAPI) {
+  const compact = createCompactLabeler(pi);
+  return toolView(pi, (ctx: ReadContext) => readView(ctx, readInfo(ctx, compact)), {
+    images: true,
+    listSummary(ctx) {
+      const { file, prefix, label, expandable, diagnostic } = readInfo(ctx, compact);
+      return {
+        ...title(ctx),
+        file,
+        subjectWidth: visibleWidth(prefix + label),
+        expandable,
+        failed: diagnostic,
+      };
+    },
+  });
 }
 
-export function readView(ctx: ReadContext) {
+function readView(ctx: ReadContext, info: ReturnType<typeof readInfo>) {
   const { result, scope, theme, cwd, toolCallId, isError, expanded } = ctx;
   const details = result?.details;
   const range = details?.sourceRange;
-  const { path, label, firstLine, image, diagnostic, hasText, expandable } = readInfo(ctx);
+  const { path, prefix, label, firstLine, image, diagnostic, hasText, expandable } = info;
   const file = { cwd, path };
-  const subject =
-    path && !isError ? (
-      <FileLink scope={scope} location={image ? file : { ...file, line: firstLine }}>
-        {label}
-      </FileLink>
-    ) : (
-      label
-    );
+  const link = path && !isError && (
+    <FileLink scope={scope} location={image ? file : { ...file, line: firstLine }}>
+      {label}
+    </FileLink>
+  );
+  const subject = prefix && link ? <Row prefix={prefix}>{link}</Row> : link || label;
   const text = image
     ? resultText(result).replace(/^Read image file \[image\/[^\]\n]+\](?:\n|$)/, "")
     : resultText(result);

@@ -5,9 +5,8 @@ import {
   detectSupportedImageMimeTypeFromFile,
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
-import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { numberTextRead, type NumberedReadDetails } from "./numbered-text.js";
-import { readSummary, readView } from "./presentation.js";
+import { readRenderers } from "./presentation.js";
 
 async function* readLocalChunks(path: string) {
   const handle = await open(path, "r");
@@ -59,6 +58,6 @@ export default function registerNumberedRead(pi: ExtensionAPI): void {
       const numbered = numberTextRead(result, firstIndex + 1, requestedLines);
       return { ...numbered, details: { ...numbered.details, sourcePath: textPath } };
     },
-    ...toolView(pi, readView, { listSummary: readSummary, images: true }),
+    ...readRenderers(pi),
   });
 }

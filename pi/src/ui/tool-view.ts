@@ -747,10 +747,12 @@ export function toolView<Args, Details>(
       );
       if (waiting) component.waiting = () => waiting(ctx);
       if (listSummary) {
-        let summary: ListSummary | undefined;
+        let summary: { expanded: boolean; value: ListSummary } | undefined;
         component.listItem = {
           get summary() {
-            return (summary ??= listSummary(ctx));
+            const expanded = state.expanded ?? state.global;
+            if (summary?.expanded !== expanded) summary = { expanded, value: listSummary({ ...ctx, expanded }) };
+            return summary.value;
           },
           get open() {
             return (state.expanded ?? state.global) && this.summary.expandable;
