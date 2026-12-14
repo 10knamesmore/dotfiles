@@ -444,9 +444,13 @@ local function setup()
     "CursorMoved",
     "CursorMovedI",
     "ModeChanged",
-    "BufModifiedSet",
   }, {
     group = group,
+    callback = notify_location,
+  })
+  vim.api.nvim_create_autocmd("OptionSet", {
+    group = group,
+    pattern = "modified",
     callback = notify_location,
   })
   vim.api.nvim_create_autocmd("VimLeavePre", {
