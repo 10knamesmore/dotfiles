@@ -13,6 +13,21 @@ export declare class FuzzyMatcher {
   find(query: string): Array<FuzzyMatch>;
 }
 
+export declare class ProjectIndex {
+  constructor(grep: boolean);
+  /** 追加 fd -0 或 rg --heading -0 -n 的任意一段标准输出。 */
+  append(bytes: Uint8Array): void;
+  /** 在命令成功结束后提交最后一个文件。 */
+  finish(): void;
+  query(query: string): void;
+  /** 最多评分 limit 条记录，返回是否已处理完当前可见的数据。 */
+  advance(limit: number): boolean;
+  /** start 和 focus 都是绝对下标。空查询直接使用输入顺序。 */
+  page(start: number, size: number, focus?: ProjectFocus | undefined | null): ProjectWindow;
+  /** 立即释放索引和临时文件映射，无需等待 JS 垃圾回收。 */
+  clear(): void;
+}
+
 export declare class SharedMemory {
   get name(): string;
   discard(): void;
@@ -30,6 +45,26 @@ export interface FuzzyMatch {
 
 /** 返回按源码顺序连续覆盖整个输入的语法分组，嵌套表达式取最内层的分组。 */
 export declare function highlightInput(language: "bash" | "python", source: string): Array<SyntaxRun>;
+
+export interface ProjectFocus {
+  path: string;
+  line?: number;
+}
+
+export interface ProjectHit {
+  path: string;
+  line?: number;
+  text: string;
+  /** 原文中的字素簇下标，从 0 开始。 */
+  positions: Array<number>;
+}
+
+export interface ProjectWindow {
+  start: number;
+  count: number;
+  hits: Array<ProjectHit>;
+  focus?: number;
+}
 
 export declare function shareBytes(bytes: Uint8Array): SharedMemory;
 

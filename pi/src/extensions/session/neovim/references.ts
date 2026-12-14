@@ -2,7 +2,7 @@ import { open, stat } from "node:fs/promises";
 import { basename, dirname, relative } from "node:path";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { tint } from "../../tui/editor/references/highlight.js";
+import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import type { Candidate, Provider } from "../../tui/editor/references/types.js";
 import type { PreviewRenderer } from "./renderer.js";
 import { currentPairing } from "./api.js";

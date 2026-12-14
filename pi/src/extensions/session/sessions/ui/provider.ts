@@ -5,10 +5,14 @@ import { dirname, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Worker } from "node:worker_threads";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
-import { formatFooterCwd, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
+import {
+  formatFooterCwd,
+  plainText,
+  sanitizeFooterText as clean,
+  toolActivityLabel,
+} from "@dotfiles/pi-ui/status-format";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { tint } from "../../../tui/editor/references/highlight.js";
-import { plainText } from "../../../tui/editor/references/process.js";
+import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import type { Row } from "../../../tui/editor/references/search.js";
 import type { Candidate, Preview, Provider, RowHighlight } from "../../../tui/editor/references/types.js";
 import { listPeers, type Peer } from "../peers.js";

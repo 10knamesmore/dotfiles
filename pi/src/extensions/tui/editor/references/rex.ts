@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd } from "@dotfiles/pi-ui/status-format";
-import { tint } from "./highlight.js";
+import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import { label } from "./process.js";
 import type { Candidate, Provider, Preview } from "./types.js";
 

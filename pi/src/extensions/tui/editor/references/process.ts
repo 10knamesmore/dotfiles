@@ -1,14 +1,9 @@
 import { execFile } from "node:child_process";
-import { stripVTControlCharacters } from "node:util";
 
 export const previewBytes = 128 * 1024;
 
 export function label(value: string): string {
   return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
-}
-
-export function plainText(value: string): string {
-  return stripVTControlCharacters(value).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\p{Bidi_Control}]/gu, "");
 }
 
 interface Options {

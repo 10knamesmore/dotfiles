@@ -2,10 +2,13 @@ import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
 import { getSelectListTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Editor, truncateToWidth } from "@earendil-works/pi-tui";
-import { Picker } from "../../../tui/editor/references/picker.js";
+import { Picker } from "@dotfiles/pi-ui/picker/controller";
+import type { Action, Context } from "@dotfiles/pi-ui/picker/types";
+import { LiveReferences } from "../../../tui/editor/references/all.js";
+import { openSession, sessionSource, type Reference } from "../../../tui/editor/references/sources.js";
 import { run } from "../../../tui/editor/references/process.js";
 import { sendToPeer, type Peer } from "../peers.js";
-import { Sessions } from "./provider.js";
+import { isPi, Sessions } from "./provider.js";
 
 function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
   const from = { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd };
@@ -84,26 +87,60 @@ export async function jump(block: string, signal: AbortSignal) {
   }
 }
 
+function session({ current, scope }: Context<Reference>) {
+  const item = (current ?? scope)?.item;
+  return isPi(item) ? item.hit.session : undefined;
+}
+
+function contact(ctx: ExtensionContext, go: boolean, done: () => void): Action<Reference> {
+  return {
+    key: go ? "ctrl+g" : "ctrl+s",
+    async run(context, signal) {
+      const peer = session(context)?.peer;
+      if (!peer || peer.pid === process.pid) return "请选择另一个在线会话";
+      if (go) {
+        if (!peer.rexBlock) throw new Error("这个会话没有 Rex 窗格");
+        await jump(peer.rexBlock, signal);
+        if (!signal.aborted) done();
+      } else if (await compose(ctx, peer)) return `对方已接收 · ${clean(peer.sessionId)}`;
+      return undefined;
+    },
+  };
+}
+
 export function registerSessionsUI(pi: ExtensionAPI): void {
   pi.registerCommand("sessions", {
     description: "浏览本机 Pi 会话、搜索消息、发送私信或跳转到 Rex",
     async handler(args, ctx) {
       if (ctx.mode !== "tui") return ctx.ui.notify("/sessions 需要 Pi TUI", "error");
-      await openBottomPanel(
-        ctx.ui,
-        (tui, _theme, _keys, done) =>
-          new Picker(
-            [],
-            new Sessions(pi, ctx, true),
-            () => tui.requestRender(),
-            () => done(),
-            {
-              query: args.trim(),
-              send: (peer) => compose(ctx, peer),
-              jump,
+      await openBottomPanel<void>(ctx.ui, (tui, _theme, _keys, done) => {
+        const sessions = new Sessions(pi, ctx, true);
+        const live = new LiveReferences([sessions]);
+        return new Picker<Reference>(
+          {
+            sources: [sessionSource(live, sessions)],
+            query: args.trim(),
+            prompt: "搜索 › ",
+            inspector: {
+              title: "Pi 会话",
+              footer(context) {
+                const item = session(context);
+                return item ? [item.sessionId, item.model, item.cwd].filter(Boolean).join(" · ") : "";
+              },
             },
-          ),
-      );
+            actions: [contact(ctx, false, done), contact(ctx, true, done)],
+            open: openSession,
+            preview: (ref, signal) => ref.item!.preview(signal),
+            hint({ scope }) {
+              const back = scope ? "h/Esc 返回 · q 关闭" : "h/Esc/q 关闭";
+              return `Enter/l 上下文 · ${back} · ^S 私信 · ^G Rex · ^R 刷新 · ^D/U/F/B 预览`;
+            },
+            close: done,
+            dispose: () => live.dispose(),
+          },
+          () => tui.requestRender(),
+        );
+      });
     },
   });
 }

@@ -1,7 +1,13 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { palette } from "./palette.ts";
 import type { ActiveTool } from "./session-activity.ts";
+
+/** Keep line breaks and tabs in plain multi-line terminal content. */
+export function plainText(value: string): string {
+  return stripVTControlCharacters(value).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\p{Bidi_Control}]/gu, "");
+}
 
 export function toolActivityLabel(tools: readonly ActiveTool[]): string {
   if (tools.length !== 1) return `TOOLS ${tools.length}`;

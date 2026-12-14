@@ -1,7 +1,7 @@
 import { Row, Stack, Text } from "@dotfiles/pi-ui/components";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import type { Selectable } from "@dotfiles/pi-ui/selection";
-import { sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
+import { plainText, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
 import { LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import {
   divider,
@@ -14,7 +14,6 @@ import {
 } from "@dotfiles/pi-ui/tool-view";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, type TUI } from "@earendil-works/pi-tui";
-import { plainText } from "../../../tui/editor/references/process.js";
 import { listPeers, type Peer } from "../peers.js";
 import type { SendArgs, SendDetails, SessionsArgs, SessionsDetails, SpawnArgs, SpawnDetails } from "../tools.js";
 import { jump } from "./index.js";

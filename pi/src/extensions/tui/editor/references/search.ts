@@ -2,14 +2,6 @@ import { isDeepStrictEqual } from "node:util";
 import { loadNative, type FuzzyMatcher } from "@dotfiles/pi-native";
 import type { Candidate, Source } from "./types.js";
 
-export const sources = ["all", "neovim", "git", "rex", "pi"] as const;
-export type Tab = (typeof sources)[number];
-export const labels = { all: "All", neovim: "Neovim", git: "Git", rex: "Rex", pi: "Pi" };
-
-export function adjacentTab(tab: Tab, step: -1 | 1): Tab {
-  return sources[(sources.indexOf(tab) + sources.length + step) % sources.length]!;
-}
-
 interface Match {
   field: string;
   positions: number[];
@@ -106,13 +98,13 @@ function interleave(editor: Row[], git: Row[], rex: Row[], pi: Row[]): Row[] {
 }
 
 export function results(
-  batches: Map<Source, Candidates>,
+  sources: ReadonlyMap<Source, { batch?: Candidates }>,
   symbols: Candidates | undefined,
-  tab: Tab,
+  tab: "all" | Source,
   query: string,
   type?: string,
 ): Row[] {
-  const from = (source: Source) => batches.get(source)?.filter(query, type) ?? [];
+  const from = (source: Source) => sources.get(source)?.batch?.filter(query, type) ?? [];
   const editor = () => [...from("neovim"), ...(symbols?.filter(query, type) ?? [])];
   const rows =
     tab === "all"

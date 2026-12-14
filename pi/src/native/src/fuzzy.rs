@@ -16,6 +16,16 @@ use nucleo_matcher::{
     pattern::{Atom, AtomKind, CaseMatching, Normalization},
 };
 
+pub(crate) fn atom(query: &str) -> Atom {
+    Atom::new(
+        query,
+        CaseMatching::Ignore,
+        Normalization::Smart,
+        AtomKind::Fuzzy,
+        false,
+    )
+}
+
 /// 一个匹配到的字段。
 #[napi(object)]
 pub struct FuzzyMatch {
@@ -50,13 +60,7 @@ impl FuzzyMatcher {
     /// 空查询命中全部字段，分数为 0，`positions` 为空。
     #[napi]
     pub fn find(&mut self, query: String) -> Vec<FuzzyMatch> {
-        let atom = Atom::new(
-            &query,
-            CaseMatching::Ignore,
-            Normalization::Smart,
-            AtomKind::Fuzzy,
-            false,
-        );
+        let atom = atom(&query);
         self.fields
             .iter()
             .enumerate()

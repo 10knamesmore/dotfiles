@@ -24,7 +24,8 @@
     "./terminal-links": "./terminal-links.ts",
     "./terminal-output": "./terminal-output.ts",
     "./tool-view": "./tool-view.ts",
-    "./palette": "./palette.ts"
+    "./palette": "./palette.ts",
+    "./picker/*": "./picker/*.ts"
   },
   "dependencies": {
     "@dotfiles/pi-native": "workspace:*",

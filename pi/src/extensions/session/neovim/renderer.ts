@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { decodeMultiStream, encode } from "@msgpack/msgpack";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import type { PreviewFrame, RenderedPreview } from "../../tui/editor/references/types.js";
+import type { PreviewFrame, RenderedPreview } from "@dotfiles/pi-ui/picker/types";
 import { Grid } from "./grid.js";
 
 interface Document {
