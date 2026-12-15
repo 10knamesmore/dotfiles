@@ -34,6 +34,8 @@ type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
 export interface ToolViewContext<Args, Details> extends Omit<RenderContext, "args" | "state" | "lastComponent"> {
   args: Args;
+  /** Number of path components already shown by the enclosing tree. */
+  listDepth?: number;
   /** Whole seconds since execution began, only while the fullscreen timer is live. */
   elapsedSeconds?: number;
   result?: AgentToolResult<Details>;
@@ -66,15 +68,16 @@ export interface ToolRecord extends Selectable {
   listItem?: {
     readonly summary: ListSummary;
     readonly open: boolean;
-    render(subjectWidth: number, renderTool: () => readonly string[]): readonly string[];
+    render(depth: number, subjectWidth: number, renderTool: () => readonly string[]): readonly string[];
   };
 }
 
-interface ListSummary {
+export interface ListSummary {
   name: string;
   nameStyle: ToolView["nameStyle"];
   file?: string;
-  subjectWidth: number;
+  directories: readonly string[];
+  subjectWidth(depth: number): number;
   expandable: boolean;
   failed: boolean;
 }
@@ -334,13 +337,22 @@ interface Expansion {
   expanded?: boolean;
   startedAt?: number;
   args: boolean;
-  listWidth?: number;
+  list?: { depth: number; subjectWidth: number };
   hover?: { owner: Component; args: boolean; leaveArgs(): void; leave(): void };
 }
 
 type RecordContext = Pick<
   ToolViewContext<unknown, unknown>,
-  "toolCallId" | "theme" | "scope" | "isError" | "expanded" | "outputPad" | "invalidate" | "images" | "elapsedSeconds"
+  | "toolCallId"
+  | "theme"
+  | "scope"
+  | "isError"
+  | "expanded"
+  | "outputPad"
+  | "invalidate"
+  | "images"
+  | "elapsedSeconds"
+  | "listDepth"
 >;
 
 function argsButton(ctx: RecordContext, state: Expansion, anchor: (url: string) => void) {
@@ -388,7 +400,7 @@ function header(
   const { scope, theme } = ctx;
   const { args: argsShown } = state;
   const { expanded } = ctx;
-  const inList = state.listWidth !== undefined;
+  const inList = state.list !== undefined;
   const name = theme.style(view.name, { fg: "toolTitle", ...view.nameStyle, bold: true });
   const subject =
     typeof view.subject === "string"
@@ -440,7 +452,7 @@ function header(
         const left = visibleWidth(lines[row]!);
         const size = part.length === 1 ? visibleWidth(part[0]!) : Infinity;
         const room = width - size - (args ? 8 : 0);
-        const aligned = inset + (state.listWidth ?? 0);
+        const aligned = inset + (state.list?.subjectWidth ?? 0);
         const x = inList && row === 0 && aligned + 3 <= room ? Math.max(left, aligned) : left;
         const compact = inList && left + 3 > room;
         const separator = compact ? " " : item === metadata ? " · " : "  ";
@@ -539,7 +551,6 @@ function record(
   const { theme, invalidate } = ctx;
   if (state.global !== ctx.expanded) state.global = state.expanded = ctx.expanded;
   let block: Selectable | undefined;
-  let grouped = false;
   let mounted: (() => void) | undefined;
   let anchor: string | undefined;
   let history: { width: number; original: Selectable; overlay: BlockPreview } | undefined;
@@ -568,7 +579,8 @@ function record(
     // Only an untouched standalone image opens by default. A later Read may turn
     // it into a list entry, without overriding a user's explicit choice.
     ctx.expanded =
-      state.expanded ?? (state.global || (!grouped && !!component.listItem && !!component.images?.enabled));
+      state.expanded ??
+      (state.global || (ctx.listDepth === undefined && !!component.listItem && !!component.images?.enabled));
     const view = describe();
     component.nameColor = view.nameStyle?.fg ?? "toolTitle";
     // A scrollback link always describes the row that was printed, even after its preview closes.
@@ -627,8 +639,8 @@ function record(
             mounted = undefined;
           });
         });
-      if (grouped !== (state.listWidth !== undefined)) {
-        grouped = state.listWidth !== undefined;
+      if (ctx.listDepth !== state.list?.depth) {
+        ctx.listDepth = state.list?.depth;
         block = undefined;
         history?.overlay.dispose();
         history = undefined;
@@ -757,14 +769,14 @@ export function toolView<Args, Details>(
           get open() {
             return (state.expanded ?? state.global) && this.summary.expandable;
           },
-          render(subjectWidth, renderTool) {
+          render(depth, subjectWidth, renderTool) {
             // Pi may replace the renderer while applying streamed arguments in render().
             // Both snapshots share the invocation's expansion state.
-            state.listWidth = subjectWidth;
+            state.list = { depth, subjectWidth };
             try {
               return renderTool();
             } finally {
-              state.listWidth = undefined;
+              state.list = undefined;
             }
           },
         };

@@ -38,18 +38,31 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
   const picture = images?.pictures[0];
   if (picture) picture.name = basename(path);
   const diagnostic = isError || !!details?.truncation?.firstLineExceedsLimit;
-  const short = file && !expanded && !diagnostic ? compact(file, pathLabel) : undefined;
-  const prefix = short ? theme.style(`[${short.kind}]`, { fg: tagColors[short.kind], bold: true }) + " " : "";
+  const short = file && !diagnostic ? compact(file, pathLabel) : undefined;
+  const tag = short ? theme.style(`[${short.kind}]`, { fg: tagColors[short.kind], bold: true }) + " " : "";
   const label = sanitizeFooterText(short?.label ?? pathLabel);
-  const showRange = !image && (!short || args.offset != null || args.limit != null);
+  const parts = label.split("/");
+  const leaf = short?.kind === "skill" && basename(path) === "SKILL.md" ? "SKILL.md" : parts.pop()!;
+  const directories = parts.map((part) => part + "/");
+  if (short?.kind === "skill") directories[0] = tag + directories[0];
+  if (short?.kind === "docs") directories.unshift(tag);
+  const showRange = !image && (expanded || !short || args.offset != null || args.limit != null);
+  const range = showRange ? suffix : "";
   const hasText = !!(
     details?.sourceRange?.lineCount ?? result?.content.some((part) => part.type === "text" && part.text)
   );
   return {
     path,
     file,
-    prefix,
-    label: showRange ? label + suffix : label,
+    directories,
+    subject(depth = 0) {
+      if (depth) {
+        const prefix = short?.kind === "resource" ? tag : "";
+        return { prefix, label: directories.slice(depth).join("") + leaf + range };
+      }
+      if (expanded) return { prefix: "", label: sanitizeFooterText(pathLabel) + range };
+      return { prefix: tag, label: label + range };
+    },
     firstLine,
     image,
     diagnostic,
@@ -67,11 +80,15 @@ export function readRenderers(pi: ExtensionAPI) {
   return toolView(pi, (ctx: ReadContext) => readView(ctx, readInfo(ctx, compact)), {
     images: true,
     listSummary(ctx) {
-      const { file, prefix, label, expandable, diagnostic } = readInfo(ctx, compact);
+      const { file, directories, subject, expandable, diagnostic } = readInfo(ctx, compact);
       return {
         ...title(ctx),
         file,
-        subjectWidth: visibleWidth(prefix + label),
+        directories,
+        subjectWidth(depth) {
+          const { prefix, label } = subject(depth);
+          return visibleWidth(prefix + label);
+        },
         expandable,
         failed: diagnostic,
       };
@@ -83,7 +100,8 @@ function readView(ctx: ReadContext, info: ReturnType<typeof readInfo>) {
   const { result, scope, theme, cwd, toolCallId, isError, expanded } = ctx;
   const details = result?.details;
   const range = details?.sourceRange;
-  const { path, prefix, label, firstLine, image, diagnostic, hasText, expandable } = info;
+  const { path, firstLine, image, diagnostic, hasText, expandable } = info;
+  const { prefix, label } = info.subject(ctx.listDepth);
   const file = { cwd, path };
   const link = path && !isError && (
     <FileLink scope={scope} location={image ? file : { ...file, line: firstLine }}>

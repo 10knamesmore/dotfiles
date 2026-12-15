@@ -294,7 +294,7 @@ function withGuide(
     const extent = getImageLineExtent(line);
     if (!extent) continue;
     for (let i = Math.max(0, y + extent.firstRow); i <= y + extent.lastRow && i < lines.length; i++) {
-      if (i !== y && !stripTerminalSequences(lines[i]!).trim()) result[i] = "";
+      if (i !== y && /^[\s│]*$/u.test(stripTerminalSequences(lines[i]!))) result[i] = "";
     }
   }
   return result;
