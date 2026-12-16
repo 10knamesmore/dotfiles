@@ -4,31 +4,7 @@
 
 明确谁创建资源、谁可以修改它、谁负责结束它。遇到多个任务靠共享字段和锁协调顺序时，先考虑能否把状态交给一个任务独占，通过消息传递请求。这样可以在一处读完操作顺序和资源生命周期。
 
-例如，由一个任务独占报表行。生产者通过 `mpsc` 追加数据，进度查询随消息携带自己的 `oneshot` 回复地址。关闭进度页只会让本次回复失去接收者，收集任务仍可继续。
-
-```rust
-use tokio::sync::{mpsc, oneshot};
-
-enum Command {
-    Append(String),
-    RowCount(oneshot::Sender<usize>),
-}
-
-async fn collect_rows(mut inbox: mpsc::Receiver<Command>) -> Vec<String> {
-    let mut rows = Vec::new();
-    while let Some(command) = inbox.recv().await {
-        match command {
-            Command::Append(row) => rows.push(row),
-            Command::RowCount(reply) => {
-                let _ = reply.send(rows.len());
-            }
-        }
-    }
-    rows
-}
-```
-
-这个例子用所有发送端关闭且队列排空来表示收集结束。若进度页也长期持有发送端，收集任务就会一直等待。此时应单独定义导出结束的条件。
+例如，由一个任务独占报表行，按接收顺序处理追加和进度查询。一次查询得到的是处理到这条消息时的行数。若进度页只需要最新值，收集任务也可以主动发布行数。
 
 ## 按协作语义选择机制
 
@@ -41,7 +17,7 @@ async fn collect_rows(mut inbox: mpsc::Receiver<Command>) -> Vec<String> {
 | 多个订阅者分别接收事件 | `broadcast` | 明确订阅者落后时如何处理遗漏 |
 | 限制同时执行的操作数 | `Semaphore` | 许可覆盖实际占用资源的期间 |
 
-看到 registry、lease 或 semaphore 时，先确认它记录了什么。如果表只用来把一次回复送回原调用者，随请求携带 `oneshot` 可能就够了。如果外部稍后只凭 ID 取消请求，仍需按 ID 定位任务。租约到期和并发配额也各有独立语义。
+遇到租约或信号量时，先确认需要协调的是一次回复、租约到期还是并发配额。收到回复、租约到期和资源释放可能发生在不同时间。
 
 ## 结构化并发与 RAII
 

@@ -14,6 +14,7 @@ description: 任何时候要编写或修改代码，都必须在动笔前加载�
 | [模块与接口]     | 哪些代码会一起变化？调用者需要知道多少实现细节？ |
 | [状态与副作用]   | 哪些事实需要保存？谁决定下一步，谁执行？         |
 | [类型与不变量]   | 哪些输入和状态合法？在哪里建立保证？             |
+| [对象协作]       | 谁需要直接持有对象或操作能力？谁需要按 ID 查找？ |
 | [并发与生命周期] | 谁拥有资源？谁负责等待、取消和释放？             |
 | [依赖选型]       | 复用和自行实现各自要长期维护什么？               |
 | [行为测试]       | 预期结果从哪里来？什么错误会让测试失败？         |
@@ -25,6 +26,8 @@ description: 任何时候要编写或修改代码，都必须在动笔前加载�
 | 模块 | 设计问题 |
 | --- | --- |
 | [Rust 抽象] | 哪些行为交给调用方，哪些选择需要闭合？ |
+| [Rust 闭包] | 能否在创建回调时绑定目标，省去事件发生后的查找？ |
+| [Rust 会话与消息] | 谁持有会话句柄和每次请求的回复通道？ |
 | [Rust 哈希容器] | 默认用什么哈希实现？什么依据允许例外？ |
 
 ## 维护本 skill
@@ -34,8 +37,11 @@ description: 任何时候要编写或修改代码，都必须在动笔前加载�
 [模块与接口]: modules/interfaces.md
 [状态与副作用]: modules/state.md
 [类型与不变量]: modules/invariants.md
+[对象协作]: modules/collaboration.md
 [并发与生命周期]: modules/concurrency.md
 [依赖选型]: modules/dependencies.md
 [行为测试]: modules/testing.md
 [Rust 抽象]: languages/rust/abstractions.md
+[Rust 闭包]: languages/rust/closures.md
+[Rust 会话与消息]: languages/rust/sessions.md
 [Rust 哈希容器]: languages/rust/hashing.md
