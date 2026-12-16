@@ -1,6 +1,7 @@
 import { getLanguageFromPath, type Theme } from "@earendil-works/pi-coding-agent";
-import type { Component } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { fileTree } from "@dotfiles/pi-ui/file-tree";
 import { sourceLine } from "@dotfiles/pi-ui/selection";
 import {
   clickTarget,
@@ -19,8 +20,9 @@ const operations = {
   Add: ["New", "toolDiffAdded"],
   Delete: ["Delete", "toolDiffRemoved"],
   Update: ["Edit", "accent"],
-  Move: ["Move", "syntaxType"],
+  Move: ["Move", "syntaxFunction"],
 } as const;
+const operationWidth = 6;
 
 interface DiffLine {
   raw: string;
@@ -115,7 +117,18 @@ function changedFile({ path, destination, existsAfter, diff }: PatchFileChange) 
   return file;
 }
 
-function stats({ additions, removals }: { additions: number; removals: number }, theme: Theme) {
+type Counts = Pick<PatchFile, "additions" | "removals">;
+
+function totals(files: PatchFile[]): Counts {
+  const total = { additions: 0, removals: 0 };
+  for (const file of files) {
+    total.additions += file.additions;
+    total.removals += file.removals;
+  }
+  return total;
+}
+
+function stats({ additions, removals }: Counts, theme: Theme) {
   return [
     additions && theme.fg("toolDiffAdded", `+${additions}`),
     removals && theme.fg("toolDiffRemoved", `−${removals}`),
@@ -124,22 +137,30 @@ function stats({ additions, removals }: { additions: number; removals: number },
     .join(" ");
 }
 
+function fileName(file: PatchFile, cwd: string, depth: number) {
+  const path = displayPath(file.destination ?? file.path, cwd);
+  const label = sourceLine(path.split("/").slice(depth).join("/")).text;
+  const from = file.destination ? sourceLine(displayPath(file.path, cwd)).text : "";
+  return { label, from };
+}
+
 function fileHeading(
   file: PatchFile,
   { theme, scope, cwd }: Context,
-  row?: { disclosure?: ToolView["fileDisclosure"] },
+  row?: {
+    disclosure?: ToolView["fileDisclosure"];
+    name: ReturnType<typeof fileName>;
+    count?: Component;
+  },
 ) {
   const { path, destination, existsAfter, firstChange } = file;
   const [operation, color] = operations[destination ? "Move" : file.operation];
   const target = destination ?? path;
-  const label = sourceLine(displayPath(target, cwd)).text;
-  const count = row ? stats(file, theme) : "";
-  const action = theme.fg(color, theme.bold(row ? operation.padEnd(6) : operation));
+  const { label, from } = row?.name ?? fileName(file, cwd, 0);
+  const action = theme.fg(color, theme.bold(row ? operation.padEnd(operationWidth) : operation));
   return (
     <Row prefix={() => (row ? (row.disclosure?.mark() ?? "  ") : "") + action + "  "}>
-      {destination !== undefined && (
-        <Text suffix={theme.fg("dim", " → ")}>{sourceLine(displayPath(path, cwd)).text}</Text>
-      )}
+      {!!from && <Text suffix={theme.fg("dim", " → ")}>{from}</Text>}
       {existsAfter ? (
         <FileLink scope={scope} location={{ cwd, path: target, line: firstChange }}>
           {label}
@@ -147,7 +168,7 @@ function fileHeading(
       ) : (
         <Text>{theme.fg("text", label)}</Text>
       )}
-      {!!count && <Text selectable={false}>{`  ${count}`}</Text>}
+      {row?.count}
     </Row>
   );
 }
@@ -183,33 +204,101 @@ function fileDiff(file: PatchFile, ctx: Context) {
 interface Expansion {
   all: boolean;
   files: Map<string, boolean>;
+  folded: Set<string>;
+  closed: boolean;
 }
 
-function fileChoices(ctx: Context) {
+function expansionFor(ctx: Context) {
   let expansion = ctx.state.expansion as Expansion | undefined;
   if (!expansion || expansion.all !== ctx.expanded) {
-    expansion = { all: ctx.expanded, files: new Map() };
+    expansion = { all: ctx.expanded, files: new Map(), folded: new Set(), closed: false };
     ctx.state.expansion = expansion;
   }
-  return expansion.files;
+  return expansion;
 }
 
-function fileBlocks(files: PatchFile[], ctx: Context, choices: Map<string, boolean>): Component[] {
-  return files.map((file) => {
-    const expanded = choices.get(file.path) ?? ctx.expanded;
+/** Rows register their natural widths when built. Pi supplies the available width at render time. */
+function statColumns(theme: Theme) {
+  let start = 0;
+  let plusWidth = 0;
+  let minusWidth = 0;
+  const decoration = new Map([[0, []]]);
+  return ({ additions, removals }: Counts, inset: number, label: string) => {
+    const size = visibleWidth(label);
+    start = Math.max(start, inset + size + 2);
+    if (!additions && !removals) return;
+    const plus = additions ? `+${additions}` : "";
+    const minus = removals ? `−${removals}` : "";
+    plusWidth = Math.max(plusWidth, plus.length);
+    minusWidth = Math.max(minusWidth, minus.length);
+    return {
+      render(width: number) {
+        const gap = plusWidth && minusWidth ? 2 : 0;
+        const column = Math.min(start - inset, width - plusWidth - gap - minusWidth);
+        if (column < size + 2) return [truncateToWidth("  " + stats({ additions, removals }, theme), width)];
+        const left = plus && theme.fg("toolDiffAdded", plus);
+        const right = minus && " ".repeat(plusWidth - plus.length + gap) + theme.fg("toolDiffRemoved", minus);
+        return [" ".repeat(column - size) + left + right];
+      },
+      selectionRows: () => decoration,
+      invalidate() {},
+    };
+  };
+}
+
+function fileBlocks(files: PatchFile[], ctx: Context, expansion: Expansion): Component[] {
+  const { theme, cwd, scope } = ctx;
+  const rows = fileTree(
+    files,
+    (file) =>
+      displayPath(file.destination ?? file.path, cwd)
+        .split("/")
+        .slice(0, -1)
+        .map((part) => sourceLine(part).text + "/"),
+    expansion.folded,
+  );
+  const counts = statColumns(theme);
+  return rows.map((row) => {
+    const branch = files.length > 1 ? row.branch : "";
+    const wrap = (child: Component) =>
+      branch ? indent(child, theme.fg("dim", branch), theme.fg("dim", row.continuation)) : child;
+    if (row.kind === "directory") {
+      const { key, label, closed } = row;
+      const disclosure = fileDisclosure(ctx, !closed, `dir:${key}`);
+      const heading = (
+        <Row prefix={disclosure.mark}>
+          <Text selectable={false}>{theme.bold(label)}</Text>
+          {closed && counts(totals(row.items), branch.length + 2, label)}
+        </Row>
+      );
+      return clickTarget(
+        scope,
+        wrap(heading),
+        () => {
+          if (!expansion.folded.delete(key)) expansion.folded.add(key);
+          ctx.invalidate();
+        },
+        { disclosure },
+      );
+    }
+    const { item: file, depth } = row;
+    const name = fileName(file, cwd, depth);
+    const text = name.from ? `${name.from} → ${name.label}` : name.label;
+    const count = counts(file, branch.length + 2 + operationWidth + 2, text);
+    const expanded = expansion.files.get(file.path) ?? ctx.expanded;
     const disclosure = file.expandable ? fileDisclosure(ctx, expanded, file.path) : undefined;
-    const block = (
+    const block = wrap(
       <Stack>
-        {fileHeading(file, ctx, { disclosure })}
-        {expanded && file.expandable && indent(fileDiff(file, ctx), ctx.theme.fg("dim", "  │ "))}
-      </Stack>
+        {fileHeading(file, ctx, { disclosure, name, count })}
+        {expanded && file.expandable && indent(fileDiff(file, ctx), theme.fg("dim", "  │ "))}
+      </Stack>,
     );
     if (!disclosure) return block;
     return clickTarget(
-      ctx.scope,
+      scope,
       block,
       () => {
-        choices.set(file.path, !expanded);
+        expansion.files.set(file.path, !expanded);
         ctx.invalidate();
       },
       { disclosure },
@@ -231,17 +320,24 @@ export function patchView(ctx: Context): ToolView {
     files = changes.map(changedFile);
   }
 
-  const choices = fileChoices(ctx);
+  const expansion = expansionFor(ctx);
   // While arguments stream, another file can still follow. A click then belongs to this file alone.
   const single =
-    (!isPartial || ctx.argsComplete) && files.length === 1 && !choices.has(files[0]!.path) ? files[0] : undefined;
+    (!isPartial || ctx.argsComplete) && files.length === 1 && !expansion.files.has(files[0]!.path)
+      ? files[0]
+      : undefined;
   const fileCount = files.length === 1 ? "1 file" : files.length ? `${files.length} files` : undefined;
-  const total = { additions: 0, removals: 0 };
-  for (const file of files) {
-    total.additions += file.additions;
-    total.removals += file.removals;
-  }
-  const body: Component[] = single ? [] : fileBlocks(files, ctx, choices);
+  const headerFold =
+    files.length > 1
+      ? {
+          expanded: !expansion.closed,
+          toggle() {
+            expansion.closed = !expansion.closed;
+            ctx.invalidate();
+          },
+        }
+      : undefined;
+  const body: Component[] = single || headerFold?.expanded === false ? [] : fileBlocks(files, ctx, expansion);
   if (single && ctx.expanded) body.push(fileDiff(single, ctx));
   const labels: string[] = [];
   const diagnostic = !isPartial && (isError || status !== "applied") ? resultText(result) : "";
@@ -253,14 +349,19 @@ export function patchView(ctx: Context): ToolView {
     labels.push(theme.fg("error", status === "applied" ? "Verification failed" : "Failed"));
   else if (!files.length) labels.push(theme.fg("muted", "No changes"));
   if (!isPartial && files.length && status !== "applied") labels.push(theme.fg("warning", "Changes on disk"));
-  labels.push(stats(total, theme));
+  labels.push(stats(totals(files), theme));
   if (diagnostic)
     body.push(<Source theme={theme} text={diagnostic.replace(/\n$/, "")} sourceId={`${ctx.toolCallId}:diagnostic`} />);
   const diff = isPartial ? "" : changes.map((change) => change.diff).join("");
   return {
     name: "Patch",
+    headerFold,
     expandable: single?.expandable,
-    fileDisclosure: single?.expandable ? fileDisclosure(ctx, ctx.expanded, single.path) : undefined,
+    fileDisclosure: headerFold
+      ? fileDisclosure(ctx, headerFold.expanded, "patch")
+      : single?.expandable
+        ? fileDisclosure(ctx, ctx.expanded, single.path)
+        : undefined,
     nameStyle: nameTint(theme, "syntaxNumber"),
     subject: single ? fileHeading(single, ctx) : fileCount,
     status: labels.filter(Boolean).join(theme.fg("dim", " · ")),

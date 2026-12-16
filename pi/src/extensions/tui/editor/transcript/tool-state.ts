@@ -3,7 +3,7 @@ import { parseColor, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import type { ToolRecord } from "@dotfiles/pi-ui/tool-view";
 
 type Pending = "generating" | "queued" | "running";
-type Phase = Pending | "waiting" | "done" | "failed" | "unknown";
+type Phase = Pending | "waiting" | "started" | "done" | "failed" | "aborted" | "unknown";
 
 /** Pi sets argsComplete for the whole message. A single call can already be
  * queued while the next call's arguments are still streaming. */
@@ -46,11 +46,13 @@ const palette = {
   queued: icon("○", "#a3acc3", "#586580"),
   running: icon("⠹", "#ffcb69", "#995600"),
   waiting: icon("○", "#ffcb69", "#995600"),
+  started: icon("↗", "#a3acc3", "#586580"),
   done: icon("✓", "#80a699", "#397460"),
   failed: icon("×", "#ff7f94", "#b32147"),
+  aborted: icon("⊘", "#ffcb69", "#995600"),
   unknown: icon("?", "#a3acc3", "#586580"),
 };
-const order = ["generating", "running", "waiting", "queued", "failed", "unknown"] as const;
+const order = ["generating", "running", "waiting", "queued", "failed", "aborted", "unknown"] as const;
 
 export class ToolStates {
   private frame = "";
@@ -69,6 +71,8 @@ export class ToolStates {
 
   private phase(tool: ToolExecutionComponent): Phase {
     const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
+    const task = record?.background?.();
+    if (task) return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
     if (!tool["isPartial"]) {
       return tool["result"]?.isError || record?.listItem?.summary.failed ? "failed" : "done";
     }
@@ -93,7 +97,7 @@ export class ToolStates {
     const counts = new Map<Phase, number>();
     for (const tool of tools) {
       const phase = this.phase(tool);
-      if (phase !== "done") counts.set(phase, (counts.get(phase) ?? 0) + 1);
+      if (phase !== "done" && phase !== "started") counts.set(phase, (counts.get(phase) ?? 0) + 1);
     }
     if (!counts.size) return "";
     const labels = (verbose: boolean) =>

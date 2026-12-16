@@ -17,7 +17,7 @@ import type { PeerIdentity } from "./role.js";
 import { launchPeer } from "./launch.js";
 import { listPeers, messageLimit, sendToPeer, type Peer } from "./peers.js";
 import { deliverResult } from "./results.js";
-import { renderSend, renderSessions, renderSpawn, type createSessionViews } from "./ui/messages.js";
+import { renderSend, renderSessions, renderSpawn, spawnSummary, type createSessionViews } from "./ui/messages.js";
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
@@ -173,6 +173,8 @@ export function registerSessionTools(
     },
     ...toolView<SendArgs, SendDetails>(pi, (ctx) => renderSend(ctx, views)),
   });
+  // Until the receipt arrives, queued children only have a tool call ID in the transcript.
+  const launching = new Map<string, string>();
   pi.registerTool({
     name: "session_spawn",
     label: "Start Pi session",
@@ -180,7 +182,7 @@ export function registerSessionTools(
       "Start an independent Peer in Rex for collaboration or a one-shot Subagent for a self-contained task. Subagents automatically return their final answer, cannot ask the user or message others, and inherit your group. Include any required shared file paths in the prompt. A started receipt means the initial message was accepted.",
     promptSnippet: "Start a Peer or delegate one task to a Subagent",
     parameters: spawnParameters,
-    async execute(_callId, { kind, ...input }, signal, _update, ctx) {
+    async execute(callId, { kind, ...input }, signal, _update, ctx) {
       signal?.throwIfAborted();
       if (!input.prompt.trim()) throw new Error("Provide initial instructions.");
       if (input.group !== undefined) {
@@ -204,7 +206,11 @@ export function registerSessionTools(
           signal,
           () => void handle.abort().catch((error) => ctx.ui.notify(errorMessage(error), "error")),
         );
-        const started = await handle.started.finally(unbind);
+        launching.set(callId, handle.id);
+        const started = await handle.started.finally(() => {
+          launching.delete(callId);
+          unbind();
+        });
         if (!started) {
           const failure = await handle.result;
           runner.markDelivered(handle.runId);
@@ -230,6 +236,18 @@ export function registerSessionTools(
       };
       return { content: text(JSON.stringify(receipt)), details: { ...receipt, rexBlock } };
     },
-    ...toolView<SpawnArgs, SpawnDetails>(pi, (ctx) => renderSpawn(ctx, views)),
+    ...toolView<SpawnArgs, SpawnDetails>(pi, (ctx) => renderSpawn(ctx, views), {
+      listSummary: spawnSummary,
+      background({ toolCallId, result, isError, isPartial }) {
+        if (isPartial) {
+          const id = launching.get(toolCallId);
+          return id ? runner.directTask(id) : undefined;
+        }
+        const receipt = result?.details;
+        if (isError || receipt?.status !== "started" || !receipt.sessionId) return;
+        if (receipt.kind === "subagent") return runner.directTask(receipt.sessionId) ?? receipt;
+        return receipt;
+      },
+    }),
   });
 }

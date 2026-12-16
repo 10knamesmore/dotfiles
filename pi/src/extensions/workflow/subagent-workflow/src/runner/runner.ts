@@ -392,6 +392,14 @@ export class SubagentRunner {
     return structuredClone(projection.detail);
   }
 
+  /** Direct spawns share a run and child ID. Transcript rows only need the live status and timing. */
+  directTask(id: string) {
+    const child = this.projections.get(id)?.detail.children[0];
+    if (child?.id !== id) return;
+    const { status, startedAt, endedAt, error } = child;
+    return { status, startedAt, endedAt, error };
+  }
+
   /** Keep settled siblings in an active workflow, excluding previous generations and result bodies. */
   liveStatuses() {
     return this.liveRunIds()

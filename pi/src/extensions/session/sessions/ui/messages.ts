@@ -1,19 +1,28 @@
 import { Row, Stack, Text } from "@dotfiles/pi-ui/components";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import type { Selectable } from "@dotfiles/pi-ui/selection";
-import { plainText, sanitizeFooterText as clean, toolActivityLabel } from "@dotfiles/pi-ui/status-format";
+import {
+  formatDuration,
+  plainText,
+  sanitizeFooterText as clean,
+  toolActivityLabel,
+} from "@dotfiles/pi-ui/status-format";
 import { LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import {
   divider,
+  fileDisclosure,
   messageView,
   nameTint,
   preview,
   resultText,
+  toolStatus,
+  type ListSummary,
   type ToolView,
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { hyperlink, type TUI } from "@earendil-works/pi-tui";
+import { hyperlink, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
+import type { NavigatorOpenTarget } from "../../../workflow/subagent-workflow/src/ui/navigator/navigator.ts";
 import { listPeers, type Peer } from "../peers.js";
 import type { SendArgs, SendDetails, SessionsArgs, SessionsDetails, SpawnArgs, SpawnDetails } from "../tools.js";
 import { jump } from "./index.js";
@@ -90,26 +99,74 @@ export function renderSend(ctx: ToolViewContext<SendArgs, SendDetails>, views: S
   };
 }
 
-export function renderSpawn(ctx: ToolViewContext<SpawnArgs, SpawnDetails>, views: SessionViews): ToolView {
-  const { args, result, theme, expanded, isPartial, isError } = ctx;
-  const peer = result?.details;
-  const started = !isPartial && !isError && peer?.status === "started" && !!peer.sessionId;
+type SpawnContext = ToolViewContext<SpawnArgs, SpawnDetails>;
+
+function spawnInfo({ args, result, theme, isPartial, isError }: SpawnContext) {
+  const receipt = result?.details;
+  const peer = !isPartial && !isError && receipt?.status === "started" && receipt.sessionId ? receipt : undefined;
   const prompt = typeof args.prompt === "string" ? args.prompt : "";
-  const label = typeof args.label === "string" ? clean(args.label) : "";
-  const tier = typeof args.model === "string" ? clean(args.model) : "";
-  const content = prompt ? messagePreview(prompt, theme, expanded) : undefined;
+  const label =
+    clean(peer?.label || (typeof args.label === "string" ? args.label : "")) || truncateToWidth(clean(prompt), 36, "…");
   return {
+    peer,
+    prompt,
+    label,
+    expandable: !!(peer || prompt),
     name: "Spawn",
-    expandable: started || content?.expandable,
     nameStyle: nameTint(theme, "customMessageLabel"),
-    subject: started ? (views?.heading(peer, theme) ?? nameOf(peer)) : label,
-    status: started ? theme.fg("muted", [kindOf(peer.kind), tier, "Started"].filter(Boolean).join(" · ")) : undefined,
+  };
+}
+
+export function spawnSummary(ctx: SpawnContext): ListSummary {
+  const { label, expandable, name, nameStyle } = spawnInfo(ctx);
+  return { name, nameStyle, directories: [], subjectWidth: () => visibleWidth(label), expandable, failed: ctx.isError };
+}
+
+function spawnStatus(ctx: SpawnContext) {
+  const { args, background: task, theme, elapsedSeconds } = ctx;
+  const tier = typeof args.model === "string" ? clean(args.model) : "";
+  const fields = tier ? [theme.fg("muted", tier)] : [];
+  if (!task) fields.push(toolStatus(ctx));
+  else if (task.status === "started") fields.push(theme.fg("muted", `${kindOf(args.kind)} · Started`));
+  else if (task.status === "pending") fields.push(theme.fg("muted", "Queued"));
+  else {
+    if (task.status === "failed") fields.push(theme.fg("error", "Failed"));
+    if (task.status === "aborted") fields.push(theme.fg("warning", "Aborted"));
+    let seconds = elapsedSeconds;
+    if (task.endedAt !== undefined && task.startedAt !== undefined) {
+      seconds = (task.endedAt - task.startedAt) / 1000;
+    }
+    if (seconds !== undefined) fields.push(theme.fg("muted", seconds < 1 ? "<1s" : formatDuration(seconds * 1000)));
+    else if (task.status === "running") fields.push(theme.fg("muted", "Running"));
+  }
+  return fields.filter(Boolean).join(theme.fg("dim", " · "));
+}
+
+export function renderSpawn(ctx: SpawnContext, views: SessionViews): ToolView {
+  const { theme, expanded, background } = ctx;
+  const { peer, prompt, label, expandable, name, nameStyle } = spawnInfo(ctx);
+  const target =
+    peer?.kind === "subagent" && background && background.status !== "started"
+      ? { runId: peer.sessionId, childId: peer.sessionId }
+      : undefined;
+  return {
+    name,
+    nameStyle,
+    expandable,
+    fileDisclosure: expandable && !ctx.isError ? fileDisclosure(ctx, expanded, ctx.toolCallId) : undefined,
+    subject: peer && views ? views.heading({ ...peer, label }, theme, target) : label,
+    status: spawnStatus(ctx),
     body: Stack({
-      children: [content?.body, expanded && started && metadata(peer, theme), !started && fallback(ctx)],
+      children: [
+        expanded && !!prompt && messageBody(prompt, theme),
+        expanded && peer && metadata(peer, theme),
+        expanded && !!background?.error && messageBody(background.error, theme, true),
+        !peer && fallback(ctx),
+      ],
     }),
     copies: [
       ...(prompt ? [{ label: "prompt", text: prompt }] : []),
-      ...(started ? [{ label: "id", text: peer.sessionId }] : []),
+      ...(peer ? [{ label: "id", text: peer.sessionId }] : []),
     ],
   };
 }
@@ -180,7 +237,12 @@ export function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetail
   };
 }
 
-export function createSessionViews(pi: ExtensionAPI, context: ExtensionContext, editor?: PromptEditorApi) {
+export function createSessionViews(
+  pi: ExtensionAPI,
+  context: ExtensionContext,
+  openTask: (target: NavigatorOpenTarget) => void,
+  editor?: PromptEditorApi,
+) {
   let ctx: ExtensionContext | undefined = context;
   let pointer = editor?.blockPointer;
   let regular: { tui: TUI; links: LinkScope } | undefined;
@@ -239,26 +301,27 @@ export function createSessionViews(pi: ExtensionAPI, context: ExtensionContext, 
   }
 
   // Pi rebuilds rows without unmount callbacks. All occurrences of an ID share one immutable destination.
-  function urlFor(sessionId: string) {
+  function urlFor(sessionId: string, activate: () => void) {
     const tui = pointer?.tui;
     if (tui?.mode !== "regular") return;
     if (regular?.tui !== tui) {
       regular?.links.dispose();
       regular = { tui, links: new LinkScope(tui) };
     }
-    return regular.links.url(sessionId, () => void open(sessionId));
+    return regular.links.url(sessionId, activate);
   }
 
-  function heading(peer: Contact, theme: Theme): Selectable {
+  function heading(peer: Contact, theme: Theme, target?: NavigatorOpenTarget): Selectable {
     const id = peer.sessionId;
     const name = nameOf(peer);
-    if (peer.kind !== "peer" || !id || !peer.rexBlock) return Text({ children: theme.fg("text", name) });
+    if (!target && (peer.kind !== "peer" || !id || !peer.rexBlock)) return Text({ children: theme.fg("text", name) });
+    const activate = target ? () => openTask(target) : () => void open(id);
     const token = Symbol();
     let pressed = false;
     let cache: { url?: string; active: boolean; text: Selectable } | undefined;
     return {
       render(width) {
-        const url = urlFor(id);
+        const url = urlFor(id, activate);
         const active = hovered === token;
         if (!cache || cache.url !== url || cache.active !== active) {
           const label = theme.style(name, { fg: "mdLink", underline: active });
@@ -286,7 +349,7 @@ export function createSessionViews(pi: ExtensionAPI, context: ExtensionContext, 
         if (event.type === "press") pressed = true;
         if (event.type === "drag") pressed = false;
         if (event.type !== "click") return;
-        if (pressed && (event.clickCount ?? 1) === 1) void open(id);
+        if (pressed && (event.clickCount ?? 1) === 1) activate();
         pressed = false;
         return { handled: true, render: false };
       },

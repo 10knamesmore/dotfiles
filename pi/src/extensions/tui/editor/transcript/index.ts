@@ -14,7 +14,7 @@ import { renderChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Answer, Fold, Guide, type Span } from "./guide.js";
 import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
-import { isRead } from "./read-list.js";
+import { isListTool } from "./tool-list.js";
 import type { ToolStates } from "./tool-state.js";
 
 type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
@@ -69,7 +69,7 @@ class Times {
 interface Activity {
   span: Span;
   body: Component[];
-  reads: ToolExecutionComponent[];
+  list: ToolExecutionComponent[];
 }
 
 class Work {
@@ -115,16 +115,16 @@ class Work {
     this.append(item, start, end);
   }
 
-  private flushReads() {
-    if (!this.activity?.reads.length) return;
-    this.activity.body.push(this.guide.reads(this.activity.reads));
-    this.activity.reads = [];
+  private flushList() {
+    if (!this.activity?.list.length) return;
+    this.activity.body.push(this.guide.toolList(this.activity.list));
+    this.activity.list = [];
   }
 
   private append(item: Component, start: number, end?: number) {
     if (!this.activity) {
       const span: Span = { start, calls: [], live: false };
-      this.activity = { body: [], span, reads: [] };
+      this.activity = { body: [], span, list: [] };
       this.body.push(new Fold(this.guide, item, span, this.activity.body, "section"));
     }
     const { span, body } = this.activity;
@@ -134,17 +134,19 @@ class Work {
     }
     if (end && end >= start) span.end = Math.max(span.end ?? 0, end);
     this.through(end);
-    if (isRead(item)) {
-      this.activity.reads.push(item);
+    if (isListTool(item)) {
+      const first = this.activity.list[0];
+      if (first && first["toolName"] !== item["toolName"]) this.flushList();
+      this.activity.list.push(item);
       return;
     }
-    this.flushReads();
+    this.flushList();
     body.push(this.guide.row(item, "activity"));
   }
 
   progress(item: Component) {
     this.flushThinking();
-    this.flushReads();
+    this.flushList();
     if (this.body.at(-1) === this.guide.gap) this.body.pop();
     this.activity = undefined;
     this.body.push(this.guide.rule, this.guide.row(item, "progress"), this.guide.gap);
@@ -152,14 +154,14 @@ class Work {
 
   notice(item: Component) {
     this.flushThinking();
-    this.flushReads();
+    this.flushList();
     const kind = this.activity && !(item instanceof UserMessageComponent) ? "activity" : "progress";
     (this.activity?.body ?? this.body).push(this.guide.row(item, kind));
   }
 
   finish(output: Component[], live: boolean) {
     this.flushThinking();
-    this.flushReads();
+    this.flushList();
     if (!this.body.some((item) => item instanceof Fold)) {
       output.push(...this.body);
       return;
@@ -368,9 +370,8 @@ export function installTranscript(
       guide.expandAtStart(chat["childLines"].lines.length - before.lines.length);
     toggled = false;
     controls.endFrame();
-    // The editor normally repaints faster than this. Only wake up when those
-    // frames stop, e.g. when running without the session activity extension.
-    const delay = !ready && tui.mode === "fullscreen" ? (tools.animating ? 100 : 1000) : 0;
+    // Delegated work can still be running after the parent becomes idle.
+    const delay = tools.animating ? 100 : !ready && tui.mode === "fullscreen" ? 1000 : 0;
     if (delay === interval) clock?.refresh();
     else {
       clearTimeout(clock);

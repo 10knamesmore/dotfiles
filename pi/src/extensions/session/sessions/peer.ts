@@ -18,9 +18,9 @@ export async function peerRuntime(
   editor?: PromptEditorApi,
 ): Promise<SessionRuntime> {
   const { sessionId, label, group } = self;
-  const views = ctx.mode === "tui" ? createSessionViews(pi, ctx, editor) : undefined;
+  const { runner, startPeer, openTask } = registerDelegation(pi, editor);
+  const views = ctx.mode === "tui" ? createSessionViews(pi, ctx, openTask, editor) : undefined;
   if (views) registerSessionsUI(pi);
-  const { runner, startPeer } = registerDelegation(pi, editor);
   await ensureGroup(group);
   await mkdir(join(getAgentDir(), "profiles"), { recursive: true, mode: 0o700 });
   let queuedMail = 0;

@@ -35,7 +35,7 @@ import { registerModelTiersCommand } from "../src/settings/model-tiers-command.t
 import { registerModelTierGuidance } from "../src/settings/model-tier-guidance.ts";
 import { registerEntryMarkers } from "../src/ui/entry-markers.ts";
 import { registerDeliveryMessageRenderer } from "../src/ui/delivery-message.ts";
-import { registerNavigator } from "../src/ui/navigator/navigator.ts";
+import { registerNavigator, type NavigatorOpenTarget } from "../src/ui/navigator/navigator.ts";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { SubagentStatusWidget } from "../src/ui/status-widget.ts";
 import { safeDeliveryValue } from "../src/ui/delivery-safe.ts";
@@ -317,6 +317,16 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
       await openNavigator(ctx);
     },
   });
+  function openTask(target: NavigatorOpenTarget) {
+    const ctx = editorContext;
+    if (!ctx) return false;
+    void openNavigator(ctx, target).catch((error: unknown) => {
+      const message = `Could not open agent view: ${errorMessage(error)}`;
+      ctx.ui.notify(message, "error");
+      reportDiagnostic(`[subagent-workflow] ${message}`);
+    });
+    return true;
+  }
   function configureEditor(editor: PromptEditorApi) {
     editor.useAgentNavigation({
       selectNext: () => widget.selectRun(1),
@@ -324,15 +334,7 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
       hasSelection: () => widget.hasSelectedRun(),
       openSelection: () => {
         const target = widget.takeSelectedRun();
-        if (!target) return false;
-        const ctx = editorContext;
-        if (!ctx) return false;
-        void openNavigator(ctx, target).catch((error: unknown) => {
-          const message = `Could not open agent view: ${errorMessage(error)}`;
-          ctx.ui.notify(message, "error");
-          reportDiagnostic(`[subagent-workflow] ${message}`);
-        });
-        return true;
+        return !!target && openTask(target);
       },
       setExpanded: (expanded) => widget.setExpanded(expanded),
       clearSelection: () => widget.clearSelectedRun(),
@@ -393,5 +395,5 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
       reportDiagnostic(`[subagent-workflow] child disposal failed: ${errorMessage(error)}`);
     }
   });
-  return { runner, startPeer };
+  return { runner, startPeer, openTask };
 }

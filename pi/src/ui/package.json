@@ -13,6 +13,7 @@
     "./code-block": "./code-block.ts",
     "./components": "./components.ts",
     "./expandable-message": "./expandable-message.ts",
+    "./file-tree": "./file-tree.ts",
     "./image-placements": "./image-placements.ts",
     "./image-viewer": "./image-viewer.ts",
     "./jsx-runtime": "./jsx-runtime.ts",

@@ -1,13 +1,7 @@
 import { ToolExecutionComponent, type ThemeStyle } from "@earendil-works/pi-coding-agent";
-import {
-  Container,
-  Spacer,
-  stripTerminalSequences,
-  visibleWidth,
-  type Component,
-  type TuiMouseEvent,
-} from "@earendil-works/pi-tui";
+import { Container, Spacer, visibleWidth, type Component, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { inScrollback } from "@dotfiles/pi-ui/code-block";
+import { fileTree } from "@dotfiles/pi-ui/file-tree";
 import { collectRows, type Selectable } from "@dotfiles/pi-ui/selection";
 import type { ListSummary, ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
 import { ButtonRow, ToolGutter, type Controls } from "./rows.js";
@@ -17,12 +11,12 @@ function entry(tool: ToolExecutionComponent) {
   return record?.listItem;
 }
 
-export function isRead(item: Component): item is ToolExecutionComponent {
-  return item instanceof ToolExecutionComponent && item["toolName"] === "read" && !!entry(item);
+export function isListTool(item: Component): item is ToolExecutionComponent {
+  return item instanceof ToolExecutionComponent && !!entry(item);
 }
 
 /** Omit Pi's leading spacer so row zero matches the self-rendered selection. */
-export class ReadItem implements Selectable {
+export class ToolItem implements Selectable {
   depth = 0;
   branch = "";
   continuation = "";
@@ -71,37 +65,10 @@ export class ReadItem implements Selectable {
   }
 }
 
-interface Directory {
-  path: string;
-  depth: number;
-  children: (Directory | ReadItem)[];
-}
-
-/** Insert a directory once, at its first read. Every call keeps its own leaf, including repeated ranges. */
-function readTree(items: readonly ReadItem[]): Directory {
-  const root: Directory = { path: "", depth: 0, children: [] };
-  const directories = new Map<string, Directory>();
-  for (const item of items) {
-    let parent = root;
-    for (const part of entry(item.tool)?.summary.directories ?? []) {
-      const path = parent.path + part;
-      let dir = directories.get(path);
-      if (!dir) {
-        dir = { path, depth: parent.depth + 1, children: [] };
-        parent.children.push(dir);
-        directories.set(path, dir);
-      }
-      parent = dir;
-    }
-    parent.children.push(item);
-  }
-  return root;
-}
-
-export class ReadList extends Container {
+export class ToolList extends Container {
   private readonly heading: ButtonRow;
   private readonly spacer = new Spacer(1);
-  private items: ReadItem[] = [];
+  private items: ToolItem[] = [];
   private readonly folded = new Set<string>();
   private layout?: { summaries: (ListSummary | undefined)[]; rows: Component[] };
   private closed = false;
@@ -118,7 +85,7 @@ export class ReadList extends Container {
     this.heading = new ButtonRow(
       controls,
       first,
-      "reads",
+      "tools",
       "",
       (width) => this.title(width),
       () => {
@@ -132,7 +99,7 @@ export class ReadList extends Container {
     if (tools.length === this.items.length && tools.every((tool, i) => this.items[i]!.tool === tool)) return;
     this.layout = undefined;
     this.items = tools.map((tool, i) =>
-      this.items[i]?.tool === tool ? this.items[i] : new ReadItem(tool, this.controls),
+      this.items[i]?.tool === tool ? this.items[i] : new ToolItem(tool, this.controls),
     );
   }
 
@@ -145,47 +112,39 @@ export class ReadList extends Container {
     const pictures: ToolImages[] = [];
     let subjectWidth = 0;
     const { theme } = this.controls;
-    const visit = (parent: Directory, pad: string) => {
-      for (const [i, child] of parent.children.entries()) {
-        const last = i === parent.children.length - 1;
-        const branch = pad + (last ? "└─" : "├─");
-        const next = pad + (last ? "   " : "│  ");
-        let node = child;
-        while (!(node instanceof ReadItem) && node.children.length === 1) node = node.children[0]!;
-        if (node instanceof ReadItem) {
-          node.depth = parent.depth;
-          node.branch = branch;
-          node.continuation = next.slice(0, -1);
-          const width = entry(node.tool)?.summary.subjectWidth(node.depth) ?? 0;
-          subjectWidth = Math.max(subjectWidth, branch.length + width);
-          const record: Partial<ToolRecord> | undefined = node.tool["callRendererComponent"];
-          if (record?.images?.enabled) pictures.push(record.images);
-          rows.push(node);
-          continue;
-        }
-        const key = stripTerminalSequences(node.path);
-        const label = node.path.slice(parent.path.length).trimEnd();
-        const closed = this.folded.has(key);
-        rows.push(
-          new ButtonRow(
-            this.controls,
-            this.first,
-            `dir:${key}`,
-            "",
-            () => theme.fg("dim", branch + " ") + theme.fg("accent", closed ? "▸ " : "▾ ") + theme.bold(label),
-            () => {
-              if (!this.folded.delete(key)) this.folded.add(key);
-              this.layout = undefined;
-            },
-            true,
-          ),
-        );
-        if (!closed) visit(node, next);
+    const pad = " ".repeat(this.first["outputPad"]);
+    const tree = fileTree(this.items, ({ tool }) => entry(tool)?.summary.directories ?? [], this.folded, pad);
+    for (const row of tree) {
+      if (row.kind === "file") {
+        const { item, depth } = row;
+        item.depth = depth;
+        item.branch = row.branch.slice(0, -1);
+        item.continuation = row.continuation.slice(0, -1);
+        const width = entry(item.tool)?.summary.subjectWidth(depth) ?? 0;
+        subjectWidth = Math.max(subjectWidth, item.branch.length + width);
+        const record: Partial<ToolRecord> | undefined = item.tool["callRendererComponent"];
+        if (record?.images?.enabled) pictures.push(record.images);
+        rows.push(item);
+        continue;
       }
-    };
-    visit(readTree(this.items), " ".repeat(this.first["outputPad"]));
+      const { key, label, closed, branch } = row;
+      rows.push(
+        new ButtonRow(
+          this.controls,
+          this.first,
+          `dir:${key}`,
+          "",
+          () => theme.fg("dim", branch) + theme.fg("accent", closed ? "▸ " : "▾ ") + theme.bold(label),
+          () => {
+            if (!this.folded.delete(key)) this.folded.add(key);
+            this.layout = undefined;
+          },
+          true,
+        ),
+      );
+    }
     for (const row of rows) {
-      if (!(row instanceof ReadItem)) continue;
+      if (!(row instanceof ToolItem)) continue;
       row.subjectWidth = subjectWidth - row.branch.length;
       row.group = pictures;
     }
@@ -210,7 +169,7 @@ export class ReadList extends Container {
     }
     this.lastOpen = open;
     this.nameColor = summary?.nameStyle?.fg;
-    const name = theme.style(summary?.name ?? "Read", { ...summary?.nameStyle, bold: true });
+    const name = theme.style(summary?.name ?? this.first["toolName"], { ...summary?.nameStyle, bold: true });
     const heading =
       " ".repeat(this.first["outputPad"]) +
       theme.fg("accent", this.closed ? "▸ " : "▾ ") +

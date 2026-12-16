@@ -13,7 +13,7 @@ import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
 import { fade, guideEnd, progressInk, workBar } from "./fade.js";
 import { ButtonRow, Controls, gap, GuidedRow, progressRule } from "./rows.js";
-import { ReadList } from "./read-list.js";
+import { ToolList } from "./tool-list.js";
 
 export interface Span {
   start: number;
@@ -27,7 +27,7 @@ export class Guide {
   readonly work = new WeakSet<Component>();
   readonly sections = new WeakSet<Component>();
   private readonly guided = new WeakMap<Component, GuidedRow>();
-  private readonly readLists = new WeakMap<ToolExecutionComponent, ReadList>();
+  private readonly toolLists = new WeakMap<ToolExecutionComponent, ToolList>();
   private readonly thoughts = new WeakMap<AssistantMessageComponent, Map<number, Thinking>>();
   private readonly painted = new WeakMap<
     Component,
@@ -107,11 +107,11 @@ export class Guide {
     return row;
   }
 
-  reads(tools: readonly ToolExecutionComponent[]) {
+  toolList(tools: readonly ToolExecutionComponent[]) {
     const first = tools[0]!;
     if (tools.length === 1) return this.row(first, "activity");
-    let list = this.readLists.get(first);
-    if (!list) this.readLists.set(first, (list = new ReadList(this.controls, first)));
+    let list = this.toolLists.get(first);
+    if (!list) this.toolLists.set(first, (list = new ToolList(this.controls, first)));
     list.update(tools);
     return this.row(list, "activity");
   }

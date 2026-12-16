@@ -32,12 +32,21 @@ export type { ToolImages };
 
 type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
+/** A tool can return a receipt before the work it launched has finished. */
+export interface BackgroundTask {
+  status: "started" | "pending" | "running" | "completed" | "failed" | "aborted";
+  startedAt?: number;
+  endedAt?: number;
+  error?: string;
+}
+
 export interface ToolViewContext<Args, Details> extends Omit<RenderContext, "args" | "state" | "lastComponent"> {
   args: Args;
   /** Number of path components already shown by the enclosing tree. */
   listDepth?: number;
   /** Whole seconds since execution began, only while the fullscreen timer is live. */
   elapsedSeconds?: number;
+  background?: BackgroundTask;
   result?: AgentToolResult<Details>;
   images?: ToolImages;
   scope?: ActionScope;
@@ -51,6 +60,8 @@ export interface ToolView {
   nameStyle?: Pick<ThemeStyle, "fg" | "bg">;
   /** Whether expansion reveals content. The callback receives the body's usable width. */
   expandable?: boolean | ((width: number) => boolean);
+  /** Fold a group from its header without changing the expansion of the items inside it. */
+  headerFold?: { expanded: boolean; toggle(): void };
   fileDisclosure?: ReturnType<typeof fileDisclosure>;
   subject?: string | Component;
   /** Styled summary. Use an empty string if the body already carries the status. */
@@ -64,6 +75,7 @@ export interface ToolView {
 export interface ToolRecord extends Selectable {
   nameColor?: ThemeStyle["fg"];
   waiting?: () => boolean;
+  background?: () => BackgroundTask | undefined;
   readonly images?: ToolImages;
   listItem?: {
     readonly summary: ListSummary;
@@ -183,7 +195,8 @@ function insetFor(width: number, columns: number) {
   return width > columns + 1 ? columns : 0;
 }
 
-export function indent(child: Component, prefix: string): Selectable {
+/** The continuation prefix occupies the same columns as the first line's prefix. */
+export function indent(child: Component, prefix: string, continuation = prefix): Selectable {
   let inset = 0;
   let source: readonly string[] | undefined;
   let padded: readonly string[] = [];
@@ -194,7 +207,7 @@ export function indent(child: Component, prefix: string): Selectable {
       if (!inset) return lines;
       if (lines !== source) {
         source = lines;
-        padded = lines.map((line) => prefix + line);
+        padded = lines.map((line, i) => (i ? continuation : prefix) + line);
       }
       return padded;
     },
@@ -352,6 +365,7 @@ type RecordContext = Pick<
   | "invalidate"
   | "images"
   | "elapsedSeconds"
+  | "background"
   | "listDepth"
 >;
 
@@ -399,7 +413,7 @@ function header(
 ): Selectable & { readonly foldable: boolean } {
   const { scope, theme } = ctx;
   const { args: argsShown } = state;
-  const { expanded } = ctx;
+  const expanded = view.headerFold?.expanded ?? ctx.expanded;
   const inList = state.list !== undefined;
   const name = theme.style(view.name, { fg: "toolTitle", ...view.nameStyle, bold: true });
   const subject =
@@ -421,7 +435,8 @@ function header(
     },
     render(width) {
       foldable =
-        typeof view.expandable === "function" ? view.expandable(width - insetFor(width, 2)) : !!view.expandable;
+        !!view.headerFold ||
+        (typeof view.expandable === "function" ? view.expandable(width - insetFor(width, 2)) : !!view.expandable);
       const mark = foldable
         ? (view.fileDisclosure?.mark() ?? theme.fg(ctx.isError ? "error" : "accent", expanded ? "▾ " : "▸ "))
         : "  ";
@@ -595,7 +610,9 @@ function record(
     });
     const stack = Stack({
       children: [
-        heading,
+        view.headerFold
+          ? clickTarget(ctx.scope, heading, view.headerFold.toggle, { disclosure: view.fileDisclosure })
+          : heading,
         state.args &&
           raw !== undefined &&
           indent(
@@ -607,7 +624,7 @@ function record(
             }),
             theme.fg("dim", "┆ "),
           ),
-        view.body && indent(view.body, "  "),
+        view.body && (view.headerFold ? view.body : indent(view.body, "  ")),
       ],
     });
     return clickTarget(ctx.scope, indent(stack, " ".repeat(ctx.outputPad)), toggle, {
@@ -616,7 +633,7 @@ function record(
         : (url) => {
             anchor = url;
           },
-      enabled: () => heading.foldable,
+      enabled: () => !view.headerFold && heading.foldable,
       disclosure: view.fileDisclosure,
     });
   };
@@ -649,15 +666,19 @@ function record(
         history.overlay.dispose();
         history = undefined;
       }
-      if (state.startedAt !== undefined) {
-        const seconds =
-          ctx.scope?.host.pointer.tui?.mode === "fullscreen"
-            ? Math.floor((performance.now() - state.startedAt) / 1000)
-            : undefined;
-        if (ctx.elapsedSeconds !== seconds) {
-          ctx.elapsedSeconds = seconds;
-          block = undefined;
+      if (component.background || state.startedAt !== undefined) {
+        const task = component.background?.();
+        let seconds: number | undefined;
+        if (ctx.scope?.host.pointer.tui?.mode === "fullscreen") {
+          if (task?.status === "running" && task.startedAt !== undefined) {
+            seconds = Math.floor((Date.now() - task.startedAt) / 1000);
+          } else if (!task && state.startedAt !== undefined) {
+            seconds = Math.floor((performance.now() - state.startedAt) / 1000);
+          }
         }
+        if (ctx.background?.status !== task?.status || ctx.elapsedSeconds !== seconds) block = undefined;
+        ctx.background = task;
+        ctx.elapsedSeconds = seconds;
       }
       block ??= build();
       mounted?.();
@@ -715,10 +736,12 @@ export function toolView<Args, Details>(
   describe: (ctx: ToolViewContext<Args, Details>) => ToolView,
   {
     listSummary,
+    background,
     images,
     waiting,
   }: {
     listSummary?: (ctx: ToolViewContext<Args, Details>) => ListSummary;
+    background?: (ctx: ToolViewContext<Args, Details>) => BackgroundTask | undefined;
     images?: boolean;
     /** An in-flight call paused for human input, including when its section is closed. */
     waiting?: (ctx: ToolViewContext<Args, Details>) => boolean;
@@ -758,6 +781,7 @@ export function toolView<Args, Details>(
         () => JSON.stringify(args, null, 2) ?? "{}",
       );
       if (waiting) component.waiting = () => waiting(ctx);
+      if (background) component.background = () => background(ctx);
       if (listSummary) {
         let summary: { expanded: boolean; value: ListSummary } | undefined;
         component.listItem = {

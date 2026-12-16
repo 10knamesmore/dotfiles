@@ -27,14 +27,17 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
   const file = path ? resolve(cwd, path) : undefined;
   const local = path.startsWith("/") ? relative(cwd, path) : path;
   const pathLabel = local.startsWith("../") ? path : local;
-  const firstLine = details?.sourceRange?.firstLine ?? Math.max(1, args.offset ?? 1);
-  const count = details?.sourceRange?.lineCount ?? args.limit;
-  const suffix = count
-    ? `:${firstLine}${count > 1 ? `–${firstLine + count - 1}` : ""}`
-    : args.offset
-      ? `:${firstLine}`
-      : "";
+  const range = details?.sourceRange;
+  const firstLine = range?.firstLine ?? Math.max(1, args.offset ?? 1);
+  const count = range?.lineCount ?? args.limit;
   const image = result?.content.find((part) => part.type === "image");
+  const text = image
+    ? resultText(result).replace(/^Read image file \[image\/[^\]\n]+\](?:\n|$)/, "")
+    : resultText(result);
+  const { source, notice } = range && !isError ? splitNumberedRead(text, range) : { source: text, notice: "" };
+  const partial = firstLine > 1 || details?.truncation?.truncated || (result ? !!notice.trim() : args.limit != null);
+  const end = count && count > 1 ? `–${firstLine + count - 1}` : "";
+  const suffix = !image && partial ? theme.fg("muted", `:${firstLine}${end}`) : "";
   const picture = images?.pictures[0];
   if (picture) picture.name = basename(path);
   const diagnostic = isError || !!details?.truncation?.firstLineExceedsLimit;
@@ -46,11 +49,7 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
   const directories = parts.map((part) => part + "/");
   if (short?.kind === "skill") directories[0] = tag + directories[0];
   if (short?.kind === "docs") directories.unshift(tag);
-  const showRange = !image && (expanded || !short || args.offset != null || args.limit != null);
-  const range = showRange ? suffix : "";
-  const hasText = !!(
-    details?.sourceRange?.lineCount ?? result?.content.some((part) => part.type === "text" && part.text)
-  );
+  const hasText = !!(range?.lineCount ?? text);
   return {
     path,
     file,
@@ -58,11 +57,14 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
     subject(depth = 0) {
       if (depth) {
         const prefix = short?.kind === "resource" ? tag : "";
-        return { prefix, label: directories.slice(depth).join("") + leaf + range };
+        return { prefix, label: directories.slice(depth).join("") + leaf + suffix };
       }
-      if (expanded) return { prefix: "", label: sanitizeFooterText(pathLabel) + range };
-      return { prefix: tag, label: label + range };
+      if (expanded) return { prefix: "", label: sanitizeFooterText(pathLabel) + suffix };
+      return { prefix: tag, label: label + suffix };
     },
+    text,
+    source,
+    notice,
     firstLine,
     image,
     diagnostic,
@@ -100,7 +102,7 @@ function readView(ctx: ReadContext, info: ReturnType<typeof readInfo>) {
   const { result, scope, theme, cwd, toolCallId, isError, expanded } = ctx;
   const details = result?.details;
   const range = details?.sourceRange;
-  const { path, firstLine, image, diagnostic, hasText, expandable } = info;
+  const { path, firstLine, image, diagnostic, hasText, expandable, text, source, notice } = info;
   const { prefix, label } = info.subject(ctx.listDepth);
   const file = { cwd, path };
   const link = path && !isError && (
@@ -109,10 +111,6 @@ function readView(ctx: ReadContext, info: ReturnType<typeof readInfo>) {
     </FileLink>
   );
   const subject = prefix && link ? <Row prefix={prefix}>{link}</Row> : link || label;
-  const text = image
-    ? resultText(result).replace(/^Read image file \[image\/[^\]\n]+\](?:\n|$)/, "")
-    : resultText(result);
-  const { source, notice } = range && !isError ? splitNumberedRead(text, range) : { source: text, notice: "" };
   const raw = range && !notice && text.endsWith("\n") ? source + "\n" : source;
   const unsupported = details?.imageUnsupportedByModel;
   const content = hasText && !!source && (image || expanded || !expandable) && (
