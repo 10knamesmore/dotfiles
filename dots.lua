@@ -188,6 +188,14 @@ dots.install.cargo({
 
 dots.install.cargo({
   source = {
+    path = "cli/programs/shell-highlight",
+    binary = "shell-highlight",
+  },
+  root = "~/.local",
+})
+
+dots.install.cargo({
+  source = {
     path = "cli/programs/tlink",
     binary = "tlink",
   },

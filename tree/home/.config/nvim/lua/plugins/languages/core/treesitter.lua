@@ -22,6 +22,7 @@ return {
       end)
     end,
     event = { "BufReadPost", "BufNewFile", "BufWritePre", "VeryLazy" },
+    ft = { "sh", "bash", "zsh" },
     cmd = { "TSUpdate", "TSInstall", "TSLog", "TSUninstall" },
     opts_extend = { "ensure_installed" },
     ---@class TSConfig

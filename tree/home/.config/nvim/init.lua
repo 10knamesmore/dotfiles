@@ -13,6 +13,7 @@ else
   -- 后加载 options.lua 会覆盖插件 init() 设置的选项。
   require("config.options")
   require("config.keymaps")
+  require("config.shell_highlight").setup()
   require("config.lazy")
   require("config.autocmds")
 end

@@ -11,3 +11,7 @@ _fsh_work="${XDG_CACHE_HOME:-$HOME/.cache}/fast-syntax-highlighting"
 
 source "$_fsh_dir/fast-syntax-highlighting.plugin.zsh"
 unset _fsh_dir _fsh_work
+
+if [[ -x $HOME/.local/bin/shell-highlight ]] && zmodload zsh/zpty zsh/zselect zsh/system; then
+    source "${0:A:h}/command-highlights.zsh"
+fi

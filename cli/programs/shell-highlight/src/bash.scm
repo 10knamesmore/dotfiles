@@ -14,6 +14,7 @@
 "function" @keyword.function
 (function_definition name: (word) @function)
 
+(command) @bash.command
 (command_name (word) @function.call)
 ((command_name (word) @function.builtin)
  (#any-of? @function.builtin
@@ -38,8 +39,8 @@
 (variable_name) @variable
 (special_variable_name) @constant
 ((variable_name) @constant (#match? @constant "^[A-Z][A-Z_0-9]*$"))
-((variable_name) @variable.builtin
- (#any-of? @variable.builtin "HOME" "PWD" "OLDPWD" "PATH" "SHELL" "BASH"
+((variable_name) @variable.builtin.bash
+ (#any-of? @variable.builtin.bash "HOME" "PWD" "OLDPWD" "PATH" "SHELL" "BASH"
    "BASH_SOURCE" "BASH_VERSION" "BASH_REMATCH" "EUID" "UID" "IFS" "LINENO" "LANG"
    "RANDOM" "REPLY" "OPTARG" "OPTIND" "PIPESTATUS" "SECONDS" "TMPDIR" "PS1" "PS2" "_"))
 
