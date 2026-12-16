@@ -18,8 +18,7 @@ import { chunkDeliveryText, formatFailureText, safeDeliveryValue, stringifyDeliv
 import { appendEntrySafely } from "../ui/entry-markers.ts";
 import { reportDiagnostic } from "../diagnostics.ts";
 import { errorMessage, isRecord } from "../util.ts";
-import { resolveTierModel } from "../runner/model-tier.ts";
-import { readPersonalConfig, type ModelTiers } from "@dotfiles/pi-config";
+import { readPersonalConfig, resolveTierModel, type ModelTiers } from "@dotfiles/pi-config";
 import { approveLaunch, type ApprovalContext, type LaunchPlan, type WorkflowApprovalPolicy } from "./approval.ts";
 import {
   readWorkflowResumeArgs,

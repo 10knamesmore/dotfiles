@@ -10,6 +10,7 @@ const extensions = [
   "python",
   "read",
   "session-activity",
+  "session-compaction",
   "sessions",
   "web",
 ];

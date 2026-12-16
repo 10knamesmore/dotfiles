@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { parsePersonalConfig, type PersonalConfig } from "./schema.js";
+import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isModelTier, parsePersonalConfig, type ModelTiers, type PersonalConfig } from "./schema.js";
 
 export {
   MODEL_TIERS,
@@ -18,6 +18,29 @@ export {
 /** One user-global file for personal extensions; Pi's native settings stay in settings.json. */
 export function getPersonalConfigPath(): string {
   return join(getAgentDir(), "config.json");
+}
+
+/** Resolve only explicitly configured tiers whose provider model is available. */
+export function resolveTierModel(
+  tier: unknown,
+  tiers: Readonly<ModelTiers>,
+  registry: Pick<ExtensionContext["modelRegistry"], "getAvailable">,
+) {
+  if (!isModelTier(tier))
+    throw new Error(
+      'model must be "max", "high", or "mid"; provider/model-id values and omitted model are not accepted',
+    );
+  const reference = tiers[tier];
+  if (!reference)
+    throw new Error(
+      `Model tier "${tier}" is not configured. Ask the user to configure it with /model-tiers or the "model-tier" field in ${getPersonalConfigPath()}.`,
+    );
+  const model = registry.getAvailable().find((candidate) => `${candidate.provider}/${candidate.id}` === reference);
+  if (!model)
+    throw new Error(
+      `Model tier "${tier}" maps to unavailable model ${reference}. Ask the user to check the provider configuration or change the tier binding with /model-tiers.`,
+    );
+  return model;
 }
 
 /** Read current disk contents. A missing file uses defaults; invalid configuration throws. */
