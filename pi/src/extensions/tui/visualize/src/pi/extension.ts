@@ -14,7 +14,8 @@ import { samples } from "../lang/samples.ts";
 import { nvimLocationSource } from "../../../../session/neovim/api.ts";
 import { installImageTransport } from "./shm-transport.ts";
 import { syncWidths } from "./widths.ts";
-import { confirmDelivery, hooks, ReactWidget, resetAll } from "./widget.ts";
+import { parseTable } from "./table.ts";
+import { confirmDelivery, hooks, VisualizeWidget, resetAll } from "./widget.ts";
 
 const VISUALIZE_SKILL = fileURLToPath(new URL("../../skills/visualize/SKILL.md", import.meta.url));
 const RENDER_HOST = "visualize-render";
@@ -36,10 +37,14 @@ export default function (pi: ExtensionAPI) {
   let cwd = process.cwd();
   pi.events.on(REPLY_BLOCKS_CONFIGURE, (data) => {
     const register = data as RegisterReplyBlock;
-    register("visualize", (source, id, host, scope) => {
-      const destination = scope ?? { mode: "live" as const, requestRender: host.requestRender };
-      return { component: new ReactWidget(id, cwd, host, destination, source) };
-    });
+    for (const language of ["visualize", "csv", "tsv"] as const) {
+      register(language, (source, id, host, scope) => {
+        const table = language === "visualize" ? undefined : parseTable(language, source);
+        if (table && "errors" in table) return table;
+        const destination = scope ?? { mode: "live" as const, requestRender: host.requestRender };
+        return { component: new VisualizeWidget(id, cwd, host, destination, { source, table }) };
+      });
+    }
     rendersReplyBlocks = true;
   });
 
@@ -48,6 +53,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
     if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
     const guidance = [
+      "Pi renders top-level `csv` and `tsv` fenced blocks as sortable tables. Use the first record for column names and literal tabs for TSV.",
       "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are in scope.",
       'Use useFile(path) and useJson(path) for snapshots, useLiveFile, useLiveJson and useLog for updates, or useNvimLocation() for the paired editor. Data paths resolve from cwd. Run a trusted local App with a fence containing only useFile("report.jsx"); static relative imports resolve from the importing file.',
       'Use TextInput and TextArea for local edits, <Button onClick={...}> for local state, <Button copy={text}> to copy and <Button send="..."> for a conversation follow-up. Wrap a diagram or Scene in Viewport to pan and zoom.',
@@ -59,14 +65,14 @@ export default function (pi: ExtensionAPI) {
   });
 
   let renderGallery: (() => void) | undefined;
-  const gallery = new Map<string, ReactWidget>();
+  const gallery = new Map<string, VisualizeWidget>();
   const retireRemovedWidgets = (document: Container) => {
     if (!gallery.size) return;
     const removed = new Set(gallery.values());
     const visit = (parent: Container) => {
       for (const child of parent.children) {
         if (!removed.size) break;
-        if (child instanceof ReactWidget) removed.delete(child);
+        if (child instanceof VisualizeWidget) removed.delete(child);
         else if (child instanceof Container) visit(child);
       }
     };
@@ -91,7 +97,7 @@ export default function (pi: ExtensionAPI) {
     let actions: ActionScope | undefined;
     const widget =
       gallery.get(details.id) ??
-      new ReactWidget(
+      new VisualizeWidget(
         details.id,
         cwd,
         {
@@ -108,7 +114,7 @@ export default function (pi: ExtensionAPI) {
           mode: details.mode === "live" ? "live" : "echo",
           requestRender: requestGalleryRender,
         },
-        details.source,
+        { source: details.source },
       );
     gallery.set(details.id, widget);
     return new PaddedCodeBlock(widget, options.outputPad);

@@ -147,6 +147,8 @@ interface FrameOptions<T extends CodeBlockTarget> {
   title: string;
   theme: Theme;
   source(): string;
+  /** Keep the original data available from both the rendered view and /copy. */
+  copySource?: boolean;
   renderBody(width: number): CodeBlockBody<T>;
   renderFailure?(error: unknown, width: number): { line: string; target: T };
   requestRender(): void;
@@ -302,6 +304,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
   copyRenderedText(): string | undefined {
     if (this.width === undefined || this.disposed) return undefined;
     try {
+      if (this.options.copySource) return this.options.source();
       const body = this.renderedBody(codeBlockBodyWidth(this.width));
       if (typeof body.copyText === "function") return body.copyText();
       return body.copyText ?? ("lines" in body ? body.lines.map(stripTerminalSequences).join("\n") : undefined);
@@ -483,7 +486,7 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     if (view !== "hidden")
       labels.push({
         kind: "copy",
-        label: view === "source" ? "copy source" : "copy rendered block as text",
+        label: view === "source" || this.options.copySource ? "copy source" : "copy rendered block as text",
         text: feedback?.copied ? COPIED_LABEL : COPY_LABEL,
         short: feedback?.copied ? "✓" : "C",
       });

@@ -33,6 +33,7 @@ import type { NvimSource, ReplyApp } from "../react/runtime.ts";
 import { WidgetFocus } from "./focus.ts";
 import { imageService, loadImage } from "./images.ts";
 import { rowRenderer } from "./linked-rows.ts";
+import type { TableView } from "./table.ts";
 
 const CHIP = "notes:chip";
 const sgr = (open: string, close: string) => (s: string) => `\x1b[${open}m${s}\x1b[${close}m`;
@@ -73,6 +74,7 @@ export function themePalette(theme: any) {
 
 type WidgetDestination = { mode: "live" | "echo"; requestRender(): void } | ReplyBlockScope;
 type WidgetHost = Pick<ReplyBlockHost, "theme" | "pointer"> & Partial<Pick<ReplyBlockHost, "actions">>;
+type WidgetContent = { source: string; table?: TableView };
 
 interface Entry {
   cwd: string;
@@ -148,7 +150,13 @@ imageService.onLate = () => {
   for (const render of renderHosts) render();
 };
 
-function getEntry(id: string, cwd: string, host: WidgetHost, destination: WidgetDestination, source: string): Entry {
+function getEntry(
+  id: string,
+  cwd: string,
+  host: WidgetHost,
+  destination: WidgetDestination,
+  { source, table }: WidgetContent,
+): Entry {
   const existing = entries.get(id);
   if (existing) return existing;
   const { theme } = host;
@@ -179,6 +187,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
     ),
     frame: new CodeBlockFrame<Target>({
       get title() {
+        if (table) return table.title;
         const title = widgetTitle(e.root);
         return title ? `Visualize · ${title}` : "Visualize";
       },
@@ -187,6 +196,7 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
         return host.pointer;
       },
       source: () => source,
+      copySource: !!table,
       copy: (text) => {
         if (e.notice) {
           setNotice(id, null);
@@ -311,6 +321,10 @@ function getEntry(id: string, cwd: string, host: WidgetHost, destination: Widget
     feedbackTimers: new Map(),
   };
   entries.set(id, e);
+  if (table) {
+    e.root = table.root;
+    return e;
+  }
   runtime ??= import("../react/runtime.ts");
   void runtime
     .then(({ mount }) =>
@@ -946,7 +960,7 @@ function draw(
   return { lines, imageRows };
 }
 
-export class ReactWidget {
+export class VisualizeWidget {
   private readonly entry: Entry;
 
   constructor(
@@ -954,9 +968,9 @@ export class ReactWidget {
     cwd: string,
     private readonly host: WidgetHost,
     destination: WidgetDestination,
-    source: string,
+    content: WidgetContent,
   ) {
-    this.entry = getEntry(id, cwd, host, destination, source);
+    this.entry = getEntry(id, cwd, host, destination, content);
   }
 
   render(width: number): string[] {

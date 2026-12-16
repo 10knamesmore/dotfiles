@@ -5,5 +5,8 @@
   "scripts": {
     "build": "node generate.ts && prettier --write reply.d.ts",
     "typecheck": "tsc"
+  },
+  "dependencies": {
+    "csv-parse": "7.0.3"
   }
 }
