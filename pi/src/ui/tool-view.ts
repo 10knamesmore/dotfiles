@@ -556,8 +556,25 @@ function header(
   };
 }
 
+// Pi can repaint the outgoing transcript after session_shutdown has disposed its editor.
+function sessionToolActions(pi: ExtensionAPI) {
+  let events: ExtensionAPI["events"] | undefined = pi.events;
+  let actions: ToolActions | undefined;
+  pi.on("session_shutdown", () => {
+    events = undefined;
+    actions = undefined;
+  });
+  return () => {
+    if (!actions)
+      events?.emit(REQUEST_TOOL_ACTIONS, (current: ToolActions) => {
+        actions = current;
+      });
+    return actions;
+  };
+}
+
 function record(
-  pi: ExtensionAPI,
+  getActions: () => ToolActions | undefined,
   ctx: RecordContext,
   state: Expansion,
   describe: () => ToolView,
@@ -643,19 +660,21 @@ function record(
     },
     render(columns) {
       width = columns;
-      if (!mounted)
-        pi.events.emit(REQUEST_TOOL_ACTIONS, (actions: ToolActions) => {
-          ctx.scope = actions.forTool(ctx.toolCallId);
+      if (!mounted) {
+        ctx.scope = getActions()?.forTool(ctx.toolCallId);
+        if (ctx.scope) {
           // A streaming update paints its new component before the old one unmounts.
           if (state.hover) state.hover.owner = component;
           mounted = ctx.scope.onUnmount(() => {
             if (state.hover?.owner === component) ctx.scope?.host.pointer.leaveBlock(state.hover.leave);
+            ctx.scope = undefined;
             history?.overlay.dispose();
             history = undefined;
             block = undefined;
             mounted = undefined;
           });
-        });
+        }
+      }
       if (ctx.listDepth !== state.list?.depth) {
         ctx.listDepth = state.list?.depth;
         block = undefined;
@@ -747,6 +766,7 @@ export function toolView<Args, Details>(
     waiting?: (ctx: ToolViewContext<Args, Details>) => boolean;
   } = {},
 ): Required<ToolRenderers> {
+  const getActions = sessionToolActions(pi);
   const empty = { render: () => [], invalidate() {} };
   return {
     renderShell: "self",
@@ -767,7 +787,7 @@ export function toolView<Args, Details>(
       };
       storage.call = ctx;
       const component = record(
-        pi,
+        getActions,
         ctx,
         state,
         () => {
@@ -836,6 +856,7 @@ export function messageView<T>(
     scope?: ActionScope,
   ) => ToolView,
 ): MessageRenderer<T> {
+  const getActions = sessionToolActions(pi);
   const states = new WeakMap<object, Expansion>();
   return (message, options, theme) => {
     const state = states.get(message) ?? {
@@ -851,7 +872,7 @@ export function messageView<T>(
       isError: false,
       invalidate() {},
     };
-    return record(pi, ctx, state, () => {
+    return record(getActions, ctx, state, () => {
       try {
         return describe(message, ctx.expanded, theme, ctx.scope);
       } catch {

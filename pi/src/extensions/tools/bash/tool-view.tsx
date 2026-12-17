@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { formatSize } from "@earendil-works/pi-coding-agent";
 import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
@@ -18,7 +17,6 @@ interface Args {
   command?: string;
   timeout?: number;
   sudo?: boolean;
-  cwd?: string;
   background?: boolean;
 }
 
@@ -70,11 +68,6 @@ function shellOutput({ result, isPartial }: BashContext): string {
 export function bashView(ctx: BashContext) {
   const { args, result, theme, cwd, toolCallId: id, scope } = ctx;
   const command = typeof args.command === "string" ? args.command : "";
-  const directory = typeof args.cwd === "string" && resolve(cwd, args.cwd) !== cwd ? visibleCommand(args.cwd) : "";
-  const meta = [
-    directory && theme.fg("muted", directory),
-    typeof args.timeout === "number" && theme.fg("muted", `timeout ${args.timeout}s`),
-  ].filter(Boolean);
   const subject = (
     <Source
       text={command.split("\t").map(visibleCommand).join("\t") || "…"}
@@ -102,7 +95,9 @@ export function bashView(ctx: BashContext) {
     copies,
     body: (
       <Stack>
-        {meta.length > 0 && <Text selectable={false}>{meta.join(" · ")}</Text>}
+        {typeof args.timeout === "number" && (
+          <Text selectable={false}>{theme.fg("muted", `timeout ${args.timeout}s`)}</Text>
+        )}
         {(!ctx.isPartial || ctx.executionStarted) && divider(theme, bashStatus(ctx))}
         {ctx.expanded ? source : tail}
         {truncation?.truncated && (

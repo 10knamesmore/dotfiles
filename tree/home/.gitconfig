@@ -17,3 +17,8 @@
 	conflictstyle = zdiff3              ; 冲突块多一段 ||| 共同祖先，看得出双方各改了什么
 [diff]
 	colorMoved = default                ; 纯移动的代码块用区别于增删的颜色标出
+[filter "lfs"]
+	smudge = git-lfs smudge --skip -- %f
+	process = git-lfs filter-process --skip
+	required = true
+	clean = git-lfs clean -- %f

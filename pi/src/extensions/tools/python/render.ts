@@ -65,7 +65,7 @@ function cellOutput(text: string, details: PythonToolDetails): string {
   return body.startsWith("\n\n") ? body.slice(2) : "";
 }
 
-type Args = { code?: string; cwd?: string; timeout?: number };
+type Args = { code?: string; timeout?: number };
 const inputLines = 6;
 
 export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefined>) {
@@ -128,12 +128,7 @@ export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefi
     name: "Python",
     expandable: text.split("\n", inputLines + 1).length > inputLines || excerpt?.clipped,
     nameStyle: nameTint(theme, "syntaxType"),
-    subject: [
-      typeof args.cwd === "string" && clean(args.cwd),
-      typeof args.timeout === "number" && `timeout ${args.timeout}s`,
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    subject: typeof args.timeout === "number" ? `timeout ${args.timeout}s` : "",
     status: hasOutput ? "" : status,
     copies,
     body: Stack({

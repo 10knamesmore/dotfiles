@@ -53,11 +53,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
     if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
     const guidance = [
-      "Pi renders top-level `csv` and `tsv` fenced blocks as sortable tables. Use the first record for column names and literal tabs for TSV.",
-      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; width is the available column count and cwd is the session working directory. React and terminal components are in scope.",
-      'Use useFile(path) and useJson(path) for snapshots, useLiveFile, useLiveJson and useLog for updates, or useNvimLocation() for the paired editor. Data paths resolve from cwd. Run a trusted local App with a fence containing only useFile("report.jsx"); static relative imports resolve from the importing file.',
-      'Use TextInput and TextArea for local edits, <Button onClick={...}> for local state, <Button copy={text}> to copy and <Button send="..."> for a conversation follow-up. Wrap a diagram or Scene in Viewport to pan and zoom.',
-      "For custom graphics use Canvas with a height and a draw(c) callback. Use c.width for layout, c.dots for Braille and c.region for interaction.",
+      "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; Read the skill \`visualize\` for instructions",
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");
     if (skill) guidance.push(`See \`${skill.filePath}\` for scenarios and links to individual component references.`);

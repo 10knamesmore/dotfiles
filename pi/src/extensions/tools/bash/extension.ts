@@ -5,12 +5,11 @@ import { randomUUID } from "node:crypto";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
   type AgentToolResult,
   type BashOperations,
-  type BashSpawnHook,
   type BashToolDetails,
   CONFIG_DIR_NAME,
   createBashToolDefinition,
@@ -39,13 +38,6 @@ const BACKGROUND_EXIT_MESSAGE = "bash-background:exit";
 /** Pi keeps its bash parameter schema private. */
 const bashSchema = Type.Object({
   command: Type.String({ description: "Shell command to execute" }),
-  cwd: Type.Optional(
-    Type.String({
-      minLength: 1,
-      description:
-        "Working directory for this call only. Defaults to the session directory. Relative paths resolve from it; ~ denotes your home directory.",
-    }),
-  ),
   timeout: Type.Optional(
     Type.Number({
       description: `Timeout in seconds. Foreground commands default to ${DEFAULT_FOREGROUND_TIMEOUT_SECONDS} seconds; Background commands have no default timeout; `,
@@ -146,14 +138,11 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
 
   pi.registerTool<typeof parameters, BashResultDetails | undefined>({
     ...builtInBash,
-    description: `${builtInBash.description} Foreground commands default to a ${DEFAULT_FOREGROUND_TIMEOUT_SECONDS}-second timeout; set timeout explicitly to override it. With background: true the command runs detached with no default timeout and the call returns its pid instead of waiting; use it for long-running commands such as dev servers or watchers. An exit notification arrives as a steered message and triggers a turn when idle; do not poll for completion.`,
     parameters,
 
     ...toolView(pi, bashView, { waiting: (ctx) => ctx.result?.details?.sudoApproval === "pending" }),
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
-      const cwd = params.cwd === undefined ? ctx.cwd : resolve(ctx.cwd, expandHome(params.cwd));
-      const spawnHook: BashSpawnHook = (spawn) => ({ ...spawn, cwd });
       if ("sudo" in params && params.sudo === true) {
         if (params.background) throw new Error("sudo requires a foreground Bash command. Omit background: true.");
         if (ctx.mode !== "tui" || !process.stdin.isTTY || !process.stdout.isTTY) {
@@ -163,7 +152,7 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
         const operations = sudoBashOperations(ctx, resolveTimeoutMs(timeout)!, (sudoApproval) => {
           onUpdate?.({ content: [], details: { sudoApproval } });
         });
-        const command = createBashToolDefinition(ctx.cwd, { spawnHook, operations, exposeSessionEnvironment: false });
+        const command = createBashToolDefinition(ctx.cwd, { operations, exposeSessionEnvironment: false });
         try {
           return withOutputInfo(
             await command.execute(toolCallId, { command: params.command, timeout }, signal, onUpdate, ctx),
@@ -177,7 +166,7 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
           };
         }
       }
-      const settings = { ...readShellToolSettings(ctx), spawnHook };
+      const settings = readShellToolSettings(ctx);
       if (params.background !== true) {
         return withOutputInfo(
           await createBashToolDefinition(ctx.cwd, settings).execute(

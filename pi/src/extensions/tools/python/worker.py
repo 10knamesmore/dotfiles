@@ -139,8 +139,9 @@ class CellRuntime:
             from nvim_use import _configure_worker
             from pi_repl_tools import _make_summarize, _set_image_sink, display_image
 
+            self.session_cwd = os.environ["PI_PYTHON_SESSION_CWD"]
             self.set_neovim_target = _configure_worker(
-                os.environ["PI_PYTHON_SESSION_ID"], os.environ["PI_PYTHON_SESSION_CWD"]
+                os.environ["PI_PYTHON_SESSION_ID"], self.session_cwd
             )
             self.close_desktops = _close_all
         except ImportError as error:
@@ -224,12 +225,10 @@ def execute_cell(
     call_id = request["callId"]
     source = request["code"]
     output_path = request["outputPath"]
-    cwd = request["cwd"]
     assert (
         isinstance(call_id, str)
         and isinstance(source, str)
         and isinstance(output_path, str)
-        and isinstance(cwd, str)
     )
 
     filename = f"<python-{number}>"
@@ -266,7 +265,7 @@ def execute_cell(
             executing = True
             send_event({"type": "started", "callId": call_id})
             runtime.begin_cell(call_id, output_path, request["neovim"])
-            with chdir(cwd):
+            with chdir(runtime.session_cwd):
                 _ = interpreter.runsource(source, filename, symbol="exec")
         except (OSError, ValueError):
             interpreter.showtraceback()
@@ -310,13 +309,13 @@ def main() -> None:
     """Read one LF-delimited request at a time until the controller closes fd3."""
     os.setpgid(0, 0)
     _ = signal.signal(signal.SIGINT, handle_sigint)
-    # Resolve native SDKs before user code can shadow them from the call cwd.
+    # Resolve native SDKs before adding the working directory to the import path.
     install_browser_ownership_hook()
     interpreter = SessionInterpreter()
     runtime = CellRuntime(interpreter)
     import pi_mcp
 
-    # An empty import path follows each call's cwd instead of pinning the startup directory.
+    # An empty import path follows os.chdir() within a cell.
     sys.path.insert(0, "")
     send_event({"type": "ready", "pid": os.getpid()})
     with ExitStack() as stack:
@@ -328,7 +327,7 @@ def main() -> None:
                 try:
                     pi_mcp._configure(
                         request["servers"],
-                        os.environ["PI_PYTHON_SESSION_CWD"],
+                        runtime.session_cwd,
                         request["stateDir"],
                         send_event,
                         request["inspect"],

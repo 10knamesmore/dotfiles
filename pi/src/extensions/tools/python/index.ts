@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -20,13 +19,6 @@ const Parameters = Type.Object(
       minLength: 1,
       description: "Complete Python code to execute. Use print() to display values.",
     }),
-    cwd: Type.Optional(
-      Type.String({
-        minLength: 1,
-        description:
-          "Working directory for this call only. Omit to use the session directory; relative paths resolve from it.",
-      }),
-    ),
     timeout: Type.Optional(
       Type.Number({
         exclusiveMinimum: 0,
@@ -55,7 +47,7 @@ const NVIM_USE_SKILL = fileURLToPath(new URL("./packages/nvim-use/skills/nvim-us
 const PI_USE_SKILL = fileURLToPath(new URL("./packages/pi-use/skills/pi-use/SKILL.md", import.meta.url));
 
 const TOOL_DESCRIPTION =
-  "Execute Python code in a repl environment. Variables, functions, and imports survive calls. Call summarize() to inspect retained objects. Runs in cwd for this call, defaulting to the session directory; Working directory changes are restored after each call. Host environment variables are inherited unchanged; stdin is unavailable.use display_image(image) to display image; accepts a file path, encoded image bytes, or an image object.";
+  "Execute Python code in a REPL. Variables, functions, and imports survive calls. Call summarize() to inspect retained objects. Each call starts in the session directory. Working directory changes last only for that call. Host environment variables are inherited unchanged; stdin is unavailable. Use display_image(image) to display an image from a file path, encoded bytes, or an image object.";
 
 /** Register one persistent Python environment per live Pi session, including independent subagent sessions. */
 export async function registerPython(pi: ExtensionAPI): Promise<void> {
@@ -144,21 +136,12 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
         ],
         details: undefined,
       });
-      const cwd = resolve(ctx.cwd, params.cwd ?? ".");
-      const result = await runtime.execute(
-        params.code,
-        params.timeout ?? 60,
-        callId,
-        cwd,
-        currentNeovim(pi),
-        signal,
-        () => {
-          onUpdate?.({
-            content: [{ type: "text", text: "Running Python…" }],
-            details: undefined,
-          });
-        },
-      );
+      const result = await runtime.execute(params.code, params.timeout ?? 60, callId, currentNeovim(pi), signal, () => {
+        onUpdate?.({
+          content: [{ type: "text", text: "Running Python…" }],
+          details: undefined,
+        });
+      });
       return {
         content: [{ type: "text", text: executionText(result) }, ...result.images],
         details: result.details,

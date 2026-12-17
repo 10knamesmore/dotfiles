@@ -161,19 +161,18 @@ export class PythonSession {
     return !this.disposed && this.worker?.info !== undefined && !this.worker.stopping && !this.worker.ended;
   }
 
-  /** Queue a block in the supplied absolute cwd; execution timeout excludes time waiting in the queue. */
+  /** Execution timeout excludes time waiting in the queue. */
   public async execute(
     code: string,
     timeoutSeconds: number,
     callId: string,
-    cwd: string,
     neovim: NeovimTarget | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
     validateTimeout(timeoutSeconds);
     const result = this.executionQueue.then(() =>
-      this.executeCell(code, timeoutSeconds, callId, cwd, neovim, signal, onStarted),
+      this.executeCell(code, timeoutSeconds, callId, neovim, signal, onStarted),
     );
     this.executionQueue = result.then(
       () => {},
@@ -186,7 +185,6 @@ export class PythonSession {
     code: string,
     timeoutSeconds: number,
     callId: string,
-    cwd: string,
     neovim: NeovimTarget | null,
     signal?: AbortSignal,
     onStarted?: () => void,
@@ -202,7 +200,7 @@ export class PythonSession {
     let inputCleanupFailed = false;
     let truncated = false;
     let outputPath: string | undefined;
-    this.log({ phase: "execute_start", callId, cwd });
+    this.log({ phase: "execute_start", callId, cwd: this.sessionCwd });
     try {
       if (signal?.aborted) outcome = "interrupted";
       else {
@@ -214,17 +212,7 @@ export class PythonSession {
           // Create before dispatch so even an immediate process exit has a readable output file.
           const file = await open(path, "wx", 0o600);
           await file.close();
-          const submitted = await this.submit(
-            worker,
-            code,
-            timeoutSeconds,
-            callId,
-            cwd,
-            path,
-            neovim,
-            signal,
-            onStarted,
-          );
+          const submitted = await this.submit(worker, code, timeoutSeconds, callId, path, neovim, signal, onStarted);
           outcome = submitted.outcome;
           imageFiles = submitted.images;
           inputCleanupFailed = submitted.inputCleanupFailed;
@@ -439,7 +427,6 @@ export class PythonSession {
     code: string,
     timeoutSeconds: number,
     callId: string,
-    cwd: string,
     outputPath: string,
     neovim: NeovimTarget | null,
     signal?: AbortSignal,
@@ -477,7 +464,7 @@ export class PythonSession {
       pending.timer = setTimeout(() => this.terminate(worker), STARTUP_TIMEOUT_MS);
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        worker.requests.write(`${JSON.stringify({ type: "execute", callId, code, cwd, outputPath, neovim })}\n`);
+        worker.requests.write(`${JSON.stringify({ type: "execute", callId, code, outputPath, neovim })}\n`);
       } catch (error) {
         this.log({ phase: "request_write_failed", callId, reason: errorMessage(error), logPath: worker.logPath });
         pending.finish("process_exited");
