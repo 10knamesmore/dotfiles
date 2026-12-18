@@ -27,5 +27,6 @@ cache-keys = [
     { file = "Cargo.toml" },
     { file = "Cargo.lock" },
     { file = "src/**/*.rs" },
+    { file = "pi_repl_tools.pyi" },
     { file = "README.md" },
 ]

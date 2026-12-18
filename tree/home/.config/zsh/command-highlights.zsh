@@ -15,6 +15,8 @@ typeset -gA _command_colors=(
     variable '#c8d3f5' variable.member '#4fd6be' variable.parameter '#ffc777'
     variable.builtin '#ff757f' variable.builtin.bash '#ff757f'
     property '#4fd6be' module '#86e1fc' type '#65bcff' number '#ff966c'
+    tag '#65bcff' attribute '#86e1fc' type.builtin '#589ed7' function.macro '#86e1fc'
+    string.special '#b4f9f8' escape '#c099ff' comment.documentation '#636da6' label '#82aaff'
     constant '#ff966c' constant.builtin '#65bcff' boolean '#ff966c'
     operator '#89ddff' punctuation.special '#89ddff' punctuation.delimiter '#89ddff'
     punctuation.bracket '#828bb8' comment '#636da6'

@@ -39,7 +39,8 @@ pub(super) fn command(node: Node, source: &str, spans: &mut Vec<Span>, grep_is_r
     let mut stdin_script = true;
     loop {
         if matches!(program, "rg" | "grep" | "egrep" | "fgrep") {
-            return search::arguments(program, args, source, spans);
+            search::arguments(program, args, source, spans);
+            break;
         }
         let Some(arg) = args.next() else { break };
         let text = &source[arg.byte_range()];
@@ -121,9 +122,12 @@ pub(super) fn command(node: Node, source: &str, spans: &mut Vec<Span>, grep_is_r
         argument(arg, source, role, spans);
         positional += 1;
     }
-    if stdin_script && let Some(language) = interpreter(program) {
-        heredoc(node, language, spans);
-    }
+    let stdin = if stdin_script {
+        interpreter(program)
+    } else {
+        None
+    };
+    heredoc(node, source, stdin, spans);
 }
 
 fn basename(name: &str) -> &str {
@@ -324,7 +328,44 @@ pub(super) fn unquote(input: &str, double_quoted: bool) -> (String, Vec<usize>) 
     (code, offsets)
 }
 
-fn heredoc(command: Node, language: &'static str, spans: &mut Vec<Span>) {
+fn heredoc_language(name: &str) -> Option<&'static str> {
+    match name.to_ascii_lowercase().as_str() {
+        "sh" | "bash" | "zsh" => Some("embedded.bash"),
+        "js" | "jsx" | "mjs" | "cjs" | "javascript" => Some("embedded.javascript"),
+        "ts" | "mts" | "cts" | "typescript" => Some("embedded.typescript"),
+        "tsx" => Some("embedded.tsx"),
+        "py" | "python" => Some("embedded.python"),
+        "json" => Some("embedded.json"),
+        "css" => Some("embedded.css"),
+        "html" | "htm" => Some("embedded.html"),
+        "rs" | "rust" => Some("embedded.rust"),
+        _ => None,
+    }
+}
+
+fn output_language(nodes: [Node; 3], source: &str) -> Option<&'static str> {
+    // `>file` 在命令前、<< 前、<< 后分别属于 command、redirected_statement、heredoc_redirect。
+    let mut output = None;
+    for node in nodes {
+        for redirect in node.children_by_field_name("redirect", &mut node.walk()) {
+            if redirect.kind() != "file_redirect" {
+                continue;
+            }
+            let descriptor = redirect.child_by_field_name("descriptor");
+            if descriptor.is_some_and(|fd| &source[fd.byte_range()] != "1") {
+                continue;
+            }
+            let op = redirect.child(u32::from(descriptor.is_some()))?;
+            if matches!(op.kind(), ">" | ">>" | ">|" | "&>" | "&>>" | ">&") {
+                output = redirect.child_by_field_name("destination");
+            }
+        }
+    }
+    let path = source[output?.byte_range()].trim_matches(['\'', '"']);
+    heredoc_language(path.rsplit_once('.')?.1)
+}
+
+fn heredoc(command: Node, source: &str, stdin: Option<&'static str>, spans: &mut Vec<Span>) {
     let Some(mut parent) = command.parent() else {
         return;
     };
@@ -338,11 +379,18 @@ fn heredoc(command: Node, language: &'static str, spans: &mut Vec<Span>) {
         return;
     }
     for redirect in parent.children_by_field_name("redirect", &mut parent.walk()) {
-        if redirect.kind() == "heredoc_redirect"
-            && let Some(body) = redirect
-                .named_children(&mut redirect.walk())
-                .find(|n| n.kind() == "heredoc_body")
-            // JavaScript 模板字符串也用 ${...}，按 Node 收到的脚本语法着色。
+        if redirect.kind() != "heredoc_redirect" {
+            continue;
+        }
+        let mut cursor = redirect.walk();
+        let mut children = redirect.named_children(&mut cursor);
+        let marker = children.find(|n| n.kind() == "heredoc_start");
+        let language = marker
+            .and_then(|n| heredoc_language(source[n.byte_range()].trim_matches(['\'', '"', '\\'])))
+            .or_else(|| output_language([command, parent, redirect], source))
+            .or(stdin);
+        if let Some(language) = language
+            && let Some(body) = children.find(|n| n.kind() == "heredoc_body")
             && (language != "embedded.python" || !has_shell_expansion(body))
         {
             spans.push((body.byte_range(), language));

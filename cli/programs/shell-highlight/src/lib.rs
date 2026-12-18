@@ -19,54 +19,107 @@ fn configuration(language: &str) -> Result<&'static (Language, Query)> {
     type Config = OnceLock<std::result::Result<(Language, Query), String>>;
     static BASH: Config = OnceLock::new();
     static COMMANDS: Config = OnceLock::new();
+    static CSS: Config = OnceLock::new();
+    static HTML: Config = OnceLock::new();
     static JAVASCRIPT: Config = OnceLock::new();
+    static JSON: Config = OnceLock::new();
     static PYTHON: Config = OnceLock::new();
+    static RUST: Config = OnceLock::new();
+    static TYPESCRIPT: Config = OnceLock::new();
+    static TSX: Config = OnceLock::new();
     static REGEX: Config = OnceLock::new();
     static BRE: Config = OnceLock::new();
     static ERE: Config = OnceLock::new();
-    let (slot, grammar, base, extra) = match language {
+    let (slot, grammar, queries): (&Config, _, &[&str]) = match language {
         "commands" => (
             &COMMANDS,
             tree_sitter_bash::LANGUAGE,
-            "",
-            "(command) @bash.command",
+            &["(command) @bash.command"],
         ),
         "bash" => (
             &BASH,
             tree_sitter_bash::LANGUAGE,
-            "",
-            include_str!("bash.scm"),
+            &[include_str!("bash.scm")],
+        ),
+        "css" => (
+            &CSS,
+            tree_sitter_css::LANGUAGE,
+            &[tree_sitter_css::HIGHLIGHTS_QUERY],
+        ),
+        "html" => (
+            &HTML,
+            tree_sitter_html::LANGUAGE,
+            &[tree_sitter_html::HIGHLIGHTS_QUERY],
         ),
         "javascript" => (
             &JAVASCRIPT,
             tree_sitter_javascript::LANGUAGE,
-            tree_sitter_javascript::HIGHLIGHT_QUERY,
-            include_str!("javascript.scm"),
+            &[
+                tree_sitter_javascript::HIGHLIGHT_QUERY,
+                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+                include_str!("javascript.scm"),
+                "(formal_parameters (identifier) @variable.parameter)",
+            ],
+        ),
+        "typescript" => (
+            &TYPESCRIPT,
+            tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+            &[
+                tree_sitter_javascript::HIGHLIGHT_QUERY,
+                tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                include_str!("javascript.scm"),
+                include_str!("typescript.scm"),
+            ],
+        ),
+        "tsx" => (
+            &TSX,
+            tree_sitter_typescript::LANGUAGE_TSX,
+            &[
+                tree_sitter_javascript::HIGHLIGHT_QUERY,
+                tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+                include_str!("javascript.scm"),
+                include_str!("typescript.scm"),
+            ],
+        ),
+        "json" => (
+            &JSON,
+            tree_sitter_json::LANGUAGE,
+            &[tree_sitter_json::HIGHLIGHTS_QUERY, include_str!("json.scm")],
         ),
         "python" => (
             &PYTHON,
             tree_sitter_python::LANGUAGE,
-            tree_sitter_python::HIGHLIGHTS_QUERY,
-            include_str!("python.scm"),
+            &[
+                tree_sitter_python::HIGHLIGHTS_QUERY,
+                include_str!("python.scm"),
+            ],
         ),
-        "regex" | "bre" | "ere" => {
-            let (slot, dialect) = match language {
-                "bre" => (&BRE, include_str!("bre.scm")),
-                "ere" => (&ERE, ""),
-                _ => (&REGEX, include_str!("regex-perl.scm")),
-            };
-            (
-                slot,
-                tree_sitter_regex::LANGUAGE,
-                include_str!("regex.scm"),
-                dialect,
-            )
-        }
+        "rust" => (
+            &RUST,
+            tree_sitter_rust::LANGUAGE,
+            &[tree_sitter_rust::HIGHLIGHTS_QUERY],
+        ),
+        "regex" => (
+            &REGEX,
+            tree_sitter_regex::LANGUAGE,
+            &[include_str!("regex.scm"), include_str!("regex-perl.scm")],
+        ),
+        "bre" => (
+            &BRE,
+            tree_sitter_regex::LANGUAGE,
+            &[include_str!("regex.scm"), include_str!("bre.scm")],
+        ),
+        "ere" => (
+            &ERE,
+            tree_sitter_regex::LANGUAGE,
+            &[include_str!("regex.scm")],
+        ),
         _ => return Err(format!("Unknown language: {language}")),
     };
     slot.get_or_init(|| {
         let grammar = grammar.into();
-        let query = Query::new(&grammar, &format!("{base}\n{extra}")).map_err(|e| e.to_string())?;
+        let query = Query::new(&grammar, &queries.join("\n")).map_err(|e| e.to_string())?;
         Ok((grammar, query))
     })
     .as_ref()
@@ -101,8 +154,8 @@ impl Highlighter {
         let mut tree = self.parser.parse(source, None).ok_or("Parsing cancelled")?;
         let original_len = source.len();
         let completed;
-        let source = if language == "commands"
-            && tree.root_node().has_error()
+        let source = if tree.root_node().has_error()
+            && (language == "commands" || (language == "bash" && source.contains("<<")))
             && let Some(suffix) = bash::unfinished_quote(tree.root_node(), source).or_else(|| {
                 // heredoc 词法分析器读到换行才会交出正在编辑的这一行。
                 (source.contains("<<") && !source.ends_with('\n')).then_some('\n')
@@ -132,13 +185,14 @@ impl Highlighter {
         }
         if !arguments.is_empty() {
             // 外层先入栈；同一区间保留查询顺序，最后由命令语义覆盖通用样式。
-            if source.len() != original_len {
-                for (range, _) in &mut arguments {
-                    range.end = range.end.min(original_len);
-                }
-            }
             spans.extend(arguments);
             spans.sort_by_key(|(range, _)| (range.start, Reverse(range.end)));
+        }
+        if source.len() != original_len {
+            spans.retain_mut(|(range, _)| {
+                range.end = range.end.min(original_len);
+                range.start < range.end
+            });
         }
         Ok(spans)
     }

@@ -31,6 +31,20 @@ JS
 
 `-g` 的值是文件筛选条件，正则高亮只应用于搜索模式。`-F` 按纯文本搜索。交互式 Zsh 中，`grep` 的别名为 `rg` 时按 `rg` 解析；`command grep` 和 `/usr/bin/grep` 使用 grep 规则。高亮不执行输入的命令，也不验证表达式是否能被实际的搜索引擎接受。
 
+## Heredoc 的语言选择
+
+Pi、Zsh 和 Neovim 按下列顺序选择第一个能识别的语言。都无法识别时保留 Shell 原有的高亮。
+
+| 优先级 | 依据 | 示例 | 正文高亮 |
+| --- | --- | --- | --- |
+| 1 | 分隔符，忽略大小写 | `cat <<'TSX'` | TSX |
+| 2 | 标准输出目标的扩展名 | `cat > App.jsx <<'EOF'` 或 `cat <<'EOF' >> App.jsx` | JSX |
+| 3 | 从标准输入读取脚本的解释器 | `python3 - <<'EOF'` | Python |
+
+三端都支持 Bash、Python、JavaScript、JSX、TypeScript、TSX、JSON、CSS、HTML 和 Rust。Neovim 还可以使用本机已安装的其他 Tree-sitter 解析器。
+
+分隔符加单引号可避免 Shell 展开正文中的变量和命令替换。语言标记只控制高亮，例如 `node <<'TSX'` 不会让 Node.js 自动编译 TSX。
+
 ## 查看 Zsh 的高亮区间
 
 ```sh

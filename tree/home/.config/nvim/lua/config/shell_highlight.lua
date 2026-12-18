@@ -1,6 +1,7 @@
 local M = {}
 local ts = vim.treesitter
 local escaped = require("config.shell_escapes")
+local treesitter = require("utils.treesitter")
 
 local function words(list)
   local set = {}
@@ -325,27 +326,75 @@ local function analyze(command, source)
   return result
 end
 
-local function parts(node, source)
-  local command = node:parent()
-  if node:type() == "heredoc_body" then
-    local statement = command:parent()
-    local body = statement:field("body")[1]
-    if body and body:type() == "pipeline" then
-      body = body:named_child(body:named_child_count() - 1)
-    end
-    if body and body:type() == "command" then
-      local lang = analyze(body, source).stdin
-      -- nvim-treesitter 已经按 JS、PY 等结束标记注入相同语言。
-      local delimiter = node:next_named_sibling()
-      if delimiter and ts.language.get_lang(ts.get_node_text(delimiter, source):lower()) == lang then
-        return {}
+local function heredoc_language(name)
+  if treesitter.have(name) then
+    return ts.language.get_lang(name)
+  end
+  local ft = vim.filetype.match({ filename = "heredoc." .. name })
+  if ft and treesitter.have(ft) then
+    return ts.language.get_lang(ft)
+  end
+end
+
+local output_ops = words("> >> >| &> &>> >&")
+local function output_language(command, statement, redirect, source)
+  local output
+  -- >file 在命令前、<< 前、<< 后分别挂在这三个节点上。
+  for _, parent in ipairs({ command, statement, redirect }) do
+    for _, file in ipairs(parent:field("redirect")) do
+      if file:type() == "file_redirect" then
+        local fd = file:field("descriptor")[1]
+        local op = file:child(fd and 1 or 0):type()
+        if output_ops[op] and (not fd or ts.get_node_text(fd, source) == "1") then
+          output = file:field("destination")[1]
+        end
       end
-      if lang and not (lang == "python" and dynamic(node)) then
-        return { language = lang, content = { node:range() } }
-      end
     end
+  end
+  local ext = output and ts.get_node_text(output, source):match("%.([%w_]+)['\"]?$")
+  return ext and heredoc_language(ext:lower())
+end
+
+local function heredoc(node, source)
+  local redirect = node:parent()
+  if redirect:type() ~= "heredoc_redirect" then
     return {}
   end
+  local delimiter = node:next_named_sibling()
+  local marker
+  if delimiter and not delimiter:missing() then
+    marker = ts.get_node_text(delimiter, source):lower()
+    -- nvim-treesitter 的 Bash 查询会优先用已识别的结束标记注入语言。
+    if treesitter.have(marker) then
+      return {}
+    end
+  else
+    local start = redirect:named_child(redirect:field("descriptor")[1] and 1 or 0)
+    marker = ts.get_node_text(start, source):lower():gsub("['\"\\]", "")
+  end
+  local statement = redirect:parent()
+  local command = statement:field("body")[1]
+  if command and command:type() == "pipeline" then
+    command = command:named_child(command:named_child_count() - 1)
+  end
+  local lang = marker:match("^[%w_]+$") and heredoc_language(marker)
+  if not lang and command then
+    lang = output_language(command, statement, redirect, source)
+    if not lang and command:type() == "command" then
+      lang = analyze(command, source).stdin
+    end
+  end
+  if lang and not (lang == "python" and dynamic(node)) then
+    return { language = lang, content = { node:range() } }
+  end
+  return {}
+end
+
+local function parts(node, source)
+  if node:type() == "heredoc_body" then
+    return heredoc(node, source)
+  end
+  local command = node:parent()
   if node:type() == "ERROR" then
     command = node:prev_named_sibling()
   end

@@ -38,7 +38,7 @@
 
 `rg` 和 `grep` 的搜索模式会标出分组、分支、字符类、量词、锚点和转义。比如 `rg -g '*.ts' '^(foo|bar)\d+$' src` 中，只有 `^(foo|bar)\d+$` 按正则高亮。`grep` 默认使用基本正则，`grep -E` 使用扩展正则。`-F` 按纯文本显示，`-f` 后的文件只显示路径。包含 Shell 变量或命令替换的模式保留 Bash 高亮。颜色不能用来判断正则是否有效。
 
-传给 Bash、Python 和 Node.js 的 heredoc 按对应语言高亮。例如 `node --input-type=module <<'JS'` 之后的正文按 JavaScript 高亮，直到单独一行的 `JS`。给分隔符加单引号可以保留 JavaScript 模板字符串中的反引号和 `${...}`。
+Heredoc 优先按分隔符高亮正文，例如 `cat <<'TSX'`。使用 `EOF` 等通用分隔符时，先看标准输出目标的扩展名（`cat > App.jsx <<'EOF'`），再看读取脚本的解释器（`node <<'EOF'`）。支持 Bash、Python、JavaScript、JSX、TypeScript、TSX、JSON、CSS、HTML 和 Rust。给分隔符加单引号可以保留 JavaScript 模板字符串中的反引号和 `${...}`。
 
 内联脚本支持 Bash 和 Python 的 `-c`，以及 Node.js 的 `-e`、`--eval`、`-p` 和 `--print`。Python 脚本或 Node.js 内联脚本含有外层 Shell 需要展开的变量或命令替换时，整段保留 Bash 高亮。
 

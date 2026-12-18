@@ -18,27 +18,31 @@ function palette(light: boolean) {
   group("variable.builtin module.builtin", "#ff757f", "#f52a65");
   group("variable.builtin.bash", "#ff757f", "#f52a65", "boldItalic");
   group("type.builtin", "#589ed7", "#4094a3");
-  group("type attribute.builtin constant.builtin string.special.path git.remote", "#65bcff", "#188092");
+  group("type tag attribute.builtin constant.builtin string.special.path git.remote", "#65bcff", "#188092");
   group("function.builtin", "#65bcff", "#188092", "boldItalic");
   group("function function.call function.method function.method.call", "#82aaff", "#2e7de9", "boldItalic");
   group("module attribute function.macro keyword.directive keyword.import", "#86e1fc", "#007197");
   group("operator keyword.operator punctuation.delimiter punctuation.special", "#89ddff", "#006a83");
   group("punctuation.bracket", "#828bb8", "#6172b0");
-  group("keyword.conditional keyword.exception keyword.repeat string.escape subcommand glob", "#c099ff", "#9854f1");
+  group(
+    "keyword.conditional keyword.exception keyword.repeat string.escape escape subcommand glob",
+    "#c099ff",
+    "#9854f1",
+  );
   group("constructor keyword.function", "#c099ff", "#9854f1", "boldItalic");
   group("keyword keyword.type keyword.return", "#fca7ea", "#7847bd", "boldItalic");
   group("boolean constant number", "#ff966c", "#b15c00", "boldItalic");
   group("option.value git.ref", "#ff966c", "#b15c00");
   group("label", "#82aaff", "#2e7de9");
   group("string", "#c3e88d", "#587539", "italic");
-  group("string.regexp", "#b4f9f8", "#2e5857");
+  group("string.regexp string.special", "#b4f9f8", "#2e5857");
   group("regex.anchor regex.quantifier", "#ff966c", "#b15c00");
   group("regex.group regex.alternation", "#c099ff", "#9854f1");
   group("regex.class", "#4fd6be", "#387068");
   group("regex.class.escape", "#65bcff", "#188092");
   group("regex.escape", "#89ddff", "#006a83");
   group("regex.name", "#ffc777", "#8c6c3e");
-  group("comment", "#636da6", "#848cb5", "italic");
+  group("comment comment.documentation", "#636da6", "#848cb5", "italic");
   return styles;
 }
 
