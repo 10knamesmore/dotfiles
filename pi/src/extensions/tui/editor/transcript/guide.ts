@@ -12,7 +12,7 @@ import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
 import { fade, guideEnd, progressInk, workBar } from "./fade.js";
-import { ButtonRow, Controls, gap, GuidedRow, progressRule } from "./rows.js";
+import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader } from "./rows.js";
 import { ToolList } from "./tool-list.js";
 
 export interface Span {
@@ -27,6 +27,7 @@ export class Guide {
   readonly work = new WeakSet<Component>();
   readonly sections = new WeakSet<Component>();
   private readonly guided = new WeakMap<Component, GuidedRow>();
+  private readonly headers = new WeakMap<Component, ReplyHeader>();
   private readonly toolLists = new WeakMap<ToolExecutionComponent, ToolList>();
   private readonly thoughts = new WeakMap<AssistantMessageComponent, Map<number, Thinking>>();
   private readonly painted = new WeakMap<
@@ -36,12 +37,19 @@ export class Guide {
   headroom = 0;
   generation = 0;
 
-  readonly rule;
   readonly gap;
 
   constructor(readonly controls: Controls) {
-    this.rule = progressRule(controls.theme);
     this.gap = gap(controls.theme);
+  }
+
+  header(body: Component, kind: ReplyHeader["kind"], end?: number, pad = 0) {
+    let header = this.headers.get(body);
+    if (!header || header.kind !== kind || header.end !== end || header.pad !== pad) {
+      header = new ReplyHeader(this.controls.theme, kind, end, pad);
+      this.headers.set(body, header);
+    }
+    return header;
   }
 
   // Only the completed layout tells us how far each rule is from the surrounding
@@ -50,7 +58,7 @@ export class Guide {
     const weights = new Map<number, number>();
     let row = 0;
     for (const [i, child] of layout.children.entries()) {
-      if (child === this.rule) {
+      if (child instanceof ReplyHeader && child.kind === "progress") {
         for (let d = 1; d < 4; d++) {
           const weight = 1 - d / 4;
           for (const y of [row - d, row + d]) weights.set(y, Math.max(weights.get(y) ?? 0, weight));
@@ -307,12 +315,14 @@ export class Answer extends Container {
 
   constructor(
     private readonly reply: AssistantMessageComponent,
-    first: Component | undefined,
+    first: Component,
+    header?: ReplyHeader,
   ) {
     super();
     const children = reply["contentContainer"].children as Component[];
-    const index = first ? children.indexOf(first) : -1;
-    this.tail = index < 0 ? [] : [new Spacer(1), ...children.slice(index)];
+    const index = children.indexOf(first);
+    this.tail = index < 0 ? [] : [header ?? new Spacer(1), ...children.slice(index)];
+    if (header) this.addChild(new Spacer(1));
     this.addChild(reply);
   }
 

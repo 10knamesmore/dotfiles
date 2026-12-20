@@ -50,8 +50,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let terminalLinks: Awaited<ReturnType<typeof createTerminalLinks>>;
   let previewRenderer: PreviewRenderer | undefined;
   let sessionActions: EditorActions | undefined;
+  let replies: ReturnType<typeof createReplyBodies> | undefined;
   const replyMarkdown = createReplyMarkdown();
   const pendingTools = trackToolCalls(pi);
+  pi.on("message_start", ({ message }) => {
+    if (message.role === "user") replies?.transcript?.userStarted();
+  });
+  pi.on("message_end", ({ message }) => {
+    if (message.role === "user") replies?.transcript?.userEnded(message.timestamp);
+  });
   pi.registerMarkdownTransformer((markdown, context) =>
     context.messageType === "user" &&
     currentContext?.mode === "tui" &&
@@ -133,7 +140,6 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       error: (message) => ctx.ui.notify(message, "error"),
     });
     sessionActions = actions;
-    let replies: ReturnType<typeof createReplyBodies> | undefined;
     const api: PromptEditorApi = {
       blockPointer: pointer,
       actions,
@@ -217,6 +223,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     removeFileLinks?.();
     removeFileLinks = undefined;
     ctx.ui.setWidget("reply-bodies", undefined);
+    replies = undefined;
     sessionActions?.dispose();
     sessionActions = undefined;
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);

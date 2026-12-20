@@ -514,6 +514,7 @@ export function createReplyBodies(
   };
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
+    transcript,
     currentSelection: () => mounted.selection.current(),
     render: (width: number) => {
       if (tui.valueOf() !== mounted.view) {

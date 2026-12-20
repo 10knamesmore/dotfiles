@@ -121,31 +121,53 @@ export function gap(theme: Theme): Selectable {
   return { render: () => [workBar(theme)], selectionRows: () => decoration, invalidate() {} };
 }
 
-export function progressRule(theme: Theme): Selectable {
-  let cached: { length: number; colors: Theme["colors"]; lines: string[] } | undefined;
-  return {
-    render(width) {
-      const length = Math.min(65, Math.floor(width * 0.74));
-      if (!cached || cached.length !== length || cached.colors !== theme.colors) {
-        const ink = progressInk(theme);
-        const line = theme.style("├", { fg: ink }) + fade(theme, ink, length, 1).rule();
-        cached = { length, colors: theme.colors, lines: [line] };
-      }
-      return cached.lines;
-    },
-    selectionRows: () => decoration,
-    invalidate() {
-      cached = undefined;
-    },
-  };
+function clock(time: number) {
+  return `[${new Date(time).toTimeString().slice(0, 8)}]`;
+}
+
+export class ReplyHeader implements Selectable {
+  private cached?: { width: number; colors: Theme["colors"]; lines: string[] };
+
+  constructor(
+    private readonly theme: Theme,
+    readonly kind: "progress" | "answer",
+    readonly end: number | undefined,
+    readonly pad: number,
+  ) {}
+
+  render(width: number) {
+    const { theme, end } = this;
+    if (this.cached?.width === width && this.cached.colors === theme.colors) return this.cached.lines;
+    const time = end === undefined ? "" : clock(end);
+    let line = "";
+    if (this.kind === "progress") {
+      const ink = progressInk(theme);
+      const label = time && width >= time.length + 4 ? `├─ ${time} ` : "├";
+      const length = Math.max(0, Math.min(66, Math.floor(width * 0.74) + 1) - label.length);
+      line = theme.style(label, { fg: ink }) + fade(theme, ink, length, 1).rule();
+    } else if (time && width >= this.pad + time.length) {
+      line = " ".repeat(this.pad) + theme.fg("muted", time);
+    }
+    this.cached = { width, colors: theme.colors, lines: [line] };
+    return this.cached.lines;
+  }
+
+  selectionRows() {
+    return decoration;
+  }
+
+  invalidate() {
+    this.cached = undefined;
+  }
 }
 
 /** Keep Pi's user-specific Markdown transforms and the surrounding message's prompt zone. */
 export class UserBanner implements Selectable {
   title = "You";
+  sentAt?: number;
   private readonly body: Selectable;
   private source?: readonly string[];
-  private banner?: { width: number; title: string; colors: Theme["colors"] };
+  private banner?: { width: number; title: string; sentAt?: number; colors: Theme["colors"] };
   private lines: readonly string[] = [];
   private rows = new Map<number, readonly SourceRow[]>();
 
@@ -167,14 +189,18 @@ export class UserBanner implements Selectable {
       this.source !== next ||
       this.banner?.width !== width ||
       this.banner.title !== this.title ||
+      this.banner.sentAt !== this.sentAt ||
       this.banner.colors !== colors
     ) {
       const label = truncateToWidth(`╭─ ${this.title} `, width, "");
-      const rule = fade(this.theme, "accent", width - visibleWidth(label)).rule();
-      this.banner = { width, title: this.title, colors };
+      const room = width - visibleWidth(label);
+      const stamp = this.sentAt === undefined ? "" : `· ${clock(this.sentAt)} `;
+      const time = stamp && visibleWidth(stamp) <= room ? this.theme.fg("muted", stamp) : "";
+      const rule = fade(this.theme, "accent", room - visibleWidth(time)).rule();
+      this.banner = { width, title: this.title, sentAt: this.sentAt, colors };
       this.source = next;
       this.lines = [
-        this.theme.style(label, { fg: "accent", bold: true }) + rule,
+        this.theme.style(label, { fg: "accent", bold: true }) + time + rule,
         ...next.map((line, i) => (inset ? this.theme.fg("accent", i === next.length - 1 ? "╰ " : "│ ") : "") + line),
       ];
       this.rows = new Map([[0, []]]);

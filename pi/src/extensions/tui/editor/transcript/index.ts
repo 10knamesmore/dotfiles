@@ -30,13 +30,24 @@ class Times {
   private leaf: string | null = null;
   private prompt?: number;
   private readonly replies = new WeakMap<Message, { start: number; end: number }>();
+  readonly liveUsers = new WeakMap<UserMessageComponent, number>();
   readonly tools = new Map<string, number>();
+
+  constructor(private readonly manager: ExtensionContext["sessionManager"]) {}
+
+  sentAt(user: UserMessageComponent) {
+    const id = user["messageId"];
+    if (!id) return this.liveUsers.get(user);
+    const entry = this.manager.getEntry(id);
+    return entry?.type === "message" ? entry.message.timestamp : undefined;
+  }
 
   timing(message: Message) {
     return this.replies.get(message) ?? { start: this.prompt ?? message.timestamp, end: undefined };
   }
 
-  sync(manager: ExtensionContext["sessionManager"]) {
+  sync() {
+    const { manager } = this;
     const leaf = manager.getLeafId();
     if (this.leaf === leaf) return false;
     let id = leaf;
@@ -144,12 +155,12 @@ class Work {
     body.push(this.guide.row(item, "activity"));
   }
 
-  progress(item: Component) {
+  progress(item: Component, end?: number) {
     this.flushThinking();
     this.flushList();
     if (this.body.at(-1) === this.guide.gap) this.body.pop();
     this.activity = undefined;
-    this.body.push(this.guide.rule, this.guide.row(item, "progress"), this.guide.gap);
+    this.body.push(this.guide.header(item, "progress", end), this.guide.row(item, "progress"), this.guide.gap);
   }
 
   notice(item: Component) {
@@ -253,7 +264,7 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
         } else if (part.type === "text") {
           const body = info.bodies.get(index);
           if (!body) continue;
-          if (index < answerStart) turn.progress(body);
+          if (index < answerStart) turn.progress(body, end);
           else answer ??= body;
         }
       }
@@ -264,14 +275,20 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
         // the next projection moves that same body to the intermediate position.
         finish(child["isStreaming"] && !idle);
         const tail = answer ?? info.children.find((part) => part instanceof Text);
-        if (tail) output.push(new Answer(child, tail));
-        else if (stopped) {
+        if (tail) {
+          const header = answer && guide.header(answer, "answer", end, child["outputPad"]);
+          output.push(new Answer(child, tail, header));
+        } else if (stopped) {
           // Pi normally leaves this notice to the tool, which can now be folded away.
           const reason = message.errorMessage || (stopReason === "aborted" ? "Operation aborted" : "Unknown error");
           output.push(new Spacer(1), new Text(guide.controls.theme.fg("error", reason), 1, 0));
         }
       }
       continue;
+    }
+    if (child instanceof UserMessageComponent) {
+      const banner = child.children[0];
+      if (banner instanceof UserBanner) banner.sentAt ??= times.sentAt(child);
     }
     const time = asynchronousTime(child);
     if (time !== undefined) {
@@ -323,7 +340,8 @@ export function installTranscript(
   if (!(chat instanceof Container)) return;
   const controls = new Controls(tui, ctx.ui.theme, pointer, tools);
   const guide = new Guide(controls);
-  const times = new Times();
+  const times = new Times(ctx.sessionManager);
+  let userStart = 0;
   let previous: Component[] = [];
   let children: Component[] = [];
   let idle: boolean | undefined;
@@ -352,7 +370,7 @@ export function installTranscript(
     const current = chat.children;
     const ready = ctx.isIdle();
     const changed = current.length !== previous.length || current.some((child, i) => child !== previous[i]);
-    if (times.sync(ctx.sessionManager) || changed || dirty || ready !== idle) {
+    if (times.sync() || changed || dirty || ready !== idle) {
       if (changed) {
         previous = current.slice();
         guide.headroom = 0;
@@ -381,6 +399,17 @@ export function installTranscript(
     return chat["childLines"].lines;
   };
   return {
+    // Pi inserts the live user component between these events, without an entry ID.
+    userStarted() {
+      userStart = chat.children.length;
+    },
+    userEnded(timestamp: number) {
+      const user = chat.children.slice(userStart).find((child) => child instanceof UserMessageComponent);
+      if (!user) return;
+      times.liveUsers.set(user, timestamp);
+      dirty = true;
+      tui.requestRender();
+    },
     changed() {
       dirty = true;
     },
