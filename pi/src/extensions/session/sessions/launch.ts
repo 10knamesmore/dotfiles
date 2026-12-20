@@ -19,15 +19,15 @@ export function launchOptions(kind: Identity["kind"], sessionId: string, spec: S
   const cwd = realpathSync(resolve(ctx.cwd, spec.cwd ?? "."));
   if (!statSync(cwd).isDirectory()) throw new Error(`无效的工作目录：${cwd}`);
   const { model, thinking } = resolveModel(spec, ctx, thinkingLevel);
-  const label = spec.label?.trim();
+  const label = childLabel(spec);
   const identity: Identity = {
     sessionId,
-    label,
+    label: kind === "subagent" ? label : spec.label?.trim(),
     group: kind === "subagent" ? current?.group : (spec.group ?? current?.group),
     ...(kind === "subagent" ? { kind, parentSessionId: ctx.sessionManager.getSessionId() } : { kind }),
   };
   const args = ["--provider", model.provider, "--model", model.id, "--thinking", thinking];
-  return { cwd, identity, args, model, thinking, label: label || childLabel(spec) };
+  return { cwd, identity, args, model, thinking, label };
 }
 
 export function captureFork(spec: SubagentSpec, parent: ParentContext): Promise<Snapshot | undefined> {

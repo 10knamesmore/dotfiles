@@ -58,7 +58,9 @@ export async function prepareSession(cwd: string, identity: Identity, source?: S
   const header = { ...target.getHeader()!, parentSession: source?.file };
   const copy = SessionManager.inMemory(cwd, undefined, [header, ...(source?.branch ?? [])]);
   copy.appendCustomEntry(identityType, identity);
+  if (identity.kind === "subagent" && identity.label) copy.appendSessionInfo(identity.label);
   const lines = [header, ...copy.getEntries()].map((entry) => JSON.stringify(entry));
+  await mkdir(target.getSessionDir(), { recursive: true });
   await writeFile(file, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
   return file;
 }
