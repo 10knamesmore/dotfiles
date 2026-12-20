@@ -13,6 +13,30 @@ export declare class FuzzyMatcher {
   find(query: string): Array<FuzzyMatch>;
 }
 
+/**
+ * A read-only terminal. The final screen and scrollback remain accessible
+ * after the exit callback, until the owning Pi session disposes the handle.
+ */
+export declare class NativeTerminal {
+  constructor(
+    command: TerminalCommand,
+    onExit: (code: number | null, signal: number | null, error: string | null) => void,
+  );
+  get pid(): number;
+  /** Only one view can consume the terminal's scroll position and dirty rows. */
+  attach(onOutput: () => void): NativeTerminalView;
+  stop(): void;
+  dispose(): void;
+}
+
+export declare class NativeTerminalView {
+  scrollBy(lines: number): void;
+  scrollToTop(): void;
+  scrollToBottom(): void;
+  readChanges(cols: number, rows: number): TerminalUpdate;
+  dispose(): void;
+}
+
 export declare class ProjectIndex {
   constructor(grep: boolean);
   /** 追加 fd -0 或 rg --heading -0 -n 的任意一段标准输出。 */
@@ -74,4 +98,21 @@ export interface SyntaxRun {
   capture: string;
   /** 插值里的表达式保留外层字符串的字体样式。 */
   inString: boolean;
+}
+
+export interface TerminalCommand {
+  shell: string;
+  args: Array<string>;
+  cwd: string;
+  env: Record<string, string>;
+  stdin?: string;
+  logPath: string;
+  cols: number;
+  rows: number;
+}
+
+export interface TerminalUpdate {
+  /** Zero-based viewport row and replacement SGR text for each changed line. */
+  changes: Array<[number, string]>;
+  following: boolean;
 }

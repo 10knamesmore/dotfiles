@@ -1,10 +1,9 @@
 /** Extends Pi's bash tool with session-owned background jobs and one-shot foreground sudo. */
 
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
@@ -19,16 +18,21 @@ import {
   getShellConfig,
 } from "@earendil-works/pi-coding-agent";
 import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
+import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { messageView, toolDuration, toolView } from "@dotfiles/pi-ui/tool-view";
 import { bashName, bashView } from "#bash-view";
 import { Type } from "typebox";
+import { initialTerminalSize } from "./browser.js";
 import {
   createBackgroundSession,
   publishProcesses,
   type BashResultDetails,
+  type BackgroundExit,
   type BackgroundProcess,
   type BackgroundSession,
+  type BackgroundStart,
 } from "./model.js";
+import { BackgroundTerminal } from "./terminal.js";
 import { registerBackgroundUi } from "./ui.js";
 import { sudoBashOperations, SudoDenied } from "./sudo.js";
 
@@ -46,7 +50,7 @@ const bashSchema = Type.Object({
   background: Type.Optional(
     Type.Boolean({
       description:
-        "Start the command detached and return its pid instead of waiting; output goes to a log file and an exit notification",
+        "Run in a read-only terminal and return the pid and plain-text log path immediately. An exit notification follows.",
     }),
   ),
   sudo: Type.Optional(
@@ -57,13 +61,7 @@ const bashSchema = Type.Object({
   ),
 });
 
-type BackgroundExitResult = Omit<BackgroundProcess, "exit"> & {
-  code: number | null;
-  signal: NodeJS.Signals | null;
-  timedOut: boolean;
-};
-
-type BackgroundExitMessage = BackgroundExitResult;
+type BackgroundExitMessage = BackgroundStart & Omit<BackgroundExit, "endedAt">;
 
 // renderResult only receives content and details. Keep the distinction between the
 // shell's empty-output placeholder and a program that actually printed "(no output)".
@@ -92,7 +90,8 @@ function registerExitRenderer(pi: ExtensionAPI) {
     BACKGROUND_EXIT_MESSAGE,
     messageView<BackgroundExitMessage>(pi, (message, _expanded, theme, scope) => {
       const result = message.details!;
-      const color = result.timedOut || result.signal !== null ? "warning" : result.code === 0 ? "success" : "error";
+      const interrupted = result.timedOut || result.signal !== null;
+      const color = interrupted ? "warning" : result.code === 0 && !result.error ? "success" : "error";
       const command = Source({
         text: stripVTControlCharacters(result.command),
         input: "bash",
@@ -109,6 +108,7 @@ function registerExitRenderer(pi: ExtensionAPI) {
         body: Stack({
           children: [
             command,
+            ...(result.error ? [Text({ children: theme.fg("error", sanitizeFooterText(result.error)) })] : []),
             Row({
               children: [
                 Text({ children: theme.fg("muted", "Log  "), selectable: false }),
@@ -179,19 +179,17 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
         );
       }
 
-      const owner = lifetime;
-      const handoff: { started?: BackgroundProcess } = {};
+      const handoff: { started?: BackgroundStart } = {};
       const definition = createBashToolDefinition(ctx.cwd, {
         ...settings,
         operations: createBackgroundOperations(
           settings.shellPath,
-          owner,
+          lifetime,
           params.command,
           (started) => {
             handoff.started = started;
           },
           (result) => {
-            if (!owner.active) return;
             pi.sendMessage<BackgroundExitMessage>(
               {
                 customType: BACKGROUND_EXIT_MESSAGE,
@@ -200,6 +198,7 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
                   `Command: ${params.command}`,
                   `PID: ${result.pid}`,
                   exitSummary(result.code, result.signal),
+                  ...(result.error ? [`Error: ${result.error}`] : []),
                   `Log: ${result.logPath}`,
                 ].join("\n"),
                 details: result,
@@ -223,20 +222,22 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
 
   if (role === "peer") {
     registerExitRenderer(pi);
-    registerBackgroundUi(pi, () => lifetime, killProcessGroup);
+    registerBackgroundUi(pi, () => lifetime);
   }
 
   pi.on("session_shutdown", () => {
     lifetime.active = false;
-    for (const task of lifetime.processes.values()) {
-      if (!task.exit) killProcessGroup(task.pid);
+    publishProcesses(lifetime);
+    for (const task of lifetime.processes) {
+      clearTimeout(task.timeout);
+      task.terminal.dispose();
     }
-    lifetime.processes.clear();
+    lifetime.processes.length = 0;
   });
 }
 
 /** What the model reads in place of command output. */
-function backgroundReport(started: BackgroundProcess): string {
+function backgroundReport(started: BackgroundStart): string {
   return [
     `Running in the background: pid ${started.pid}`,
     `log: ${started.logPath}`,
@@ -245,95 +246,100 @@ function backgroundReport(started: BackgroundProcess): string {
   ].join("\n");
 }
 
-/**
- * Spawn detached instead of streaming.
- *
- * Pi's local shell backend pipes output into the tool call, which cannot outlive
- * the session and would block the child once the pipe buffer fills. Background
- * output goes to a file the model can read instead.
- */
+/** Keep Pi's prefix, cwd and session environment while giving the session ownership of the PTY. */
 function createBackgroundOperations(
   shellPath: string | undefined,
   session: BackgroundSession,
   commandLabel: string,
-  onStarted: (started: BackgroundProcess) => void,
-  onExited: (result: BackgroundExitResult) => void,
+  onStarted: (started: BackgroundStart) => void,
+  onExited: (result: BackgroundExitMessage) => void,
 ): BashOperations {
   return {
     exec: async (command, cwd, { env, timeout }) => {
       const timeoutMs = resolveTimeoutMs(timeout);
       const { shell, args, commandTransport } = getShellConfig(shellPath);
       const logPath = join(tmpdir(), `pi-bash-bg-${randomUUID().slice(0, 8)}.log`);
-      const logFd = openSync(logPath, "w");
       const commandFromStdin = commandTransport === "stdin";
-      const child = spawn(shell, commandFromStdin ? args : [...args, command], {
-        cwd,
-        detached: true,
-        env,
-        stdio: [commandFromStdin ? "pipe" : "ignore", logFd, logFd],
-        windowsHide: true,
-      });
-      closeSync(logFd);
-      if (commandFromStdin) {
-        child.stdin?.on("error", () => {});
-        child.stdin?.end(command);
-      }
-
-      // A missing working directory and an unusable shell fail asynchronously.
-      await new Promise<void>((resolve, reject) => {
-        child.once("spawn", () => resolve());
-        child.once("error", reject);
-      });
-      const pid = child.pid;
-      if (pid === undefined) throw new Error(`Failed to start background command: ${command}`);
-
-      const started: BackgroundProcess = { pid, logPath, command: commandLabel, startedAt: Date.now() };
-      session.processes.set(pid, started);
-      publishProcesses(session);
-      // Errors after spawn, such as a failed kill, must not crash Pi.
-      child.on("error", () => {});
+      const environment = Object.fromEntries(
+        Object.entries(env ?? process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      );
+      const { cols, rows } = initialTerminalSize();
       let timedOut = false;
-      const timeoutHandle =
-        timeoutMs === undefined
-          ? undefined
-          : setTimeout(() => {
-              timedOut = true;
-              killProcessGroup(pid);
-            }, timeoutMs);
-      child.on("exit", (code, exitSignal) => {
-        clearTimeout(timeoutHandle);
-        void appendFile(logPath, `\n${exitSummary(code, exitSignal)}\n`)
-          .catch(() => {})
-          .then(() => {
-            if (!session.active) return;
-            started.exit = { code, signal: exitSignal, timedOut, endedAt: Date.now() };
-            publishProcesses(session);
-            onExited({
-              pid,
-              logPath,
-              command: commandLabel,
-              startedAt: started.startedAt,
-              code,
-              signal: exitSignal,
-              timedOut,
-            });
-          });
-      });
-
-      onStarted({ ...started });
+      const terminal = new BackgroundTerminal(
+        {
+          shell,
+          args: commandFromStdin ? args : [...args, command],
+          cwd,
+          // The preview has no keyboard input for a pager. Git's core.pager overrides PAGER.
+          env: { ...environment, PAGER: "cat", GIT_PAGER: "cat" },
+          stdin: commandFromStdin ? command : undefined,
+          logPath,
+          cols,
+          rows,
+        },
+        (code, signal, error) => {
+          clearTimeout(task.timeout);
+          task.timeout = undefined;
+          const result: BackgroundExitMessage = { ...started, code, signal: signalName(signal), timedOut };
+          if (error) result.error = error;
+          void finishBackground(session, task, result, onExited);
+        },
+      );
+      const started = { pid: terminal.pid, logPath, command: commandLabel, startedAt: Date.now() };
+      const task: BackgroundProcess = { started, terminal };
+      if (timeoutMs !== undefined) {
+        task.timeout = setTimeout(() => {
+          timedOut = true;
+          terminal.stop();
+        }, timeoutMs);
+      }
+      session.processes.push(task);
+      publishProcesses(session);
+      onStarted(started);
       return { exitCode: 0 };
     },
   };
 }
 
-function backgroundExitStatus(result: BackgroundExitResult): string {
+function signalName(signal: number | null): string | null {
+  if (signal === null) return null;
+  return Object.entries(constants.signals).find(([, value]) => value === signal)?.[0] ?? `signal ${signal}`;
+}
+
+/** Native output has been flushed. Publish the exit only once the log includes the final status. */
+async function finishBackground(
+  session: BackgroundSession,
+  task: BackgroundProcess,
+  result: BackgroundExitMessage,
+  onExited: (result: BackgroundExitMessage) => void,
+): Promise<void> {
+  const { code, signal, timedOut } = result;
+  const endedAt = Date.now();
+  const summary = [
+    ...(timedOut ? ["[pi-bash-bg] timed out"] : []),
+    ...(result.error ? [`[pi-bash-bg] ${result.error}`] : []),
+    exitSummary(code, signal),
+  ];
+  try {
+    await appendFile(result.logPath, `\n${summary.join("\n")}\n`);
+  } catch (error) {
+    result.error = [result.error, `Could not append exit summary: ${error}`].filter(Boolean).join("\n");
+  }
+  if (!session.active) return;
+  task.exit = { code, signal, timedOut, error: result.error, endedAt };
+  publishProcesses(session);
+  onExited(result);
+}
+
+function backgroundExitStatus(result: BackgroundExitMessage): string {
   if (result.timedOut) return "timed out";
+  if (result.error) return "ended with an error";
   if (result.signal !== null) return `killed by ${result.signal}`;
   return result.code === 0 ? "completed" : `failed · exit ${result.code ?? "unknown"}`;
 }
 
 /** The log line that tells the model how a background command ended. */
-function exitSummary(code: number | null, signal: NodeJS.Signals | null): string {
+function exitSummary(code: number | null, signal: string | null): string {
   return signal === null ? `[pi-bash-bg] exited with code ${code ?? "unknown"}` : `[pi-bash-bg] killed by ${signal}`;
 }
 
@@ -348,23 +354,6 @@ function resolveTimeoutMs(timeout: number | undefined): number | undefined {
     throw new Error(`Invalid timeout: maximum is ${MAX_TIMEOUT_MS / 1000} seconds`);
   }
   return timeoutMs;
-}
-
-/**
- * Kill a detached child and everything it spawned. Detached children lead their
- * own process group, so a negative pid reaches descendants too; the second
- * attempt only reaches the shell itself.
- */
-function killProcessGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {
-      // The process already exited.
-    }
-  }
 }
 
 /**

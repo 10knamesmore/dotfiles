@@ -8,7 +8,7 @@
     "binaryName": "pi-native"
   },
   "scripts": {
-    "build": "napi build --release --output-dir .gen --dts ../bindings.d.ts -- --locked && prettier --write bindings.d.ts"
+    "build": "GHOSTTY_VT_RS_SYS_BUILD=prebuilt napi build --release --output-dir .gen --dts ../bindings.d.ts -- --locked && prettier --write bindings.d.ts"
   },
   "devDependencies": {
     "@napi-rs/cli": "3.12.0"

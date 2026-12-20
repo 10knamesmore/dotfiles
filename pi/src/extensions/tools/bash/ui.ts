@@ -8,11 +8,7 @@ import { runningProcesses, subscribeToProcesses, type BackgroundSession } from "
 const STATUS_KEY = "bash-background";
 
 /** Footer status, editor navigation, and the /backgrounds command share the same process snapshot. */
-export function registerBackgroundUi(
-  pi: ExtensionAPI,
-  session: () => BackgroundSession,
-  stop: (pid: number) => void,
-): void {
+export function registerBackgroundUi(pi: ExtensionAPI, session: () => BackgroundSession): void {
   let ctx: ExtensionContext | undefined;
   let selected = false;
   let lastStatus: string | undefined;
@@ -23,7 +19,8 @@ export function registerBackgroundUi(
     if (!ctx?.hasUI) return;
     const running = runningProcesses(session());
     if (running.length === 0) selected = false;
-    const command = running.length === 1 ? truncateToWidth(sanitizeFooterText(running[0]!.command), 48, "…") : "";
+    const command =
+      running.length === 1 ? truncateToWidth(sanitizeFooterText(running[0]!.started.command), 48, "…") : "";
     const label = running.length === 1 ? command : `bash: ${running.length}`;
     const status = running.length === 0 ? undefined : `${selected ? "❯" : "●"} ${label} ↵`;
     if (status === lastStatus) return;
@@ -41,7 +38,7 @@ export function registerBackgroundUi(
     if (!ctx || browserOpen || ctx.mode !== "tui") return;
     browserOpen = true;
     try {
-      await openBackgroundBrowser(ctx, session(), { stop });
+      await openBackgroundBrowser(ctx, session());
     } finally {
       browserOpen = false;
     }
@@ -70,7 +67,7 @@ export function registerBackgroundUi(
     });
   });
   pi.registerCommand("backgrounds", {
-    description: "Browse live output from background bash commands",
+    description: "View read-only terminals for running and completed background bash commands",
     handler: async (_args, commandContext) => {
       ctx = commandContext;
       await open();
