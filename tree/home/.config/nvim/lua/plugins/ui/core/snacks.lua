@@ -1,40 +1,39 @@
--- 定义仪表盘各个部分的配置
---- @type snacks.dashboard.Section
+local function dashboard_header(dashboard)
+  local kitty = require("image.kitty")
+  if kitty.supported == nil then
+    kitty.when_supported(function(ok)
+      if ok then
+        Snacks.dashboard.update()
+      end
+    end)
+  end
+  if not kitty.supported then
+    return
+  end
+
+  -- Dashboard 按实际行数居中，头图最多占半屏。
+  local size = dashboard:size()
+  local width = math.min(60, size.width)
+  local height = math.max(1, math.min(30, math.floor(size.height / 2)))
+  return {
+    padding = 2,
+    text = (" \n"):rep(height - 1) .. " ",
+    render = function(self, pos)
+      if not self.header_image then
+        self.header_image = require("image.preview").new(self.buf, vim.fn.stdpath("config") .. "/data/mutsumi.jpg")
+      end
+      -- render 回调返回后 Dashboard 才替换缓冲区正文。
+      vim.schedule(function()
+        local col = math.floor((size.width - width) / 2)
+        self.header_image:update({ row = pos[1] - 1, col = col, width = width, height = height })
+      end)
+    end,
+  }
+end
+
+---@type snacks.dashboard.Section
 local dashboard_sections = {
-  (function()
-    local img_w, img_h = 60, 30
-    return {
-      padding = 2,
-      align = "center",
-      -- 终端不支持图形协议时整段跳过：否则 img_h 行占位空白照样铺出来，
-      -- 顶部就是一片空白且居中偏移全白算。Zellij 被 snacks 标为 supported=false
-      -- （image/terminal.lua 的 environments 表），kitty 直连才为 true。
-      -- enabled 支持函数且在渲染时才求值，此刻 Snacks 全局已就绪。
-      enabled = function()
-        return Snacks.image.terminal.env().supported == true
-      end,
-      -- 预留 img_h 行真实 buffer 行，每行 img_w 个空格。
-      -- 配合 conceal + range 让 snacks.image 走 overlay 分支（覆盖现有行），
-      -- 避免 virt_lines 导致 dashboard 垂直居中计算偏差。
-      text = (string.rep(" ", img_w) .. "\n"):rep(img_h - 1) .. string.rep(" ", img_w),
-      render = function(self, pos)
-        -- pos[2] 在居中填充之前，图片需要补上左侧空白。
-        local col = pos[2] + math.floor((self.opts.width - img_w) / 2)
-        if self.header_image then
-          self.header_image:close()
-        end
-        self.header_image = Snacks.image.placement.new(self.buf, vim.fn.stdpath("config") .. "/data/mutsumi.jpg", {
-          pos = { pos[1], col },
-          range = { pos[1], col, pos[1] + img_h - 1, col + img_w },
-          inline = true,
-          conceal = true,
-          width = img_w,
-          height = img_h,
-          auto_resize = false,
-        })
-      end,
-    }
-  end)(),
+  dashboard_header,
   {
     pane = 1,
     icon = " ", -- 图标
@@ -62,24 +61,6 @@ return {
   "folke/snacks.nvim",
   priority = 1000, -- 优先加载
   lazy = false, -- 启动时立即加载插件
-  config = function(_, opts)
-    -- 显式覆盖带 ; extends 的 Snacks Markdown query，保留 math 围栏。
-    vim.treesitter.query.set(
-      "markdown",
-      "images",
-      [[
-        (fenced_code_block
-          (info_string (language) @lang)
-          (#eq? @lang "math")
-          (code_fence_content) @image.content
-          (#set! injection.language "latex")
-          (#set! image.ext "math.tex")
-        ) @image
-      ]]
-    )
-    require("snacks").setup(opts)
-  end,
-
   opts = function(_, opts)
     --- lazygit 里按 e（os.edit / os.editAtLine / os.openDirInEditor）的完整命令。
     --- snacks 内建的 os.editPreset = "nvim-remote" 用 --remote-tab，会新开 tab；这里换成：
@@ -179,7 +160,7 @@ return {
         },
       },
       explorer = { enabled = false, replace_netrw = false }, -- 文件浏览器功能禁用
-      image = { enabled = true }, -- Kitty 图形协议渲染（markdown/html 内联图片等）
+      image = { enabled = false },
       input = { enabled = true }, -- 启用输入增强（如 float 弹窗输入）
       profiler = { enabled = false },
       -- 保留 Git、草稿等专用 picker；通用选择菜单交给 Telescope。

@@ -1,6 +1,11 @@
 return {
   { dir = vim.fn.stdpath("config") .. "/lua/builtins/completion-signature" },
   {
+    dir = vim.fn.stdpath("config") .. "/lua/builtins/image",
+    lazy = false,
+    opts = {},
+  },
+  {
     dir = vim.fn.stdpath("config") .. "/lua/builtins/pi-bridge",
     name = "pi-bridge",
     main = "pi_bridge",

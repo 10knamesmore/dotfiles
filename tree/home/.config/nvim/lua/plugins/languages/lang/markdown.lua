@@ -209,6 +209,13 @@ vim.api.nvim_create_autocmd("FileType", {
 
 ---@type render.md.UserConfig
 local render_md_opt = vim.tbl_extend("force", require("config.markdown"), {
+  latex = { enabled = false },
+  overrides = {
+    filetype = {
+      markdown = { code = { disable = { "mermaid", "math" } } },
+      ["markdown.mdx"] = { code = { disable = { "mermaid", "math" } } },
+    },
+  },
   on = {
     render = mermaid.render,
     clear = mermaid.clear,

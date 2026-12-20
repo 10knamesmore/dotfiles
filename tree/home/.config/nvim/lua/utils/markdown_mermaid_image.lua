@@ -9,37 +9,11 @@ local function show_text(buf, text)
   options.modified = false
 end
 
-local function save_png(bytes)
-  -- 保留文件到 Neovim 退出，Snacks 和终端可能在分屏关闭后才读取它。
-  local path = vim.fn.tempname() .. ".png"
-  local file, open_error = io.open(path, "wb")
-  if not file then
-    return nil, open_error
-  end
-  local wrote, write_error = file:write(bytes)
-  local closed, close_error = file:close()
-  if not wrote or not closed then
-    vim.uv.fs_unlink(path)
-    return nil, write_error or close_error
-  end
-  return path
-end
-
 function M.open(source, color)
   if vim.fn.executable("mermaid-text") ~= 1 then
     vim.notify("找不到 mermaid-text", vim.log.levels.WARN)
     return
   end
-  local image = Snacks and Snacks.image
-  if not image or image.config.enabled == false then
-    vim.notify("请启用 Snacks.image", vim.log.levels.WARN)
-    return
-  end
-  if not image.supports_terminal() then
-    vim.notify("当前终端不支持 Kitty 图形协议", vim.log.levels.WARN)
-    return
-  end
-
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   show_text(buf, "正在渲染 Mermaid…")
@@ -60,13 +34,8 @@ function M.open(source, color)
       show_text(buf, stderr ~= "" and stderr or reason)
       return
     end
-    local path, err = save_png(output.stdout)
-    if not path then
-      show_text(buf, "无法保存 Mermaid PNG: " .. err)
-      return
-    end
     show_text(buf, "")
-    image.buf.attach(buf, { src = path })
+    require("image.viewer").attach(buf, { { png = output.stdout, name = "mermaid.png" } }, 1)
   end
 
   local cmd = { "mermaid-text", "--png" }

@@ -1,10 +1,10 @@
---- 在 mini.files 的文件预览窗口中显示图片；解码、缩放和终端协议交给 Snacks。
+--- 在 mini.files 的文件预览窗口中显示图片。
 local M = {}
 local mini_files = require("mini.files")
-local image = require("snacks").image
+local image = require("image")
+local Preview = require("image.preview")
 
 --- 每个预览窗口只保留当前图片，避免缓存的文件缓冲区继续占用图片资源。
----@type table<integer, { placement: snacks.image.Placement, winblend: integer }?>
 local previews = {}
 
 ---@param win_id integer
@@ -43,15 +43,14 @@ local function update_preview(buf_id, win_id)
       return
     end
     local stat = vim.uv.fs_stat(path)
-    if not stat or stat.type ~= "file" or not image.supports_terminal() then
+    if not stat or stat.type ~= "file" or require("image.kitty").supported == false then
       return
     end
 
     -- 保留 minifiles filetype 和可写状态，供 mini.files 跟踪焦点及刷新正文。
     vim.api.nvim_buf_set_lines(buf_id, 0, -1, false, { "" })
     preview = {
-      -- 使用内联渲染，避免独立 viewer 的加载动画在已隐藏的缓存缓冲区继续运行。
-      placement = image.placement.new(buf_id, path, { inline = true, conceal = true, auto_resize = true }),
+      placement = Preview.new(buf_id, path),
       winblend = vim.wo[win_id].winblend,
     }
     previews[win_id] = preview
@@ -63,7 +62,10 @@ local function update_preview(buf_id, win_id)
   local height = vim.o.lines - config.row - vim.o.cmdheight - statusline_height - 2
   vim.api.nvim_win_resize(win_id, -1, math.max(1, height), {})
   vim.wo[win_id].winblend = 0
-  preview.placement:update()
+  preview.placement:update({
+    width = vim.api.nvim_win_get_width(win_id),
+    height = vim.api.nvim_win_get_height(win_id),
+  })
 end
 
 --- 在 mini.files.setup 后调用；切换文件、刷新正文或关闭窗口时释放旧图片。
