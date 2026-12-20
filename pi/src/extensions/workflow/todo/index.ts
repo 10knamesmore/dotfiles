@@ -1,4 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { toolView } from "@dotfiles/pi-ui/tool-view";
+import { todoView } from "#todo-view";
 import { onPeerStart } from "../../session/sessions/role.js";
 import { reportWork } from "../../session/sessions/work.js";
 import { registerTodoCommand } from "./command.js";
@@ -7,6 +9,9 @@ import { TodoSessionStore } from "./session-store.js";
 import { registerTodoTool } from "./tool.js";
 
 export function registerSessionTodo(pi: ExtensionAPI): void {
+  // /reload rebuilds historical tool calls before session_start determines the session role.
+  const renderer = toolView(pi, todoView);
+  pi.registerToolRenderer((name, next) => (name === "todo" ? renderer : next()));
   onPeerStart(pi, (ctx) => startTodo(pi, ctx));
 }
 

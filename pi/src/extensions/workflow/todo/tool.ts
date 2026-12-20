@@ -1,6 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { toolView } from "@dotfiles/pi-ui/tool-view";
-import { todoView } from "#todo-view";
 import { sanitizeTodoDisplayLine } from "./display.js";
 import { applyTodoMutation } from "./mutation.js";
 import { type TodoPhase } from "./model.js";
@@ -85,7 +83,5 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
         details,
       };
     },
-
-    ...toolView(pi, todoView),
   });
 }
