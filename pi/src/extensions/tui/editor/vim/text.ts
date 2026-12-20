@@ -96,7 +96,7 @@ export class TextLines {
 
   constructor(
     readonly lines: readonly string[],
-    readonly document: Component,
+    readonly document?: Component,
   ) {}
 
   private plain(row: number) {
@@ -114,7 +114,7 @@ export class TextLines {
   }
 
   private runs(row: number) {
-    if (!this.lines.length) return [];
+    if (!this.document || !this.lines.length) return [];
     if (!this.layout || row < this.layout.first || row > this.layout.last) {
       // Keep nearby motions local even while streaming invalidates the document each frame.
       this.layout = new SelectionLayout(

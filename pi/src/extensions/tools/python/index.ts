@@ -3,6 +3,7 @@ import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-w
 import { Type } from "typebox";
 import { PythonSession, type PythonToolDetails } from "./session.js";
 import { HeadlessTerminals } from "./terminals.js";
+import { registerTerminalPanel } from "./terminal-panel.js";
 import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { executionText, pythonView } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
@@ -68,6 +69,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
 
   let session: PythonSession | undefined;
   const terminals = new HeadlessTerminals();
+  registerTerminalPanel(pi, terminals);
 
   registerPeerCommand(pi, "mcp", {
     description: "查看当前 Python MCP 连接、server 和工具的完整协议定义",

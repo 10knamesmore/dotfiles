@@ -24,7 +24,7 @@ terminal.attach(id: str) -> Session
 - `launch()` 在 Pi 进程中创建 PTY 与 libghostty 终端并运行 `argv`；省略时运行默认 shell（`$SHELL` 或 `/bin/sh`）。`argv` 必须是非空参数序列，不能是字符串。
 - `cwd` 相对 Python 会话目录解析；省略时使用当前目录。`env` 在 Python worker 环境上覆盖指定变量，并移除 `KITTY_*`、`PI_TERMINAL_FD` 和 Kitty 相关的 `TERM_PROGRAM`；终端设置 `TERM=xterm-256color` 与 `COLORTERM=truecolor`。
 - `cols`、`rows` 为正的 16 位整数，默认 `120×40`。虚拟 cell 固定为 `8×16` 像素，PTY 像素尺寸随之报告，鼠标坐标按同一网格换算。
-- `list()` 返回当前 Pi 会话中的终端摘要，每项包含 `id`、`pid`、`argv`、`cwd`、`cols`、`rows`、`status` 和 `closed`。`attach(id)` 对仍存在的终端返回新 `Session`；未知 ID 报错。
+- `list()` 返回当前 Pi 会话中的终端摘要，字段与 `inspect()` 相同。`attach(id)` 对仍存在的终端返回新 `Session`；未知 ID 报错。
 - 终端属于 Pi 会话，不属于 Python worker。worker 重启或会话树切分支重建 worker 后，用 `list()` 和 `attach(id)` 找回原终端；同一 Pi 会话在 `session_shutdown` 时清理全部 headless 终端。
 
 ### Session 身份与状态

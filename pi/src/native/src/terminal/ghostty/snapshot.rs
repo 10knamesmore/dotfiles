@@ -5,8 +5,9 @@ use bytemuck::{Pod, Zeroable};
 use ghostty_vt_rs_sys::{self as vt, CellWide, FormatterOption, TerminalData};
 use napi_derive::napi;
 
-use super::{Color, Screen, Sgr, background, check};
+use super::{Color, Screen, Sgr, SgrLine, background, check};
 use crate::shared_memory::{SharedMemory, share_with};
+use crate::terminal::{TerminalBuffer, TerminalCursor};
 
 #[napi(object)]
 pub struct Region {
@@ -33,6 +34,81 @@ pub struct Snapshot {
 }
 
 impl Screen {
+    pub(in crate::terminal) fn buffer(&self) -> Result<TerminalBuffer, String> {
+        let metadata = self.snapshot_metadata()?;
+        let mut history = 0usize;
+        check("read scrollback length", unsafe {
+            vt::ghostty_terminal_get(
+                self.terminal,
+                TerminalData::SCROLLBACK_ROWS,
+                from_mut(&mut history).cast(),
+            )
+        })?;
+        let history = history as u32;
+        let rows = history + u32::from(metadata.rows);
+        let mut lines = Vec::with_capacity(rows as usize);
+        let mut grapheme = vec![0u32; 16];
+        for row in 0..rows {
+            let mut line = SgrLine::default();
+            let mut padding = 0;
+            for col in 0..metadata.cols {
+                let (grid, raw, wide) = self.grid_cell(vt::PointTag::SCREEN, col, row)?;
+                if wide == CellWide::SPACER_TAIL {
+                    continue;
+                }
+                let text = grid_grapheme(&grid, &mut grapheme)?;
+                let sgr = Sgr::cell(grid_style(&grid)?, raw, text)?;
+                if sgr == Sgr::default() && (text.is_empty() || text == [u32::from(' ')]) {
+                    padding += 1;
+                    continue;
+                }
+                if padding > 0 {
+                    line.spaces(padding);
+                    padding = 0;
+                }
+                line.push(sgr, wide, text);
+            }
+            lines.push(line.finish());
+        }
+        Ok(TerminalBuffer {
+            lines,
+            cursor: TerminalCursor {
+                row: history + u32::from(metadata.cursor_y),
+                col: metadata.cursor_x,
+            },
+        })
+    }
+
+    // Grid references remain valid only until the next terminal mutation.
+    fn grid_cell(
+        &self,
+        tag: vt::PointTag::Type,
+        x: u16,
+        y: u32,
+    ) -> Result<(vt::GridRef, vt::Cell, CellWide::Type), String> {
+        let point = vt::Point {
+            tag,
+            value: vt::PointValue {
+                coordinate: vt::PointCoordinate { x, y },
+            },
+        };
+        let mut grid = vt::GridRef::default();
+        let mut raw: vt::Cell = 0;
+        let mut wide = CellWide::NARROW;
+        unsafe {
+            check(
+                "locate grid cell",
+                vt::ghostty_terminal_grid_ref(self.terminal, point, &mut grid),
+            )?;
+            check("read cell", vt::ghostty_grid_ref_cell(&grid, &mut raw))?;
+            check(
+                "read cell width",
+                vt::ghostty_cell_get(raw, vt::CellData::WIDE, from_mut(&mut wide).cast()),
+            )?;
+        }
+        Ok((grid, raw, wide))
+    }
+
     pub(in crate::terminal) fn snapshot(
         &self,
         region: Option<Region>,
@@ -61,30 +137,7 @@ impl Screen {
         for row in y..y + height {
             let mut line = String::with_capacity(width as usize);
             for col in x..x + width {
-                let point = vt::Point {
-                    tag: vt::PointTag::ACTIVE,
-                    value: vt::PointValue {
-                        coordinate: vt::PointCoordinate {
-                            x: col as u16,
-                            y: row,
-                        },
-                    },
-                };
-                let mut grid = vt::GridRef::default();
-                let mut raw: vt::Cell = 0;
-                let mut wide = CellWide::NARROW;
-                // Grid references remain valid only until the next terminal mutation.
-                unsafe {
-                    check(
-                        "locate active cell",
-                        vt::ghostty_terminal_grid_ref(self.terminal, point, &mut grid),
-                    )?;
-                    check("read cell", vt::ghostty_grid_ref_cell(&grid, &mut raw))?;
-                    check(
-                        "read cell width",
-                        vt::ghostty_cell_get(raw, vt::CellData::WIDE, from_mut(&mut wide).cast()),
-                    )?;
-                }
+                let (grid, raw, wide) = self.grid_cell(vt::PointTag::ACTIVE, col as u16, row)?;
                 let start = line.len();
                 if wide != CellWide::SPACER_TAIL {
                     let text = grid_grapheme(&grid, &mut grapheme)?;
@@ -97,11 +150,7 @@ impl Screen {
                     }
                 }
                 if let Some(output) = &mut output {
-                    let mut style = vt::Style::default();
-                    check("read cell style", unsafe {
-                        vt::ghostty_grid_ref_style(&grid, &mut style)
-                    })?;
-                    let mut sgr = Sgr::from(style);
+                    let mut sgr = Sgr::from(grid_style(&grid)?);
                     sgr.background = background(raw)?.or(sgr.background);
                     output.push(&line[start..], wide, sgr)?;
                 }
@@ -215,6 +264,14 @@ unsafe extern "C" fn write_history(user: *mut c_void, data: *const u8, len: usiz
         bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
     }
     true
+}
+
+fn grid_style(grid: &vt::GridRef) -> Result<vt::Style, String> {
+    let mut style = vt::Style::default();
+    check("read cell style", unsafe {
+        vt::ghostty_grid_ref_style(grid, &mut style)
+    })?;
+    Ok(style)
 }
 
 fn grid_grapheme<'a>(grid: &vt::GridRef, storage: &'a mut Vec<u32>) -> Result<&'a [u32], String> {

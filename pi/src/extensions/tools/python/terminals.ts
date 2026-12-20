@@ -3,9 +3,9 @@ import { createInterface } from "node:readline";
 import type { Duplex } from "node:stream";
 import { loadNative, type Input, type NativeTerminal, type Region, type SharedMemory } from "@dotfiles/pi-native";
 
-type Launch = { op: "launch"; argv: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number };
+type Launch = { argv: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number };
 type Request = { seq: number } & (
-  | Launch
+  | ({ op: "launch" } & Launch)
   | { op: "list" }
   | ({ id: string } & (
       | { op: "inspect" }
@@ -30,7 +30,7 @@ function grid(cols: number, rows: number) {
   return { cols, rows };
 }
 
-class Terminal {
+export class Terminal {
   readonly id = randomUUID();
   readonly native: NativeTerminal;
   readonly argv: string[];
@@ -41,7 +41,7 @@ class Terminal {
   private onOutput?: () => void;
   private onExit?: () => void;
 
-  constructor({ argv, cwd, env, cols, rows }: Launch) {
+  constructor({ argv, cwd, env, cols, rows }: Launch, notify: () => void) {
     this.argv = argv;
     this.cwd = cwd;
     this.size = grid(cols, rows);
@@ -51,12 +51,22 @@ class Terminal {
       (code, signal, error) => {
         this.status = error ? { kind: "error", error } : { kind: "exited", code, signal };
         this.onExit?.();
+        notify();
       },
       () => {
         this.lastRead = undefined;
         this.onOutput?.();
       },
     );
+  }
+
+  resize(cols: number, rows: number) {
+    const size = grid(cols, rows);
+    if (cols !== this.size.cols || rows !== this.size.rows) {
+      this.native.resize(cols, rows);
+      this.size = size;
+    }
+    return size;
   }
 
   inspect() {
@@ -91,14 +101,47 @@ class Terminal {
 /** The Pi session owns PTYs. Replacing a Python worker only replaces its connection. */
 export class HeadlessTerminals {
   private readonly terminals = new Map<string, Terminal>();
+  private readonly listeners = new Set<() => void>();
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private readonly notify = () => {
+    for (const listener of this.listeners) listener();
+  };
+
+  list(): Terminal[] {
+    return Array.from(this.terminals.values());
+  }
+
+  get(id: string) {
+    return this.terminals.get(id);
+  }
+
+  launch(command: Launch) {
+    const terminal = new Terminal(command, this.notify);
+    this.terminals.set(terminal.id, terminal);
+    this.notify();
+    return terminal;
+  }
+
+  release(terminal: Terminal) {
+    this.terminals.delete(terminal.id);
+    this.notify();
+    terminal.native.dispose();
+  }
 
   connect(stream: Duplex): TerminalConnection {
-    return new TerminalConnection(stream, this.terminals);
+    return new TerminalConnection(stream, this);
   }
 
   close(): void {
     for (const terminal of this.terminals.values()) terminal.native.dispose();
     this.terminals.clear();
+    this.notify();
+    this.listeners.clear();
   }
 }
 
@@ -108,7 +151,7 @@ export class TerminalConnection {
 
   constructor(
     private readonly stream: Duplex,
-    private readonly terminals: Map<string, Terminal>,
+    private readonly terminals: HeadlessTerminals,
   ) {
     const lines = createInterface({ input: stream });
     lines.on("line", (line) => {
@@ -159,11 +202,9 @@ export class TerminalConnection {
 
   private async run(request: Request, signal: AbortSignal): Promise<unknown> {
     if (request.op === "launch") {
-      const terminal = new Terminal(request);
-      this.terminals.set(terminal.id, terminal);
-      return terminal.inspect();
+      return this.terminals.launch(request).inspect();
     }
-    if (request.op === "list") return Array.from(this.terminals.values(), (terminal) => terminal.inspect());
+    if (request.op === "list") return this.terminals.list().map((terminal) => terminal.inspect());
 
     const terminal = this.terminals.get(request.id);
     if (!terminal) throw new Error(`Unknown headless terminal: ${request.id}`);
@@ -198,9 +239,7 @@ export class TerminalConnection {
           })),
         );
       case "resize": {
-        const size = grid(request.cols, request.rows);
-        native.resize(size.cols, size.rows);
-        terminal.size = size;
+        const size = terminal.resize(request.cols, request.rows);
         return { requested: size, actual: size };
       }
       case "signal":
@@ -215,8 +254,7 @@ export class TerminalConnection {
         }
         const closed = terminal.status.kind !== "running";
         if (closed && request.op === "close") {
-          native.dispose();
-          this.terminals.delete(terminal.id);
+          this.terminals.release(terminal);
         }
         return { closed, timed_out: !closed, status: terminal.status };
       }

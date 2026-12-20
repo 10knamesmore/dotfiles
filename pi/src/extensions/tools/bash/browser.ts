@@ -4,7 +4,7 @@ import { matchesKey, parseKey, truncateToWidth, visibleWidth } from "@earendil-w
 import { fillPanelRows, openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { formatDuration, sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { runningProcesses, subscribeToProcesses, type BackgroundProcess, type BackgroundSession } from "./model.js";
-import type { TerminalView } from "./terminal.js";
+import type { TerminalView } from "@dotfiles/pi-ui/terminal-view";
 
 type BrowserContext = Pick<ExtensionContext, "mode" | "hasUI" | "ui">;
 

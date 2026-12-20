@@ -126,11 +126,29 @@ pub struct TerminalCommand {
     pub rows: u16,
 }
 
-#[napi(object)]
+/// Zero-based terminal cell coordinates.
+#[napi(object, object_from_js = false)]
+pub struct TerminalCursor {
+    pub row: u32,
+    pub col: u16,
+}
+
+#[napi(object, object_from_js = false)]
+pub struct TerminalBuffer {
+    /// Physical SGR rows of the current screen, starting with its scrollback.
+    /// Unstyled trailing spaces are trimmed; empty rows remain in place.
+    pub lines: Vec<String>,
+    /// Position in `lines`, even when the terminal hides the cursor.
+    pub cursor: TerminalCursor,
+}
+
+#[napi(object, object_from_js = false)]
 pub struct TerminalUpdate {
     /// Zero-based viewport row and replacement SGR text for each changed line.
     pub changes: Vec<(u16, String)>,
     pub following: bool,
+    /// Current viewport position, omitted when hidden or browsing scrollback.
+    pub cursor: Option<TerminalCursor>,
 }
 
 type ExitArgs = FnArgs<(Option<i32>, Option<i32>, Option<String>)>;
@@ -262,6 +280,13 @@ impl NativeTerminal {
             .screen
             .history(ansi)
             .map_err(Error::from_reason)
+    }
+
+    /// Capture the current screen and scrollback without moving the view or consuming changes.
+    /// This synchronously scans the full grid. Use `readChanges` for live rendering.
+    #[napi]
+    pub fn buffer(&self) -> Result<TerminalBuffer> {
+        self.state()?.screen.buffer().map_err(Error::from_reason)
     }
 
     #[napi]

@@ -17,6 +17,7 @@ session = terminal.launch(["sh", "-c", "printf 'name: '; read name; echo \"Hello
 
 - `terminal.launch(argv=None, *, cwd=None, env=None, cols=120, rows=40)` 启动终端并返回 `Session`；省略 `argv` 时运行默认 shell。`env` 覆盖 Python worker 环境中的变量。终端使用 `TERM=xterm-256color`，不继承 Kitty 连接信息。
 - `terminal.list()` 返回当前 Pi 会话中的终端摘要列表，每项含 `id`；`terminal.attach(id)` 重新取得 `Session`。终端由 Pi 进程持有，Python worker 重启或切换会话树分支后，用 `list()` 和 `attach()` 找回原终端。
+- 用户可以用 `/terminal` 从列表中选择终端，按 `l` 或 `Enter` 查看、`i` 接管。交接时说明 PID，暂停输入；继续操作前重新读屏，行列数可能已变。
 - `session.detach()` 只停用当前 Python 句柄，终端继续运行。同一 Pi 会话退出时清理全部 headless 终端。
 
 ## 交互

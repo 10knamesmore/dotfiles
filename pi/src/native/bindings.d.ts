@@ -28,6 +28,11 @@ export declare class NativeTerminal {
   /** Read the active grid independently of a preview's viewport and dirty rows. */
   snapshot(trim: boolean, cells: boolean, region?: Region | undefined | null): Snapshot;
   history(ansi: boolean): string;
+  /**
+   * Capture the current screen and scrollback without moving the view or consuming changes.
+   * This synchronously scans the full grid. Use `readChanges` for live rendering.
+   */
+  buffer(): TerminalBuffer;
   resize(cols: number, rows: number): void;
   /** Each result reports whether the event queued bytes for the PTY. */
   input(events: Array<Input>): Array<boolean>;
@@ -144,6 +149,16 @@ export interface SyntaxRun {
   inString: boolean;
 }
 
+export interface TerminalBuffer {
+  /**
+   * Physical SGR rows of the current screen, starting with its scrollback.
+   * Unstyled trailing spaces are trimmed; empty rows remain in place.
+   */
+  lines: Array<string>;
+  /** Position in `lines`, even when the terminal hides the cursor. */
+  cursor: TerminalCursor;
+}
+
 export interface TerminalCommand {
   shell: string;
   args: Array<string>;
@@ -155,8 +170,16 @@ export interface TerminalCommand {
   rows: number;
 }
 
+/** Zero-based terminal cell coordinates. */
+export interface TerminalCursor {
+  row: number;
+  col: number;
+}
+
 export interface TerminalUpdate {
   /** Zero-based viewport row and replacement SGR text for each changed line. */
   changes: Array<[number, string]>;
   following: boolean;
+  /** Current viewport position, omitted when hidden or browsing scrollback. */
+  cursor?: TerminalCursor;
 }

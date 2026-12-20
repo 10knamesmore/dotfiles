@@ -24,6 +24,7 @@
     "./status-format": "./status-format.ts",
     "./terminal-links": "./terminal-links.ts",
     "./terminal-output": "./terminal-output.ts",
+    "./terminal-view": "./terminal-view.ts",
     "./tool-view": "./tool-view.ts",
     "./palette": "./palette.ts",
     "./picker/*": "./picker/*.ts"

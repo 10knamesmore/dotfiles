@@ -15,7 +15,8 @@ export class Motion {
   private text: TextLines;
   private find?: { char: string; direction: number; till: boolean };
 
-  constructor(lines: readonly string[], document: Component) {
+  /** Without a source document, each physical terminal row is one logical line. */
+  constructor(lines: readonly string[], document?: Component) {
     this.text = new TextLines(lines, document);
   }
 

@@ -12,7 +12,7 @@ use std::ptr;
 
 use ghostty_vt_rs_sys::{self as vt, RenderStateRowCellsData as CellData};
 
-use super::{TerminalUpdate, pty};
+use super::{TerminalCursor, TerminalUpdate, pty};
 
 const SCROLLBACK_BYTES: usize = 4 * 1024 * 1024;
 
@@ -210,11 +210,23 @@ impl Renderer {
     pub(super) fn read_changes(&mut self, following: bool) -> Result<TerminalUpdate, String> {
         let mut changes = Vec::new();
         let mut grapheme = vec![0u32; 16];
+        let mut cursor = vt::RenderStateCursor {
+            size: size_of::<vt::RenderStateCursor>(),
+            ..Default::default()
+        };
         // Both iterators borrow the frame. Repopulate them after each update.
         unsafe {
             check(
                 "update render state",
                 vt::ghostty_render_state_end_update(self.state),
+            )?;
+            check(
+                "read render cursor",
+                vt::ghostty_render_state_get(
+                    self.state,
+                    vt::RenderStateData::CURSOR,
+                    ptr::from_mut(&mut cursor).cast(),
+                ),
             )?;
             check(
                 "read rows",
@@ -241,12 +253,23 @@ impl Renderer {
                 vt::ghostty_render_state_clean(self.state),
             )?;
         }
-        Ok(TerminalUpdate { changes, following })
+        let cursor = if following && cursor.visible && cursor.viewport_has_value {
+            Some(TerminalCursor {
+                row: cursor.viewport_y.into(),
+                col: cursor.viewport_x,
+            })
+        } else {
+            None
+        };
+        Ok(TerminalUpdate {
+            changes,
+            following,
+            cursor,
+        })
     }
 
     fn render_row(&mut self, grapheme: &mut Vec<u32>) -> Result<String, String> {
-        let mut line = String::new();
-        let mut previous = None;
+        let mut line = SgrLine::default();
         while unsafe { vt::ghostty_render_state_row_cells_next(self.cells) } {
             let mut raw: vt::Cell = 0;
             let mut wide = vt::CellWide::NARROW;
@@ -277,26 +300,9 @@ impl Renderer {
                 )?;
             }
             let text = self.grapheme(grapheme)?;
-            let mut sgr = Sgr::from(style);
-            if text.is_empty() {
-                // Erased cells can store their background in the cell itself.
-                sgr.background = background(raw)?.or(sgr.background);
-            }
-            if previous != Some(sgr) {
-                sgr.write_to(&mut line);
-                previous = Some(sgr);
-            }
-            if text.is_empty() || wide == vt::CellWide::SPACER_HEAD {
-                line.push(' ');
-            } else {
-                for &codepoint in text {
-                    let ch = char::from_u32(codepoint).unwrap_or(char::REPLACEMENT_CHARACTER);
-                    line.push(if ch.is_control() { ' ' } else { ch });
-                }
-            }
+            line.push(Sgr::cell(style, raw, text)?, wide, text);
         }
-        line.push_str("\x1b[0m");
-        Ok(line)
+        Ok(line.finish())
     }
 
     fn grapheme<'a>(&self, storage: &'a mut Vec<u32>) -> Result<&'a [u32], String> {
@@ -404,7 +410,7 @@ fn background(cell: vt::Cell) -> Result<Option<Color>, String> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Sgr {
     flags: vt::StyleFlags,
     foreground: Option<Color>,
@@ -424,6 +430,15 @@ impl From<vt::Style> for Sgr {
 }
 
 impl Sgr {
+    fn cell(style: vt::Style, raw: vt::Cell, text: &[u32]) -> Result<Self, String> {
+        let mut sgr = Self::from(style);
+        if text.is_empty() {
+            // Erased cells can store their background in the cell itself.
+            sgr.background = background(raw)?.or(sgr.background);
+        }
+        Ok(sgr)
+    }
+
     fn write_to(self, line: &mut String) {
         line.push_str("\x1b[0");
         for (flag, code) in [
@@ -458,5 +473,44 @@ impl Sgr {
             }
         }
         line.push('m');
+    }
+}
+
+#[derive(Default)]
+struct SgrLine {
+    text: String,
+    previous: Option<Sgr>,
+}
+
+impl SgrLine {
+    fn set_style(&mut self, sgr: Sgr) {
+        if self.previous != Some(sgr) {
+            sgr.write_to(&mut self.text);
+            self.previous = Some(sgr);
+        }
+    }
+
+    fn spaces(&mut self, count: usize) {
+        self.set_style(Sgr::default());
+        self.text.extend(std::iter::repeat_n(' ', count));
+    }
+
+    fn push(&mut self, sgr: Sgr, wide: vt::CellWide::Type, text: &[u32]) {
+        self.set_style(sgr);
+        if text.is_empty() || wide == vt::CellWide::SPACER_HEAD {
+            self.text.push(' ');
+        } else {
+            for &codepoint in text {
+                let ch = char::from_u32(codepoint).unwrap_or(char::REPLACEMENT_CHARACTER);
+                self.text.push(if ch.is_control() { ' ' } else { ch });
+            }
+        }
+    }
+
+    fn finish(mut self) -> String {
+        if !self.text.is_empty() {
+            self.text.push_str("\x1b[0m");
+        }
+        self.text
     }
 }
