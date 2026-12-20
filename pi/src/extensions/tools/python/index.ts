@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { PythonSession, type PythonToolDetails } from "./session.js";
+import { HeadlessTerminals } from "./terminals.js";
 import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { executionText, pythonView } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
@@ -66,6 +67,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   }));
 
   let session: PythonSession | undefined;
+  const terminals = new HeadlessTerminals();
 
   registerPeerCommand(pi, "mcp", {
     description: "查看当前 Python MCP 连接、server 和工具的完整协议定义",
@@ -81,7 +83,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
 
   const createSession = (ctx: ExtensionContext): PythonSession => {
     const mcp = new McpDiscovery(servers, ctx);
-    const runtime = new PythonSession(ctx, notifyEnvironmentCleared, mcp);
+    const runtime = new PythonSession(ctx, notifyEnvironmentCleared, mcp, terminals);
     if (mcp.configured) runtime.start();
     return runtime;
   };
@@ -92,6 +94,7 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   });
   pi.on("session_shutdown", async () => {
     await session?.close();
+    terminals.close();
     session = undefined;
   });
   pi.on("session_tree", async (event, ctx) => {

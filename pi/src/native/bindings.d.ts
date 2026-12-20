@@ -13,16 +13,25 @@ export declare class FuzzyMatcher {
   find(query: string): Array<FuzzyMatch>;
 }
 
-/**
- * A read-only terminal. The final screen and scrollback remain accessible
- * after the exit callback, until the owning Pi session disposes the handle.
- */
+/** The final screen and scrollback remain available after exit until disposal. */
 export declare class NativeTerminal {
+  /**
+   * A background job supplies `logPath` and optionally a script on stdin.
+   * An interactive job supplies `onChange` and uses the PTY for all three streams.
+   */
   constructor(
     command: TerminalCommand,
     onExit: (code: number | null, signal: number | null, error: string | null) => void,
+    onChange?: (() => void) | undefined | null,
   );
   get pid(): number;
+  /** Read the active grid independently of a preview's viewport and dirty rows. */
+  snapshot(trim: boolean, cells: boolean, region?: Region | undefined | null): Snapshot;
+  history(ansi: boolean): string;
+  resize(cols: number, rows: number): void;
+  /** Each result reports whether the event queued bytes for the PTY. */
+  input(events: Array<Input>): Array<boolean>;
+  signal(number: number, target: string): void;
   /** Only one view can consume the terminal's scroll position and dirty rows. */
   attach(onOutput: () => void): NativeTerminalView;
   stop(): void;
@@ -70,6 +79,20 @@ export interface FuzzyMatch {
 /** 返回按源码顺序连续覆盖整个输入的语法分组，嵌套表达式取最内层的分组。 */
 export declare function highlightInput(language: "bash" | "python", source: string): Array<SyntaxRun>;
 
+export interface Input {
+  kind: string;
+  key?: string;
+  text?: string;
+  data?: Buffer;
+  action?: string;
+  button?: string;
+  col?: number;
+  row?: number;
+  modifiers?: Array<string>;
+  steps?: number;
+  direction?: string;
+}
+
 export interface ProjectFocus {
   path: string;
   line?: number;
@@ -90,7 +113,28 @@ export interface ProjectWindow {
   focus?: number;
 }
 
+export interface Region {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export declare function shareBytes(bytes: Uint8Array): SharedMemory;
+
+export interface Snapshot {
+  cols: number;
+  rows: number;
+  cursorX: number;
+  cursorY: number;
+  cursorVisible: boolean;
+  alternateScreen: boolean;
+  applicationCursor: boolean;
+  bracketedPaste: boolean;
+  lines: Array<string>;
+  /** Row-major records followed by UTF-8 text, omitted for an empty region. */
+  cells?: SharedMemory;
+}
 
 export interface SyntaxRun {
   /** 本段在原字符串中的结束位置（UTF-16，不含），起点为上一段的结束位置。 */
@@ -106,7 +150,7 @@ export interface TerminalCommand {
   cwd: string;
   env: Record<string, string>;
   stdin?: string;
-  logPath: string;
+  logPath?: string;
   cols: number;
   rows: number;
 }

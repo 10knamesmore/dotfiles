@@ -34,21 +34,23 @@ impl Drop for SharedMemory {
 
 #[napi]
 pub fn share_bytes(bytes: &[u8]) -> Result<SharedMemory> {
+    Ok(share_with(bytes.len(), |out| out.copy_from_slice(bytes))?)
+}
+
+pub(crate) fn share_with(len: usize, write: impl FnOnce(&mut [u8])) -> io::Result<SharedMemory> {
     let id = Uuid::new_v4().simple().to_string();
     let name = format!("/pi-{}", &id[..24]);
     let fd = shm::open(
         name.as_str(),
         shm::OFlags::CREATE | shm::OFlags::EXCL | shm::OFlags::RDWR,
         fs::Mode::RUSR | fs::Mode::WUSR,
-    )
-    .map_err(io::Error::from)?;
+    )?;
     let object = SharedMemory { name };
-    fs::ftruncate(&fd, bytes.len() as u64).map_err(io::Error::from)?;
+    fs::ftruncate(&fd, len as u64)?;
     #[cfg(target_os = "linux")]
-    fs::fallocate(&fd, fs::FallocateFlags::empty(), 0, bytes.len() as u64)
-        .map_err(io::Error::from)?;
+    fs::fallocate(&fd, fs::FallocateFlags::empty(), 0, len as u64)?;
     // The name is published only after this private write is complete.
-    let mut mapping = unsafe { MmapOptions::new().len(bytes.len()).map_mut(&fd)? };
-    mapping.copy_from_slice(bytes);
+    let mut mapping = unsafe { MmapOptions::new().len(len).map_mut(&fd)? };
+    write(&mut mapping);
     Ok(object)
 }

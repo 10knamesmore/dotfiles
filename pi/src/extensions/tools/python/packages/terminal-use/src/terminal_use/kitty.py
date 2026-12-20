@@ -5,10 +5,12 @@ import os
 import subprocess
 import time
 import uuid
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
-from .session import Session, duration
+from .common import duration
+from .kitty_session import Session
 from .transport import BRIDGE, SOCKET_DIRECTORY, Transport
 
 

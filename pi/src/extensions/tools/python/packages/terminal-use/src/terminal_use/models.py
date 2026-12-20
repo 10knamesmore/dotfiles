@@ -1,6 +1,7 @@
-"""Python values returned by Kitty screen and lifecycle operations."""
+"""Screen regions in terminal grid coordinates."""
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -31,3 +32,25 @@ def rectangle(value: RectInput | None) -> dict[str, int] | None:
     if isinstance(value, dict):
         return Rect(**value).as_dict()
     return Rect(*value).as_dict()
+
+
+def project_region(
+    screen: dict[str, Any], rect: dict[str, int] | None
+) -> tuple[int, int, int, int]:
+    cols, rows = screen["full_size"]["cols"], screen["full_size"]["rows"]
+    requested = rect or {"x": 0, "y": 0, "width": cols, "height": rows}
+    x, y = min(requested["x"], cols), min(requested["y"], rows)
+    width = min(requested["width"], cols - x)
+    height = min(requested["height"], rows - y)
+    screen["rect"] = {
+        "requested": requested,
+        "effective": {"x": x, "y": y, "width": width, "height": height},
+    }
+    cursor = screen["cursor"]
+    inside = x <= cursor["x"] < x + width and y <= cursor["y"] < y + height
+    cursor.update(
+        inside_rect=inside,
+        relative_x=cursor["x"] - x if inside else None,
+        relative_y=cursor["y"] - y if inside else None,
+    )
+    return x, y, width, height

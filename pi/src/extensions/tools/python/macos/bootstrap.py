@@ -15,14 +15,14 @@ def main() -> None:
         connection.settimeout(15)
         connection.connect(address)
         connection.sendall(token.encode())
-        marker, received, flags, _ = socket.recv_fds(connection, 1, 5)
+        marker, received, flags, _ = socket.recv_fds(connection, 1, 6)
         if marker != b"F" or flags & socket.MSG_CTRUNC:
             raise RuntimeError("PiPython 未收到完整的文件描述符。")
         with connection.makefile("rb") as stream:
             payload = json.loads(stream.readline())
         action = payload["action"]
-        # Both the connection and received descriptors may occupy slots 3–5.
-        copies = [fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 6) for fd in received]
+        # Both the connection and received descriptors may occupy slots 3–6.
+        copies = [fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 7) for fd in received]
         for fd in received:
             os.close(fd)
         log_fd = copies.pop(0)
@@ -41,7 +41,7 @@ def main() -> None:
             connection.recv(1)
             return
 
-    for source, target in zip(copies, (1, 3, 4, 5), strict=True):
+    for source, target in zip(copies, (1, 3, 4, 5, 6), strict=True):
         os.dup2(source, target, inheritable=target < 3)
         os.close(source)
     os.chdir(payload["cwd"])

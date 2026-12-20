@@ -1,14 +1,50 @@
+mod input;
+mod snapshot;
+
+pub(super) use input::Input;
+pub(super) use snapshot::{Region, Snapshot};
+
+use std::cell::{Cell, RefCell, RefMut};
+use std::collections::VecDeque;
+use std::ffi::c_void;
 use std::fmt::Write;
 use std::ptr;
 
 use ghostty_vt_rs_sys::{self as vt, RenderStateRowCellsData as CellData};
 
-use super::TerminalUpdate;
+use super::{TerminalUpdate, pty};
 
 const SCROLLBACK_BYTES: usize = 4 * 1024 * 1024;
 
 pub(super) struct Screen {
     terminal: vt::Terminal,
+    effects: Option<Box<Effects>>,
+}
+
+struct Effects {
+    size: Cell<vt::SizeReportSize>,
+    input: RefCell<VecDeque<u8>>,
+}
+
+// Ghostty calls these synchronously during VT processing. The boxed state
+// outlives the terminal and only the thread holding the screen lock uses it.
+unsafe extern "C" fn write_pty(_: vt::Terminal, user: *mut c_void, bytes: *const u8, len: usize) {
+    if len != 0 {
+        let effects = unsafe { &*user.cast::<Effects>() };
+        effects
+            .input
+            .borrow_mut()
+            .extend(unsafe { std::slice::from_raw_parts(bytes, len) });
+    }
+}
+
+unsafe extern "C" fn report_size(
+    _: vt::Terminal,
+    user: *mut c_void,
+    out: *mut vt::SizeReportSize,
+) -> bool {
+    unsafe { *out = (*user.cast::<Effects>()).size.get() };
+    true
 }
 
 // Ghostty has no thread affinity. The PTY reader and UI share the terminal
@@ -23,9 +59,10 @@ pub(super) enum Scroll {
 }
 
 impl Screen {
-    pub(super) fn new(cols: u16, rows: u16) -> Result<Self, String> {
+    pub(super) fn new(cols: u16, rows: u16, interactive: bool) -> Result<Self, String> {
         let mut screen = Self {
             terminal: ptr::null_mut(),
+            effects: None,
         };
         unsafe {
             check(
@@ -41,7 +78,37 @@ impl Screen {
                 ),
             )?;
         }
+        if interactive {
+            let effects = screen.effects.insert(Box::new(Effects {
+                size: Cell::new(vt::SizeReportSize {
+                    rows,
+                    columns: cols,
+                    cell_width: pty::CELL_WIDTH.into(),
+                    cell_height: pty::CELL_HEIGHT.into(),
+                }),
+                input: RefCell::default(),
+            }));
+            for (option, value) in [
+                (
+                    vt::TerminalOption::USERDATA,
+                    ptr::from_ref(effects.as_ref()).cast(),
+                ),
+                (vt::TerminalOption::WRITE_PTY, write_pty as *const c_void),
+                (vt::TerminalOption::SIZE, report_size as *const c_void),
+            ] {
+                check("set terminal callbacks", unsafe {
+                    vt::ghostty_terminal_set(screen.terminal, option, value)
+                })?;
+            }
+            screen.resize(cols, rows)?;
+        }
         Ok(screen)
+    }
+
+    pub(super) fn input(&self) -> Option<RefMut<'_, VecDeque<u8>>> {
+        self.effects
+            .as_ref()
+            .map(|effects| effects.input.borrow_mut())
     }
 
     pub(super) fn feed(&mut self, bytes: &[u8]) {
@@ -49,8 +116,19 @@ impl Screen {
     }
 
     pub(super) fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {
+        let (width, height) = if let Some(effects) = &self.effects {
+            let size = effects.size.get();
+            effects.size.set(vt::SizeReportSize {
+                columns: cols,
+                rows,
+                ..size
+            });
+            (size.cell_width, size.cell_height)
+        } else {
+            (0, 0)
+        };
         check("resize terminal", unsafe {
-            vt::ghostty_terminal_resize(self.terminal, cols, rows, 0, 0)
+            vt::ghostty_terminal_resize(self.terminal, cols, rows, width, height)
         })
     }
 

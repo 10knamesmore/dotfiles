@@ -4,7 +4,7 @@ import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Readable, Writable } from "node:stream";
+import type { Duplex, Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { NeovimTarget } from "../../session/neovim/api.js";
@@ -19,6 +19,7 @@ import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
 import { parseInspectorJson } from "@dotfiles/pi-ui/inspector/json";
 import { logPythonEvent } from "./diagnostics.js";
 import { pythonWorkerArguments, STARTUP_TIMEOUT_MS } from "./environment.js";
+import type { HeadlessTerminals, TerminalConnection } from "./terminals.js";
 
 const INTERRUPT_GRACE_MS = 1_000;
 const MAX_TIMEOUT_SECONDS = 2_147_483_647 / 1000;
@@ -105,6 +106,7 @@ interface WorkerProcess {
   launcher: ChildProcess;
   requests: Writable;
   events: Readable;
+  terminals: TerminalConnection;
   ready: Promise<WorkerInfo>;
   resolveReady: (info: WorkerInfo) => void;
   rejectReady: (error: Error) => void;
@@ -140,6 +142,7 @@ export class PythonSession {
     ctx: ExtensionContext,
     private readonly onStateLost: () => void,
     readonly mcp: McpDiscovery,
+    private readonly terminals: HeadlessTerminals,
   ) {
     this.sessionId = ctx.sessionManager.getSessionId();
     this.sessionCwd = ctx.cwd;
@@ -311,13 +314,14 @@ export class PythonSession {
           ...process.env,
           PI_PYTHON_SESSION_ID: this.sessionId,
           PI_PYTHON_SESSION_CWD: this.sessionCwd,
+          PI_TERMINAL_FD: "6",
           PI_USE_AGENT_DIR: getAgentDir(),
           PI_USE_SESSION_FILE: this.sessionFile,
           PI_USE_SESSION_DIR: this.sessionDir,
           PI_USE_PID: String(process.pid),
         },
         detached: true,
-        stdio: ["ignore", logFd, logFd, "pipe", "pipe", "pipe"],
+        stdio: ["ignore", logFd, logFd, "pipe", "pipe", "pipe", "pipe"],
       });
     } finally {
       closeSync(logFd);
@@ -332,10 +336,12 @@ export class PythonSession {
     const exited = new Promise<void>((resolve) => {
       resolveExited = resolve;
     });
+    const streams = launcher.stdio as (Readable | Writable | null)[];
     const worker: WorkerProcess = {
       launcher,
       requests: launcher.stdio[3] as Writable,
       events: launcher.stdio[4] as Readable,
+      terminals: this.terminals.connect(streams[6] as Duplex),
       ready,
       resolveReady,
       rejectReady,
@@ -347,7 +353,7 @@ export class PythonSession {
       logPath,
     };
     this.worker = worker;
-    const discovery = (launcher.stdio as (Readable | Writable | null)[])[5] as Readable;
+    const discovery = streams[5] as Readable;
     const discoveryLines = createInterface({ input: discovery });
     discoveryLines.on("line", (line) => {
       if (worker.stopping || worker.ended || this.disposed) return;
@@ -555,6 +561,7 @@ export class PythonSession {
     const pending = worker.pending;
     if (!pending || pending.stopReason) return;
     pending.stopReason = reason;
+    worker.terminals.cancel();
     this.log({ phase: "interrupt", callId: pending.callId, pid: worker.info?.pid, reason });
     if (pending.started) this.sendInterrupt(worker);
     pending.forceTimer = setTimeout(() => this.terminate(worker), INTERRUPT_GRACE_MS);
@@ -594,6 +601,7 @@ export class PythonSession {
   private processEnded(worker: WorkerProcess): void {
     if (worker.ended) return;
     worker.ended = true;
+    worker.terminals.close();
     // A SIGKILLed worker never runs Python cleanup; terminate its separate browser groups here.
     this.terminateOwnedProcessGroups(worker);
     if (worker.info) {

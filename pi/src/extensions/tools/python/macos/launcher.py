@@ -109,7 +109,7 @@ def start_app(queue: select.kqueue) -> tuple[socket.socket, int]:
                         continue
                     if process.cmdline()[-1:] == [token]:
                         process.kill()
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                except psutil.NoSuchProcess, psutil.AccessDenied:
                     continue
             log = directory / "bootstrap.log"
             if log.is_file():
@@ -121,7 +121,7 @@ def handoff(
     queue: select.kqueue, connection: socket.socket, action: str
 ) -> dict[str, bool] | None:
     worker = action == "worker"
-    descriptors = [2, 1, 3, 4, 5] if worker else [2]
+    descriptors = [2, 1, 3, 4, 5, 6] if worker else [2]
     socket.send_fds(connection, [b"F"], descriptors)
     payload: dict[str, object] = {"action": action, "version": sys.version}
     if worker:
@@ -133,7 +133,7 @@ def handoff(
         )
     connection.sendall((json.dumps(payload) + "\n").encode())
     if worker:
-        for fd in (3, 4, 5):
+        for fd in (3, 4, 5, 6):
             os.close(fd)
         return None
     wait_readable(queue, connection, STARTUP_SECONDS if action == "check" else 120)

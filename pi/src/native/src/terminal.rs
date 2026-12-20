@@ -2,15 +2,15 @@ mod ghostty;
 mod log;
 mod pty;
 
-use ghostty::{Renderer, Screen, Scroll};
+use ghostty::{Input, Region, Renderer, Screen, Scroll, Snapshot};
 use log::Log;
 use napi::bindgen_prelude::{FnArgs, Function};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::process::{Pid, Signal, kill_process_group};
-use rustix::termios::tcsetwinsize;
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use rustix::termios::{tcgetpgrp, tcsetwinsize};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read};
@@ -49,11 +49,69 @@ struct State {
     screen: Screen,
     size: (u16, u16),
     listener: Option<OutputListener>,
+    observer: Option<OutputListener>,
 }
 
 struct OutputListener {
     notify: ThreadsafeFunction<(), (), (), Status, false, true>,
     pending: bool,
+}
+
+impl OutputListener {
+    fn new(callback: Function<'_, (), ()>) -> Result<Self> {
+        Ok(Self {
+            notify: callback
+                .build_threadsafe_function::<()>()
+                .weak::<true>()
+                .build()?,
+            pending: false,
+        })
+    }
+
+    fn invalidate(&mut self) {
+        if !self.pending {
+            self.pending = self
+                .notify
+                .call((), ThreadsafeFunctionCallMode::NonBlocking)
+                == Status::Ok;
+        }
+    }
+}
+
+impl State {
+    fn invalidate(&mut self) {
+        if let Some(listener) = &mut self.listener {
+            listener.invalidate();
+        }
+        if let Some(observer) = &mut self.observer {
+            observer.invalidate();
+        }
+    }
+
+    fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {
+        if self.size == (cols, rows) {
+            return Ok(());
+        }
+        if let Some(process) = &self.process {
+            tcsetwinsize(
+                &*process.master,
+                pty::size(cols, rows, self.observer.is_some()),
+            )
+            .map_err(io::Error::from)?;
+        }
+        self.screen.resize(cols, rows).map_err(Error::from_reason)?;
+        self.size = (cols, rows);
+        self.flush_input()?;
+        Ok(())
+    }
+
+    fn flush_input(&self) -> io::Result<bool> {
+        if let (Some(process), Some(mut input)) = (&self.process, self.screen.input()) {
+            pty::flush(&process.master, &mut input)?;
+            return Ok(!input.is_empty());
+        }
+        Ok(false)
+    }
 }
 
 #[napi(object)]
@@ -63,7 +121,7 @@ pub struct TerminalCommand {
     pub cwd: String,
     pub env: BTreeMap<String, String>,
     pub stdin: Option<String>,
-    pub log_path: String,
+    pub log_path: Option<String>,
     pub cols: u16,
     pub rows: u16,
 }
@@ -77,8 +135,7 @@ pub struct TerminalUpdate {
 
 type ExitArgs = FnArgs<(Option<i32>, Option<i32>, Option<String>)>;
 
-/// A read-only terminal. The final screen and scrollback remain accessible
-/// after the exit callback, until the owning Pi session disposes the handle.
+/// The final screen and scrollback remain available after exit until disposal.
 #[napi]
 pub struct NativeTerminal {
     pid: u32,
@@ -87,6 +144,8 @@ pub struct NativeTerminal {
 
 #[napi]
 impl NativeTerminal {
+    /// A background job supplies `logPath` and optionally a script on stdin.
+    /// An interactive job supplies `onChange` and uses the PTY for all three streams.
     #[napi(constructor)]
     pub fn new(
         command: TerminalCommand,
@@ -94,6 +153,7 @@ impl NativeTerminal {
             ts_arg_type = "(code: number | null, signal: number | null, error: string | null) => void"
         )]
         on_exit: Function<'_, ExitArgs, ()>,
+        on_change: Option<Function<'_, (), ()>>,
     ) -> Result<Self> {
         let TerminalCommand {
             shell,
@@ -106,12 +166,27 @@ impl NativeTerminal {
             rows,
         } = command;
         let exit = on_exit.build_threadsafe_function::<ExitArgs>().build()?;
-        let screen = Screen::new(cols, rows).map_err(Error::from_reason)?;
-        let log = File::options()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(log_path)?;
+        let observer = on_change.map(OutputListener::new).transpose()?;
+        let (stdin, log) = match (log_path, observer.is_some(), stdin) {
+            (Some(path), false, script) => {
+                let file = File::options()
+                    .create_new(true)
+                    .write(true)
+                    .mode(0o600)
+                    .open(path)?;
+                (
+                    script.map_or(pty::Input::Closed, pty::Input::Script),
+                    Some(Log::new(file)),
+                )
+            }
+            (None, true, None) => (pty::Input::Interactive, None),
+            _ => {
+                return Err(Error::from_reason(
+                    "Expected a background log or an interactive terminal callback",
+                ));
+            }
+        };
+        let screen = Screen::new(cols, rows, observer.is_some()).map_err(Error::from_reason)?;
         let (child, master) = pty::spawn(
             Command::new(shell)
                 .args(args)
@@ -132,12 +207,13 @@ impl NativeTerminal {
             screen,
             size: (cols, rows),
             listener: None,
+            observer,
         }));
         let reader = state.clone();
         thread::Builder::new()
-            .name(format!("bash-{pid}"))
+            .name(format!("pty-{pid}"))
             .spawn(move || {
-                let result = read_output(&reader, master, Log::new(log));
+                let result = read_output(&reader, master, log);
                 let args = match result {
                     Ok(status) => (status.code(), status.signal(), None),
                     Err(error) => {
@@ -158,6 +234,92 @@ impl NativeTerminal {
         self.pid
     }
 
+    fn state(&self) -> Result<std::sync::MutexGuard<'_, State>> {
+        Ok(self
+            .state
+            .as_ref()
+            .ok_or_else(|| Error::from_reason("Terminal closed"))?
+            .lock()
+            .unwrap())
+    }
+
+    /// Read the active grid independently of a preview's viewport and dirty rows.
+    #[napi]
+    pub fn snapshot(&self, trim: bool, cells: bool, region: Option<Region>) -> Result<Snapshot> {
+        let mut state = self.state()?;
+        if let Some(observer) = &mut state.observer {
+            observer.pending = false;
+        }
+        state
+            .screen
+            .snapshot(region, trim, cells)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn history(&self, ansi: bool) -> Result<String> {
+        self.state()?
+            .screen
+            .history(ansi)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
+        let mut state = self.state()?;
+        state.resize(cols, rows)?;
+        state.invalidate();
+        Ok(())
+    }
+
+    /// Each result reports whether the event queued bytes for the PTY.
+    #[napi]
+    pub fn input(&self, events: Vec<Input>) -> Result<Vec<bool>> {
+        let state = self.state()?;
+        let process = state
+            .process
+            .as_ref()
+            .ok_or_else(|| Error::from_reason("Terminal process exited"))?;
+        let encoded = events
+            .into_iter()
+            .map(|event| state.screen.encode(event, state.size))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Error::from_reason)?;
+        let mut input = state
+            .screen
+            .input()
+            .ok_or_else(|| Error::from_reason("Read-only terminal"))?;
+        let mut sent = Vec::with_capacity(encoded.len());
+        for bytes in encoded {
+            sent.push(!bytes.is_empty());
+            input.extend(bytes);
+        }
+        pty::flush(&process.master, &mut input)?;
+        Ok(sent)
+    }
+
+    #[napi]
+    pub fn signal(&self, number: i32, target: String) -> Result<()> {
+        let signal =
+            Signal::from_named_raw(number).ok_or_else(|| Error::from_reason("Unknown signal"))?;
+        let state = self.state()?;
+        let process = state
+            .process
+            .as_ref()
+            .ok_or_else(|| Error::from_reason("Terminal process exited"))?;
+        let pid = Pid::from_child(&process.child);
+        match target.as_str() {
+            "process" => kill_process(pid, signal),
+            "process_group" => kill_process_group(pid, signal),
+            "foreground" => {
+                tcgetpgrp(&*process.master).and_then(|group| kill_process_group(group, signal))
+            }
+            _ => return Err(Error::from_reason("Unknown signal target")),
+        }
+        .map_err(io::Error::from)?;
+        Ok(())
+    }
+
     /// Only one view can consume the terminal's scroll position and dirty rows.
     #[napi]
     pub fn attach(&self, on_output: Function<'_, (), ()>) -> Result<NativeTerminalView> {
@@ -166,10 +328,7 @@ impl NativeTerminal {
             .as_ref()
             .ok_or_else(|| Error::from_reason("Terminal closed"))?;
         let renderer = Renderer::new().map_err(Error::from_reason)?;
-        let notify = on_output
-            .build_threadsafe_function::<()>()
-            .weak::<true>()
-            .build()?;
+        let listener = OutputListener::new(on_output)?;
         let mut state = terminal.lock().unwrap();
         if state.listener.is_some() {
             return Err(Error::from_reason("Terminal already has a view"));
@@ -178,10 +337,7 @@ impl NativeTerminal {
             .screen
             .scroll(Scroll::Bottom)
             .map_err(Error::from_reason)?;
-        state.listener = Some(OutputListener {
-            notify,
-            pending: false,
-        });
+        state.listener = Some(listener);
         Ok(NativeTerminalView {
             inner: Some(Attachment {
                 terminal: Arc::downgrade(terminal),
@@ -203,7 +359,9 @@ impl NativeTerminal {
     pub fn dispose(&mut self) {
         self.stop();
         if let Some(state) = self.state.take() {
-            state.lock().unwrap().listener = None;
+            let mut state = state.lock().unwrap();
+            state.listener = None;
+            state.observer = None;
         }
     }
 }
@@ -275,17 +433,7 @@ impl NativeTerminalView {
         let (terminal, renderer) = self.attached()?;
         let following = {
             let mut state = terminal.lock().unwrap();
-            if state.size != (cols, rows) {
-                if let Some(process) = &state.process {
-                    tcsetwinsize(&*process.master, pty::size(cols, rows))
-                        .map_err(io::Error::from)?;
-                }
-                state
-                    .screen
-                    .resize(cols, rows)
-                    .map_err(Error::from_reason)?;
-                state.size = (cols, rows);
-            }
+            state.resize(cols, rows)?;
             let following = renderer
                 .capture(&mut state.screen)
                 .map_err(Error::from_reason)?;
@@ -303,17 +451,24 @@ impl NativeTerminalView {
     }
 }
 
-fn read_output(state: &Mutex<State>, master: Arc<File>, mut log: Log) -> io::Result<ExitStatus> {
+fn read_output(
+    state: &Mutex<State>,
+    master: Arc<File>,
+    mut log: Option<Log>,
+) -> io::Result<ExitStatus> {
     let mut buf = [0; 32 * 1024];
     let mut eof = false;
     let timeout = Duration::from_millis(100);
     loop {
         // Serialize waitpid and stop so a reaped PID is never signalled.
+        let mut interest = PollFlags::IN;
         let status = {
             let mut state = state.lock().unwrap();
             let status = state.process.as_mut().unwrap().child.try_wait()?;
             if status.is_some() {
                 state.process = None;
+            } else if !eof && state.flush_input()? {
+                interest |= PollFlags::OUT;
             }
             status
         };
@@ -322,7 +477,7 @@ fn read_output(state: &Mutex<State>, master: Arc<File>, mut log: Log) -> io::Res
                 thread::sleep(timeout);
                 continue;
             }
-            let mut fds = [PollFd::new(&*master, PollFlags::IN)];
+            let mut fds = [PollFd::new(&*master, interest)];
             match poll(&mut fds, Some(&Timespec::try_from(timeout).unwrap())) {
                 Ok(0) | Err(rustix::io::Errno::INTR) => continue,
                 Err(error) => return Err(error.into()),
@@ -350,16 +505,11 @@ fn read_output(state: &Mutex<State>, master: Arc<File>, mut log: Log) -> io::Res
             {
                 let mut state = state.lock().unwrap();
                 state.screen.feed(bytes);
-                if let Some(listener) = &mut state.listener
-                    && !listener.pending
-                {
-                    listener.pending = listener
-                        .notify
-                        .call((), ThreadsafeFunctionCallMode::NonBlocking)
-                        == Status::Ok;
-                }
+                state.invalidate();
             }
-            log.append(bytes)?;
+            if let Some(log) = &mut log {
+                log.append(bytes)?;
+            }
         }
         if let Some(status) = status {
             return Ok(status);

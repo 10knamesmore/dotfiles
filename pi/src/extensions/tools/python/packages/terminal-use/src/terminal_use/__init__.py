@@ -1,7 +1,8 @@
-"""Operate persistent, visible Kitty terminals from Python."""
+"""Operate Pi headless terminals or connect to Kitty via terminal_use.kitty."""
 
-from .instance import KittyInstance, connect, launch, list_instances
+from . import kitty
+from .headless import Session, attach, launch
+from .headless import list_sessions as list
 from .models import Rect
-from .session import Session
 
-__all__ = ["KittyInstance", "Rect", "Session", "connect", "launch", "list_instances"]
+__all__ = ["Rect", "Session", "attach", "kitty", "launch", "list"]

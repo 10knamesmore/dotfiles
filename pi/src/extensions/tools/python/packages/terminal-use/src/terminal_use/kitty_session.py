@@ -1,108 +1,22 @@
 """Operations on one terminal window owned by a Kitty instance."""
 
-import base64
 import json
 import math
-import re
 import subprocess
 import time
-from typing import TYPE_CHECKING, Any, Literal, Sequence
+from typing import TYPE_CHECKING, Any
 
-from .models import RectInput, rectangle
+from .common import SessionBase, SignalTarget, check_target, duration, wait_pattern
+from .models import RectInput, project_region, rectangle
 
 if TYPE_CHECKING:
-    from .instance import KittyInstance
-
-
-KEY_ALIASES = {
-    "return": "enter",
-    "esc": "escape",
-    "prior": "page_up",
-    "pageup": "page_up",
-    "next": "page_down",
-    "pagedown": "page_down",
-    " ": "space",
-    "`": "grave_accent",
-    "grave": "grave_accent",
-    "-": "minus",
-    "=": "equal",
-    "[": "left_bracket",
-    "bracketleft": "left_bracket",
-    "]": "right_bracket",
-    "bracketright": "right_bracket",
-    "\\": "backslash",
-    ";": "semicolon",
-    "'": "apostrophe",
-    ".": "period",
-    ",": "comma",
-    "/": "slash",
-    "control": "ctrl",
-    "cmd": "super",
-}
-MODIFIERS = {"ctrl", "shift", "alt", "super"}
-
-
-def duration(value: float, name: str) -> None:
-    if not math.isfinite(value) or value < 0:
-        raise ValueError(f"{name} must be finite and nonnegative")
-
-
-def key_name(keys: Sequence[str]) -> str:
-    names = [KEY_ALIASES.get(key.lower(), key.lower()) for key in keys]
-    if sum(name not in MODIFIERS for name in names) != 1:
-        raise ValueError(
-            "Pass one base key and separate modifiers, for example send_key('ctrl', 'c')"
-        )
-    return "+".join(names)
-
-
-def encode_event(event: dict[str, Any]) -> dict[str, Any]:
-    kind = event["kind"]
-    if kind == "key":
-        return {"kind": kind, "key": key_name(event["keys"])}
-    if kind in ("text", "paste"):
-        if not isinstance(event["text"], str):
-            raise TypeError("text must be a string")
-        return {"kind": kind, "text": event["text"]}
-    if kind == "raw":
-        return {"kind": kind, "data": base64.b64encode(event["data"]).decode("ascii")}
-    if kind != "mouse":
-        raise ValueError(f"Unknown input kind: {kind}")
-    result = dict(event)
-    if result["action"] not in ("press", "release", "move", "scroll"):
-        raise ValueError("Unknown mouse action")
-    for coordinate in ("col", "row"):
-        if not isinstance(result[coordinate], int) or result[coordinate] < 0:
-            raise ValueError(f"{coordinate} must be a nonnegative integer")
-    result["modifiers"] = [modifier.lower() for modifier in result.get("modifiers", [])]
-    if any(modifier not in MODIFIERS for modifier in result["modifiers"]):
-        raise ValueError("Unknown mouse modifier")
-    if result["action"] == "scroll":
-        result["steps"] = result.get("steps", 1)
-        if (
-            result["direction"] not in ("up", "down", "left", "right")
-            or result["steps"] <= 0
-        ):
-            raise ValueError("Scroll requires a direction and positive steps")
-    elif result["action"] != "move" or result.get("button") is not None:
-        if result["button"] not in ("left", "middle", "right"):
-            raise ValueError("Mouse button must be left, middle or right")
-    return result
+    from .kitty import KittyInstance
 
 
 def project_closed_screen(
     screen: dict[str, Any], rect: dict[str, int] | None, trim: bool
 ) -> dict[str, Any]:
-    requested = rect or {
-        "x": 0,
-        "y": 0,
-        "width": screen["full_size"]["cols"],
-        "height": screen["full_size"]["rows"],
-    }
-    x = min(requested["x"], screen["full_size"]["cols"])
-    y = min(requested["y"], screen["full_size"]["rows"])
-    width = min(requested["width"], screen["full_size"]["cols"] - x)
-    height = min(requested["height"], screen["full_size"]["rows"] - y)
+    x, y, width, height = project_region(screen, rect)
     screen["cells"] = [row[x : x + width] for row in screen["cells"][y : y + height]]
     lines = []
     for row in screen["cells"]:
@@ -114,27 +28,16 @@ def project_closed_screen(
         )
         lines.append(text.rstrip(" ") if trim else text)
     screen["lines"], screen["text"] = lines, "\n".join(lines)
-    screen["rect"] = {
-        "requested": requested,
-        "effective": {"x": x, "y": y, "width": width, "height": height},
-    }
-    cursor = screen["cursor"]
-    inside = x <= cursor["x"] < x + width and y <= cursor["y"] < y + height
-    cursor.update(
-        inside_rect=inside,
-        relative_x=cursor["x"] - x if inside else None,
-        relative_y=cursor["y"] - y if inside else None,
-    )
     return screen
 
 
-class Session:
+class Session(SessionBase):
     """A handle to a Kitty window. Dropping or detaching the handle leaves it running."""
 
-    def __init__(self, instance: "KittyInstance", window_id: int):
+    def __init__(self, instance: KittyInstance, window_id: int):
+        super().__init__()
         self.instance = instance
         self.window_id = window_id
-        self._detached = False
 
     def __repr__(self) -> str:
         return f"Session(socket={self.instance.socket!r}, window_id={self.window_id})"
@@ -155,10 +58,6 @@ class Session:
         self._require_attached()
         path = self.instance.event_directory / f"{self.window_id}.json"
         return json.loads(path.read_text()) if path.exists() else None
-
-    def _require_attached(self) -> None:
-        if self._detached:
-            raise RuntimeError("This handle is detached; attach the window again")
 
     def _request(self, action: str, **arguments: Any) -> Any:
         self._require_attached()
@@ -185,24 +84,8 @@ class Session:
         trim_trailing_spaces: bool = True,
         cells: bool = False,
     ) -> dict[str, Any]:
-        duration(timeout, "timeout")
         region = rectangle(rect)
-        matcher = None
-        if wait_for is not None:
-            if set(wait_for) not in ({"contains"}, {"regex"}):
-                raise ValueError(
-                    "wait_for must contain exactly one of contains or regex"
-                )
-            pattern = next(iter(wait_for.values()))
-            if not pattern or timeout <= 0:
-                raise ValueError(
-                    "Waiting requires a nonempty pattern and positive timeout"
-                )
-            matcher = re.compile(
-                re.escape(pattern) if "contains" in wait_for else pattern
-            )
-        elif timeout:
-            raise ValueError("timeout requires wait_for")
+        matcher = wait_pattern(wait_for, timeout)
         deadline = time.monotonic() + timeout
         screen = None
         status = {"kind": "running"}
@@ -284,126 +167,6 @@ class Session:
         if ansi:
             arguments.append("--ansi")
         return self.instance._transport.command(*arguments)
-
-    def input(
-        self, events: Sequence[dict[str, Any]], *, delay: float = 0.0
-    ) -> list[bool]:
-        """Send validated events; delay is milliseconds between events, never a GUI-thread sleep."""
-        duration(delay, "delay")
-        encoded = [encode_event(event) for event in events]
-        if not delay:
-            return self._request("input", events=encoded)
-        sent = []
-        for index, event in enumerate(encoded):
-            if index:
-                time.sleep(delay / 1000)
-            sent.extend(self._request("input", events=[event]))
-        return sent
-
-    def send_text(self, text: str) -> None:
-        self.input([{"kind": "text", "text": text}])
-
-    def send_key(self, *keys: str) -> bool:
-        return self.input([{"kind": "key", "keys": keys}])[0]
-
-    def paste(self, text: str) -> None:
-        self.input([{"kind": "paste", "text": text}])
-
-    def write(self, data: bytes) -> None:
-        self.input([{"kind": "raw", "data": data}])
-
-    def mouse_down(
-        self, *, col: int, row: int, button: str = "left", modifiers: Sequence[str] = ()
-    ) -> bool:
-        return self.input(
-            [
-                {
-                    "kind": "mouse",
-                    "action": "press",
-                    "col": col,
-                    "row": row,
-                    "button": button,
-                    "modifiers": modifiers,
-                }
-            ]
-        )[0]
-
-    def mouse_up(
-        self, *, col: int, row: int, button: str = "left", modifiers: Sequence[str] = ()
-    ) -> bool:
-        return self.input(
-            [
-                {
-                    "kind": "mouse",
-                    "action": "release",
-                    "col": col,
-                    "row": row,
-                    "button": button,
-                    "modifiers": modifiers,
-                }
-            ]
-        )[0]
-
-    def mouse_move(
-        self,
-        *,
-        col: int,
-        row: int,
-        button: str | None = None,
-        modifiers: Sequence[str] = (),
-    ) -> bool:
-        return self.input(
-            [
-                {
-                    "kind": "mouse",
-                    "action": "move",
-                    "col": col,
-                    "row": row,
-                    "button": button,
-                    "modifiers": modifiers,
-                }
-            ]
-        )[0]
-
-    def click(
-        self, *, col: int, row: int, button: str = "left", modifiers: Sequence[str] = ()
-    ) -> list[bool]:
-        return self.input(
-            [
-                {
-                    "kind": "mouse",
-                    "action": action,
-                    "col": col,
-                    "row": row,
-                    "button": button,
-                    "modifiers": modifiers,
-                }
-                for action in ("press", "release")
-            ]
-        )
-
-    def scroll(
-        self,
-        *,
-        col: int,
-        row: int,
-        direction: str,
-        steps: int = 1,
-        modifiers: Sequence[str] = (),
-    ) -> bool:
-        return self.input(
-            [
-                {
-                    "kind": "mouse",
-                    "action": "scroll",
-                    "col": col,
-                    "row": row,
-                    "direction": direction,
-                    "steps": steps,
-                    "modifiers": modifiers,
-                }
-            ]
-        )[0]
 
     def focus(self) -> None:
         self._require_attached()
@@ -493,10 +256,9 @@ class Session:
         self,
         signal_name: str,
         *,
-        target: Literal["foreground", "process", "process_group"] = "foreground",
+        target: SignalTarget = "foreground",
     ) -> None:
-        if target not in ("foreground", "process", "process_group"):
-            raise ValueError("Unknown signal target")
+        check_target(target)
         self._request("signal", signal=signal_name.upper(), target=target)
 
     def wait(self, *, timeout: float = 5.0) -> dict[str, Any]:
@@ -544,6 +306,3 @@ class Session:
                 "close-window", "--match", f"id:{self.window_id}"
             )
         return self.wait(timeout=timeout)
-
-    def detach(self) -> None:
-        self._detached = True
