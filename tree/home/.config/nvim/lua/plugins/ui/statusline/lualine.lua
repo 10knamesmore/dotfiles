@@ -5,10 +5,7 @@ end
 
 return {
   "nvim-lualine/lualine.nvim",
-  -- event = "VeryLazy",
-  event = function()
-    return { "BufReadPost", "BufWritePost", "BufNewFile", "User PiConnectionChanged" }
-  end,
+  event = { "BufReadPost", "BufWritePost", "BufNewFile", "User PiConnectionChanged" },
   init = function()
     vim.g.lualine_laststatus = vim.o.laststatus
     if vim.fn.argc(-1) > 0 then
@@ -19,13 +16,11 @@ return {
       vim.o.laststatus = 0
     end
   end,
-  opts = function()
-    vim.o.laststatus = vim.g.lualine_laststatus
-
-    local opts = {
+  opts = function(_, opts)
+    return vim.tbl_deep_extend("force", opts, {
       options = {
         theme = require("config.disco.lualine").theme,
-        globalstatus = vim.o.laststatus == 3,
+        globalstatus = vim.g.lualine_laststatus == 3,
         section_separators = { left = "", right = "" },
         component_separators = { left = "", right = "" },
       },
@@ -154,8 +149,10 @@ return {
         },
       },
       extensions = { "trouble", "mason", "lazy", "fzf" },
-    }
-
-    return opts
+    })
+  end,
+  config = function(_, opts)
+    vim.o.laststatus = vim.g.lualine_laststatus
+    require("lualine").setup(opts)
   end,
 }

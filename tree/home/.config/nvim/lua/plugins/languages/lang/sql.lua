@@ -1,9 +1,43 @@
 local sql_ft = { "sql", "mysql", "plsql" }
 
--- disable nvim default `sql_completion` plugin to be compatible with blink.cmp's omni
--- while still showing some keywords from the syntax autocomplete sources
 vim.g.omni_sql_default_compl_type = "syntax"
-vim.g.loaded_sql_completion = true
+
+local function has_dialect(dir)
+  for _, name in ipairs({ ".sqlfluff", "pyproject.toml", "setup.cfg", "tox.ini", "pep8.ini" }) do
+    local file = io.open(dir .. "/" .. name)
+    if file then
+      local section = name == "pyproject.toml" and "tool.sqlfluff.core" or "sqlfluff"
+      local current
+      for line in file:lines() do
+        if line:match("^%s*%[") then
+          current = line:match("^%s*%[([^%]]+)%]")
+        elseif current == section and line:match("^%s*dialect%s*=") then
+          file:close()
+          return true
+        end
+      end
+      file:close()
+    end
+  end
+end
+
+local function sqlfluff_args(command, buf)
+  local args = { command }
+  if command == "lint" then
+    table.insert(args, "--format=json")
+  end
+  local path = vim.api.nvim_buf_get_name(buf)
+  if path ~= "" then
+    vim.list_extend(args, { "--stdin-filename", path })
+  end
+  for dir in vim.fs.parents(path ~= "" and path or vim.fn.getcwd() .. "/stdin.sql") do
+    if has_dialect(dir) then
+      return vim.list_extend(args, { "-" })
+    end
+  end
+  local dialect = ({ mysql = "mysql", plsql = "oracle" })[vim.bo[buf].filetype] or "ansi"
+  return vim.list_extend(args, { "--dialect", dialect, "-" })
+end
 
 return {
   {
@@ -83,14 +117,15 @@ return {
     ---@type blink.cmp.Config
     opts = {
       sources = {
-        default = { "dadbod" },
+        per_filetype = {
+          sql = { "dadbod", inherit_defaults = true },
+          mysql = { "dadbod", inherit_defaults = true },
+          plsql = { "dadbod", inherit_defaults = true },
+        },
         providers = {
           dadbod = { name = "Dadbod", module = "vim_dadbod_completion.blink" },
         },
       },
-    },
-    dependencies = {
-      "kristijanhusak/vim-dadbod-completion",
     },
   },
 
@@ -105,11 +140,12 @@ return {
     "mfussenegger/nvim-lint",
     optional = true,
     opts = function(_, opts)
-      -- 不给 --dialect 时 sqlfluff 直接 usage error 退出：错误只走 stderr，
-      -- 退出码又被内置 linter 的 ignore_exitcode 吞掉，stdout 空 => 一条诊断都产不出、且毫无提示。
-      -- 与下面 conform 的 --dialect=ansi 保持对称。
       opts.linters = opts.linters or {}
-      opts.linters.sqlfluff = { prepend_args = { "--dialect=ansi" } }
+      opts.linters.sqlfluff = function()
+        local linter = vim.deepcopy(require("lint.linters.sqlfluff"))
+        linter.args = sqlfluff_args("lint", 0)
+        return linter
+      end
       for _, ft in ipairs(sql_ft) do
         opts.linters_by_ft[ft] = opts.linters_by_ft[ft] or {}
         table.insert(opts.linters_by_ft[ft], "sqlfluff")
@@ -121,10 +157,9 @@ return {
     optional = true,
     opts = function(_, opts)
       opts.formatters.sqlfluff = {
-        args = { "format", "--dialect=ansi", "-" },
-        -- 内置定义是 require_cwd = true + cwd = root_file{.sqlfluff, pyproject.toml, …}，
-        -- 而 override 默认 inherit=true 会把它继承下来：项目没有那几个文件时
-        -- formatter 被判不可用并静默跳过。既然这里已显式给了 dialect，就别再依赖项目配置。
+        args = function(_, ctx)
+          return sqlfluff_args("format", ctx.buf)
+        end,
         require_cwd = false,
       }
       for _, ft in ipairs(sql_ft) do

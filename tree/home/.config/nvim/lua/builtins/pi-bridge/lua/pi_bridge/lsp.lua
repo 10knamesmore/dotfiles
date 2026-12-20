@@ -30,7 +30,7 @@ local function request_buffer(params, buffer)
   local document = type(params) == "table" and params.textDocument
   if type(document) == "table" and type(document.uri) == "string" then
     for _, candidate in ipairs(api.nvim_list_bufs()) do
-      if api.nvim_buf_is_loaded(candidate) and vim.uri_from_bufnr(candidate) == document.uri then
+      if api.nvim_buf_is_loaded(candidate) and vim.uri.from_buf(candidate) == document.uri then
         return candidate
       end
     end
@@ -176,7 +176,7 @@ function M.position_params(channel, method, buffer, position, client_id)
   return {
     client_id = client.id,
     params = {
-      textDocument = { uri = vim.uri_from_bufnr(buffer) },
+      textDocument = { uri = vim.uri.from_buf(buffer) },
       position = { line = row, character = vim.str_utfindex(line, client.offset_encoding, column, false) },
     },
   }
@@ -263,7 +263,7 @@ end
 function M.open_document(channel, client_id, uri)
   bridge.require_owner(channel)
   local client = client_by_id(client_id)
-  local buffer = vim.uri_to_bufnr(uri)
+  local buffer = vim.uri.to_buf(uri)
   vim.fn.bufload(buffer)
   if not api.nvim_buf_is_loaded(buffer) then
     bridge.fail("document_load_failed")

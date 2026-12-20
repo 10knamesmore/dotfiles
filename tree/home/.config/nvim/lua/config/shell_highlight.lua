@@ -406,6 +406,29 @@ end
 
 function M.setup()
   ts.language.register("bash", "zsh")
+  -- 自定义范围指令让高亮器按可能存在 conceal 处理，换行窗口会因此同步解析。
+  vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
+    group = vim.api.nvim_create_augroup("shell_conceal", { clear = true }),
+    callback = function(ev)
+      local shell = ts.language.get_lang(vim.bo[ev.buf].filetype) == "bash"
+      local previous = vim.b[ev.buf].shell_conceal
+      if not shell and not previous then
+        return
+      end
+      previous = previous or {}
+      for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+        local wo = vim.wo[win][0]
+        local key = tostring(win)
+        if shell then
+          previous[key] = previous[key] or wo.conceallevel
+          wo.conceallevel = 0
+        elseif wo.conceallevel == 0 then
+          wo.conceallevel = previous[key] or vim.go.conceallevel
+        end
+      end
+      vim.b[ev.buf].shell_conceal = shell and previous or nil
+    end,
+  })
   escaped.setup()
   ts.query.add_predicate("shell-part?", function(match, _, source, pred)
     return parts(match[pred[2]][1], source)[pred[3]] ~= nil
@@ -420,12 +443,18 @@ function M.setup()
     local node = match[id][1]
     local part = parts(node, source)
     local lang = part.language
-    if lang:find("^shell_") and not loaded[lang] then
-      local path = vim.api.nvim_get_runtime_file("parser/regex.*", false)[1]
-      if not path then
+    if not loaded[lang] then
+      if lang:find("^shell_") then
+        local path = vim.api.nvim_get_runtime_file("parser/regex.*", false)[1]
+        if path then
+          loaded[lang] = ts.language.add(lang, { path = path, symbol_name = "regex" })
+        end
+      else
+        loaded[lang] = ts.language.add(lang)
+      end
+      if not loaded[lang] then
         return
       end
-      loaded[lang] = ts.language.add(lang, { path = path, symbol_name = "regex" })
     end
     if part.quoting and type(source) == "number" and escaped.highlight(node, source, part) then
       return

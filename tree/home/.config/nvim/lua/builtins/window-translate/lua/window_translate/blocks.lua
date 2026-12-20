@@ -346,6 +346,33 @@ local function paragraphs(region, blocks, indented_prose)
   visit(parser:parse()[1]:root())
 end
 
+local function indexed(blocks)
+  local by_line = {}
+  for _, block in ipairs(blocks) do
+    for row = block.start_line, block.end_line do
+      by_line[row] = by_line[row] or {}
+      table.insert(by_line[row], block)
+    end
+  end
+  return blocks, by_line
+end
+
+--- 只复用源位置和原文；请求和译文属于各自窗口。
+function M.copy(source)
+  local blocks = {}
+  for id, block in ipairs(source) do
+    blocks[id] = {
+      id = block.id,
+      start_line = block.start_line,
+      end_line = block.end_line,
+      source = block.source,
+      text = "",
+      complete = false,
+    }
+  end
+  return indexed(blocks)
+end
+
 --- 每个 buffer 版本解析一次，返回按源位置排序的块和逐行索引；同一行允许多个表格单元格。
 ---@param buffer integer
 ---@return WindowTranslate.Block[]
@@ -364,17 +391,11 @@ function M.read(buffer)
   else
     regions = comments(buffer)
   end
-  local blocks, by_line = {}, {}
+  local blocks = {}
   for _, value in ipairs(regions) do
     paragraphs(value, blocks, ft == "help")
   end
-  for _, block in ipairs(blocks) do
-    for row = block.start_line, block.end_line do
-      by_line[row] = by_line[row] or {}
-      table.insert(by_line[row], block)
-    end
-  end
-  return blocks, by_line
+  return indexed(blocks)
 end
 
 return M

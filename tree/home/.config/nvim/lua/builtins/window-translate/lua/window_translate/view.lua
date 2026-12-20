@@ -60,15 +60,23 @@ function M.clear_inline(state)
   state.progress_line = nil
 end
 
+local function bound(window, buffer)
+  return window ~= nil and api.nvim_win_is_valid(window) and api.nvim_win_get_buf(window) == buffer
+end
+
+function M.has_output(state)
+  return bound(state.output_window, state.output_buffer)
+end
+
 --- 释放当前显示资源；请求与完整译文缓存仍由上层管理。
 ---@param state WindowTranslate.Window
 function M.close(state)
   M.clear_inline(state)
-  local window = state.output_window
+  local window, buffer = state.output_window, state.output_buffer
   -- WinClosed 用此字段判断用户关闭；程序性关闭先解除关联。
-  state.output_window = nil
-  if window and api.nvim_win_is_valid(window) then
-    api.nvim_win_close(window, true)
+  state.output_window, state.output_buffer = nil, nil
+  if bound(window, buffer) then
+    pcall(api.nvim_win_close, window, false)
   end
   state.layouts = {}
   state.output_lines = {}
@@ -83,11 +91,18 @@ function M.open(state, style)
     return
   end
   local buffer = api.nvim_create_buf(false, true)
+  -- 首批译文到达前，:edit! 可以把空的无名 buffer 原地复用为普通文件。
+  api.nvim_buf_set_name(buffer, "window-translate://" .. buffer)
   state.output_lines = { "" }
   vim.bo[buffer].bufhidden = "wipe"
+  vim.bo[buffer].modifiable = false
   vim.bo[buffer].filetype = "windowtranslate"
   local options = style[state.mode](state.window)
   state.output_window = api.nvim_open_win(buffer, false, options)
+  state.output_buffer = buffer
+  if not M.has_output(state) then
+    return
+  end
   local winopts = vim.wo[state.output_window]
   for name, value in pairs(style.window_options) do
     winopts[name] = value
@@ -151,7 +166,7 @@ local function inline_lines(state, entry, inline, width, prefix_width)
     cached.wrapped = inline.wrap and entry.text ~= "" and wrap(entry.text, width, prefix_width) or cached.plain
     cached.virtual = nil
   end
-  local reserved = not entry.complete and not entry.error and inline.reserve_lines or 0
+  local reserved = not state.paused and not entry.complete and not entry.error and inline.reserve_lines or 0
   if cached.virtual and cached.reserved == reserved then
     return cached.virtual
   end
@@ -254,6 +269,9 @@ end
 ---@param lines string[]
 ---@param topline integer
 local function write_output(state, lines, topline)
+  if not M.has_output(state) then
+    return
+  end
   local previous = state.output_lines
   local first, last, old_last = 1, #lines, #previous
   while first <= math.min(last, old_last) and lines[first] == previous[first] do
@@ -267,10 +285,18 @@ local function write_output(state, lines, topline)
   api.nvim_win_call(window, function()
     local saved = vim.fn.winsaveview()
     if first <= last or first <= old_last then
-      local buffer = api.nvim_win_get_buf(window)
+      local buffer = state.output_buffer
+      ---@cast buffer integer
       vim.bo[buffer].modifiable = true
-      api.nvim_buf_set_lines(buffer, first - 1, old_last, false, vim.list_slice(lines, first, last))
-      vim.bo[buffer].modifiable = false
+      if bound(window, buffer) then
+        api.nvim_buf_set_lines(buffer, first - 1, old_last, false, vim.list_slice(lines, first, last))
+      end
+      if api.nvim_buf_is_valid(buffer) then
+        vim.bo[buffer].modifiable = false
+      end
+      if not M.has_output(state) then
+        return
+      end
     end
     if state.output_topline ~= topline then
       state.output_topline = topline
@@ -290,7 +316,7 @@ end
 function M.render(state, frame, style)
   local loading = false
   for _, block in ipairs(frame.blocks) do
-    loading = loading or (not block.complete and not block.error)
+    loading = loading or (not state.paused and not block.complete and not block.error)
   end
   if state.mode == "inline" then
     render_inline(state, frame, style, loading)
@@ -305,7 +331,7 @@ function M.render(state, frame, style)
       for _, entry in ipairs(entries) do
         if not shown[entry.id] then
           local translated = layout(state, entry).plain
-          if entry.error or (entry.complete and entry.text == "") then
+          if entry.error or ((state.paused or entry.complete) and entry.text == "") then
             translated = vim.split(entry.source, "\n", { plain = true })
           end
           for index = 1, math.max(#translated, 1) do
@@ -319,6 +345,9 @@ function M.render(state, frame, style)
     end
   end
   write_output(state, lines, frame.first)
+  if not M.has_output(state) then
+    return
+  end
   vim.wo[window].winbar = loading and ("%#" .. style.progress.highlight .. "#" .. style.progress.text .. "%*")
     or (style.window_options.winbar or "")
 end
@@ -327,8 +356,11 @@ end
 ---@param state WindowTranslate.Window
 ---@param style WindowTranslate.Style
 function M.resize(state, style)
-  if state.mode == "window" and state.output_window then
-    api.nvim_win_set_config(state.output_window, style.window(state.window))
+  if state.mode == "window" and M.has_output(state) then
+    local options = style.window(state.window)
+    if M.has_output(state) then
+      api.nvim_win_set_config(state.output_window, options)
+    end
   end
 end
 

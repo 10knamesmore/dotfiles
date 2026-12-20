@@ -61,7 +61,7 @@ local function update_preview(buf_id, win_id)
   local config = vim.api.nvim_win_get_config(win_id)
   local statusline_height = vim.o.laststatus > 0 and 1 or 0
   local height = vim.o.lines - config.row - vim.o.cmdheight - statusline_height - 2
-  vim.api.nvim_win_set_height(win_id, math.max(1, height))
+  vim.api.nvim_win_resize(win_id, -1, math.max(1, height), {})
   vim.wo[win_id].winblend = 0
   preview.placement:update()
 end

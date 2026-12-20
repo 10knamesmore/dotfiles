@@ -125,9 +125,9 @@ return {
   {
     "aznhe21/actions-preview.nvim",
     event = "LspAttach",
-    opts = function()
+    opts = function(_, opts)
       local hl = require("actions-preview.highlight")
-      return {
+      return vim.tbl_deep_extend("force", opts, {
         --- 后端优先级列表, 按顺序尝试, 使用第一个可用的
         --- 支持: "telescope" | "minipick" | "snacks" | "nui"
         backend = { "nui", "telescope", "snacks" },
@@ -192,7 +192,7 @@ return {
         highlight_command = {
           hl.delta(),
         },
-      }
+      })
     end,
     keys = {
       {

@@ -20,60 +20,6 @@
 ---@class util.lsp
 local M = {}
 
---- 创建一个基于当前 LSP 客户端的格式化器描述。
----@param opts? {filter?: (string|vim.lsp.get_clients.Filter)}
-function M.formatter(opts)
-  opts = opts or {}
-  local filter = opts.filter or {}
-  filter = type(filter) == "string" and { name = filter } or filter
-  ---@cast filter vim.lsp.get_clients.Filter
-
-  ---@type Formatter
-  local ret = {
-    name = "LSP",
-    primary = true,
-    priority = 1,
-    format = function(buf)
-      M.format(vim.tbl_deep_extend("force", {}, filter, { bufnr = buf }))
-    end,
-    sources = function(buf)
-      local clients = vim.lsp.get_clients(vim.tbl_deep_extend("force", {}, filter, { bufnr = buf }))
-      ---@param client vim.lsp.Client
-      local ret = vim.tbl_filter(function(client)
-        return client:supports_method("textDocument/formatting")
-          or client:supports_method("textDocument/rangeFormatting")
-      end, clients)
-      ---@param client vim.lsp.Client
-      return vim.tbl_map(function(client)
-        return client.name
-      end, ret)
-    end,
-  }
-  return vim.tbl_deep_extend("force", ret, opts)
-end
-
---- 使用 `conform.nvim` 或原生 LSP 执行格式化。
----@param opts? {timeout_ms?: number, format_options?: table, bufnr?: number}
-function M.format(opts)
-  local Util = require("utils")
-  opts = vim.tbl_deep_extend(
-    "force",
-    {},
-    opts or {},
-    Util.opts("nvim-lspconfig").format or {},
-    Util.opts("conform.nvim").format or {}
-  )
-
-  local ok, conform = pcall(require, "conform")
-  -- 优先使用 conform 进行 LSP 格式化（更好的 diff）
-  if ok then
-    opts.formatters = {}
-    conform.format(opts)
-  else
-    vim.lsp.buf.format(opts)
-  end
-end
-
 --- 代码操作快捷方式
 --- 用法: Util.lsp.action.source() 执行 source action
 --- 用法: Util.lsp.action["source.organizeImports"]() 组织导入
@@ -92,32 +38,59 @@ M.action = setmetatable({}, {
 })
 
 --- 执行工作区级 LSP 命令，可选通过 Trouble 打开结果。
----@param opts {command: string, arguments?: any[], open?: boolean, handler?: function}
-function M.execute(opts)
-  local params = {
-    command = opts.command,
-    arguments = opts.arguments,
-  }
-  if opts.open then
-    local ok, trouble = pcall(require, "trouble")
-    if ok then
-      trouble.open({
-        mode = "lsp_command",
-        params = params,
-      })
-    else
-      return vim.lsp.buf_request(0, "workspace/executeCommand", params, opts.handler)
-    end
-  else
-    return vim.lsp.buf_request(0, "workspace/executeCommand", params, opts.handler)
+---@param name string
+---@param opts {command: string, arguments?: any[]|fun(client:vim.lsp.Client):any[], open?: boolean, on_success?: function}
+function M.execute(name, opts)
+  local client = vim.lsp.get_clients({ bufnr = 0, name = name })[1]
+  if not client then
+    return vim.notify(name .. " is not attached", vim.log.levels.WARN)
   end
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_get_current_buf()
+  local args = type(opts.arguments) == "function" and opts.arguments(client) or opts.arguments
+  client:request("workspace/executeCommand", { command = opts.command, arguments = args }, function(err, result)
+    if err then
+      return vim.notify(err.message, vim.log.levels.ERROR)
+    end
+    if opts.on_success then
+      opts.on_success(result)
+    elseif opts.open and vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf then
+      if not result or #result == 0 then
+        return vim.notify("No locations found")
+      end
+      vim.fn.setloclist(0, {}, " ", {
+        title = opts.command,
+        items = vim.lsp.util.locations_to_items(result, client.offset_encoding),
+      })
+      require("trouble").open("loclist")
+    end
+  end, 0)
 end
 
 --- LSP keymaps 管理
 M.keymaps = {}
 
----@type LspKeysSpec[]|nil
-M.keymaps._keys = {}
+local mappings = {}
+
+function M.keymaps.cleanup(buf)
+  if not vim.api.nvim_buf_is_loaded(buf) then
+    return
+  end
+  vim.api.nvim_buf_call(buf, function()
+    for _, map in ipairs(mappings) do
+      local keys = map.keys
+      local current = vim.fn.maparg(keys.lhs, keys.mode, false, true)
+      if current.buffer == 1 and current.callback == keys.rhs then
+        local supported = vim.iter(map.filters):any(function(filter)
+          return #vim.lsp.get_clients(vim.tbl_extend("force", filter, { bufnr = buf })) > 0
+        end)
+        if not supported then
+          vim.keymap.del(keys.mode, keys.lhs, { buffer = buf })
+        end
+      end
+    end
+  end)
+end
 
 --- 为满足过滤条件的 LSP 客户端批量注册按键。
 ---@param filter vim.lsp.get_clients.Filter
@@ -137,6 +110,7 @@ function M.keymaps.set(filter, spec)
       filters[#filters + 1] = filter
     end
 
+    table.insert(mappings, { keys = keys, filters = filters })
     for _, f in ipairs(filters) do
       local opts = Keys.opts(keys)
       ---@cast opts snacks.keymap.set.Opts

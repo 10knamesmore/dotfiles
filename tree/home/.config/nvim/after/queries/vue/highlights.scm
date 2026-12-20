@@ -1,15 +1,15 @@
 ; extends
 
 ; 给 Vue 顶层块标签单独分组
-((tag_name) @tag.template.vue
+((document (template_element (_ (tag_name) @tag.template.vue)))
   (#eq? @tag.template.vue "template")
   (#set! priority 110))
 
-((tag_name) @tag.script.vue
+((document (script_element (_ (tag_name) @tag.script.vue)))
   (#eq? @tag.script.vue "script")
   (#set! priority 110))
 
-((tag_name) @tag.style.vue
+((document (style_element (_ (tag_name) @tag.style.vue)))
   (#eq? @tag.style.vue "style")
   (#set! priority 110))
 

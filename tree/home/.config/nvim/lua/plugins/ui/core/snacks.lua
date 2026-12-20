@@ -18,10 +18,12 @@ local dashboard_sections = {
       -- 避免 virt_lines 导致 dashboard 垂直居中计算偏差。
       text = (string.rep(" ", img_w) .. "\n"):rep(img_h - 1) .. string.rep(" ", img_w),
       render = function(self, pos)
-        -- dashboard align=center 在 40 宽文本前加了 (100-40)/2 = 30 空格；
-        -- pos[2] 指向这些前导空格的起点，需要手动加 30 才是图片实际列。
+        -- pos[2] 在居中填充之前，图片需要补上左侧空白。
         local col = pos[2] + math.floor((self.opts.width - img_w) / 2)
-        Snacks.image.placement.new(self.buf, vim.fn.stdpath("config") .. "/data/mutsumi.jpg", {
+        if self.header_image then
+          self.header_image:close()
+        end
+        self.header_image = Snacks.image.placement.new(self.buf, vim.fn.stdpath("config") .. "/data/mutsumi.jpg", {
           pos = { pos[1], col },
           range = { pos[1], col, pos[1] + img_h - 1, col + img_w },
           inline = true,
@@ -60,7 +62,7 @@ return {
   "folke/snacks.nvim",
   priority = 1000, -- 优先加载
   lazy = false, -- 启动时立即加载插件
-  opts = function()
+  config = function(_, opts)
     -- 显式覆盖带 ; extends 的 Snacks Markdown query，保留 math 围栏。
     vim.treesitter.query.set(
       "markdown",
@@ -75,7 +77,10 @@ return {
         ) @image
       ]]
     )
+    require("snacks").setup(opts)
+  end,
 
+  opts = function(_, opts)
     --- lazygit 里按 e（os.edit / os.editAtLine / os.openDirInEditor）的完整命令。
     --- snacks 内建的 os.editPreset = "nvim-remote" 用 --remote-tab，会新开 tab；这里换成：
     --- 先关掉 lazygit 浮窗（utils.lazygit.hide，lazygit 进程留后台），窗口让回打开 lazygit
@@ -96,13 +101,29 @@ return {
     end
 
     ---@type snacks.Config
-    local opts = {
+    return vim.tbl_deep_extend("force", opts, {
       -- fps 只压低步进下限、不缩短动画时长，调高只是在同样时长里多画帧和
       -- extmark；终端跟不上 180Hz，纯白烧（indent 的 scope/chunk 跟光标跑，受影响最大）。
       animate = { enabled = true, fps = 60 },
-      -- 大文件降级：关 matchparen/fold/statuscolumn/conceal、停 completion 与 mini.animate，
-      -- 并把 treesitter 换成正则 syntax。该能力必须由已进入 setup 的 snacks.bigfile 提供。
-      bigfile = { enabled = true, size = 5 * 1024 * 1024 },
+      bigfile = {
+        enabled = true,
+        size = 5 * 1024 * 1024,
+        setup = function(ctx)
+          -- NoMatchParen 会清空全局 autocmd，仅限制当前 buffer 的搜索时间。
+          local b = vim.b[ctx.buf]
+          b.matchparen_timeout = 1
+          b.matchparen_insert_timeout = 1
+          b.completion = false
+          b.minianimate_disable = true
+          b.minihipatterns_disable = true
+          Snacks.util.wo(0, { foldmethod = "manual", statuscolumn = "", conceallevel = 0 })
+          vim.schedule(function()
+            if vim.api.nvim_buf_is_valid(ctx.buf) and vim.bo[ctx.buf].filetype == "bigfile" then
+              vim.bo[ctx.buf].syntax = ctx.ft
+            end
+          end)
+        end,
+      },
       dashboard = {
         enabled = true,
         sections = dashboard_sections,
@@ -232,7 +253,7 @@ return {
           resize = true,
         },
       }, -- 启用 scratch buffer，并命名为“草稿”
-      statuscolumn = { enabled = false }, -- 启用状态列（通常用于显示行号、git 标记等）
+      statuscolumn = { enabled = false },
       words = { enabled = false }, -- 单词增强功能禁用
       terminal = {
         win = {
@@ -291,9 +312,7 @@ return {
           },
         },
       },
-    }
-
-    return opts
+    })
   end,
   keys = function()
     require("snacks").toggle.diagnostics():map("<leader>ud")

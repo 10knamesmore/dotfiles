@@ -2,7 +2,7 @@ local M = {}
 local uv = vim.uv
 local record, registry_path, monitor
 local pairing, agent, preview
-local origin, declined
+local origin, declined, hint_timer
 
 function M.log(event, fields)
   local entry = fields or {}
@@ -22,9 +22,9 @@ function M.fail(reason, fields)
   error("pi-nvim: " .. reason, 0)
 end
 
-local function publish(block)
+local function publish(block, initial)
   local temporary = registry_path .. ".tmp"
-  local next_record = vim.tbl_extend("force", record, { paired_rex_block = block or vim.NIL })
+  local next_record = vim.tbl_extend("force", initial or record, { paired_rex_block = block or vim.NIL })
   local payload = vim.json.encode(next_record)
   local fd = assert(uv.fs_open(temporary, "w", 384))
   local written = uv.fs_write(fd, payload, 0)
@@ -103,6 +103,9 @@ local function unpair(reason)
 end
 
 local function check_channels()
+  if not monitor or monitor:is_closing() then
+    return
+  end
   if preview and not alive(preview.channel) then
     stop_preview()
   end
@@ -158,14 +161,24 @@ function M.preview(channel, instance_id, enabled)
   vim.cmd.redrawstatus()
 end
 
+local function clear_hint()
+  if hint_timer and not hint_timer:is_closing() then
+    hint_timer:close()
+  end
+  origin, hint_timer = nil, nil
+end
+
 local function hint(block)
+  clear_hint()
   origin = block
   declined = nil
-  vim.defer_fn(function()
-    if origin == block then
-      origin = nil
+  local timer
+  timer = vim.defer_fn(function()
+    if hint_timer == timer then
+      clear_hint()
     end
   end, 5000)
+  hint_timer = timer
 end
 
 function M.details(_, instance_id)
@@ -176,7 +189,7 @@ function M.details(_, instance_id)
       roots[client.root_dir] = true
     end
     for _, folder in ipairs(client.workspace_folders or {}) do
-      roots[vim.uri_to_fname(folder.uri)] = true
+      roots[vim.uri.to_fname(folder.uri)] = true
     end
   end
   local connection = pairing and pairing.identity
@@ -247,7 +260,8 @@ function M.pair(channel, instance_id, identity, automatic)
     location = current_location(),
     references = {},
   }
-  origin, declined = nil, nil
+  clear_hint()
+  declined = nil
   watch_channels()
   changed()
   return pairing.location
@@ -405,7 +419,7 @@ local function show_connection()
   vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO, { title = "Pi connection" })
 end
 
-local function setup()
+local function setup(created)
   if record then
     return
   end
@@ -423,20 +437,16 @@ local function setup()
     socket = vim.fn.serverstart(directory .. "/" .. id .. ".sock")
   end
   assert(socket:sub(1, 1) == "/", "unix_socket_required")
-  record = {
+  local initial = {
     instance_id = id,
     pid = uv.os_getpid(),
     started_at = os.time(),
     socket = socket,
     rex_block = vim.env.REX_BLOCK or vim.NIL,
   }
-  if vim.env.PI_ORIGIN_BLOCK then
-    hint(vim.env.PI_ORIGIN_BLOCK)
-    vim.env.PI_ORIGIN_BLOCK = nil
-  end
   registry_path = directory .. "/" .. id .. ".json"
-  monitor = assert(uv.new_timer())
   local group = vim.api.nvim_create_augroup("PiBridge", { clear = true })
+  created.group = group
   vim.api.nvim_create_autocmd({
     "BufEnter",
     "BufFilePost",
@@ -453,14 +463,28 @@ local function setup()
     pattern = "modified",
     callback = notify_location,
   })
+  vim.api.nvim_create_autocmd({ "BufUnload", "LspDetach" }, {
+    group = group,
+    callback = function(args)
+      if pairing and pairing.document and pairing.document.buf == args.buf then
+        pairing.document = nil
+      end
+    end,
+  })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,
     callback = function()
-      monitor:close()
-      uv.fs_unlink(registry_path)
+      clear_hint()
+      if monitor then
+        monitor:close()
+      end
+      if record then
+        uv.fs_unlink(registry_path)
+      end
     end,
   })
   vim.api.nvim_create_user_command("PiConnection", show_connection, { desc = "Show Pi pairing and RPC channels" })
+  created.connection = true
   vim.api.nvim_create_user_command("PiDisconnect", function()
     if pairing then
       local channel = pairing.channel
@@ -469,12 +493,33 @@ local function setup()
       pcall(vim.fn.chanclose, channel)
     end
   end, { desc = "Disconnect Pi and its Python worker" })
-  publish(nil)
+  created.disconnect = true
+  monitor = assert(uv.new_timer())
+  if vim.env.PI_ORIGIN_BLOCK then
+    hint(vim.env.PI_ORIGIN_BLOCK)
+  end
+  publish(nil, initial)
+  vim.env.PI_ORIGIN_BLOCK = nil
 end
 
 function M.setup()
-  local ok, err = pcall(setup)
+  local created = {}
+  local ok, err = pcall(setup, created)
   if not ok then
+    clear_hint()
+    if monitor then
+      monitor:close()
+      monitor = nil
+    end
+    if created.group then
+      vim.api.nvim_del_augroup_by_id(created.group)
+    end
+    if created.connection then
+      vim.api.nvim_del_user_command("PiConnection")
+    end
+    if created.disconnect then
+      vim.api.nvim_del_user_command("PiDisconnect")
+    end
     vim.notify("Pi connection unavailable: " .. tostring(err), vim.log.levels.WARN)
   end
   return ok

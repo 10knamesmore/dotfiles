@@ -74,23 +74,6 @@ return {
                 return require("completion_signature").import_highlight(ctx)
               end,
             },
-
-            source_name = {
-              width = { max = 30 },
-              text = function(ctx)
-                if ctx.item.client_name then
-                  local client_name = ctx.item.client_name
-                  if client_name == "rust-analyzer" then
-                    return "RA"
-                  end
-
-                  return client_name
-                else
-                  return ctx.source_name
-                end
-              end,
-              highlight = "BlinkCmpSource",
-            },
           },
         },
         border = "rounded",
@@ -110,10 +93,6 @@ return {
           opts.default_implementation(opts)
         end,
         window = { border = "rounded" },
-      },
-
-      ghost_text = {
-        show_with_menu = true, -- 在补全菜单显示时显示 ghost text（预测性补全文本）
       },
     },
 
@@ -147,8 +126,8 @@ return {
       ["<Cr>"] = { "accept", "fallback" }, -- 回车接受当前项
       ["<C-c>"] = { "cancel", "fallback" }, -- Ctrl-c 关闭补全菜单
 
-      ["<C-d>"] = { "scroll_documentation_down" }, -- 向下滚动文档
-      ["<C-u>"] = { "scroll_documentation_up" }, -- 向上滚动文档
+      ["<C-d>"] = { "scroll_documentation_down", "fallback" },
+      ["<C-u>"] = { "scroll_documentation_up", "fallback" },
     },
 
     -- 默认启用的补全来源，其他配置中可通过 opts_extend 扩展此表

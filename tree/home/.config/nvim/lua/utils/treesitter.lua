@@ -4,96 +4,25 @@
 ---@class util.treesitter
 local M = {}
 
-M._installed = nil ---@type table<string,boolean>?
-M._queries = {} ---@type table<string,boolean>
-
---- 获取已安装的 Treesitter parser 列表。
----@param update boolean?
----@return table<string, boolean>
-function M.get_installed(update)
-  if update then
-    M._installed, M._queries = {}, {}
-    local ok, TS = pcall(require, "nvim-treesitter")
-    if ok and TS.get_installed then
-      for _, lang in ipairs(TS.get_installed("parsers")) do
-        M._installed[lang] = true
-      end
-    end
-  end
-  return M._installed or {}
-end
-
---- 检查某语言是否存在指定 query，并缓存结果。
----@param lang string
----@param query string
+--- 检查当前 runtime 能否加载该文件类型的 parser。
+---@param ft string
 ---@return boolean
-function M.have_query(lang, query)
-  local key = lang .. ":" .. query
-  if M._queries[key] == nil then
-    M._queries[key] = vim.treesitter.query.get(lang, query) ~= nil
-  end
-  return M._queries[key]
-end
-
---- 检查是否有特定的 parser 和 query
----@param what string|number|nil  buffer number 或 filetype
----@param query? string
----@return boolean
-function M.have(what, query)
-  what = what or vim.api.nvim_get_current_buf()
-  what = type(what) == "number" and vim.bo[what].filetype or what --[[@as string]]
-  local lang = vim.treesitter.language.get_lang(what)
-  if lang == nil or M.get_installed()[lang] == nil then
-    return false
-  end
-  if query and not M.have_query(lang, query) then
-    return false
-  end
-  return true
-end
-
---- 返回适用于 `foldexpr` 的 Treesitter 表达式。
----@return string
-function M.foldexpr()
-  return M.have(nil, "folds") and vim.treesitter.foldexpr() or "0"
-end
-
---- 返回适用于 `indentexpr` 的 Treesitter 表达式。
----@return integer
-function M.indentexpr()
-  local ok, TS = pcall(require, "nvim-treesitter")
-  return ok and M.have(nil, "indents") and TS.indentexpr() or -1
-end
-
---- 在 Windows 环境下查找可用的 `cl.exe`。
----@return string?
-local function win_find_cl()
-  local path = "C:/Program Files (x86)/Microsoft Visual Studio"
-  local pattern = "*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe"
-  return vim.fn.globpath(path, pattern, true, true)[1]
+function M.have(ft)
+  local lang = vim.treesitter.language.get_lang(ft)
+  return lang ~= nil and vim.treesitter.language.add(lang) == true
 end
 
 --- 检查 Treesitter 运行依赖是否齐全。
 ---@return boolean ok, table<string,boolean> health
 function M.check()
-  local is_win = vim.fn.has("win32") == 1
-  ---@param tool string
-  ---@param win boolean?
-  local function have(tool, win)
-    return (win == nil or is_win == win) and vim.fn.executable(tool) == 1
-  end
-
-  local have_cc = vim.env.CC ~= nil or have("cc", false) or have("cl", true) or (is_win and win_find_cl() ~= nil)
-
-  if not have_cc and is_win and vim.fn.executable("gcc") == 1 then
-    vim.env.CC = "gcc"
-    have_cc = true
+  local function have(tool)
+    return vim.fn.executable(tool) == 1
   end
 
   ---@type table<string,boolean>
   local ret = {
     ["tree-sitter (CLI)"] = have("tree-sitter"),
-    ["C compiler"] = have_cc,
+    ["C compiler"] = have(vim.env.CC or "cc"),
     tar = have("tar"),
     curl = have("curl"),
   }
@@ -107,7 +36,7 @@ end
 --- 检查依赖后执行 Treesitter 构建回调。
 ---@param cb fun()
 function M.build(cb)
-  M.ensure_treesitter_cli(function(ok, err)
+  M.ensure_treesitter_cli(function(_, err)
     local health_ok, health = M.check()
     if health_ok then
       return cb()
@@ -124,9 +53,6 @@ function M.build(cb)
         "See: [nvim-treesitter requirements](https://github.com/nvim-treesitter/nvim-treesitter/tree/main?tab=readme-ov-file#requirements)",
         "Run `:checkhealth nvim-treesitter` for more information.",
       })
-      if vim.fn.has("win32") == 1 and not health["C compiler"] then
-        lines[#lines + 1] = "Install a C compiler with `winget install --id=BrechtSanders.WinLibs.POSIX.UCRT -e`"
-      end
       vim.list_extend(lines, err and { "", err } or {})
       Util.error(lines, { title = "Treesitter" })
     end
@@ -152,22 +78,32 @@ function M.ensure_treesitter_cli(cb)
 
   local mr = require("mason-registry")
   mr.refresh(function()
-    local p = mr.get_package("tree-sitter-cli")
-    if not p:is_installed() then
-      local Util = require("utils")
-      Util.info("Installing `tree-sitter-cli` with `mason.nvim`...")
-      p:install(
-        nil,
-        vim.schedule_wrap(function(success)
-          if success then
-            Util.info("Installed `tree-sitter-cli` with `mason.nvim`.")
-            cb(true)
-          else
-            cb(false, "Failed to install `tree-sitter-cli` with `mason.nvim`.")
-          end
-        end)
-      )
+    local ok, p = pcall(mr.get_package, "tree-sitter-cli")
+    if not ok then
+      return cb(false, tostring(p))
     end
+    local function check_path()
+      if vim.fn.executable("tree-sitter") == 1 then
+        return cb(true)
+      end
+      return cb(false, "Mason installed `tree-sitter-cli`, but `tree-sitter` is missing from PATH.")
+    end
+    if p:is_installed() then
+      return check_path()
+    end
+    if p:is_installing() then
+      return cb(false, "Mason is already installing `tree-sitter-cli`. Retry after installation.")
+    end
+    require("utils").info("Installing `tree-sitter-cli` with `mason.nvim`...")
+    p:install(
+      nil,
+      vim.schedule_wrap(function(success)
+        if not success then
+          return cb(false, "Failed to install `tree-sitter-cli` with `mason.nvim`.")
+        end
+        check_path()
+      end)
+    )
   end)
 end
 

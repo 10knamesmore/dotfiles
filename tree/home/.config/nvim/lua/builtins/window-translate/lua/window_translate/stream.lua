@@ -40,10 +40,9 @@ end
 ---@param count integer 本批请求的块数。
 ---@return WindowTranslate.TranslationStream
 function M.translations(count)
-  local raw, index = "", 0
+  local raw, index = {}, 0
+  local parts = {}
   local in_array, in_string, escaped = false, false, false
-  ---@type integer?
-  local start
   ---@type table<integer, string>
   local values, changes = {}, {}
 
@@ -57,10 +56,10 @@ function M.translations(count)
 
   return {
     append = function(chunk)
-      local first = #raw + 1
-      raw = raw .. chunk
-      for position = first, #raw do
-        local char = raw:sub(position, position)
+      raw[#raw + 1] = chunk
+      local first = 1
+      for position = 1, #chunk do
+        local char = chunk:sub(position, position)
         if in_string then
           if escaped then
             escaped = false
@@ -68,15 +67,16 @@ function M.translations(count)
             escaped = true
           elseif char == '"' then
             in_string = false
-            if start then
-              publish(vim.json.decode(raw:sub(start, position)))
-              start = nil
+            if in_array then
+              parts[#parts + 1] = chunk:sub(first, position)
+              publish(vim.json.decode(table.concat(parts)))
+              parts = {}
             end
           end
         elseif char == '"' then
           in_string = true
           if in_array then
-            index, start = index + 1, position
+            index, first = index + 1, position
           end
         elseif char == "[" then
           in_array = true
@@ -84,14 +84,17 @@ function M.translations(count)
           in_array = false
         end
       end
-      if start and not escaped then
-        local ok, text = pcall(vim.json.decode, raw:sub(start) .. '"')
+      if in_array and in_string then
+        parts[#parts + 1] = chunk:sub(first)
+      end
+    end,
+    take_changes = function()
+      if in_array and in_string and not escaped then
+        local ok, text = pcall(vim.json.decode, table.concat(parts) .. '"')
         if ok then
           publish(text)
         end
       end
-    end,
-    take_changes = function()
       local result = {}
       for position, text in pairs(changes) do
         result[#result + 1] = { index = position, text = text }
@@ -100,7 +103,7 @@ function M.translations(count)
       return result
     end,
     finish = function()
-      local translations = vim.json.decode(raw).translations
+      local translations = vim.json.decode(table.concat(raw)).translations
       assert(type(translations) == "table" and vim.islist(translations), "翻译响应缺少 translations 数组")
       assert(#translations == count, "翻译响应的块数与请求不一致")
       for _, text in ipairs(translations) do

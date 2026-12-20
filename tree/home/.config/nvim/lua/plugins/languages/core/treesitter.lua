@@ -1,12 +1,62 @@
--- Treesitter 核心插件配置
--- 提供语法高亮、缩进、折叠等功能
+local api, ts = vim.api, vim.treesitter
+
+local function on_filetype(group, attach)
+  local function refresh()
+    for _, buf in ipairs(api.nvim_list_bufs()) do
+      if api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= "" then
+        attach(buf, true)
+      end
+    end
+  end
+  local id = api.nvim_create_augroup(group, { clear = true })
+  api.nvim_create_autocmd("FileType", {
+    group = id,
+    callback = function(ev)
+      attach(ev.buf, false)
+    end,
+  })
+  api.nvim_create_autocmd("User", { group = id, pattern = "TSParsersChanged", callback = refresh })
+  refresh()
+end
+
+-- 插件在任务开始前触发 TSUpdate；等文件写完再刷新查询和已打开的 buffer。
+local function refresh_after(task)
+  task:await(vim.schedule_wrap(function(err)
+    if err then
+      require("utils").error(tostring(err), { title = "Treesitter" })
+    end
+    ts.query.get:clear()
+    api.nvim_exec_autocmds("User", { pattern = "TSParsersChanged" })
+  end))
+end
+
+local function parser_commands(TS)
+  local function command(name, run, install)
+    api.nvim_create_user_command(name, function(args)
+      refresh_after(run(args.fargs, { force = args.bang, generate = name == "TSInstallFromGrammar", summary = true }))
+    end, {
+      nargs = name == "TSUpdate" and "*" or "+",
+      bang = install,
+      bar = true,
+      complete = function(prefix)
+        return vim.tbl_filter(function(lang)
+          return lang:find(prefix, 1, true) ~= nil
+        end, install and TS.get_available() or TS.get_installed())
+      end,
+    })
+  end
+  command("TSInstall", TS.install, true)
+  command("TSInstallFromGrammar", TS.install, true)
+  command("TSUpdate", TS.update, false)
+  command("TSUninstall", TS.uninstall, false)
+end
 
 return {
   -- nvim-treesitter - 核心解析器
   {
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
-    version = false, -- 最新版本太旧且在 Windows 上不工作
+    version = false,
     build = function()
       local ok, TS = pcall(require, "nvim-treesitter")
       if not ok or not TS.get_installed then
@@ -14,23 +64,20 @@ return {
         Util.error("Please restart Neovim and run `:TSUpdate` to use `nvim-treesitter` **main** branch.")
         return
       end
-      -- 确保使用最新的 treesitter util
-      package.loaded["utils.treesitter"] = nil
       local Util = require("utils")
       Util.treesitter.build(function()
-        TS.update(nil, { summary = true })
+        refresh_after(TS.update(nil, { summary = true }))
       end)
     end,
     event = { "BufReadPost", "BufNewFile", "BufWritePre", "VeryLazy" },
     ft = { "sh", "bash", "zsh" },
-    cmd = { "TSUpdate", "TSInstall", "TSLog", "TSUninstall" },
+    cmd = { "TSUpdate", "TSInstall", "TSInstallFromGrammar", "TSLog", "TSUninstall" },
     opts_extend = { "ensure_installed" },
     ---@class TSConfig
     opts = {
       -- 启用功能
       indent = { enable = true },
       highlight = { enable = true },
-      folds = { enable = true },
 
       -- 确保安装的 parser
       ensure_installed = {
@@ -41,7 +88,6 @@ return {
         "javascript",
         "jsdoc",
         "json",
-        "jsonc",
         "lua",
         "luadoc",
         "luap",
@@ -71,57 +117,50 @@ return {
       TS.setup(opts)
 
       local Util = require("utils")
-      Util.treesitter.get_installed(true) -- 初始化已安装的语言列表
+      parser_commands(TS)
+      local indent = "v:lua.require'nvim-treesitter'.indentexpr()"
+      on_filetype("treesitter_config", function(buf, refresh)
+        local bo = vim.bo[buf]
+        local lang = ts.language.get_lang(bo.filetype)
+        local available = Util.treesitter.have(bo.filetype)
+        local function enabled(feat, query)
+          local f = opts[feat] or {}
+          return available
+            and f.enable ~= false
+            and not (type(f.disable) == "table" and vim.tbl_contains(f.disable, lang))
+            and ts.query.get(lang, query) ~= nil
+        end
+
+        local active = ts.highlighter.active[buf]
+        if active and vim.b[buf].ts_config_lang == active.tree:lang() and (active.tree:lang() ~= lang or refresh) then
+          if refresh and lang == "bash" then
+            active.tree:invalidate(true)
+          end
+          ts.stop(buf)
+        end
+        if enabled("highlight", "highlights") then
+          ts.start(buf, lang)
+          vim.b[buf].ts_config_lang = lang
+        elseif vim.b[buf].ts_config_lang then
+          ts.stop(buf)
+          vim.b[buf].ts_config_lang = nil
+        end
+        if bo.indentexpr == "" or bo.indentexpr == indent then
+          bo.indentexpr = enabled("indent", "indents") and indent or ""
+        end
+      end)
 
       -- 安装缺失的 parser
+      local installed = TS.get_installed("parsers")
       local install = vim.tbl_filter(function(lang)
-        return not Util.treesitter.have(lang)
+        return not vim.list_contains(installed, lang)
       end, opts.ensure_installed or {})
 
       if #install > 0 then
         Util.treesitter.build(function()
-          TS.install(install, { summary = true }):await(function()
-            Util.treesitter.get_installed(true) -- 刷新已安装列表
-          end)
+          refresh_after(TS.install(install, { summary = true }))
         end)
       end
-
-      -- 根据文件类型设置功能
-      vim.api.nvim_create_autocmd("FileType", {
-        group = vim.api.nvim_create_augroup("treesitter_config", { clear = true }),
-        callback = function(ev)
-          local ft, lang = ev.match, vim.treesitter.language.get_lang(ev.match)
-          if not Util.treesitter.have(ft) then
-            return
-          end
-
-          ---@param feat string
-          ---@param query string
-          local function enabled(feat, query)
-            local f = opts[feat] or {}
-            return f.enable ~= false
-              and not (type(f.disable) == "table" and vim.tbl_contains(f.disable, lang))
-              and Util.treesitter.have(ft, query)
-          end
-
-          -- 语法高亮
-          if enabled("highlight", "highlights") then
-            pcall(vim.treesitter.start, ev.buf)
-          end
-
-          -- 缩进
-          if enabled("indent", "indents") then
-            Util.set_default("indentexpr", "v:lua.require('utils').treesitter.indentexpr()")
-          end
-
-          -- 折叠
-          if enabled("folds", "folds") then
-            if Util.set_default("foldmethod", "expr") then
-              Util.set_default("foldexpr", "v:lua.require('utils').treesitter.foldexpr()")
-            end
-          end
-        end,
-      })
     end,
   },
 
@@ -164,10 +203,22 @@ return {
       end
       TS.setup(opts)
 
-      local function attach(buf)
+      local owned = setmetatable({}, { __mode = "k" })
+      on_filetype("treesitter_textobjects", function(buf)
+        for _, mode in ipairs({ "n", "x", "o" }) do
+          for _, map in ipairs(api.nvim_buf_get_keymap(buf, mode)) do
+            if owned[map.callback] then
+              vim.keymap.del(mode, map.lhs, { buffer = buf })
+            end
+          end
+        end
         local ft = vim.bo[buf].filetype
         local Util = require("utils")
-        if not (vim.tbl_get(opts, "move", "enable") and Util.treesitter.have(ft, "textobjects")) then
+        if not (vim.tbl_get(opts, "move", "enable") and Util.treesitter.have(ft)) then
+          return
+        end
+        local objects = ts.query.get(ts.language.get_lang(ft), "textobjects")
+        if not objects then
           return
         end
         ---@type table<string, table<string, string>>
@@ -179,11 +230,20 @@ return {
             desc = desc:sub(1, 1):upper() .. desc:sub(2)
             desc = (key:sub(1, 1) == "[" and "Prev " or "Next ") .. desc
             desc = desc .. (key:sub(2, 2) == key:sub(2, 2):upper() and " End" or " Start")
-            -- 在 diff 模式下不覆盖 ]c 和 [c
-            if not (vim.wo.diff and key:find("[cC]")) then
-              vim.keymap.set({ "n", "x", "o" }, key, function()
-                require("nvim-treesitter-textobjects.move")[method](query, "textobjects")
-              end, {
+            if vim.list_contains(objects.captures, query:sub(2)) then
+              local action = ("<Cmd>lua require('nvim-treesitter-textobjects.move').%s('%s', 'textobjects')<CR>"):format(
+                method,
+                query
+              )
+              local function move()
+                if vim.wo.diff and key:find("[cC]") then
+                  return key
+                end
+                return action
+              end
+              owned[move] = true
+              vim.keymap.set({ "n", "x", "o" }, key, move, {
+                expr = true,
                 buffer = buf,
                 desc = desc,
                 silent = true,
@@ -191,15 +251,7 @@ return {
             end
           end
         end
-      end
-
-      vim.api.nvim_create_autocmd("FileType", {
-        group = vim.api.nvim_create_augroup("treesitter_textobjects", { clear = true }),
-        callback = function(ev)
-          attach(ev.buf)
-        end,
-      })
-      vim.tbl_map(attach, vim.api.nvim_list_bufs())
+      end)
     end,
   },
 

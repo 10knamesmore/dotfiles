@@ -2,7 +2,7 @@
 local M = {}
 local api, ts = vim.api, vim.treesitter
 local namespace = api.nvim_create_namespace("shell-escapes")
-local by_tree = setmetatable({}, { __mode = "k" })
+local by_buf = {}
 
 local function unquote(text, part)
   local row, col = part.content[1], part.content[2]
@@ -31,18 +31,24 @@ end
 
 function M.highlight(node, buf, part)
   local tree = node:tree()
-  local cache = by_tree[tree]
-  if cache and cache[node:id()] then
+  local trees = by_buf[buf]
+  local cache = trees and trees[tree]
+  if cache and cache.seen[node:id()] then
     return true
   end
   local raw = ts.get_node_text(node, buf, { metadata = { range = part.content } })
-  local text, positions = unquote(raw, part)
-  if text == raw then
+  if not raw:find(part.quoting == "bare" and "\\." or '\\["\\$`\n]') then
     return false
   end
+  local text, positions = unquote(raw, part)
   local parser = ts.get_string_parser(text, part.language)
   parser:parse(true)
-  local marks = {}
+  if not cache then
+    by_buf[buf] = trees or setmetatable({}, { __mode = "k" })
+    cache = { rows = {}, seen = {} }
+    by_buf[buf][tree] = cache
+  end
+  cache.seen[node:id()] = true
   parser:for_each_tree(function(inner, lang)
     local query = ts.query.get(lang:lang(), "highlights")
     if not query then
@@ -53,40 +59,63 @@ function M.highlight(node, buf, part)
       if name:sub(1, 1) ~= "_" then
         local range = ts.get_range(capture, text, meta[id])
         local first, last = positions[range[3]], positions[range[6]]
-        marks[#marks + 1] = { first[1], first[2], last[1], last[2], "@" .. name .. "." .. lang:lang() }
+        local mark = { first[1], first[2], last[1], last[2], "@" .. name .. "." .. lang:lang() }
+        for row = first[1], last[1] do
+          cache.rows[row] = cache.rows[row] or {}
+          table.insert(cache.rows[row], mark)
+        end
       end
     end
   end)
-  by_tree[tree] = cache or {}
-  by_tree[tree][node:id()] = marks
   return true
 end
 
+local function draw(buf, marks, row, top)
+  for _, mark in ipairs(marks) do
+    if row == math.max(top, mark[1]) then
+      api.nvim_buf_set_extmark(buf, namespace, mark[1], mark[2], {
+        end_row = mark[3],
+        end_col = mark[4],
+        hl_group = mark[5],
+        priority = vim.hl.priorities.treesitter + 1,
+        ephemeral = true,
+      })
+    end
+  end
+end
+
 function M.setup()
+  api.nvim_create_autocmd("BufUnload", {
+    group = api.nvim_create_augroup("shell_escapes", { clear = true }),
+    callback = function(ev)
+      by_buf[ev.buf] = nil
+    end,
+  })
   api.nvim_set_decoration_provider(namespace, {
     on_win = function(_, _, buf, top, bottom)
-      if not next(by_tree) then
+      local trees = by_buf[buf]
+      if not trees or not next(trees) then
         return false
       end
       local highlighter = ts.highlighter.active[buf]
       if not highlighter then
         return false
       end
-      highlighter.tree:for_each_tree(function(tree)
-        for _, marks in pairs(by_tree[tree] or {}) do
-          for _, mark in ipairs(marks) do
-            if mark[1] < bottom and mark[3] >= top then
-              api.nvim_buf_set_extmark(buf, namespace, mark[1], mark[2], {
-                end_row = mark[3],
-                end_col = mark[4],
-                hl_group = mark[5],
-                priority = vim.hl.priorities.treesitter + 1,
-                ephemeral = true,
-              })
-            end
+      local live
+      for tree, cache in pairs(trees) do
+        for row = top, bottom - 1 do
+          local marks = cache.rows[row]
+          if marks and not live then
+            live = {}
+            highlighter.tree:for_each_tree(function(current)
+              live[current] = true
+            end)
+          end
+          if marks and live[tree] then
+            draw(buf, marks, row, top)
           end
         end
-      end)
+      end
     end,
   })
 end

@@ -1,4 +1,13 @@
 -- Quickshell / QML：语法高亮、Qt 6 语言服务与格式化。
+local function qt_tool(name)
+  local path = vim.fn.exepath(name)
+  if path ~= "" then
+    return path
+  end
+  local qt6 = "/usr/lib/qt6/bin/" .. name
+  return vim.fn.executable(qt6) == 1 and qt6 or name
+end
+
 return {
   {
     "nvim-treesitter/nvim-treesitter",
@@ -15,10 +24,8 @@ return {
         qmlls = {
           -- mason 没有 qmlls 包，走系统 Qt。
           mason = false,
-          -- Arch 的 qt6-declarative 把 qmlls 装进 /usr/lib/qt6/bin 且不进 PATH，
-          -- lspconfig 自带的 cmd = {'qmlls'} 起不来，必须给绝对路径。
           -- -E：额外读取 QML_IMPORT_PATH 中的 import 路径。
-          cmd = { "/usr/lib/qt6/bin/qmlls", "-E" },
+          cmd = { qt_tool("qmlls"), "-E" },
           -- 默认只有 .git。QuickShell 配置目录未必是独立 repo，
           -- 补上 qmlls 自己的配置文件和入口文件作为标记。
           root_markers = { ".qmlls.ini", "shell.qml", ".git" },
@@ -38,7 +45,7 @@ return {
       },
       formatters = {
         qmlformat = {
-          command = "/usr/lib/qt6/bin/qmlformat",
+          command = qt_tool("qmlformat"),
         },
       },
     },

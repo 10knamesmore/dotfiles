@@ -2,7 +2,7 @@
 -- [[ ]] 用于在上一个,下一个之间跳转
 return {
   "RRethy/vim-illuminate",
-  event = { "BufReadPost", "BufWritePost", "BufNewFile" },
+  event = { "BufReadPre", "BufNewFile", "FileType" },
   opts = {
     delay = 200,
     large_file_cutoff = 2000,
@@ -34,10 +34,9 @@ return {
 
     -- also set it after loading ftplugins, since a lot overwrite [[ and ]]
     vim.api.nvim_create_autocmd("FileType", {
-      callback = function()
-        local buffer = vim.api.nvim_get_current_buf()
-        map("]]", "next", buffer)
-        map("[[", "prev", buffer)
+      callback = function(ev)
+        map("]]", "next", ev.buf)
+        map("[[", "prev", ev.buf)
       end,
     })
   end,

@@ -19,8 +19,9 @@ local namespace = vim.api.nvim_create_namespace("mini-files-git-status")
 
 ---@type table<string, MiniFilesGitRepository>
 local repositories = {}
----@type table<integer, false|{ directory: string, repository: MiniFilesGitRepository }>
+---@type table<integer, false|{ directory: string, repository: MiniFilesGitRepository, dirty?: boolean }>
 local buffers = {}
+local entries = {}
 
 local status_order = { "!", "M", "A", "D", "R", "C", "T", "?" }
 local status_highlights = {
@@ -63,18 +64,33 @@ local function filename_highlight(xy)
 end
 
 --- NUL 分隔保留空格、换行等合法文件名；重命名/复制记录的第二个路径是来源。
+local function status_records(root, output)
+  local next_record = output:gmatch("[^%z]+")
+  return function()
+    local record = next_record()
+    if not record then
+      return
+    end
+    local status = record:sub(1, 2)
+    local path = vim.fs.joinpath(root, (record:sub(4):gsub("/$", "")))
+    local source
+    if status:find("[RC]") then
+      local from = next_record()
+      if status:find("R", 1, true) then
+        source = vim.fs.joinpath(root, from)
+      end
+    end
+    return path, status, source
+  end
+end
+
 ---@param root string
 ---@param output string
 ---@return table<string, string> files
 ---@return table<string, MiniFilesGitDirectory> directories
 local function parse_status(root, output)
   local files, directories = {}, {}
-  local records = vim.split(output, "\0", { plain = true, trimempty = true })
-  local index = 1
-  while index <= #records do
-    local record = records[index]
-    local status = record:sub(1, 2)
-    local path = vim.fs.joinpath(root, (record:sub(4):gsub("/$", "")))
+  for path, status, source in status_records(root, output) do
     files[path] = status
 
     local function summarize(ancestor, xy)
@@ -96,20 +112,14 @@ local function parse_status(root, output)
       end
     end
 
-    if status:find("[RC]") then
-      -- 跨目录重命名同时标记来源目录；复制不改变来源。
-      if status:find("R", 1, true) then
-        local source = vim.fs.joinpath(root, records[index + 1])
-        for parent in vim.fs.parents(source) do
-          summarize(parent, (status:gsub("[^R]", " ")))
-          if parent == root then
-            break
-          end
+    if source then
+      for parent in vim.fs.parents(source) do
+        summarize(parent, (status:gsub("[^R]", " ")))
+        if parent == root then
+          break
         end
       end
-      index = index + 1
     end
-    index = index + 1
   end
   return files, directories
 end
@@ -120,17 +130,26 @@ local function render(buf_id)
   if not buffer or not vim.api.nvim_buf_is_valid(buf_id) then
     return
   end
+  if vim.fn.bufwinid(buf_id) == -1 then
+    buffer.dirty = true
+    return
+  end
+  buffer.dirty = false
   vim.api.nvim_buf_clear_namespace(buf_id, namespace, 0, -1)
 
-  for line, text in ipairs(vim.api.nvim_buf_get_lines(buf_id, 0, -1, false)) do
-    local entry = mini_files.get_fs_entry(buf_id, line)
+  local batch = entries[buf_id]
+  if not batch then
+    return
+  end
+  for line, text in ipairs(vim.api.nvim_buf_get_lines(buf_id, 0, batch.limit, false)) do
+    local id, name_start = text:match("^/(%d+)/[^/]*/()")
+    local entry = batch[id]
     if entry then
       -- 只解析父目录的真实路径：链接条目仍按链接本身查询 Git。
       local path = vim.fs.joinpath(buffer.directory, entry.name)
-      local stat = vim.uv.fs_lstat(path)
       local chunks = {}
       local status = buffer.repository.files[path]
-      if stat and stat.type == "directory" then
+      if entry.directory then
         local summary = buffer.repository.directories[path]
         status = summary and summary.status
         if summary then
@@ -149,7 +168,6 @@ local function render(buf_id)
         chunks[#chunks + 1] = { "]", "Comment" }
       end
       -- mini.files 行格式为 /路径编号/图标/名称；只覆盖名称的默认高亮。
-      local name_start = text:match("^/%d+/[^/]*/()")
       if status and name_start then
         vim.api.nvim_buf_set_extmark(buf_id, namespace, line - 1, name_start - 1, {
           end_col = #text,
@@ -169,7 +187,17 @@ local function render(buf_id)
   end
 end
 
---- 合并一次目录刷新中的多次事件；查询中发生变化时丢弃旧结果并重新读取。
+local status_command = {
+  "git",
+  "--no-optional-locks",
+  "status",
+  "--porcelain=v1",
+  "-z",
+  "--untracked-files=all",
+  "--ignore-submodules=none",
+}
+
+--- 查询期间的新请求合并为一次补查。
 ---@param repository MiniFilesGitRepository
 local function request_refresh(repository)
   repository.dirty = true
@@ -190,7 +218,6 @@ local function request_refresh(repository)
       end
       if repository.dirty then
         request_refresh(repository)
-        return
       end
       if result.code == 0 then
         repository.files, repository.directories = parse_status(repository.root, result.stdout)
@@ -208,15 +235,7 @@ local function request_refresh(repository)
         end
       end
     end)
-    local ok = pcall(vim.system, {
-      "git",
-      "--no-optional-locks",
-      "status",
-      "--porcelain=v1",
-      "-z",
-      "--untracked-files=all",
-      "--ignore-submodules=none",
-    }, { cwd = repository.root }, complete)
+    local ok = pcall(vim.system, status_command, { cwd = repository.root }, complete)
     if not ok then
       complete({ code = -1 })
     end
@@ -225,6 +244,7 @@ end
 
 ---@param buf_id integer
 local function forget_buffer(buf_id)
+  entries[buf_id] = nil
   local buffer = buffers[buf_id]
   buffers[buf_id] = nil
   if not buffer then
@@ -244,6 +264,45 @@ local function refresh_all()
   end
 end
 
+local queue = {}
+
+local function run_toggle()
+  local job = queue[1]
+  local opts = { cwd = job.root }
+  local function finish(result)
+    if result.code ~= 0 then
+      vim.notify("mini.files: " .. vim.trim(result.stderr or ""), vim.log.levels.ERROR)
+    end
+    if repositories[job.root] then
+      request_refresh(repositories[job.root])
+    end
+    table.remove(queue, 1)
+    if queue[1] then
+      run_toggle()
+    end
+  end
+  -- 限制 status 的 pathspec 会拆散跨路径的 rename。
+  local function on_status(result)
+    if result.code == 0 then
+      for path, xy, source in status_records(job.root, result.stdout) do
+        if path == job.path then
+          local command = { "git", "--literal-pathspecs", "add", "--", path }
+          if git_status.git_status(xy).staged then
+            command = { "git", "--literal-pathspecs", "reset", "--quiet", "--", path }
+            if source and xy:sub(1, 1) == "R" then
+              table.insert(command, source)
+            end
+          end
+          vim.system(command, opts, vim.schedule_wrap(finish))
+          return
+        end
+      end
+    end
+    finish(result)
+  end
+  vim.system(status_command, opts, vim.schedule_wrap(on_status))
+end
+
 function M.toggle_stage()
   local buffer = buffers[vim.api.nvim_get_current_buf()]
   if not buffer then
@@ -259,36 +318,23 @@ function M.toggle_stage()
     return
   end
 
-  local opts = { cwd = buffer.repository.root }
-  local status_command = {
-    "git",
-    "--no-optional-locks",
-    "--literal-pathspecs",
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=all",
-    "--",
-    path,
-  }
-  local status = vim.system(status_command, opts):wait()
-  if status.code ~= 0 then
-    vim.notify("mini.files: " .. vim.trim(status.stderr or ""), vim.log.levels.ERROR)
-    return
+  queue[#queue + 1] = { root = buffer.repository.root, path = path }
+  if #queue == 1 then
+    run_toggle()
   end
-  local xy = (status.stdout or ""):sub(1, 2)
-  if xy == "" then
-    return
-  end
+end
 
-  local command = git_status.git_status(xy).staged and { "git", "--literal-pathspecs", "reset", "--quiet", "--", path }
-    or { "git", "--literal-pathspecs", "add", "--", path }
-  local result = vim.system(command, opts):wait()
-  if result.code ~= 0 then
-    vim.notify("mini.files: " .. vim.trim(result.stderr or ""), vim.log.levels.ERROR)
-    return
+function M.update_entries(buf_id, batch)
+  local by_id = { limit = #batch }
+  for line, text in ipairs(vim.api.nvim_buf_get_lines(buf_id, 0, #batch, false)) do
+    by_id[text:match("^/(%d+)/")] = batch[line]
   end
-  request_refresh(buffer.repository)
+  entries[buf_id] = by_id
+  local buffer = buffers[buf_id]
+  if buffer then
+    buffer.dirty = true
+    request_refresh(buffer.repository)
+  end
 end
 
 --- 在 mini.files.setup 后调用；关闭最后一个目录缓冲区时释放对应仓库缓存。
@@ -300,6 +346,9 @@ function M.setup()
     callback = function(args)
       local buf_id = args.data.buf_id
       if buffers[buf_id] ~= nil then
+        if buffers[buf_id] and buffers[buf_id].dirty then
+          render(buf_id)
+        end
         return
       end
       -- WindowUpdate 时公开的窗口路径已就绪；文件预览的正文不能用来识别目录。
@@ -337,19 +386,6 @@ function M.setup()
       render(buf_id)
       if needs_refresh then
         request_refresh(repository)
-      end
-    end,
-  })
-  vim.api.nvim_create_autocmd("User", {
-    group = group,
-    pattern = "MiniFilesBufferUpdate",
-    callback = function(args)
-      local buffer = buffers[args.data.buf_id]
-      if buffer then
-        render(args.data.buf_id)
-        request_refresh(buffer.repository)
-      else
-        buffers[args.data.buf_id] = nil
       end
     end,
   })

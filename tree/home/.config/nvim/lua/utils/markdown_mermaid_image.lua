@@ -73,18 +73,16 @@ function M.open(source, color)
   if color == false then
     cmd[#cmd + 1] = "--no-color"
   end
-  local ok, job = pcall(vim.system, cmd, { stdin = source }, vim.schedule_wrap(on_exit))
+  local ok, job = pcall(vim.system, cmd, { stdin = source, timeout = 15000 }, vim.schedule_wrap(on_exit))
   if not ok then
     show_text(buf, tostring(job))
     return
   end
   api.nvim_create_autocmd("BufUnload", {
-    buffer = buf,
+    buf = buf,
     once = true,
     callback = function()
-      if not job:is_closing() then
-        job:kill(15)
-      end
+      job:close()
     end,
   })
 end

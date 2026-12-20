@@ -12,7 +12,7 @@ return {
       desc = "生成注释 (Neogen)",
     },
   },
-  opts = function()
+  opts = function(_, opts)
     local i = require("neogen.types.template").item
 
     local custom_rust = {
@@ -78,7 +78,7 @@ return {
       { nil, "!   $1", { no_results = true, type = { "file" } } },
     }
 
-    local opts = {
+    return vim.tbl_deep_extend("force", opts, {
       enabled = true,
       input_after_comment = true, -- 自动跳转到插入模式
       snippet_engine = "nvim",
@@ -112,7 +112,6 @@ return {
           },
         },
       },
-    }
-    return opts
+    })
   end,
 }

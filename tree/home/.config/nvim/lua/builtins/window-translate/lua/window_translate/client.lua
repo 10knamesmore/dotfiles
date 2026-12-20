@@ -92,7 +92,12 @@ end
 --- 回调均在 Neovim 主循环中执行；取消进程后仍会调用 done，由调用方检查请求归属。
 ---@class WindowTranslate.Callbacks
 ---@field update fun(changes: WindowTranslate.TranslationUpdate[]) 本次变化的块，包含各块的累计文本。
----@field done fun(translations: string[]?, err: string?) 整批完成并校验后返回译文数组，失败返回错误。
+---@field done fun(translations: string[]?, err: string?, fatal?: boolean) fatal 表示停止该窗口的后续请求。
+
+local function service_failure(err)
+  local code = err.code or err.type
+  return code ~= "context_length_exceeded" and code ~= "content_filter" and code ~= "content_policy_violation"
+end
 
 ---@param config WindowTranslate.ClientConfig
 ---@param input WindowTranslate.Input
@@ -107,6 +112,8 @@ function M.translate(config, input, callbacks)
   }, "\n")
   local decoder = stream.translations(#input.chunks)
   local completed, stopped = false, false
+  local fatal = false
+  local frame
   ---@type vim.SystemObj, string?
   local process, failure
   ---@type string? SSE 开始前保留 HTTP 正文，用于报告 API 错误。
@@ -120,6 +127,7 @@ function M.translate(config, input, callbacks)
     end
     local event = vim.json.decode(data, { luanil = { object = true } })
     if event.error then
+      fatal = service_failure(event.error)
       error(event.error.message, 0)
     end
     if config.api == "responses" then
@@ -128,12 +136,14 @@ function M.translate(config, input, callbacks)
       elseif event.type == "response.completed" then
         completed = true
       elseif event.type == "response.failed" then
+        fatal = service_failure(event.response.error)
         error(event.response.error.message, 0)
       elseif event.type == "response.incomplete" then
         error("翻译未完成：" .. event.response.incomplete_details.reason, 0)
       elseif event.type == "response.refusal.done" then
         error("模型拒绝翻译：" .. event.refusal, 0)
       elseif event.type == "error" then
+        fatal = service_failure(event)
         error(event.message, 0)
       end
     else
@@ -150,12 +160,36 @@ function M.translate(config, input, callbacks)
     end
   end)
 
+  local function fail(message)
+    failure = tostring(message)
+    if not process:is_closing() then
+      process:kill(15)
+    end
+  end
+  local function flush()
+    frame = nil
+    if failure then
+      return
+    end
+    local ok, message = pcall(function()
+      local changes = decoder.take_changes()
+      if #changes > 0 then
+        callbacks.update(changes)
+      end
+    end)
+    if not ok then
+      fail(message)
+    end
+  end
+
   process = vim.system({
     "curl",
     "--silent",
     "--show-error",
     "--no-buffer",
     "--fail-with-body",
+    "--write-out",
+    "%{stderr}HTTP:%{response_code}",
     "--max-time",
     tostring(config.timeout_seconds),
     "--config",
@@ -176,26 +210,36 @@ function M.translate(config, input, callbacks)
               http_body = http_body .. chunk
             end
             receive(chunk)
-            local changes = decoder.take_changes()
-            if #changes > 0 then
-              callbacks.update(changes)
+            if not frame then
+              frame = vim.defer_fn(function()
+                if frame then
+                  flush()
+                end
+              end, 16)
             end
           end
         end)
         if not ok then
-          failure = tostring(message)
-          process:kill(15)
+          fail(message)
         end
       end)
     end,
   }, function(result)
     vim.schedule(function()
+      if frame then
+        frame:close()
+        frame = nil
+      end
       if failure then
-        callbacks.done(nil, failure)
+        callbacks.done(nil, failure, fatal)
       elseif result.code ~= 0 then
         local ok, response = pcall(vim.json.decode, http_body or "")
-        local message = ok and type(response) == "table" and response.error and response.error.message
-        callbacks.done(nil, message or vim.trim(result.stderr))
+        local err = ok and type(response) == "table" and response.error
+        local stderr = result.stderr or ""
+        local status = tonumber(stderr:match("HTTP:(%d+)$"))
+        local message = type(err) == "table" and err.message or vim.trim((stderr:gsub("HTTP:%d+$", "")))
+        local stop = status ~= 413 and (type(err) ~= "table" or service_failure(err))
+        callbacks.done(nil, message, stop)
       elseif not completed then
         callbacks.done(nil, "翻译流提前结束")
       else

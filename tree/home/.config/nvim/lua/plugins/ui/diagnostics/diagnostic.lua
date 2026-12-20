@@ -2,7 +2,6 @@ return {
   {
     "rachartier/tiny-inline-diagnostic.nvim",
     event = "VeryLazy",
-    priority = 1000,
     opts = {
       signs = {
         left = "",
@@ -15,7 +14,7 @@ return {
       blend = {
         factor = 0.22,
       },
-      transparent_background = true,
+      transparent_bg = true,
       options = {
         set_arrow_to_diag_color = true,
         multilines = {

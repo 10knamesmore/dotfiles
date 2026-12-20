@@ -9,7 +9,7 @@ return {
           return false
         end
 
-        if vim.bo[buf].buftype ~= "" then
+        if vim.bo[buf].buftype ~= "" or vim.fn.win_gettype(win) ~= "" or vim.wo[win].winbar ~= "" then
           return false
         end
 
@@ -17,6 +17,7 @@ return {
           "TelescopePrompt",
           "Trouble",
           "alpha",
+          "bigfile",
           "dashboard",
           "help",
           "lazy",

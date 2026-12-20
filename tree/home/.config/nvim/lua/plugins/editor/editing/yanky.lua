@@ -1,44 +1,24 @@
--- <leader>sp 打开复制的历史
--- p 复制到光标后
--- P 复制到光标前
 return {
   {
     "gbprod/yanky.nvim",
-    desc = "Better Yank/Paste",
+    -- Y、:yank 和其他插件的复制也需要 TextYankPost 监听器。
+    event = "VeryLazy",
     opts = {
       highlight = { timer = 150 },
-      picker = {
-        select = {
-          action = nil,
-        },
-        telescope = {
-          use_default_mappings = true,
-          mappings = nil,
-        },
-      },
     },
-    config = function(_, opts)
-      require("yanky").setup(opts)
-      vim.keymap.set({ "n", "v" }, "<leader>sy", function()
-        require("telescope").extensions.yank_history.yank_history({ initial_mode = "normal" })
-      end, { noremap = true, silent = true, desc = "Yank History" })
-    end,
     keys = {
+      {
+        "<leader>sy",
+        function()
+          require("telescope").extensions.yank_history.yank_history({ initial_mode = "normal" })
+        end,
+        mode = { "n", "v" },
+        silent = true,
+        desc = "Yank History",
+      },
       { "y", "<Plug>(YankyYank)", mode = { "n", "x" }, desc = "Yank Text" },
       { "p", "<Plug>(YankyPutAfter)", mode = { "n", "x" }, desc = "Put Text After Cursor" },
       { "P", "<Plug>(YankyPutBefore)", mode = { "n", "x" }, desc = "Put Text Before Cursor" },
-    },
-  },
-  {
-    "folke/which-key.nvim",
-    ---@module "which-key"
-    ---@type wk.Opts
-    opts = {
-      spec = {
-        {
-          { "<leader>y", group = "yank", icon = "" },
-        },
-      },
     },
   },
   {

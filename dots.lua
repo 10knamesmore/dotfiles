@@ -122,6 +122,8 @@ distribute("agent-bin", {
 })
 
 -- 系统包按平台执行；不适用的包管理器清单直接跳过。
+dots.install.brew({ "shellcheck" })
+
 dots.install.pacman({
   "kitty",
   "shader-slang",

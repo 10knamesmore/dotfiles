@@ -76,71 +76,60 @@ local sort_naturally = function(fs_entries)
   return fs_entries
 end
 
-local root_augroup = vim.api.nvim_create_augroup("MiniFilesTabRoot", { clear = false })
-local transient_mini_files_tabs = {}
-
---- 在新标签页中打开 mini.files，并为后续进入的文件设置 tab 根目录。
---- @param tab_id integer
-local set_tab_root_on_file_enter = function(tab_id)
-  local autocmd_id
-
-  --- 进入真实文件后更新标签页根目录，并取消临时 mini.files 状态。
-  autocmd_id = vim.api.nvim_create_autocmd("BufEnter", {
-    group = root_augroup,
-    callback = function(args)
-      if vim.api.nvim_get_current_tabpage() ~= tab_id then
-        return
-      end
-
-      local buf_id = args.buf
-      local filetype = vim.bo[buf_id].filetype
-      if vim.bo[buf_id].buftype ~= "" or filetype == "minifiles" or filetype == "minifiles-help" then
-        return
-      end
-
-      local filepath = path_utils.bufpath(buf_id)
-      local stat = filepath and vim.uv.fs_stat(filepath) or nil
-      if not stat or stat.type ~= "file" then
-        return
-      end
-
-      local roots = path_utils.detect({ all = false, buf = buf_id })
-      local root = roots[1] and roots[1].paths[1] or vim.fs.dirname(filepath) or vim.uv.cwd()
-      if root and root ~= "" then
-        vim.cmd.tcd(vim.fn.fnameescape(root))
-      end
-
-      transient_mini_files_tabs[tab_id] = nil
-      pcall(vim.api.nvim_del_autocmd, autocmd_id)
-    end,
-  })
+local function set_tab_root_on_file_enter(args)
+  if not vim.t.mini_files_transient or vim.bo[args.buf].buftype ~= "" then
+    return
+  end
+  local filepath = path_utils.bufpath(args.buf)
+  local stat = filepath and vim.uv.fs_stat(filepath)
+  if not stat or stat.type ~= "file" then
+    return
+  end
+  vim.t.mini_files_transient = nil
+  local spec = vim.tbl_filter(function(detector)
+    return detector ~= "cwd"
+  end, vim.g.root_spec)
+  local roots = path_utils.detect({ all = false, buf = args.buf, spec = spec })
+  vim.cmd.tcd(vim.fn.fnameescape(roots[1] and roots[1].paths[1] or vim.fs.dirname(filepath)))
 end
 
 --- 关闭尚未进入实际文件的临时 mini.files 标签页。
 ---@param tab_id integer
 local close_transient_mini_files_tab = function(tab_id)
-  if not transient_mini_files_tabs[tab_id] or not vim.api.nvim_tabpage_is_valid(tab_id) then
-    transient_mini_files_tabs[tab_id] = nil
+  if not vim.t[tab_id].mini_files_transient then
     return
   end
-
-  transient_mini_files_tabs[tab_id] = nil
   vim.schedule(function()
-    if vim.api.nvim_tabpage_is_valid(tab_id) and #vim.api.nvim_list_tabpages() > 1 then
-      vim.cmd(vim.api.nvim_tabpage_get_number(tab_id) .. "tabclose")
+    if vim.api.nvim_tabpage_is_valid(tab_id) and vim.t[tab_id].mini_files_transient then
+      vim.t[tab_id].mini_files_transient = nil
+      if #vim.api.nvim_list_tabpages() > 1 then
+        vim.cmd(vim.api.nvim_tabpage_get_number(tab_id) .. "tabclose")
+      end
     end
   end)
 end
 
+local function explorer_anchor()
+  local path = vim.api.nvim_buf_get_name(0)
+  if path:sub(1, 1) == "/" then
+    local stat = vim.uv.fs_stat(path)
+    if stat and (stat.type == "file" or stat.type == "directory") then
+      return path
+    end
+    for parent in vim.fs.parents(path) do
+      if vim.fn.isdirectory(parent) == 1 then
+        return parent
+      end
+    end
+  end
+  return vim.fn.getcwd()
+end
+
 --- 在新标签页中以当前路径为锚点打开 mini.files。
 local open_mini_files_in_new_tab = function()
-  local current_path = vim.api.nvim_buf_get_name(0)
-  local anchor = current_path ~= "" and current_path or vim.uv.cwd()
-
+  local anchor = explorer_anchor()
   vim.cmd.tabnew()
-  local tab_id = vim.api.nvim_get_current_tabpage()
-  transient_mini_files_tabs[tab_id] = true
-  set_tab_root_on_file_enter(tab_id)
+  vim.t.mini_files_transient = true
   require("mini.files").open(anchor, true)
 end
 
@@ -151,50 +140,42 @@ local symlink_target_ns = vim.api.nvim_create_namespace("mini-files-symlink-targ
 ---@return string
 local shorten_home_path = function(path)
   local home = vim.uv.os_homedir()
-  if not home or home == "" then
+  if not home or path:sub(1, 1) ~= "/" then
     return path
   end
 
-  return (path:gsub("^" .. vim.pesc(home), "~/"))
+  local relative = vim.fs.relpath(home, path)
+  if not relative then
+    return path
+  end
+  return relative == "." and "~" or "~/" .. relative
 end
 
 --- 返回条目文件名；若为符号链接则追加 ` -> 目标`（目标经 home 折叠），与行尾 virt_text 显示一致。
 ---@param path string
 ---@return string
 local filename_with_link = function(path)
-  local name = vim.fs.basename(path)
-  local stat = vim.uv.fs_lstat(path)
-  if stat and stat.type == "link" then
-    local target = vim.uv.fs_readlink(path)
-    if target and target ~= "" then
-      return name .. " -> " .. shorten_home_path(target)
-    end
-  end
-
-  return name
+  local target = vim.uv.fs_readlink(path)
+  return vim.fs.basename(path) .. (target and " -> " .. shorten_home_path(target) or "")
 end
 
 --- 返回条目绝对路径；若为符号链接则追加 ` -> 目标`（目标经 home 折叠）。
 ---@param path string
 ---@return string
 local path_with_link = function(path)
-  local stat = vim.uv.fs_lstat(path)
-  if stat and stat.type == "link" then
-    local target = vim.uv.fs_readlink(path)
-    if target and target ~= "" then
-      return path .. " -> " .. shorten_home_path(target)
-    end
-  end
-
-  return path
+  local target = vim.uv.fs_readlink(path)
+  return path .. (target and " -> " .. shorten_home_path(target) or "")
 end
 
---- 为符号链接返回专用图标，其余条目沿用默认前缀。
----@param fs_entry { path: string }
+-- mini.files 按行生成前缀，预览只处理首屏；紧随其后的 BufferUpdate 接收这一批条目。
+local entries = {}
+---@param fs_entry { path: string, name: string }
 ---@return string, string
 local prefix_with_symlink_icon = function(fs_entry)
   local stat = vim.uv.fs_lstat(fs_entry.path)
+  entries[#entries + 1] = { name = fs_entry.name, directory = stat and stat.type == "directory" }
   if stat and stat.type == "link" then
+    entries[#entries].target = vim.uv.fs_readlink(fs_entry.path)
     return "󰌷 ", "MiniIconsGreen"
   end
 
@@ -203,23 +184,15 @@ end
 
 --- 在 mini.files 行尾渲染符号链接的目标路径。
 ---@param buf_id integer
-local show_symlink_targets = function(buf_id)
+local show_symlink_targets = function(buf_id, batch)
   vim.api.nvim_buf_clear_namespace(buf_id, symlink_target_ns, 0, -1)
 
-  for line = 1, vim.api.nvim_buf_line_count(buf_id) do
-    local fs_entry = MiniFiles.get_fs_entry(buf_id, line)
-    if fs_entry then
-      ---@cast fs_entry { path: string }
-      local stat = vim.uv.fs_lstat(fs_entry.path)
-      if stat and stat.type == "link" then
-        local target = vim.uv.fs_readlink(fs_entry.path)
-        if target and target ~= "" then
-          vim.api.nvim_buf_set_extmark(buf_id, symlink_target_ns, line - 1, 0, {
-            virt_text = { { "-> " .. shorten_home_path(target), "Comment" } },
-            virt_text_pos = "eol",
-          })
-        end
-      end
+  for line, entry in ipairs(batch) do
+    if entry.target then
+      vim.api.nvim_buf_set_extmark(buf_id, symlink_target_ns, line - 1, 0, {
+        virt_text = { { "-> " .. shorten_home_path(entry.target), "Comment" } },
+        virt_text_pos = "eol",
+      })
     end
   end
 end
@@ -231,7 +204,10 @@ end
 local map_split = function(buf_id, lhs, direction)
   --- 在新分屏中打开当前条目。
   local rhs = function()
-    -- Make new window and set it as target
+    local entry = MiniFiles.get_fs_entry()
+    if not entry or entry.fs_type ~= "file" then
+      return
+    end
     local cur_target = MiniFiles.get_explorer_state().target_window
     local new_target = vim.api.nvim_win_call(cur_target, function()
       vim.cmd(direction .. " split")
@@ -241,9 +217,6 @@ local map_split = function(buf_id, lhs, direction)
     MiniFiles.set_target_window(new_target)
 
     require("mini.files").go_in()
-    -- This intentionally doesn't act on file under cursor in favor of
-    -- explicit "go in" action (`l` / `L`). To immediately open file,
-    -- add appropriate `MiniFiles.go_in()` call instead of this comment.
   end
 
   -- Adding `desc` will result into `show_help` entries
@@ -257,7 +230,7 @@ return {
     {
       "<leader>e",
       function()
-        require("mini.files").open(vim.api.nvim_buf_get_name(0), true)
+        require("mini.files").open(explorer_anchor(), true)
       end,
       desc = "Open mini.files (current file)",
     },
@@ -278,6 +251,8 @@ return {
       sort = sort_naturally,
     },
     mappings = {
+      go_in_plus = "",
+      go_out_plus = "",
       trim_left = "H",
       trim_right = "L",
       reset = "<Esc>",
@@ -293,13 +268,21 @@ return {
     mini_files_git.setup()
     require("utils.mini-files.image").setup()
 
-    --- 切换 mini.files 中隐藏文件的显示状态。
-    --- 传 content.filter 是必须的：refresh 靠 `#vim.tbl_keys(content_opts) > 0`
-    --- 判断要不要 force_update（files.lua:834），不传就不会重跑过滤器。
-    --- 传的仍是同一个函数——它自己会读新的 show_dotfiles。
+    vim.api.nvim_create_autocmd("BufEnter", {
+      group = vim.api.nvim_create_augroup("MiniFilesTabRoot", { clear = true }),
+      callback = set_tab_root_on_file_enter,
+    })
+
+    -- 拒绝丢弃待同步操作时，refresh 不重建当前目录，但仍会触发 WindowUpdate。
+    local toggling
     local toggle_dotfiles = function()
+      toggling = vim.api.nvim_get_current_buf()
       show_dotfiles = not show_dotfiles
       require("mini.files").refresh({ content = { filter = filter_dotfiles } })
+      if toggling then
+        show_dotfiles = not show_dotfiles
+        toggling = nil
+      end
     end
 
     --- 写入 `+` 寄存器并回读校验。
@@ -391,14 +374,23 @@ return {
       map_split(buf_id, "<C-v>", "belowright vertical")
     end
 
-    --- 在目录缓冲区创建或刷新后注册专属按键并渲染符号链接。
-    --- 同时监听 BufferCreate 和 BufferUpdate，确保导航到已缓存的目录时按键仍可用。
     vim.api.nvim_create_autocmd("User", {
-      pattern = { "MiniFilesBufferCreate", "MiniFilesBufferUpdate" },
+      pattern = "MiniFilesBufferCreate",
+      callback = function(args)
+        set_mini_files_keymaps(args.data.buf_id)
+      end,
+    })
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "MiniFilesBufferUpdate",
       callback = function(args)
         local buf_id = args.data.buf_id
-        set_mini_files_keymaps(buf_id)
-        show_symlink_targets(buf_id)
+        if toggling == buf_id then
+          toggling = nil
+        end
+        local batch = entries
+        entries = {}
+        show_symlink_targets(buf_id, batch)
+        mini_files_git.update_entries(buf_id, batch)
       end,
     })
 
@@ -429,6 +421,9 @@ return {
     vim.api.nvim_create_autocmd("User", {
       pattern = "MiniFilesWindowUpdate",
       callback = function(args)
+        if toggling then
+          return
+        end
         local win_id = args.data.win_id
         local config = vim.api.nvim_win_get_config(win_id)
         config.footer = show_dotfiles and { { " 󰈈 dot", "MiniFilesTitleFocused" } } or { { " 󰈉 dot", "Comment" } }

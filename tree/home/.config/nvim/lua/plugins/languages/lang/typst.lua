@@ -1,15 +1,5 @@
 return {
   {
-    "mason-org/mason.nvim",
-    ---@module "mason"
-    ---@type MasonSettings | {ensure_installed: string[]}
-    opts = {
-      ensure_installed = {
-        "tinymist",
-      },
-    },
-  },
-  {
     "nvim-treesitter/nvim-treesitter",
     ---@module "nvim-treesitter"
     ---@type TSConfig | {ensure_installed: string[]}
@@ -29,16 +19,17 @@ return {
               function()
                 local buf_name = vim.api.nvim_buf_get_name(0)
                 local file_name = vim.fn.fnamemodify(buf_name, ":t")
-                utils.lsp.execute({
+                utils.lsp.execute("tinymist", {
                   command = "tinymist.pinMain",
                   arguments = { buf_name },
+                  on_success = function()
+                    utils.info("Tinymist: Pinned " .. file_name)
+                  end,
                 })
-                utils.info("Tinymist: Pinned " .. file_name)
               end,
               desc = "Pin main file",
             },
           },
-          single_file_support = true, -- Fixes LSP attachment in non-Git directories
           settings = {
             formatterMode = "typstyle",
             projectResolution = "lockDatabase",

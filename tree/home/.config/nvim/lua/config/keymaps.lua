@@ -92,7 +92,7 @@ map({ "n" }, "F", "*", opts())
 
 -- 移动光标
 map("n", "L", "<C-i>", opts("Jump Forward"))
-map("n", "H", "<C-o>", opts("Junp Backward"))
+map("n", "H", "<C-o>", opts("Jump Backward"))
 
 -- -- JK光标移动多行
 map({ "n", "v" }, "J", "7gj", opts())
@@ -111,7 +111,7 @@ map({ "n", "v" }, ">", "<Nop>")
 map({ "n", "v" }, "W", "<C-w>w", opts())
 -- --  左右方向键切换标签页,上下方向键什么都不干
 map("n", "<Left>", ":tabprevious<CR>", opts())
-map("n", "<Right>", ":tabNext<CR>", opts())
+map("n", "<Right>", ":tabnext<CR>", opts())
 map("n", "<Up>", "", opts())
 map("n", "<Down>", "", opts())
 

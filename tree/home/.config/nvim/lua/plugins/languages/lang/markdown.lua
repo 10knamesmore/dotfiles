@@ -1,15 +1,13 @@
-vim.api.nvim_create_autocmd("User", {
-  pattern = "VeryLazy",
-  callback = function()
-    vim.filetype.add({
-      extension = { mdx = "markdown.mdx" },
-    })
-  end,
-})
+vim.filetype.add({ extension = { mdx = "markdown.mdx" } })
+
+local function markdown_nodes(pattern)
+  local root = vim.treesitter.get_parser(0, "markdown"):parse()[1]:root()
+  return vim.treesitter.query.parse("markdown", pattern):iter_captures(root, 0)
+end
 
 -- Markdown 链接直接打开目标文件，其他位置保留 LSP definition。
 local function normalize_markdown_anchor(value)
-  value = vim.uri_decode(vim.trim(value)):lower()
+  value = vim.uri.decode(vim.trim(value)):lower()
   value = value:gsub("`([^`]*)`", "%1")
   value = value:gsub("%[([^%]]-)%]%([^)]-%)", "%1")
   value = value:gsub("[%*_~]", "")
@@ -25,20 +23,20 @@ local function find_markdown_anchor(anchor)
   end
 
   local seen = {}
-  local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-  for row, line in ipairs(lines) do
-    local heading = line:match("^%s*#+%s+(.+)$")
-    if heading then
-      heading = heading:gsub("%s+#+%s*$", "")
-      local slug = normalize_markdown_anchor(heading)
-      local duplicate = seen[slug] or 0
-      seen[slug] = duplicate + 1
-      local candidate = duplicate == 0 and slug or (slug .. "-" .. duplicate)
-      if candidate == wanted then
-        vim.api.nvim_win_set_cursor(0, { row, 0 })
-        vim.cmd("normal! zz")
-        return true
-      end
+  local headings = [[
+    (atx_heading heading_content: (inline) @title)
+    (setext_heading heading_content: (paragraph) @title)
+  ]]
+  for _, node in markdown_nodes(headings) do
+    local heading = vim.treesitter.get_node_text(node, 0):gsub("%s+#+%s*$", "")
+    local slug = normalize_markdown_anchor(heading)
+    local duplicate = seen[slug] or 0
+    seen[slug] = duplicate + 1
+    local candidate = duplicate == 0 and slug or (slug .. "-" .. duplicate)
+    if candidate == wanted then
+      vim.api.nvim_win_set_cursor(0, { node:start() + 1, 0 })
+      vim.cmd("normal! zz")
+      return true
     end
   end
 
@@ -50,67 +48,60 @@ local function normalize_reference_label(label)
   return vim.trim(label):gsub("%s+", " "):lower()
 end
 
+local function child_text(node, kind)
+  for child in node:iter_children() do
+    if child:type() == kind then
+      return vim.treesitter.get_node_text(child, 0)
+    end
+  end
+end
+
 local function find_reference_target(label)
   local wanted = normalize_reference_label(label)
-  for _, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
-    local reference, target = line:match("^%s*%[([^%]]+)%]:%s*(.+)$")
-    if reference and normalize_reference_label(reference) == wanted then
-      return target
+  for _, node in markdown_nodes("(link_reference_definition) @definition") do
+    local reference = child_text(node, "link_label")
+    if reference and normalize_reference_label(reference:sub(2, -2)) == wanted then
+      return child_text(node, "link_destination")
     end
   end
 end
 
 local function markdown_link_at_cursor()
-  local row, column = unpack(vim.api.nvim_win_get_cursor(0))
-  local line = vim.api.nvim_buf_get_lines(0, row - 1, row, false)[1] or ""
-  local cursor = column + 1
-
-  local from = 1
-  while true do
-    local start_pos, end_pos, _, target = line:find("%[([^%]]-)%]%((.-)%)", from)
-    if not start_pos then
-      break
-    end
-    if cursor >= start_pos and cursor <= end_pos then
-      return target
-    end
-    from = end_pos + 1
+  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local parser = vim.treesitter.get_parser(0, "markdown")
+  parser:parse({ row - 1, row })
+  local range = { row - 1, col, row - 1, col }
+  local block = parser:named_node_for_range(range)
+  if not block or block:type() ~= "inline" then
+    return
   end
-
-  from = 1
-  while true do
-    local start_pos, end_pos, target = line:find("%[%[([^%]]-)%]%]", from)
-    if not start_pos then
-      break
+  local node = parser:named_node_for_range(range, { ignore_injections = false })
+  local reference
+  while node do
+    local kind = node:type()
+    if kind == "code_span" or kind == "fenced_code_block" or kind == "indented_code_block" then
+      return
+    elseif kind == "inline_link" or kind == "image" then
+      local target = child_text(node, "link_destination")
+      if target then
+        return target
+      end
+    elseif kind == "full_reference_link" then
+      return find_reference_target(child_text(node, "link_label"):sub(2, -2))
+    elseif kind == "collapsed_reference_link" or kind == "shortcut_link" then
+      reference = child_text(node, "link_text")
+    elseif kind == "inline" then
+      -- markdown_inline 只将 wiki 链接的内层括号识别为 shortcut_link。
+      for first, target, after in vim.api.nvim_get_current_line():gmatch("()%[%[([^%]]-)%]%]()") do
+        if first <= col + 1 and col + 1 < after then
+          return target:match("^[^|]+")
+        end
+      end
+      if reference then
+        return find_reference_target(reference)
+      end
     end
-    if cursor >= start_pos and cursor <= end_pos then
-      return target
-    end
-    from = end_pos + 1
-  end
-
-  from = 1
-  while true do
-    local start_pos, end_pos, text, reference = line:find("%[([^%]]-)%]%[([^%]]-)%]", from)
-    if not start_pos then
-      break
-    end
-    if cursor >= start_pos and cursor <= end_pos then
-      return find_reference_target(reference == "" and text or reference)
-    end
-    from = end_pos + 1
-  end
-
-  from = 1
-  while true do
-    local start_pos, end_pos, reference = line:find("%[([^%]]-)%]", from)
-    if not start_pos then
-      break
-    end
-    if cursor >= start_pos and cursor <= end_pos then
-      return find_reference_target(reference)
-    end
-    from = end_pos + 1
+    node = node:parent()
   end
 end
 
@@ -122,8 +113,6 @@ local function resolve_markdown_target(raw_target)
 
   if target:sub(1, 1) == "<" then
     target = target:match("^<([^>]*)>") or target
-  else
-    target = target:match("^(%S+)") or target
   end
 
   local path_part, anchor = target:match("^(.-)#(.*)$")
@@ -135,13 +124,13 @@ local function resolve_markdown_target(raw_target)
   end
 
   local source = vim.api.nvim_buf_get_name(0)
-  if path_part:match("^%a[%w+.-]*://") then
+  if path_part:match("^%a[%w+.-]*:") then
     if path_part:lower():sub(1, 7) ~= "file://" then
       return nil, "external"
     end
-    path_part = vim.uri_to_fname(path_part)
+    path_part = vim.uri.to_fname(path_part)
   else
-    path_part = vim.uri_decode(path_part)
+    path_part = vim.uri.decode(path_part)
     if path_part == "" then
       path_part = source
     elseif path_part:sub(1, 1) ~= "/" then
@@ -188,23 +177,39 @@ local function goto_markdown_link()
   end
 end
 
+local mermaid = require("utils.markdown_mermaid")
+local markdown_group = vim.api.nvim_create_augroup("DotfilesMarkdown", {})
 vim.api.nvim_create_autocmd("FileType", {
-  pattern = { "markdown", "markdown.mdx" },
+  group = markdown_group,
   callback = function(event)
+    local buf = event.buf
+    if event.match ~= "markdown" and event.match ~= "markdown.mdx" then
+      if vim.b[buf].markdown_bindings then
+        vim.keymap.del("n", "gd", { buffer = buf })
+        vim.keymap.del("n", "<leader>cm", { buffer = buf })
+        mermaid.detach(buf)
+        vim.b[buf].markdown_bindings = nil
+      end
+      return
+    end
+    vim.b[buf].markdown_bindings = true
     vim.keymap.set("n", "gd", goto_markdown_link, {
-      buffer = event.buf,
+      buffer = buf,
       silent = true,
       desc = "Go to Markdown Link or Definition",
     })
+    vim.keymap.set("n", "<leader>cm", function()
+      local paragraph = require("render-markdown.state").get(buf).paragraph
+      paragraph.left_margin = paragraph.left_margin == 0 and 0.5 or 0
+      require("render-markdown").render({ buf = buf })
+    end, { buffer = buf, desc = "切换 Paragraph Left Margin" })
+    mermaid.attach(event)
   end,
 })
-
-local mermaid = require("utils.markdown_mermaid")
 
 ---@type render.md.UserConfig
 local render_md_opt = vim.tbl_extend("force", require("config.markdown"), {
   on = {
-    attach = mermaid.attach,
     render = mermaid.render,
     clear = mermaid.clear,
   },
@@ -243,18 +248,10 @@ return {
             return false
           end,
         },
-        ["markdownlint-cli2"] = {
-          condition = function(_, ctx)
-            local diag = vim.tbl_filter(function(d)
-              return d.source == "markdownlint"
-            end, vim.diagnostic.get(ctx.buf))
-            return #diag > 0
-          end,
-        },
       },
       formatters_by_ft = {
-        ["markdown"] = { "prettier", "markdownlint-cli2", "markdown-toc" },
-        ["markdown.mdx"] = { "prettier", "markdownlint-cli2", "markdown-toc" },
+        ["markdown"] = { "prettier", "markdown-toc" },
+        ["markdown.mdx"] = { "prettier", "markdown-toc" },
       },
     },
   },
@@ -264,18 +261,8 @@ return {
     -- conform 对不可用的 formatter 是静默跳过、其余照跑，换机后只会「排版无声消失」。
     ---@module "mason"
     ---@type MasonSettings | {ensure_installed: string[]}
-    opts = { ensure_installed = { "prettier", "markdownlint-cli2", "markdown-toc" } },
+    opts = { ensure_installed = { "prettier", "markdown-toc" } },
   },
-  -- markdown 不lint
-  -- {
-  --     "mfussenegger/nvim-lint",
-  --     optional = true,
-  --     opts = {
-  --         linters_by_ft = {
-  --             markdown = { "markdownlint-cli2" },
-  --         },
-  --     },
-  -- },
   {
     "neovim/nvim-lspconfig",
     opts = {
@@ -287,10 +274,9 @@ return {
   {
     "MeanderingProgrammer/render-markdown.nvim",
     opts = render_md_opt,
-    ft = { "markdown", "norg", "rmd", "org" },
+    ft = { "markdown", "markdown.mdx", "norg", "rmd", "org" },
     config = function(_, opts)
       local render_md = require("render-markdown")
-      vim.b.md_left_margin = 0
       render_md.setup(opts)
       Snacks.toggle({
         name = "Render Markdown",
@@ -302,31 +288,6 @@ return {
           end
         end,
       }):map("<leader>um")
-
-      -- 只在 markdown 下切换 paragraph left_margin
-      vim.api.nvim_create_autocmd("FileType", {
-        pattern = "markdown",
-        callback = function()
-          vim.b.md_left_margin = vim.b.md_left_margin or 0.5
-          vim.keymap.set("n", "<leader>cm", function()
-            local cfg = vim.deepcopy(opts)
-            cfg.enabled = render_md.get()
-
-            if vim.b.md_left_margin == 0.5 then
-              cfg.latex.position = "center"
-              vim.b.md_left_margin = 0
-            else
-              cfg.latex.position = "above"
-              vim.b.md_left_margin = 0.5
-            end
-
-            cfg.paragraph.left_margin = vim.b.md_left_margin
-
-            render_md.setup(cfg)
-            render_md.render({ buf = vim.api.nvim_get_current_buf() })
-          end, { buffer = true, desc = "切换 Paragraph Left Margin" })
-        end,
-      })
     end,
   },
   {

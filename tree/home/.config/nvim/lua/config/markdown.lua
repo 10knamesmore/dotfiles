@@ -9,6 +9,7 @@ return {
   overrides = {
     filetype = {
       markdown = { code = { disable = { "mermaid" } } },
+      ["markdown.mdx"] = { code = { disable = { "mermaid" } } },
     },
   },
   -- stylua: ignore

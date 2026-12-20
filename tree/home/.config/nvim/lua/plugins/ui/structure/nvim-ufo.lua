@@ -6,7 +6,10 @@ return {
   ---@module "ufo"
   ---@type UfoConfig
   opts = {
-    provider_selector = function(_, _, _)
+    provider_selector = function(_, ft)
+      if ft == "bigfile" then
+        return ""
+      end
       return { "treesitter", "indent" }
     end,
     open_fold_hl_timeout = 0,

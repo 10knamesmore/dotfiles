@@ -1,5 +1,46 @@
--- Formatting 核心插件：conform.nvim
--- `=` 格式化并保存；普通 `:w` 仅保存。
+local function format(opts)
+  local conform = require("conform")
+  if vim.fn.mode() ~= "\22" then
+    return conform.format(opts)
+  end
+
+  -- 块选按整行处理。shfmt 的连续 diff 和 Prettier 的语法节点都可能跨出请求范围。
+  local anchor, cursor = vim.fn.line("v"), vim.fn.line(".")
+  local first, last = math.min(anchor, cursor), math.max(anchor, cursor)
+  local buf = vim.api.nvim_get_current_buf()
+  local original = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  opts.range = { start = { first, 0 }, ["end"] = { last, #original[last] } }
+  conform.format(opts)
+
+  local formatted = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local delta = #formatted - #original
+  local restore = {}
+  local can_split = last + delta >= first - 1
+  for row, line in ipairs(original) do
+    if row < first or row > last then
+      local result = formatted[row < first and row or row + delta]
+      if line ~= result then
+        -- 行数不变且仅调整空白时可以逐行还原。跨行重排无法安全拆开。
+        if delta ~= 0 or line:gsub("%s", "") ~= result:gsub("%s", "") then
+          can_split = false
+          break
+        end
+        restore[#restore + 1] = row
+      end
+    end
+  end
+  if not can_split then
+    vim.cmd.undojoin()
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, original)
+    vim.notify("格式化跨出块选行，已保留原文", vim.log.levels.WARN)
+    return
+  end
+  for _, row in ipairs(restore) do
+    vim.cmd.undojoin()
+    vim.api.nvim_buf_set_lines(buf, row - 1, row, false, { original[row] })
+  end
+end
+
 return {
   {
     "stevearc/conform.nvim",
@@ -10,7 +51,7 @@ return {
       {
         "<leader>cF",
         function()
-          require("conform").format({ formatters = { "injected" }, timeout_ms = 3000 })
+          format({ formatters = { "injected" } })
         end,
         mode = { "n", "x" },
         desc = "Format Injected Langs",
@@ -18,37 +59,20 @@ return {
       {
         "=",
         function()
-          require("utils.format").format()
-          vim.cmd("write")
+          local ok, err = pcall(format, {})
+          if not ok then
+            vim.notify(tostring(err), vim.log.levels.ERROR, { title = "Format" })
+          end
+          vim.cmd.write()
         end,
-        mode = { "n", "x", "v" },
+        mode = { "n", "x" },
         desc = "Format and Save File",
       },
     },
-    init = function()
-      local Util = require("utils")
-      Util.on_very_lazy(function()
-        Util.format.register({
-          name = "conform.nvim",
-          priority = 100,
-          primary = true,
-          format = function(buf)
-            require("conform").format({ bufnr = buf })
-          end,
-          sources = function(buf)
-            return vim.tbl_map(function(v)
-              return v.name
-            end, require("conform").list_formatters(buf))
-          end,
-        })
-      end)
-    end,
     ---@type conform.setupOpts
     opts = {
       default_format_opts = {
         timeout_ms = 3000,
-        async = false,
-        quiet = false,
         lsp_format = "fallback",
       },
       formatters_by_ft = {

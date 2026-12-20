@@ -33,13 +33,6 @@ function M.format(component, text, hl_group)
   return component:format_hl(lualine_hl_group) .. text .. component:get_default_hl()
 end
 
---- 通过 `utils.norm` 规范化路径，避免维护第二份实现。
----@param path string
----@return string
-function M.norm(path)
-  return require("utils").norm(path)
-end
-
 --- 生成用于 lualine 的紧凑路径显示函数。
 ---@param opts? {relative: "cwd"|"root", modified_hl: string?, directory_hl: string?, filename_hl: string?, modified_sign: string?, readonly_icon: string?, length: number?}
 ---@return fun(self:any): string
@@ -55,32 +48,15 @@ function M.pretty_path(opts)
   }, opts or {})
 
   return function(self)
-    local path = vim.fn.expand("%:p") --[[@as string]]
-
-    if path == "" then
+    local path = utils.path.bufpath(0)
+    if not path then
       return ""
     end
 
-    path = M.norm(path)
-    local root = utils.path.get_root()
-    local cwd = utils.path.cwd()
-
-    -- original path is preserved to provide user with expected result of pretty_path, not a normalized one,
-    -- which might be confusing
-    local norm_path = path
-
-    if opts.relative == "cwd" and norm_path:find(cwd, 1, true) == 1 then
-      path = path:sub(#cwd + 2)
-    elseif norm_path:find(root, 1, true) == 1 then
-      path = path:sub(#root + 2)
-    end
-
-    local sep = package.config:sub(1, 1)
-    local parts = vim.split(path, "[\\/]")
-
-    if opts.length == 0 then
-      parts = parts
-    elseif #parts > opts.length then
+    local relative = opts.relative == "cwd" and vim.fs.relpath(utils.path.cwd(), path)
+    path = relative or vim.fs.relpath(utils.path.get_root(), path) or path
+    local parts = vim.split(path, "/", { plain = true })
+    if opts.length > 0 and #parts > opts.length then
       parts = { parts[1], "…", unpack(parts, #parts - opts.length + 2, #parts) }
     end
 
@@ -93,8 +69,8 @@ function M.pretty_path(opts)
 
     local dir = ""
     if #parts > 1 then
-      dir = table.concat({ unpack(parts, 1, #parts - 1) }, sep)
-      dir = M.format(self, dir .. sep, opts.directory_hl)
+      dir = table.concat(parts, "/", 1, #parts - 1)
+      dir = M.format(self, dir .. "/", opts.directory_hl)
     end
 
     local readonly = ""

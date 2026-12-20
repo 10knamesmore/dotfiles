@@ -1,3 +1,108 @@
+local api = vim.api
+
+local watched = setmetatable({}, { __mode = "k" })
+
+local function watch_conflicts(cache, buffer)
+  local entry = cache[buffer]
+  if not entry or vim.bo[buffer].buftype ~= "" or vim.fn.exists(":GitConflictRefresh") == 0 then
+    return
+  end
+  local repo = entry.git_obj.repo
+  if watched[repo] then
+    return
+  end
+  local function refresh()
+    for buf, item in pairs(cache) do
+      if item.git_obj.repo == repo and vim.bo[buf].buftype == "" then
+        api.nvim_buf_call(buf, function()
+          vim.cmd.GitConflictRefresh()
+        end)
+        return
+      end
+    end
+  end
+  watched[repo] = true
+  repo:on_update(refresh)
+  refresh()
+end
+
+local function is_diff_window(tab, win, buf)
+  return api.nvim_win_is_valid(win)
+    and api.nvim_win_get_tabpage(win) == tab
+    and api.nvim_win_get_buf(win) == buf
+    and vim.wo[win].diff
+end
+
+local function toggle_diff(gs, cache)
+  local source = api.nvim_get_current_win()
+  local tab = api.nvim_get_current_tabpage()
+  local diff = vim.w.git_diff
+  if diff and is_diff_window(tab, diff.source, diff.buffer) then
+    local peers = {}
+    for _, peer in ipairs(diff.peers) do
+      if is_diff_window(tab, peer.win, peer.buf) then
+        if vim.bo[peer.buf].modified then
+          vim.notify("Save or discard the edited Git index before closing the diff", vim.log.levels.WARN)
+          return
+        end
+        table.insert(peers, peer.win)
+      end
+    end
+    if #peers == 0 or (source ~= diff.source and not vim.tbl_contains(peers, source)) then
+      return
+    end
+    for _, win in ipairs(peers) do
+      api.nvim_win_close(win, false)
+    end
+    vim.w[diff.source].git_diff = nil
+    api.nvim_win_call(diff.source, function()
+      vim.cmd.diffoff()
+    end)
+    return
+  end
+  if vim.wo.diff or not cache then
+    return
+  end
+  local base
+  if not (cache.hunks and cache.hunks[1]) then
+    if not (cache.hunks_staged and cache.hunks_staged[1]) then
+      vim.notify("No changes to diff", vim.log.levels.INFO)
+      return
+    end
+    base = "HEAD"
+  end
+  local before = api.nvim_tabpage_list_wins(tab)
+  local expected = {}
+  if not base and cache.git_obj.has_conflicts then
+    expected[cache:get_rev_bufname(":2")] = true
+    expected[cache:get_rev_bufname(":3")] = true
+  else
+    expected[cache:get_rev_bufname(base)] = true
+  end
+  local session = { source = source, buffer = api.nvim_get_current_buf(), peers = {} }
+  gs.diffthis(base, {}, function(err)
+    if err then
+      vim.notify(tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    if not is_diff_window(tab, source, session.buffer) then
+      return
+    end
+    for _, win in ipairs(api.nvim_tabpage_list_wins(tab)) do
+      local buf = api.nvim_win_get_buf(win)
+      if not vim.tbl_contains(before, win) and vim.wo[win].diff and expected[api.nvim_buf_get_name(buf)] then
+        table.insert(session.peers, { win = win, buf = buf })
+      end
+    end
+    if #session.peers > 0 then
+      vim.w[source].git_diff = session
+      for _, peer in ipairs(session.peers) do
+        vim.w[peer.win].git_diff = session
+      end
+    end
+  end)
+end
+
 return {
   "lewis6991/gitsigns.nvim",
   event = { "BufReadPost", "BufNewFile", "BufWritePre" },
@@ -11,7 +116,7 @@ return {
     word_diff = false, -- Toggle with `:Gitsigns toggle_word_diff`
     current_line_blame = true,
     current_line_blame_opts = {
-      delay = 0,
+      delay = 100,
       ignore_whitespace = true,
     },
     current_line_blame_formatter = function(username, blame)
@@ -36,48 +141,24 @@ return {
     on_attach = function(buffer)
       local gs = require("gitsigns")
       local gitsigns_cache = require("gitsigns.cache").cache
+      -- Gitsigns 在 on_attach 返回后才创建 cache entry。
+      vim.schedule(function()
+        watch_conflicts(gitsigns_cache, buffer)
+      end)
 
       local function map(mode, l, r, desc)
         vim.keymap.set(mode, l, r, { buffer = buffer, desc = desc, silent = true })
       end
 
-      local function get_staged_hunks(bufnr)
-        local bcache = gitsigns_cache[bufnr]
-        return bcache and bcache:get_hunks(false, true) or {}
-      end
-
       --- @param direction 'first'|'last'|'next'|'prev'
       local function nav_hunk_with_staged_fallback(direction)
-        local unstaged_hunks = gs.get_hunks(buffer) or {}
-        local target = vim.tbl_isempty(unstaged_hunks) and "staged" or "unstaged"
+        local cache = gitsigns_cache[buffer]
+        local target = cache and cache.hunks and cache.hunks[1] and "unstaged" or "staged"
         gs.nav_hunk(direction, { target = target })
       end
 
       map("n", "<leader>gd", function()
-        if vim.wo.diff then
-          vim.cmd("diffoff!")
-          for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-            local name = vim.api.nvim_buf_get_name(buf)
-            if name:match("^gitsigns:") then
-              vim.api.nvim_buf_delete(buf, { force = true })
-            end
-          end
-        else
-          local bufnr = vim.api.nvim_get_current_buf()
-          local unstaged_hunks = gs.get_hunks(bufnr) or {}
-          if not vim.tbl_isempty(unstaged_hunks) then
-            gs.diffthis()
-            return
-          end
-
-          local staged_hunks = get_staged_hunks(bufnr)
-          if vim.tbl_isempty(staged_hunks) then
-            vim.notify("No changes to diff", vim.log.levels.INFO)
-            return
-          end
-
-          gs.diffthis("HEAD")
-        end
+        toggle_diff(gs, gitsigns_cache[buffer])
       end, "Diff This")
 
       map("n", "<leader>gk", function()
@@ -100,18 +181,11 @@ return {
         end
       end, "Prev Hunk")
 
-      map({ "n", "v" }, "<leader>ga", function()
-        if vim.fn.mode() == "v" or vim.fn.mode() == "V" then
-          local start_line = vim.fn.line("v")
-          local end_line = vim.fn.line(".")
-          if start_line > end_line then
-            start_line, end_line = end_line, start_line
-          end
-          gs.stage_hunk({ start_line, end_line })
-        else
-          gs.stage_hunk()
-        end
-      end, "Stage Hunk")
+      map("n", "<leader>ga", gs.stage_hunk, "Stage Hunk")
+      map("x", "<leader>ga", function()
+        local a, b = vim.fn.line("v"), vim.fn.line(".")
+        gs.stage_hunk({ math.min(a, b), math.max(a, b) })
+      end, "Stage Selected Lines (including block selections)")
 
       map("n", "]H", function()
         nav_hunk_with_staged_fallback("last")

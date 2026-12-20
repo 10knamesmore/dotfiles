@@ -17,9 +17,8 @@ local function rust(ctx, label, name, signature, annotation)
   if ctx.kind == "Function" or ctx.kind == "Method" then
     local declared, identifier = signature:match("%f[%w_]fn%s+()([^%s<(]+)")
     if declared then
-      local within = identifier:find(name, 1, true)
-      if within then
-        code, name_pos, suffix = signature, declared + within - 1, " {}"
+      if identifier == name or identifier == "r#" .. name then
+        code, name_pos, suffix = signature, declared + #identifier - #name, " {}"
       else
         -- Aliases can have a different spelling from the declaration they complete.
         code = label .. "  " .. signature
@@ -54,7 +53,7 @@ function M.format(ctx)
   if name == label and (ctx.kind == "Function" or ctx.kind == "Method") then
     name = label:match("^([^%(]+)%(") or label
   end
-  local original = label:find(name, 1, true)
+  local original = item.label:find(name, 1, true)
   local lang = vim.treesitter.language.get_lang(vim.bo.filetype)
   local detail = one_line(item.detail)
   local details = type(item.labelDetails) == "table" and item.labelDetails or {}
@@ -96,7 +95,7 @@ function M.format(ctx)
     offset = #prefix,
     code_length = #code,
     -- blink's fuzzy indices address the original LSP label; extmarks address the displayed signature.
-    original_start = original - 1,
+    original_start = original and original - 1 or 0,
     name_start = (pos or 1) - 1,
     name_length = pos and #name or 0,
   }

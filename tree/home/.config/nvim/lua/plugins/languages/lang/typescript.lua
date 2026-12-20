@@ -1,18 +1,89 @@
+local function project(buf)
+  local node = vim.fs.root(buf, { { "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock" } })
+  if vim.bo[buf].filetype ~= "vue" and vim.fn.executable("deno") == 1 then
+    local deno = vim.fs.root(buf, { { "deno.json", "deno.jsonc", "deno.lock" } })
+    -- 同一目录有两种 lock 时，显式 Deno 配置优先，否则沿用 Node。
+    if
+      deno
+      and (
+        not node
+        or #deno > #node
+        or (deno == node and (vim.uv.fs_stat(deno .. "/deno.json") or vim.uv.fs_stat(deno .. "/deno.jsonc")))
+      )
+    then
+      return "denols", deno
+    end
+  end
+  return "vtsls", node or vim.fs.root(buf, ".git") or vim.fn.getcwd()
+end
+
+local function root_for(server)
+  return function(buf, on_dir)
+    local name, root = project(buf)
+    if name == server then
+      on_dir(root)
+    end
+  end
+end
+
+local keyword_space = {}
+for kw in
+  ([[const let var function class interface type enum namespace declare abstract
+  readonly static public private protected export import new extends implements in of as
+  satisfies keyof typeof instanceof async await yield return throw case delete void
+  if else do while for switch catch try finally]]):gmatch("%S+")
+do
+  keyword_space[kw] = true
+end
+
+-- resolve 可能重建 textEdit。在 Blink 应用最终编辑时把空格一起插入。
+local function execute(source, ctx, item, callback, apply)
+  local edit = item.textEdit
+  if
+    ctx.bufnr == vim.api.nvim_get_current_buf()
+    and vim.api.nvim_get_mode().mode:find("^i")
+    and item.kind == vim.lsp.protocol.CompletionItemKind.Keyword
+    and keyword_space[item.label]
+    and edit.newText == item.label
+  then
+    local client = vim.lsp.get_client_by_id(item.client_id)
+    local pos = edit.range["end"]
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    if
+      client
+      and client.name == "vtsls"
+      and pos.line == row - 1
+      and edit.range.start.character <= col
+      and pos.character >= col
+      and not vim.api.nvim_get_current_line():sub(pos.character + 1, pos.character + 1):match("%s")
+    then
+      edit.newText = item.label .. " "
+    end
+  end
+  return source:execute(ctx, item, callback, apply)
+end
+
 return {
+  {
+    "saghen/blink.cmp",
+    optional = true,
+    opts = { sources = { providers = { lsp = { override = { execute = execute } } } } },
+  },
   -- correctly setup lspconfig
   {
     "neovim/nvim-lspconfig",
     opts = {
       -- make sure mason installs the server
       servers = {
-        --- 兼容仍使用 tsserver 标识的 nvim-lspconfig。
-        tsserver = {
-          enabled = false,
+        denols = {
+          mason = false,
+          root_dir = root_for("denols"),
         },
         ts_ls = {
           enabled = false,
         },
         vtsls = {
+          root_dir = root_for("vtsls"),
           -- explicitly add default filetypes, so that we can extend
           -- them in related extras
           filetypes = {
@@ -54,11 +125,12 @@ return {
             {
               "gD",
               function()
-                local win = vim.api.nvim_get_current_win()
-                local params = vim.lsp.util.make_position_params(win, "utf-16")
-                utils.lsp.execute({
+                utils.lsp.execute("vtsls", {
                   command = "typescript.goToSourceDefinition",
-                  arguments = { params.textDocument.uri, params.position },
+                  arguments = function(client)
+                    local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+                    return { params.textDocument.uri, params.position }
+                  end,
                   open = true,
                 })
               end,
@@ -67,9 +139,9 @@ return {
             {
               "gR",
               function()
-                utils.lsp.execute({
+                utils.lsp.execute("vtsls", {
                   command = "typescript.findAllFileReferences",
-                  arguments = { vim.uri_from_bufnr(0) },
+                  arguments = { vim.uri.from_buf(0) },
                   open = true,
                 })
               end,
@@ -98,7 +170,7 @@ return {
             {
               "<leader>cV",
               function()
-                utils.lsp.execute({ command = "typescript.selectTypeScriptVersion" })
+                utils.lsp.execute("vtsls", { command = "typescript.selectTypeScriptVersion" })
               end,
               desc = "Select TS workspace version",
             },
@@ -106,41 +178,9 @@ return {
         },
       },
       setup = {
-        --- 兼容仍使用 tsserver 标识的 nvim-lspconfig。
-        tsserver = function()
-          -- disable tsserver
-          return true
-        end,
-        ts_ls = function()
-          -- disable tsserver
-          return true
-        end,
         vtsls = function(_, opts)
-          if vim.lsp.config.denols and vim.lsp.config.vtsls then
-            --- 为 denols 与 vtsls 生成互斥的根目录解析逻辑。
-            ---@param server string
-            local resolve = function(server)
-              local markers, root_dir = vim.lsp.config[server].root_markers, vim.lsp.config[server].root_dir
-              vim.lsp.config(server, {
-                root_dir = function(bufnr, on_dir)
-                  local is_deno = vim.fs.root(bufnr, { "deno.json", "deno.jsonc" }) ~= nil
-                  if is_deno == (server == "denols") then
-                    if root_dir then
-                      return root_dir(bufnr, on_dir)
-                    elseif type(markers) == "table" then
-                      local root = vim.fs.root(bufnr, markers)
-                      return root and on_dir(root)
-                    end
-                  end
-                end,
-              })
-            end
-            resolve("denols")
-            resolve("vtsls")
-          end
-
-          Snacks.util.lsp.on({ name = "vtsls" }, function(buffer, client)
-            client.commands["_typescript.moveToFileRefactoring"] = function(command, ctx)
+          Snacks.util.lsp.on({ name = "vtsls" }, function(_, client)
+            client.commands["_typescript.moveToFileRefactoring"] = function(command)
               ---@type string, string, lsp.Range
               local action, uri, range = unpack(command.arguments)
 
@@ -148,10 +188,14 @@ return {
                 client:request("workspace/executeCommand", {
                   command = command.command,
                   arguments = { action, uri, range, newf },
-                })
+                }, function(err)
+                  if err then
+                    vim.notify(err.message, vim.log.levels.ERROR)
+                  end
+                end)
               end
 
-              local fname = vim.uri_to_fname(uri)
+              local fname = vim.uri.to_fname(uri)
               client:request("workspace/executeCommand", {
                 command = "typescript.tsserverRequest",
                 arguments = {
@@ -164,9 +208,15 @@ return {
                     endOffset = range["end"].character + 1,
                   },
                 },
-              }, function(_, result)
+              }, function(err, result)
+                if err then
+                  return vim.notify(err.message, vim.log.levels.ERROR)
+                end
+                if result and result.success == false and result.message then
+                  vim.notify(result.message, vim.log.levels.WARN)
+                end
                 ---@type string[]
-                local files = result.body.files
+                local files = vim.tbl_get(result or {}, "body", "files") or {}
                 table.insert(files, 1, "Enter new path...")
                 vim.ui.select(files, {
                   prompt = "Select move destination:",
@@ -189,45 +239,6 @@ return {
               end)
             end
           end)
-
-          -- tsserver 的关键字补全不带尾随空格（rust-analyzer 那种 "pub $0" 是服务端 snippet，
-          -- tsserver 只回纯文本），所以 accept 后光标紧贴关键字。这里在 accept 之后补一个空格。
-          -- 别改成 blink 的 transform_items 去改 textEdit.newText：blink accept 前必发
-          -- completionItem/resolve，vtsls 会重建 item 把改过的文本原样打回，改了等于没改。
-          local keyword_space = {}
-          for kw in
-            ([[const let var function class interface type enum namespace declare abstract
-            readonly static public private protected export import new extends implements in of as
-            satisfies keyof typeof instanceof async await yield return throw case delete void
-            if else do while for switch catch try finally]]):gmatch("%S+")
-          do
-            keyword_space[kw] = true
-          end
-          vim.api.nvim_create_autocmd("User", {
-            pattern = "BlinkCmpAccept",
-            callback = function(ev)
-              local item = ev.data and ev.data.item
-              if
-                not item
-                or item.kind ~= vim.lsp.protocol.CompletionItemKind.Keyword
-                or not keyword_space[item.label]
-                or not vim.tbl_contains(opts.filetypes, vim.bo.filetype)
-              then
-                return
-              end
-              -- 事件可能被 schedule；若用户已 Esc 回 normal mode，col 会被钳位导致空格插错字节
-              if not vim.api.nvim_get_mode().mode:find("^i") then
-                return
-              end
-              local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-              -- 光标后已有空格（比如在行中间替换补全）就不重复加
-              if vim.api.nvim_get_current_line():sub(col + 1, col + 1) == " " then
-                return
-              end
-              vim.api.nvim_buf_set_text(0, row - 1, col, row - 1, col, { " " })
-              vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-            end,
-          })
 
           -- copy typescript settings to javascript
           opts.settings.javascript =
@@ -271,7 +282,7 @@ return {
     "mason-org/mason.nvim",
     ---@module "mason"
     ---@type MasonSettings | {ensure_installed: string[]}
-    opts = { ensure_installed = { "prettier", "prettierd", "biome" } },
+    opts = { ensure_installed = { "prettierd", "biome" } },
   },
 
   -- Filetype icons

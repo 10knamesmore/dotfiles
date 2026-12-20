@@ -54,11 +54,11 @@ return {
       mode = { "n", "x" },
     },
   },
-  opts = function()
+  opts = function(_, opts)
     local augend = require("dial.augend")
 
     local logical_alias = augend.constant.new({
-      elements = { "||", "||" },
+      elements = { "&&", "||" },
       word = false,
       cyclic = true,
     })
@@ -127,7 +127,7 @@ return {
       cyclic = true,
     })
 
-    return {
+    return vim.tbl_deep_extend("force", opts, {
       dials_by_ft = {
         css = "css",
         vue = "vue",
@@ -198,13 +198,13 @@ return {
         },
         rust = {
           augend.constant.new({
-            elements = { "let mut", "mut" },
+            elements = { "let mut", "let" },
             word = true,
             cyclic = true,
           }),
         },
       },
-    }
+    })
   end,
   config = function(_, opts)
     -- copy defaults to each group

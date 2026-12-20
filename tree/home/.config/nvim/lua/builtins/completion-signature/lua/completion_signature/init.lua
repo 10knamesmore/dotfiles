@@ -60,6 +60,9 @@ end
 
 local function syntax_highlights(label, visible, role)
   local spans = { { 0, visible, group = colors.group(role, "BlinkCmpLabel"), priority = 10 } }
+  if label.name_length == label.code_length then
+    return spans
+  end
   label.captures = label.captures or captures(label)
   for _, span in ipairs(label.captures) do
     local first, last = span[1], math.min(span[2], visible)

@@ -2,13 +2,6 @@
 return {
   {
     "folke/which-key.nvim",
-    ---@module "which-key"
-    ---@type wk.Opts
-    opts = {
-      spec = {
-        { "<leader>t", group = "TODO Manage", icon = "" },
-      },
-    },
     keys = {
       {
         "t",
@@ -32,9 +25,9 @@ return {
   {
     "bngarren/checkmate.nvim",
     ft = "markdown", -- Lazy loads for Markdown files matching patterns in 'files'
-    opts = function(_, _)
+    opts = function(_, opts)
       ---@type checkmate.Config
-      return {
+      return vim.tbl_deep_extend("force", opts, {
         enabled = true,
         notify = true,
         -- Default file matching:
@@ -53,7 +46,6 @@ return {
           level = "warn",
           use_file = true,
         },
-        -- Default keymappings
         keys = {
           ["<leader>tn"] = {
             rhs = function()
@@ -73,14 +65,14 @@ return {
             rhs = function()
               require("checkmate").select_todo()
             end,
-            desc = "Set State",
+            desc = "Select TODO",
             modes = { "n", "v" },
           },
           ["<C-a>"] = {
             rhs = function()
               require("checkmate").toggle_metadata("done")
             end,
-            desc = "Cycle State",
+            desc = "Toggle @done",
             modes = { "n", "v" },
           },
         },
@@ -134,7 +126,6 @@ return {
         todo_count_recursive = true,
         use_metadata_keymaps = true,
         metadata = {
-          -- Example: A @priority tag that has dynamic color based on the priority value
           priority = {
             style = function(context)
               local value = context.value:lower()
@@ -156,7 +147,6 @@ return {
             jump_to_on_insert = "value",
             select_on_insert = true,
           },
-          -- Example: A @started tag that uses a default date/time string when added
           started = {
             aliases = { "init" },
             style = { link = "DiagnosticInfo" },
@@ -166,17 +156,19 @@ return {
             key = "<leader>ts",
             sort_order = 20,
           },
-          -- Example: A @done tag that also sets the todo item state when it is added and removed
           done = {
             aliases = { "completed", "finished" },
             style = { link = "DiagnosticOk" },
             get_value = function()
               return tostring(os.date("%m/%d/%y %H:%M"))
             end,
-            -- key = "<leader>td",
             on_add = function(todo)
               require("checkmate").set_todo_state(todo, "checked")
-              require("checkmate").remove_metadata("blocked")
+              -- remove_metadata() 在事务内按光标定位；批量完成时沿用当前任务的 ID。
+              local ctx = require("checkmate.transaction").current_context(todo.bufnr)
+              ctx.add_op(require("checkmate.api").remove_metadata, {
+                { id = todo._get_todo_item().id, meta_names = { "blocked" } },
+              })
             end,
             on_remove = function(todo)
               require("checkmate").set_todo_state(todo, "unchecked")
@@ -208,7 +200,7 @@ return {
         linter = {
           enabled = true,
         },
-      }
+      })
     end,
   },
 }

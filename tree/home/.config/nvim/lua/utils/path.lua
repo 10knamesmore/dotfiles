@@ -20,18 +20,17 @@ end
 --- 获取当前工作目录的真实路径
 ---@return string|nil
 function M.cwd()
-  return M.realpath(vim.uv.cwd()) or ""
+  return vim.uv.cwd() or vim.fn.getcwd()
 end
 
---- 获取路径的真实路径 (win32 兼容)
+--- 未保存的新文件还没有 realpath，仍可从父目录查找项目。
 ---@param path string|nil
 ---@return string|nil
 function M.realpath(path)
   if path == "" or path == nil then
     return nil
   end
-  path = vim.fn.has("win32") == 0 and vim.uv.fs_realpath(path) or path
-  return path
+  return vim.uv.fs_realpath(path) or path
 end
 
 --- 根目录检测器集合
@@ -41,7 +40,7 @@ M.detectors = {}
 --- 当前工作目录作为根目录。
 ---@return string[]
 function M.detectors.cwd()
-  return { vim.uv.cwd() }
+  return { M.cwd() }
 end
 
 --- 从挂载的 LSP 客户端读取 workspace folders / root_dir，仅保留包含当前文件的根。
@@ -58,7 +57,7 @@ function M.detectors.lsp(buf)
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
     if not vim.tbl_contains(vim.g.root_lsp_ignore or {}, client.name) then
       for _, ws in ipairs(client.workspace_folders or {}) do
-        roots[#roots + 1] = vim.uri_to_fname(ws.uri)
+        roots[#roots + 1] = vim.uri.to_fname(ws.uri)
       end
       if client.root_dir then
         roots[#roots + 1] = client.root_dir
@@ -77,20 +76,8 @@ end
 ---@param patterns string[]|string 匹配模式
 ---@return string[]
 function M.detectors.pattern(buf, patterns)
-  patterns = type(patterns) == "string" and { patterns } or patterns
-  ---@cast patterns string[]
-  local path = M.bufpath(buf) or vim.uv.cwd()
-  local pattern = vim.fs.find(function(name)
-    for _, p in ipairs(patterns) do
-      if name == p then
-        return true
-      end
-      if p:sub(1, 1) == "*" and name:find(vim.pesc(p:sub(2)) .. "$") then
-        return true
-      end
-    end
-    return false
-  end, { path = path, upward = true })[1]
+  local path = M.bufpath(buf)
+  local pattern = vim.fs.find(patterns, { path = path and vim.fs.dirname(path) or M.cwd(), upward = true })[1]
   return pattern and { vim.fs.dirname(pattern) } or {}
 end
 
@@ -113,7 +100,7 @@ end
 ---@return PathRoot[]
 function M.detect(opts)
   opts = opts or {}
-  opts.spec = opts.spec or type(vim.g.root_spec) == "table" and vim.g.root_spec or M.spec
+  opts.spec = opts.spec or vim.g.root_spec
   opts.buf = (opts.buf == nil or opts.buf == 0) and vim.api.nvim_get_current_buf() or opts.buf
 
   local ret = {} ---@type PathRoot[]
@@ -142,11 +129,24 @@ function M.detect(opts)
   return ret
 end
 
---- 获取当前 buffer 的根目录（优先级：LSP 根目录 > 文件名模式 > cwd）。
+-- 状态栏的项目名和相对路径共用当前 buffer 的根目录。
+local cached_buf, cached_root
+vim.api.nvim_create_autocmd({ "BufEnter", "BufFilePost", "DirChanged", "LspAttach", "LspDetach" }, {
+  group = vim.api.nvim_create_augroup("ProjectRoot", { clear = true }),
+  callback = function()
+    cached_buf, cached_root = nil, nil
+  end,
+})
+
+--- 获取当前 buffer 的根目录（优先级：LSP 根目录 > 项目标记 > cwd）。
 ---@return string
 function M.get_root()
-  local roots = M.detect({ all = false })
-  return roots[1] and roots[1].paths[1] or vim.uv.cwd()
+  local buf = vim.api.nvim_get_current_buf()
+  if cached_buf ~= buf then
+    local roots = M.detect({ all = false, buf = buf })
+    cached_buf, cached_root = buf, roots[1] and roots[1].paths[1] or M.cwd()
+  end
+  return cached_root
 end
 
 return M

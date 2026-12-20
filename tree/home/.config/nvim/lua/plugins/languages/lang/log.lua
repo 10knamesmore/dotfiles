@@ -1,14 +1,17 @@
 return {
   "fei6409/log-highlight.nvim",
-  event = { "BufEnter *.log", "BufReadPost *.log" },
-  -- 选项名是单数：上游 defaults 为 extension/filename/pattern/keyword
-  -- （log-highlight.lua:5-16），setup 只做 tbl_deep_extend，写成复数会被当成
-  -- 无关新键静默吞掉、整段配置零生效。
+  ft = "log",
+  init = function()
+    -- 让 .log.json 等具有明确文件类型的日志优先匹配原生规则。
+    vim.filetype.add({
+      pattern = {
+        [".*%.log"] = { "log", { priority = -1 } },
+        [".*%.log%..+"] = { "log", { priority = -1 } },
+      },
+    })
+  end,
   opts = {
-    extension = { "log" },
-    pattern = {
-      ".*%.log",
-    },
+    extension = {},
     keyword = {
       error = { "ERROR", "FATAL", "PANIC", "Error" },
       warning = { "WARN", "WARNING", "CAUTION" },

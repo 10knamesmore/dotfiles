@@ -31,6 +31,7 @@ return {
   {
     "mrcjkb/rustaceanvim",
     ft = { "rust" },
+    event = { "BufReadPre Cargo.toml", "BufNewFile Cargo.toml" },
     keys = {
       {
         "<leader>ce",
@@ -43,8 +44,8 @@ return {
     },
     ---@module "rustaceanvim"
     ---@return rustaceanvim.Opts
-    opts = function()
-      return {
+    opts = function(_, opts)
+      return vim.tbl_deep_extend("force", opts, {
         dap = {
           adapter = false,
           autoload_configurations = false,
@@ -53,7 +54,10 @@ return {
           on_init = function(client)
             -- RA 局部高亮会漏掉外层过程宏上下文，Neovim 合并 full 结果时又会保留错误 token。
             -- 仅禁用 range 请求，保留 full/delta 语义高亮。
-            client.server_capabilities.semanticTokensProvider.range = false
+            local provider = client.server_capabilities.semanticTokensProvider
+            if provider then
+              provider.range = false
+            end
           end,
           -- 从项目根目录启动 rustup 代理，避免 Mason 的 PATH 优先级改变工具链。
           cmd = function()
@@ -151,7 +155,7 @@ return {
             },
           },
         },
-      }
+      })
     end,
     config = function(_, opts)
       vim.g.rustaceanvim = vim.tbl_deep_extend("keep", vim.g.rustaceanvim or {}, opts or {})
@@ -161,9 +165,7 @@ return {
   -- Correctly setup lspconfig for Rust 🚀
   {
     "neovim/nvim-lspconfig",
-    opts = function(_, opts)
-      opts.servers.rust_analyzer = { enabled = false }
-    end,
+    opts = { servers = { rust_analyzer = { enabled = false } } },
   },
 
   {

@@ -18,7 +18,7 @@ local valid_type_check_modes = {
 ---@class PythonAnalysisSettings
 ---@field autoImportCompletions boolean
 ---@field useLibraryCodeForTypes boolean
----@field typeCheckingMode PythonTypeCheckMode
+---@field typeCheckingMode? PythonTypeCheckMode
 ---@field inlayHints table<string, boolean>
 
 --- 当 `vim.g.python_type_check_mode` 非法时，仅提示一次并回退到默认值。
@@ -59,7 +59,6 @@ local function get_python_analysis_settings()
   return {
     autoImportCompletions = true,
     useLibraryCodeForTypes = true,
-    typeCheckingMode = get_type_check_mode(),
     inlayHints = vim.deepcopy(python_inlay_hints),
   }
 end
@@ -79,6 +78,9 @@ return {
         pyright = { enabled = false },
         ruff_lsp = { enabled = false },
         basedpyright = {
+          before_init = function(_, config)
+            config.settings.basedpyright.analysis.typeCheckingMode = get_type_check_mode()
+          end,
           settings = {
             basedpyright = {
               disableOrganizeImports = true,

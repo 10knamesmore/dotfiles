@@ -2,9 +2,9 @@
 return {
   "echasnovski/mini.ai",
   event = "VeryLazy",
-  opts = function()
+  opts = function(_, opts)
     local ai = require("mini.ai")
-    return {
+    return vim.tbl_deep_extend("force", opts, {
       n_lines = 500,
       custom_textobjects = {
         o = ai.gen_spec.treesitter({
@@ -22,6 +22,6 @@ return {
         u = ai.gen_spec.function_call(),
         U = ai.gen_spec.function_call({ name_pattern = "[%w_]" }),
       },
-    }
+    })
   end,
 }

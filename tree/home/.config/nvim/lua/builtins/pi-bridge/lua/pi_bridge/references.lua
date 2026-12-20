@@ -109,12 +109,18 @@ function M.preview(arg)
   return { lines = api.nvim_buf_get_lines(buf, first, last, true), first = first + 1, filetype = vim.bo[buf].filetype }
 end
 
-local function symbol_jobs(query)
+local function symbol_jobs(pairing, query)
   local jobs = {}
   local buf = api.nvim_get_current_buf()
   local clients = vim.lsp.get_clients()
   if file(buf) then
-    local uri = vim.uri_from_bufnr(buf)
+    local uri = vim.uri.from_buf(buf)
+    local tick = api.nvim_buf_get_changedtick(buf)
+    local doc = pairing.document
+    if not doc or doc.buf ~= buf or doc.tick ~= tick or doc.uri ~= uri then
+      doc = { buf = buf, tick = tick, uri = uri, results = {} }
+      pairing.document = doc
+    end
     for _, client in ipairs(clients) do
       if client.attached_buffers[buf] and client:supports_method("textDocument/documentSymbol", buf) then
         jobs[#jobs + 1] = {
@@ -123,6 +129,8 @@ local function symbol_jobs(query)
           params = { textDocument = { uri = uri } },
           buf = buf,
           uri = uri,
+          cache = doc.results,
+          result = doc.results[client.id],
         }
       end
     end
@@ -140,7 +148,7 @@ end
 
 local function hover_jobs(symbol)
   local client = vim.lsp.get_client_by_id(symbol.client_id)
-  local buf = loaded(vim.uri_to_fname(symbol.uri))
+  local buf = loaded(vim.uri.to_fname(symbol.uri))
   if not client or client:is_stopped() or not client:supports_method("textDocument/hover", buf) then
     return {}
   end
@@ -168,10 +176,8 @@ end
 
 local function symbols(jobs)
   local rows, modified = {}, {}
-  for _, buf in ipairs(api.nvim_list_bufs()) do
-    if vim.bo[buf].modified then
-      modified[api.nvim_buf_get_name(buf)] = true
-    end
+  for _, info in ipairs(vim.fn.getbufinfo({ bufmodified = 1 })) do
+    modified[info.name] = true
   end
   local function visit(job, items)
     for _, item in ipairs(items) do
@@ -179,7 +185,7 @@ local function symbols(jobs)
       local uri = location and location.uri or job.uri
       local range = item.selectionRange or item.range or (location and location.range)
       if range and uri and uri:match("^file://") then
-        local path = vim.uri_to_fname(uri)
+        local path = vim.uri.to_fname(uri)
         local kind = vim.lsp.protocol.SymbolKind[item.kind]
         local name = item.name
         if kind == "Method" or kind == "Function" then
@@ -216,7 +222,7 @@ end
 -- Each UI request owns a batch. On timeout, keep the replies from responsive clients.
 function M.request(pairing, id, operation, arg)
   local search = operation == "symbols"
-  local jobs = search and symbol_jobs(arg) or hover_jobs(arg)
+  local jobs = search and symbol_jobs(pairing, arg) or hover_jobs(arg)
   local remaining = #jobs
   local timer
   local function cancel()
@@ -250,25 +256,32 @@ function M.request(pairing, id, operation, arg)
         return
       end
       job.done = true
-      if not err and result ~= vim.NIL then
+      if not err and type(result) == "table" then
         job.result = result
+        if job.cache then
+          job.cache[job.client.id] = result
+        end
       end
       remaining = remaining - 1
       if remaining == 0 then
         finish()
       end
     end
-    local ok, sent, request_id = pcall(job.client.request, job.client, job.method, job.params, complete, job.buf)
-    job.request_id = request_id
-    if pairing.references[id] ~= cancel then
-      -- An in-process client can reply or trigger PiDisconnect before request() returns.
-      if request_id and not job.done then
-        pcall(job.client.cancel_request, job.client, request_id)
+    if job.result then
+      complete(nil, job.result)
+    else
+      local ok, sent, request_id = pcall(job.client.request, job.client, job.method, job.params, complete, job.buf)
+      job.request_id = request_id
+      if pairing.references[id] ~= cancel then
+        -- An in-process client can reply or trigger PiDisconnect before request() returns.
+        if request_id and not job.done then
+          pcall(job.client.cancel_request, job.client, request_id)
+        end
+        return
       end
-      return
-    end
-    if not ok or not sent then
-      complete(true)
+      if not ok or not sent then
+        complete(true)
+      end
     end
   end
 end

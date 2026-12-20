@@ -91,11 +91,11 @@ opt.foldcolumn = "0"
 -- 小于这个level的被折叠
 opt.foldlevel = 99
 
--- 默认 manual，让 LSP (vim.lsp.foldexpr) / treesitter / nvim-ufo 按需接管
+-- nvim-ufo 用手动折叠显示 Tree-sitter 或缩进生成的范围。
 opt.foldmethod = "manual"
 
 opt.foldtext = ""
-opt.formatexpr = "v:lua.utils.format.formatexpr()"
+opt.formatexpr = "v:lua.require'conform'.formatexpr()"
 opt.formatoptions = "jcroqlnt" -- tcqj
 -- :grep 包含隐藏文件并尊重 .gitignore，排除 Git 内部数据。
 opt.grepprg = "rg --vimgrep --hidden --glob '!.git'"
@@ -208,7 +208,7 @@ opt.tabstop = 4 -- Number of spaces tabs count for
 opt.termguicolors = true
 
 -- 500ms 允许 g→Shift+Y 等换挡序列完成；which-key 弹窗时机由 opts.delay 单独控制。
-opt.timeoutlen = vim.g.vscode and 1000 or 500
+opt.timeoutlen = 500
 
 -- undo
 opt.undofile = true
@@ -229,17 +229,8 @@ opt.winminwidth = 5
 -- 为所有未显式指定 border 的浮窗提供统一圆角边框。
 opt.winborder = "rounded"
 
--- 禁用长行自动换行
 opt.wrap = true
 
---
--- LazyVim root dir detection
--- Each entry can be:
--- * the name of a detector function like `lsp` or `cwd`
--- * a pattern or array of patterns like `.git` or `lua`.
--- * a function with signature `function(buf) -> string|string[]`
+-- 项目根目录按 LSP、最近的目录标记、当前工作目录的顺序查找。
 vim.g.root_spec = { "lsp", { ".git", "lua" }, "cwd" }
-
--- Set LSP servers to be ignored when used with `util.root.detectors.lsp`
--- for detecting the LSP root
 vim.g.root_lsp_ignore = { "copilot" }

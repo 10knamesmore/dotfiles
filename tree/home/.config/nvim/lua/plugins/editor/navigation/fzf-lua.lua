@@ -3,7 +3,7 @@
 --
 -- 交互模型：
 --   · 始终在输入框打字过滤；上下用 ctrl-j/ctrl-k 或方向键，回车确认。
---   · ctrl-s 水平分屏 / ctrl-v 垂直分屏 / ctrl-t 新标签。
+--   · ctrl-x 水平分屏 / ctrl-v 垂直分屏 / ctrl-t 新标签。
 --   · files 里运行时切换：alt-i 显示被 ignore 的、alt-h 显示 hidden、alt-f 跟随软链。
 --   · 预览滚动 ctrl-u/ctrl-d。
 local ignore_globs = {
@@ -36,9 +36,10 @@ return {
   {
     "ibhagwan/fzf-lua",
     cmd = "FzfLua",
-    opts = function()
+    opts = function(_, opts)
+      local actions = require("fzf-lua.actions")
       ---@type fzf-lua.Config
-      return {
+      return vim.tbl_deep_extend("force", opts, {
         "telescope",
         fzf_opts = { ["--highlight-line"] = true },
         winopts = {
@@ -76,13 +77,19 @@ return {
           fzf = {
             ["ctrl-u"] = "preview-page-up",
             ["ctrl-d"] = "preview-page-down",
-            -- 多选：ctrl-q 把选中项灌进 quickfix
+            -- ctrl-q 全选并确认；alt-q 将选中项送入 quickfix。
             ["ctrl-q"] = "select-all+accept",
           },
         },
         files = {
-          -- 默认尊重 .gitignore；额外排除重目录。alt-i/alt-h 可运行时反悔。
-          fd_opts = "--color=never --type f --hidden --follow " .. fd_excludes(),
+          fd_opts = "--color=never --type f " .. fd_excludes(),
+          hidden = true,
+          follow = true,
+          actions = {
+            ["alt-i"] = { fn = actions.toggle_ignore, reuse = true, header = false },
+            ["alt-h"] = { fn = actions.toggle_hidden, reuse = true, header = false },
+            ["alt-f"] = { fn = actions.toggle_follow, reuse = true, header = false },
+          },
         },
         grep = {
           rg_glob = false,
@@ -92,10 +99,7 @@ return {
             .. rg_excludes(),
         },
         -- 不配置 ui_select，由 telescope-ui-select 保持 vim.ui.select ownership。
-      }
-    end,
-    config = function(_, opts)
-      require("fzf-lua").setup(opts)
+      })
     end,
     -- rhs 内联 require，只在按键时加载；静态属性访问同时保留 LuaLS provider 补全。
     keys = {

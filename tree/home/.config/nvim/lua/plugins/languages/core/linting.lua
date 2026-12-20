@@ -7,27 +7,24 @@ return {
     "mfussenegger/nvim-lint",
     event = { "BufReadPost", "BufNewFile", "BufWritePre" },
     opts = {
-      -- 触发 linter 的事件
       events = { "BufWritePost", "BufReadPost", "InsertLeave" },
       linters_by_ft = {
         fish = { "fish" },
         sh = { "shellcheck" },
         bash = { "shellcheck" },
-        dockerfile = { "hadolint" },
-        -- 使用 "*" 对所有文件类型运行 linter
-        -- ['*'] = { 'global linter' },
-        -- 使用 "_" 作为没有配置 linter 的文件类型的fallback
-        -- ['_'] = { 'fallback linter' },
       },
-      -- 自定义 linter 配置
-      ---@type table<string,table>
       linters = {
-        -- 示例：只在有 selene.toml 文件时使用 selene
-        -- selene = {
-        --   condition = function(ctx)
-        --     return vim.fs.find({ "selene.toml" }, { path = ctx.filename, upward = true })[1]
-        --   end,
-        -- },
+        shellcheck = {
+          args = {
+            "--format",
+            "json1",
+            function()
+              -- 未保存时检查 stdin；有同步的磁盘文件时传路径，让 SCRIPTDIR 正常解析。
+              local path = vim.api.nvim_buf_get_name(0)
+              return not vim.bo.modified and vim.fn.filereadable(path) == 1 and path or "-"
+            end,
+          },
+        },
       },
     },
     config = function(_, opts)
@@ -35,35 +32,37 @@ return {
       for name, linter in pairs(opts.linters) do
         if type(linter) == "table" and type(lint.linters[name]) == "table" then
           lint.linters[name] = vim.tbl_deep_extend("force", lint.linters[name], linter)
-          if type(linter.prepend_args) == "table" then
-            lint.linters[name].args = lint.linters[name].args or {}
-            vim.list_extend(lint.linters[name].args, linter.prepend_args)
-          end
         else
           lint.linters[name] = linter
         end
       end
       lint.linters_by_ft = opts.linters_by_ft
 
-      --- 为函数创建防抖包装，避免频繁触发 lint。
-      ---@param ms integer
-      ---@param fn function
-      ---@return function
-      local function debounce(ms, fn)
-        local timer = vim.uv.new_timer()
-        return function()
-          timer:start(ms, 0, function()
-            timer:stop()
-            vim.schedule_wrap(fn)()
-          end)
-        end
-      end
-
+      local pending = {}
       vim.api.nvim_create_autocmd(opts.events, {
         group = vim.api.nvim_create_augroup("nvim-lint", { clear = true }),
-        callback = debounce(100, function()
-          lint.try_lint()
-        end),
+        callback = function(event)
+          local buf = event.buf
+          if not lint.linters_by_ft[vim.bo[buf].filetype] then
+            return
+          end
+          if pending[buf] then
+            pending[buf]:close()
+          end
+          local timer
+          timer = vim.defer_fn(function()
+            if pending[buf] ~= timer then
+              return
+            end
+            pending[buf] = nil
+            if vim.api.nvim_buf_is_loaded(buf) then
+              vim.api.nvim_buf_call(buf, function()
+                lint.try_lint()
+              end)
+            end
+          end, 100)
+          pending[buf] = timer
+        end,
       })
     end,
   },

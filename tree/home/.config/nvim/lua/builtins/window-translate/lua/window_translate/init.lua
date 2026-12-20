@@ -8,7 +8,7 @@ local blocks = require("window_translate.blocks")
 
 ---@class WindowTranslate.Config: WindowTranslate.ClientConfig
 ---@field mode WindowTranslate.Mode 新窗口的初始显示方式。
----@field debounce_ms integer 新请求的合并等待时间；不延迟缓存显示或流式渲染。
+---@field debounce_ms integer 合并编辑后的切块与新请求，不延迟缓存显示。
 ---@field max_concurrent integer 每个源窗口同时进行的请求上限。
 ---@field chunks_per_request integer 单次请求最多翻译的块数，尾批按实际数量发送。
 ---@field prefetch WindowTranslate.Prefetch
@@ -115,17 +115,20 @@ local config = {
 ---@field namespace integer 只在源 window 可见的 extmark namespace。
 ---@field mode WindowTranslate.Mode
 ---@field active? boolean nil/false 表示隐藏，不再接收新请求。
+---@field paused? boolean 服务失败后暂停，手动重新开启时恢复。
+---@field filetype? string 切块使用的文件类型。
 ---@field changedtick? integer 当前缓存对应的源 buffer 版本；编辑后整体清空。
 ---@field blocks WindowTranslate.Block[] 当前 buffer 版本的块，完整缓存和流式文本均挂在对应块上。
 ---@field by_line table<integer, WindowTranslate.Block[]> 一个源行可包含多个块。
 ---@field requests table<integer, WindowTranslate.Request> 仅包含已发出的批次，以本批首块 ID 索引。
----@field scheduled? table 尚未发出的请求回调身份；新滚动事件替换，关闭时清空。
+---@field scheduled? uv.uv_timer_t 等待切块或补充请求的定时器。
 ---@field viewport? WindowTranslate.Viewport
 ---@field direction integer 1 表示向下，-1 表示向上；初始向下。
 ---@field inline_marks table<integer, WindowTranslate.VirtualLine[]> view 缓存的虚拟行，以 1-based 源行号索引。
 ---@field layouts table<integer, WindowTranslate.Layout> 按块 ID 索引的排版缓存。
 ---@field progress_line? integer 进度提示当前所在的源行。
 ---@field output_window? integer view 创建的译文窗口；其 scratch buffer 随窗口关闭销毁。
+---@field output_buffer? integer 创建译文窗口时绑定的 scratch buffer。
 ---@field output_lines string[] 上次写入译文 buffer 的行，供局部更新比较。
 ---@field output_topline? integer 上次展示的源首行；只有源视口移动才将译文光标移回顶部。
 
@@ -136,14 +139,23 @@ local refresh
 ---@type fun(state: WindowTranslate.Window)
 local fill_slots
 
+local function unschedule(state)
+  if state.scheduled and not state.scheduled:is_closing() then
+    state.scheduled:close()
+  end
+  state.scheduled = nil
+end
+
 --- 先解除请求归属，再终止 curl；退出回调仍会到达，但不再拥有这个窗口。
 ---@param state WindowTranslate.Window
 local function cancel(state)
   local requests = state.requests
   state.requests = {}
-  state.scheduled = nil
+  unschedule(state)
   for _, request in pairs(requests) do
-    request.process:kill(15)
+    if request.process and not request.process:is_closing() then
+      request.process:kill(15)
+    end
     for _, block in ipairs(request.blocks) do
       block.text = ""
     end
@@ -154,14 +166,27 @@ end
 ---@param state WindowTranslate.Window
 local function disable(state)
   state.active = false
-  state.scheduled = nil
   cancel(state)
   view.close(state)
+end
+
+local function attached(state)
+  if not api.nvim_win_is_valid(state.window) or api.nvim_win_get_buf(state.window) ~= state.buffer then
+    windows[state.window] = nil
+    disable(state)
+    return false
+  end
+  if state.output_window and not view.has_output(state) then
+    disable(state)
+    return false
+  end
+  return true
 end
 
 ---@class WindowTranslate.SourceLine
 ---@field line integer 原 buffer 的 1-based 行号。
 ---@field text string
+---@field fold_end integer 闭合折叠的末行，未折叠时为 -1。
 
 --- 只用未被折叠隐藏的源行选择块；被选中的块始终使用完整文本。
 ---@param state WindowTranslate.Window
@@ -173,11 +198,15 @@ local function source_lines(state, first, last)
     local lines = {}
     local line = first
     while line <= last do
-      local fold_start = vim.fn.foldclosed(line)
-      if fold_start == -1 or fold_start == line then
-        lines[#lines + 1] = { line = line, text = api.nvim_buf_get_lines(state.buffer, line - 1, line, false)[1] }
+      local fold_end = vim.fn.foldclosedend(line)
+      if fold_end == -1 or vim.fn.foldclosed(line) == line then
+        lines[#lines + 1] = {
+          line = line,
+          text = api.nvim_buf_get_lines(state.buffer, line - 1, line, false)[1],
+          fold_end = fold_end,
+        }
       end
-      line = fold_start == -1 and line + 1 or vim.fn.foldclosedend(line) + 1
+      line = fold_end == -1 and line + 1 or fold_end + 1
     end
     return lines
   end)
@@ -210,7 +239,7 @@ end
 
 ---@param state WindowTranslate.Window
 ---@return WindowTranslate.Viewport
-local function viewport(state)
+local function viewport(state, recheck)
   local first, last = unpack(api.nvim_win_call(state.window, function()
     return { vim.fn.line("w0"), vim.fn.line("w$") }
   end))
@@ -218,7 +247,7 @@ local function viewport(state)
   if previous and previous.first ~= first then
     state.direction = first > previous.first and 1 or -1
   end
-  if not previous or previous.first ~= first or previous.last ~= last then
+  if recheck or not previous or previous.first ~= first or previous.last ~= last then
     local lines = source_lines(state, first, last)
     local selected, ids = selected_blocks(state, lines)
     state.viewport = {
@@ -281,7 +310,7 @@ end
 ---@param request WindowTranslate.Request
 ---@return boolean
 local function owns_request(state, request)
-  if state.requests[request.blocks[1].id] ~= request then
+  if state.requests[request.blocks[1].id] ~= request or not attached(state) then
     return false
   end
   if api.nvim_buf_get_changedtick(state.buffer) ~= state.changedtick then
@@ -306,14 +335,8 @@ local function start_request(state, batch)
     chunks[#chunks + 1] = block.source
   end
   local path = api.nvim_buf_get_name(state.buffer)
-  request.process = client.translate(config, {
-    file = {
-      name = vim.fn.fnamemodify(path, ":t"),
-      path = path,
-      filetype = vim.bo[state.buffer].filetype,
-    },
-    chunks = chunks,
-  }, {
+  ---@type WindowTranslate.Callbacks
+  local callbacks = {
     update = function(changes)
       if owns_request(state, request) then
         local changed = {}
@@ -325,7 +348,7 @@ local function start_request(state, batch)
         render_blocks(state, changed)
       end
     end,
-    done = function(translations, err)
+    done = function(translations, err, fatal)
       if not owns_request(state, request) then
         return
       end
@@ -339,20 +362,43 @@ local function start_request(state, batch)
           block.complete = true
         end
       end
+      if fatal then
+        state.paused = true
+        cancel(state)
+        view.clear_inline(state)
+        refresh(state, true)
+        vim.notify("窗口翻译已暂停，重新开启可重试：" .. err, vim.log.levels.ERROR)
+        return
+      end
       if err then
         vim.notify("窗口翻译：" .. err, vim.log.levels.ERROR)
       end
       render_blocks(state, batch)
       fill_slots(state)
     end,
-  })
+  }
+  local ok, process = pcall(client.translate, config, {
+    file = {
+      name = vim.fn.fnamemodify(path, ":t"),
+      path = path,
+      filetype = vim.bo[state.buffer].filetype,
+    },
+    chunks = chunks,
+  }, callbacks)
+  if ok then
+    request.process = process
+  else
+    callbacks.done(nil, tostring(process), true)
+  end
 end
 
 --- 可见块优先组批；已发批次与本轮已选块都不重复入队。并发额度按请求计，不抢占在途批次。
 fill_slots = function(state)
   if
     not state.active
+    or state.paused
     or state.scheduled
+    or not attached(state)
     or api.nvim_win_get_tabpage(state.window) ~= api.nvim_get_current_tabpage()
   then
     return
@@ -374,7 +420,7 @@ fill_slots = function(state)
       if #batch == config.chunks_per_request then
         start_request(state, batch)
         batch = {}
-        if vim.tbl_count(state.requests) >= config.max_concurrent then
+        if state.paused or not state.active or vim.tbl_count(state.requests) >= config.max_concurrent then
           return
         end
       end
@@ -385,44 +431,62 @@ fill_slots = function(state)
   end
 end
 
---- 显示立即刷新；50ms 合并只影响尚未发出的请求。编辑源文使整组块和旧请求失效。
+local function read_blocks(state, tick, ft)
+  for _, other in pairs(windows) do
+    if other.buffer == state.buffer and other.changedtick == tick and other.filetype == ft then
+      return blocks.copy(other.blocks)
+    end
+  end
+  return blocks.read(state.buffer)
+end
+
+--- 编辑立即撤销旧请求，等输入停顿后才重新切块。
 ---@param state WindowTranslate.Window
 ---@param immediate? boolean 绕过新请求的合并等待，用于手动开启和定时回调。
 refresh = function(state, immediate)
-  if not state.active then
+  if not state.active or not attached(state) then
     return
   end
   local tick = api.nvim_buf_get_changedtick(state.buffer)
-  if tick ~= state.changedtick then
+  local ft = vim.bo[state.buffer].filetype
+  local dirty = tick ~= state.changedtick or ft ~= state.filetype
+  if dirty and state.changedtick then
     cancel(state)
     state.layouts, state.viewport = {}, nil
+    state.blocks, state.by_line, state.changedtick = {}, {}, nil
     view.clear_inline(state)
-    local ok, parsed, index = pcall(blocks.read, state.buffer)
+  end
+  unschedule(state)
+  if api.nvim_win_get_tabpage(state.window) ~= api.nvim_get_current_tabpage() then
+    return
+  end
+  if not immediate and config.debounce_ms > 0 then
+    local timer
+    timer = vim.defer_fn(function()
+      if state.scheduled == timer then
+        state.scheduled = nil
+        refresh(state, true)
+      end
+    end, config.debounce_ms)
+    state.scheduled = timer
+    if dirty then
+      return
+    end
+  end
+  if dirty then
+    local ok, parsed, index = pcall(read_blocks, state, tick, ft)
     if not ok then
       disable(state)
       vim.notify("窗口翻译：" .. tostring(parsed), vim.log.levels.ERROR)
       return
     end
-    state.blocks, state.by_line, state.changedtick = parsed, index, tick
-  end
-  if api.nvim_win_get_tabpage(state.window) ~= api.nvim_get_current_tabpage() then
-    return
+    state.blocks, state.by_line, state.changedtick, state.filetype = parsed, index, tick, ft
   end
   view.open(state, config.style)
-  local frame = viewport(state)
-  view.render(state, frame, config.style)
-  if not immediate and config.debounce_ms > 0 then
-    local pending = {}
-    state.scheduled = pending
-    vim.defer_fn(function()
-      if state.active and state.scheduled == pending then
-        state.scheduled = nil
-        refresh(state, true)
-      end
-    end, config.debounce_ms)
+  if not state.active or not attached(state) then
     return
   end
-  state.scheduled = nil
+  view.render(state, viewport(state, true), config.style)
   fill_slots(state)
 end
 
@@ -431,11 +495,14 @@ end
 local function current_state()
   local current = api.nvim_get_current_win()
   for _, state in pairs(windows) do
-    if state.output_window == current then
+    if state.output_window == current and attached(state) then
       return state
     end
   end
-  return windows[current]
+  local state = windows[current]
+  if state and attached(state) then
+    return state
+  end
 end
 
 --- 开关当前源窗口的译文；也可从对应译文窗口调用。
@@ -473,6 +540,7 @@ function M.toggle()
     block.error = nil
   end
   state.active = true
+  state.paused = false
   refresh(state, true)
 end
 
@@ -547,7 +615,23 @@ function M.setup(options)
       end
     end,
   })
-  api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+  -- 折叠命令可能只改变视口中间的行，不触发 WinScrolled。
+  api.nvim_create_autocmd("SafeState", {
+    group = group,
+    callback = function()
+      local state = windows[api.nvim_get_current_win()]
+      if not state or not state.active or not state.viewport or state.scheduled or not attached(state) then
+        return
+      end
+      for _, source in ipairs(state.viewport.lines) do
+        if vim.fn.foldclosedend(source.line) ~= source.fold_end then
+          refresh(state)
+          break
+        end
+      end
+    end,
+  })
+  api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
     group = group,
     callback = function(args)
       for _, state in pairs(windows) do
@@ -560,15 +644,10 @@ function M.setup(options)
   api.nvim_create_autocmd("BufWinEnter", {
     group = group,
     callback = function(args)
-      for window, state in pairs(windows) do
-        if api.nvim_win_is_valid(window) and api.nvim_win_get_buf(window) == state.buffer then
-          if args.buf == state.buffer then
-            state.viewport = nil
-            refresh(state)
-          end
-        else
-          disable(state)
-          windows[window] = nil
+      for _, state in pairs(windows) do
+        if attached(state) and args.buf == state.buffer then
+          state.viewport = nil
+          refresh(state)
         end
       end
     end,
@@ -588,7 +667,7 @@ function M.setup(options)
       for _, state in pairs(windows) do
         if api.nvim_win_get_tabpage(state.window) == api.nvim_get_current_tabpage() then
           if args.event == "TabLeave" then
-            state.scheduled = nil
+            unschedule(state)
           else
             refresh(state)
           end
@@ -605,7 +684,7 @@ function M.setup(options)
           disable(state)
           windows[window] = nil
         elseif state.output_window == closed then
-          state.output_window = nil
+          state.output_window, state.output_buffer = nil, nil
           disable(state)
         end
       end
@@ -618,6 +697,9 @@ function M.setup(options)
         if state.buffer == args.buf then
           disable(state)
           windows[window] = nil
+        elseif state.output_buffer == args.buf then
+          state.output_window, state.output_buffer = nil, nil
+          disable(state)
         end
       end
     end,

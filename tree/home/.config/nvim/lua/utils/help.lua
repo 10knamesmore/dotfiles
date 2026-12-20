@@ -5,7 +5,7 @@ local M = {}
 ---@param subject? string
 function M.open(subject)
   subject = subject and subject ~= "" and subject or "help.txt"
-  if vim.bo.buftype == "help" then
+  if vim.bo.buftype == "help" or vim.bo.bufhidden == "wipe" then
     vim.cmd.help(subject)
     return
   end

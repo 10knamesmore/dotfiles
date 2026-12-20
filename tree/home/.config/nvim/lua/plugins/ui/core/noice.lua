@@ -21,6 +21,7 @@ return {
         view = "notify",
       },
       lsp = {
+        signature = { auto_open = { enabled = false } },
         -- 保留 mini 视图；空的 progress 更新不应该占用编辑区底部。
         progress = {
           view = "mini",

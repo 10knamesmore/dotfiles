@@ -13,7 +13,7 @@ end
 function M.setup()
   local data = vim.fn.stdpath("data")
   vim.opt.runtimepath = { data .. "/site", vim.env.VIMRUNTIME }
-  for _, plugin in ipairs({ "tokyonight.nvim", "render-markdown.nvim", "nvim-web-devicons", "nvim-treesitter" }) do
+  for _, plugin in ipairs({ "tokyonight.nvim", "render-markdown.nvim", "mini.icons", "nvim-treesitter" }) do
     vim.opt.runtimepath:prepend(data .. "/lazy/" .. plugin)
   end
   -- 可选依赖也只从受管目录加载，排除 Lua 默认搜索路径中的当前项目。
@@ -47,6 +47,7 @@ function M.setup()
     cache = false,
     plugins = { all = false, ["render-markdown"] = true },
   }))
+  require("mini.icons").setup(require("plugins.ui.core.mini-icons").opts)
   require("render-markdown").setup(vim.tbl_extend("force", require("config.markdown"), {
     on = { render = reveal_top },
     completions = { lsp = { enabled = false } },

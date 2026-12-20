@@ -16,15 +16,6 @@ vim.api.nvim_create_autocmd({ "FocusGained", "TermClose", "TermLeave" }, {
 })
 
 -- =========================================
--- 高亮复制的文本
-vim.api.nvim_create_autocmd("TextYankPost", {
-  group = augroup("highlight_yank"), -- highlight_yank 组
-  callback = function()
-    vim.hl.on_yank() -- 高亮复制区域（vim.hl 自 0.11 起是正名，无需再兜 vim.highlight）
-  end,
-})
-
--- =========================================
 -- 窗口大小变化时自动调整分屏
 vim.api.nvim_create_autocmd({ "VimResized" }, {
   group = augroup("resize_splits"), -- resize_splits 组
@@ -77,6 +68,9 @@ vim.api.nvim_create_autocmd("FileType", {
   callback = function(event)
     vim.bo[event.buf].buflisted = false -- 不加入缓冲区列表
     vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(event.buf) then
+        return
+      end
       vim.keymap.set("n", "q", function()
         vim.cmd("close")
         pcall(vim.api.nvim_buf_delete, event.buf, { force = true })
@@ -150,36 +144,9 @@ vim.api.nvim_create_autocmd({ "BufWritePre" }, {
 })
 
 -- =========================================
--- Dockerfile 文件识别
-vim.api.nvim_create_autocmd({ "BufRead" }, {
-  group = augroup("ft"),
-  pattern = "Dockerfile*",
-  callback = function()
-    vim.bo.filetype = "dockerfile"
-  end,
-})
-
-vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
-  group = augroup("log_filetype"),
-  pattern = { "*.log", "*.log.*" },
-  callback = function(event)
-    vim.bo[event.buf].filetype = "log"
-  end,
-})
-
--- =========================================
--- zsh 文件按 bash 处理
-vim.api.nvim_create_autocmd("FileType", {
-  group = augroup("zsh_as_bash"),
-  pattern = { "zsh" },
-  callback = function()
-    vim.bo.filetype = "bash"
-  end,
-})
-
--- =========================================
 -- CSV 文件打开时禁用换行
 vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
+  group = augroup("csv_wrap"),
   pattern = "*.csv",
   callback = function()
     vim.opt_local.wrap = false

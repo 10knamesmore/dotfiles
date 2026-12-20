@@ -1,12 +1,9 @@
-local ignore_patterns = {
-  "node_modules",
-  "target/", -- 锚成目录段，避免误伤含 target 的文件名
-  "%.venv/",
-  "%.git/", -- %. 转义点，/ 防 .github/.gitignore 被误杀
-  -- ↓ 通用缓存噪音
-  "/__pycache__/",
-  "%.DS_Store", -- macOS
-}
+local ignore_patterns = { "^%.DS_Store$", "/%.DS_Store$" }
+for _, dir in ipairs({ "node_modules", "target", ".venv", ".git", "__pycache__" }) do
+  local pattern = vim.pesc(dir) .. "/"
+  ignore_patterns[#ignore_patterns + 1] = "^" .. pattern
+  ignore_patterns[#ignore_patterns + 1] = "/" .. pattern
+end
 
 return {
   {
@@ -14,7 +11,7 @@ return {
     init = function()
       -- 首次调用通用选择菜单时加载 Telescope；扩展初始化后会替换此入口。
       vim.ui.select = function(...)
-        require("telescope").load_extension("ui-select")
+        require("telescope")
         return vim.ui.select(...)
       end
     end,
@@ -26,7 +23,7 @@ return {
         build = "make",
       },
     },
-    opts = function()
+    opts = function(_, opts)
       local actions = require("telescope.actions")
       local themes = require("telescope.themes")
       local function open_help(prompt_buffer)
@@ -41,7 +38,7 @@ return {
         "--glob",
         "!.git",
       })
-      return {
+      return vim.tbl_deep_extend("force", opts, {
         defaults = {
           vimgrep_arguments = vimgrep_arguments,
           default_mappings = {
@@ -60,7 +57,7 @@ return {
               ["<C-u>"] = actions.preview_scrolling_up,
               ["<C-d>"] = actions.preview_scrolling_down,
               ["<C-Up>"] = actions.cycle_history_prev,
-              ["<C-Down>"] = actions.cycle_history_prev,
+              ["<C-Down>"] = actions.cycle_history_next,
               ["<PageUp>"] = actions.results_scrolling_up,
               ["<PageDown>"] = actions.results_scrolling_down,
               ["m"] = actions.center,
@@ -75,7 +72,7 @@ return {
               ["<C-u>"] = actions.preview_scrolling_up,
               ["<C-d>"] = actions.preview_scrolling_down,
               ["<C-Up>"] = actions.cycle_history_prev,
-              ["<C-Down>"] = actions.cycle_history_prev,
+              ["<C-Down>"] = actions.cycle_history_next,
               ["<PageUp>"] = actions.results_scrolling_up,
               ["<PageDown>"] = actions.results_scrolling_down,
             },
@@ -169,7 +166,7 @@ return {
             case_mode = "smart_case",
           },
         },
-      }
+      })
     end,
     config = function(_, opts)
       local telescope = require("telescope")

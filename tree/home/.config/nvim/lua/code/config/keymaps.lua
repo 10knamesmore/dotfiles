@@ -23,7 +23,7 @@ keymap({ "i", "n", "s" }, "<esc>", function()
   -- 调用 VSCode 的关闭小部件命令
   vim.fn.VSCodeNotify("closeFindWidget")
   vim.fn.VSCodeNotify("closeParameterHints")
-  codeAction("workbench.action.closeSideBar")
+  require("vscode").action("workbench.action.closeSideBar")
   return "<esc>"
 end, { expr = true, desc = "Escape and Clear hlsearch" })
 
