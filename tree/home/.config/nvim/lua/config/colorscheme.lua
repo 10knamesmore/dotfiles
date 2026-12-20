@@ -23,6 +23,7 @@ M.opts = {
     highlights["@spell"] = { italic = true }
     highlights["BlinkCmpSource"] = { fg = colors.fg, italic = true, bold = true }
     highlights["DiagnosticOk"] = { fg = colors.green }
+    highlights["DiagnosticUnnecessary"] = { dim = true }
     highlights["LogBlue"] = { link = "DiagnosticInfo" }
     highlights["LogGreen"] = { link = "DiagnosticOk" }
   end,
