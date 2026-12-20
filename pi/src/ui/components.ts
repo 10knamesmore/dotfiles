@@ -168,7 +168,8 @@ export function Source({
     },
     handleMouse(event) {
       const index = hits.get(event.y);
-      if (index !== undefined && gutter && event.x < gutter.width - 2) return links?.[index]?.mouse(event, true);
+      if (index !== undefined && gutter && event.x >= 0 && event.x < gutter.width - 2)
+        return links?.[index]?.mouse(event, true);
       return;
     },
     invalidate() {

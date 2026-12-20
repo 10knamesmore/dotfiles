@@ -54,6 +54,14 @@ const palette = {
 };
 const order = ["generating", "running", "waiting", "queued", "failed", "aborted", "unknown"] as const;
 
+export function toolOutcome(tool: ToolExecutionComponent): Phase | undefined {
+  const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
+  const task = record?.background?.();
+  if (task) return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
+  if (tool["isPartial"]) return undefined;
+  return tool["result"]?.isError || record?.listItem?.summary.failed ? "failed" : "done";
+}
+
 export class ToolStates {
   private frame = "";
   animating = false;
@@ -70,12 +78,9 @@ export class ToolStates {
   }
 
   private phase(tool: ToolExecutionComponent): Phase {
+    const outcome = toolOutcome(tool);
+    if (outcome) return outcome;
     const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
-    const task = record?.background?.();
-    if (task) return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
-    if (!tool["isPartial"]) {
-      return tool["result"]?.isError || record?.listItem?.summary.failed ? "failed" : "done";
-    }
     // An interrupted session can contain a call without a saved result.
     const phase = this.pending.get(tool["toolCallId"]) ?? "unknown";
     return phase === "running" && record?.waiting?.() ? "waiting" : phase;

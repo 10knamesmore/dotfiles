@@ -111,6 +111,7 @@ export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefi
             images.open = !open;
             ctx.invalidate();
           },
+          { expanded: images.open },
         )
       : undefined;
   const source = output ? Source({ text: clean(output).replace(/\n$/, ""), theme, sourceId: id }) : undefined;

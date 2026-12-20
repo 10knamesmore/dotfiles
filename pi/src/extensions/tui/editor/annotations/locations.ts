@@ -1,5 +1,6 @@
 import {
   AssistantMessageComponent,
+  BashExecutionComponent,
   ToolExecutionComponent,
   UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
@@ -21,6 +22,7 @@ export interface Region {
   start: number;
   end: number;
   role: string;
+  toolHeading?: number;
 }
 
 export interface Anchor {
@@ -37,10 +39,16 @@ export interface Mark {
 }
 
 /** Use the rendered container parts, not live children that may already have been replaced. */
-function regions(document: Component): Region[] {
+export function regions(document: Component): Region[] {
   const result: Region[] = [];
   function visit(owner: Component, start: number, height: number) {
-    if (owner instanceof ToolItem) return visit(owner.tool, start, height);
+    if (owner instanceof ToolItem || owner instanceof ToolExecutionComponent) {
+      const tool = owner instanceof ToolItem ? owner.tool : owner;
+      // A grouped tool omits the leading spacer of a standalone call.
+      const toolHeading = owner instanceof ToolItem ? start : Math.min(start + 1, start + height - 1);
+      result.push({ owner: tool, start, end: start + height, role: tool["toolName"], toolHeading });
+      return;
+    }
     if (owner instanceof GuidedRow) {
       if (
         owner.child instanceof ToolExecutionComponent ||
@@ -58,8 +66,8 @@ function regions(document: Component): Region[] {
         ? "Assistant"
         : owner instanceof UserMessageComponent
           ? "User"
-          : owner instanceof ToolExecutionComponent
-            ? owner["toolName"]
+          : owner instanceof BashExecutionComponent
+            ? "Transcript"
             : undefined;
     const layout = !role && owner instanceof Container ? owner["childLines"] : undefined;
     if (!layout) {

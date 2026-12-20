@@ -30,6 +30,7 @@ import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type Reply
 import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
 import { attachSelection } from "./selection/index.js";
+import type { PromptEditor } from "./component.js";
 import { installTranscript } from "./transcript/index.js";
 import type { ToolStates } from "./transcript/tool-state.js";
 import { UserBanner } from "./transcript/rows.js";
@@ -389,14 +390,15 @@ export function createReplyBodies(
   actions: EditorActions,
   draft: Annotations,
   tools: ToolStates,
+  editor: PromptEditor,
 ) {
   const { pointer } = actions.host;
   const annotations = new AnnotationView(tui, ctx.ui.theme, pointer, draft);
   function attachRenderer() {
     const detachPointer = pointer.attach(tui);
     const detachImages = installImageRows(tui);
-    const selection = attachSelection(tui, ctx.ui.theme, pointer, annotations);
-    const detachWebLinks = attachWebLinks(tui, actions.host.error);
+    const selection = attachSelection(tui, ctx, pointer, annotations, editor);
+    const detachWebLinks = attachWebLinks(tui, actions.host, ctx.cwd);
     return {
       view: tui.valueOf(),
       selection,
@@ -515,6 +517,9 @@ export function createReplyBodies(
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
     transcript,
+    get vim() {
+      return mounted.selection.vim;
+    },
     currentSelection: () => mounted.selection.current(),
     render: (width: number) => {
       if (tui.valueOf() !== mounted.view) {

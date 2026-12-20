@@ -199,6 +199,7 @@ export class Fold extends Container {
       kind,
       prefix,
       (width) => this.title(width),
+      () => !this.closed.has(anchor),
       () => guide.toggleAtStart(this.closed, anchor),
     );
     this.footer = new ButtonRow(
@@ -209,6 +210,7 @@ export class Fold extends Container {
       () =>
         controls.theme.style("╰─ ", { fg: section ? "dim" : guideEnd(controls.theme) }) +
         controls.theme.fg("muted", `↑ Collapse ${kind}`),
+      () => !this.closed.has(anchor),
       () => {
         if (this.closed.has(anchor)) return;
         guide.collapseAtEnd(this.height);
@@ -280,6 +282,7 @@ class Thinking extends Container {
       "thinking",
       " ".repeat(pad),
       () => theme.fg("dim", `${this.closed ? "▸" : "▾"} Thinking`),
+      () => !this.closed,
       () => this.setClosed(!this.closed),
     );
     this.addChild(new Spacer(1));

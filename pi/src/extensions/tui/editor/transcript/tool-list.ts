@@ -1,6 +1,6 @@
 import { ToolExecutionComponent, type ThemeStyle } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, visibleWidth, type Component, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import { inScrollback } from "@dotfiles/pi-ui/code-block";
+import { cursorAction, inScrollback } from "@dotfiles/pi-ui/code-block";
 import { fileTree } from "@dotfiles/pi-ui/file-tree";
 import { collectRows, type Selectable } from "@dotfiles/pi-ui/selection";
 import type { ListSummary, ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
@@ -46,7 +46,7 @@ export class ToolItem implements Selectable {
   }
 
   handleMouse(event: TuiMouseEvent) {
-    if (event.x < this.inset) return;
+    if (event.x < this.inset && !cursorAction(event)) return;
     return this.gutter.handleMouse({
       ...event,
       x: event.x - this.inset,
@@ -88,6 +88,7 @@ export class ToolList extends Container {
       "tools",
       "",
       (width) => this.title(width),
+      () => !this.closed,
       () => {
         this.closed = !this.closed;
       },
@@ -135,6 +136,7 @@ export class ToolList extends Container {
           `dir:${key}`,
           "",
           () => theme.fg("dim", branch) + theme.fg("accent", closed ? "▸ " : "▾ ") + theme.bold(label),
+          () => !this.folded.has(key),
           () => {
             if (!this.folded.delete(key)) this.folded.add(key);
             this.layout = undefined;

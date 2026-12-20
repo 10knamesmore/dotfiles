@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, MouseRegion, Spacer, Text, type Component, type TUI } from "@earendil-works/pi-tui";
 import { renderChildLines } from "@earendil-works/pi-tui/dist/tui.js";
-import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { cursorAction, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Answer, Fold, Guide, type Span } from "./guide.js";
 import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
 import { isListTool } from "./tool-list.js";
@@ -312,10 +312,19 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
       } else output.push(child);
       pending.length = 0;
     } else if (
-      child instanceof UserMessageComponent ||
       child instanceof SkillInvocationMessageComponent ||
       child instanceof CompactionSummaryMessageComponent ||
-      child instanceof BranchSummaryMessageComponent ||
+      child instanceof BranchSummaryMessageComponent
+    ) {
+      finish();
+      output.push(
+        new MouseRegion(child, (event) => {
+          const expanded: boolean = Reflect.get(child, "expanded");
+          return cursorAction(event)?.({ expanded }, () => child.setExpanded(!expanded));
+        }),
+      );
+    } else if (
+      child instanceof UserMessageComponent ||
       child instanceof BashExecutionComponent ||
       child instanceof CustomMessageComponent
     ) {
@@ -353,7 +362,11 @@ export function installTranscript(
   const handleMouse = chat.handleMouse;
   chat.handleMouse = (event) => {
     const result = handleMouse.call(chat, event);
-    if (result && event.type === "click" && event.button === "left") {
+    if (
+      result &&
+      event.type === "click" &&
+      (event.button === "left" || (cursorAction(event) && result.render !== false))
+    ) {
       // Pi and tool disclosures use MouseRegion. A Thinking row also accepts clicks
       // outside its button. Nested links and actions retain their own dispatch targets.
       const { component } = result.target;

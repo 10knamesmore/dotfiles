@@ -4,6 +4,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, truncateToWidth, wrapTextWithAnsi, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { ACTIVATION_DURATION_MS, beginAction, FEEDBACK_DURATION_MS, type ActionAppearance } from "./action-feedback.ts";
 import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.ts";
+import { buttonBounds, cursorAction } from "./code-block-pointer.ts";
 import type { ViewerImage } from "./image-viewer.ts";
 import { sourceLine, type FileLocation } from "./selection.ts";
 import { LinkScope } from "./terminal-links.ts";
@@ -301,9 +302,16 @@ export class ActionBinding {
     if (!this.disposed) this.host.requestRender();
   };
 
-  mouse(event: TuiMouseEvent, selectable: boolean) {
+  mouse(event: TuiMouseEvent, selectable: boolean, rect?: { x: number; w: number }) {
     if (this.disposed || event.type === "wheel") return;
     if (this.action.kind === "open" && !this.fileUrl) return;
+    const cursor = cursorAction(event);
+    if (cursor) {
+      const activate = () => void this.activate();
+      return this.action.kind === "open"
+        ? cursor("link", activate)
+        : cursor("button", activate, buttonBounds(event, rect?.x, rect?.w));
+    }
     if (event.type === "move") {
       this.host.pointer.hover(this.leave, true);
       if (!this.hovered) {

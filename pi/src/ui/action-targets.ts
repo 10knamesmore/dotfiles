@@ -129,7 +129,7 @@ export function bindTargets(
       if (!line || event.x < 0 || event.x >= visibleWidth(line)) return;
       const x = getGraphemeCellRange(line, event.x)?.start ?? event.x;
       const target = targetAt(targets, x, event.y);
-      return target?.binding.mouse(event, selectable(target));
+      return target?.binding.mouse(event, selectable(target), target.rect);
     },
     invalidate() {},
     dispose() {

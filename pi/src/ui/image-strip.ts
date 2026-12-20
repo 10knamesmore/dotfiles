@@ -9,6 +9,7 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 import type { ActionScope } from "./actions.ts";
+import { buttonBounds, cursorAction } from "./code-block-pointer.ts";
 import { imageRow, placementFor, supportsImageRows, type Placement } from "./image-placements.ts";
 import type { Selectable } from "./selection.ts";
 import { sanitizeFooterText } from "./status-format.ts";
@@ -114,7 +115,8 @@ export class ToolImages {
 
   preview(scope: ActionScope, standalone = false): Selectable {
     const { theme, pointer } = scope.host;
-    const hits: { x: number; y: number; width: number; height: number; activate(): void }[] = [];
+    const hits: { x: number; y: number; width: number; height: number; kind: "button" | "link"; activate(): void }[] =
+      [];
     let strip: ReturnType<typeof imageRow>;
     let links: LinkScope | undefined;
     let cached: { width: number; view?: object; lines: string[] } | undefined;
@@ -147,7 +149,7 @@ export class ToolImages {
         };
         const button = (label: string, x: number, to: number) => {
           const active = to >= 0 && to < count;
-          if (active) hits.push({ x, y: 0, width: 3, height: 1, activate: () => advance(to) });
+          if (active) hits.push({ x, y: 0, width: 3, height: 1, kind: "button", activate: () => advance(to) });
           return theme.fg(active ? "mdLink" : "dim", label);
         };
         const middle = `  ${range}  `;
@@ -185,6 +187,7 @@ export class ToolImages {
               y: lines.length,
               width: slot,
               height: tile.rows + 1,
+              kind: "link",
               activate: () => this.inspect(scope, picture),
             });
           }
@@ -203,6 +206,7 @@ export class ToolImages {
                 y,
                 width: Math.max(picture.placement.cols, standalone ? 0 : visibleWidth(lines[y]!)),
                 height: lines.length - y,
+                kind: "link",
                 activate: () => this.inspect(scope, picture),
               });
           }
@@ -230,6 +234,11 @@ export class ToolImages {
           ({ x, y, width, height }) => event.x >= x && event.x < x + width && event.y >= y && event.y < y + height,
         );
         if (!hit) return;
+        const cursor = cursorAction(event);
+        if (cursor)
+          return hit.kind === "button"
+            ? cursor("button", hit.activate, buttonBounds(event, hit.x, hit.width))
+            : cursor("link", hit.activate);
         if (event.type === "move") {
           pointer.hover(() => {}, true);
           return { handled: true, render: false };

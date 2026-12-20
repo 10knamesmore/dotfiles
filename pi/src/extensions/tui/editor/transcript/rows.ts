@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import { getImageLineExtent, isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
-import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
+import { cursorAction, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { collectRows, visibleRuns, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
 import { linkGaps, LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import type { ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
@@ -70,6 +70,7 @@ export class ButtonRow implements Selectable {
     private readonly name: string,
     private readonly indent: string,
     private readonly label: (width: number) => string,
+    private readonly expanded: () => boolean,
     private readonly activate: () => void,
     private readonly fullWidth = false,
   ) {}
@@ -91,11 +92,13 @@ export class ButtonRow implements Selectable {
   };
 
   handleMouse(event: TuiMouseEvent) {
-    if (event.x < this.indent.length || event.x >= this.indent.length + this.size) return;
+    if (!cursorAction(event) && (event.x < this.indent.length || event.x >= this.indent.length + this.size)) return;
     return this.handleAction(event);
   }
 
   handleAction(event: TuiMouseEvent) {
+    const cursor = cursorAction(event);
+    if (cursor) return cursor({ expanded: this.expanded() }, this.activate);
     if (event.type === "move") {
       this.controls.pointer.hover(this.leave, true);
       const render = !this.hovered;
@@ -287,7 +290,15 @@ export class ToolGutter {
   }
 
   handleMouse(event: TuiMouseEvent) {
-    return this.tool.handleMouse({ ...event, x: Math.max(0, event.x - this.inset), width: event.width - this.inset });
+    const x = event.x - this.inset;
+    const result = this.tool.handleMouse({
+      ...event,
+      x: cursorAction(event) ? x : Math.max(0, x),
+      width: event.width - this.inset,
+    });
+    if (result || !this.tool["result"] || event.y === 0) return result;
+    const expanded = this.tool["expanded"];
+    return cursorAction(event)?.({ expanded }, () => this.tool.setExpanded(!expanded));
   }
 }
 
@@ -377,7 +388,7 @@ export class GuidedRow implements Selectable {
 
   handleMouse(event: TuiMouseEvent) {
     if (this.disclosure && event.y > 0) return this.disclosure.handleAction(event);
-    if (event.x < this.inset) return;
+    if (event.x < this.inset && !cursorAction(event)) return;
     const local = {
       ...event,
       x: event.x - this.inset,

@@ -56,7 +56,10 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   const replyMarkdown = createReplyMarkdown();
   const pendingTools = trackToolCalls(pi);
   pi.on("message_start", ({ message }) => {
-    if (message.role === "user") replies?.transcript?.userStarted();
+    if (message.role === "user") {
+      if (!replies?.vim?.active) replies?.vim?.follow();
+      replies?.transcript?.userStarted();
+    }
   });
   pi.on("message_end", ({ message }) => {
     if (message.role === "user") replies?.transcript?.userEnded(message.timestamp);
@@ -209,7 +212,16 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       removeFileLinks?.();
       removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
       const tools = new ToolStates(ctx.ui.theme, tui, pendingTools);
-      return (replies = createReplyBodies(tui, ctx, replyMarkdown, blockRenderers, actions, annotations, tools));
+      return (replies = createReplyBodies(
+        tui,
+        ctx,
+        replyMarkdown,
+        blockRenderers,
+        actions,
+        annotations,
+        tools,
+        editor,
+      ));
     });
   });
 

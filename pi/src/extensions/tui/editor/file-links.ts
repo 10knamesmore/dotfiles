@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const hyperlinkStart = /(\x1b\]8;[^\x00-\x1f;]*;)([^\x00-\x1f]+)(\x1b\\|\x07)/g;
 const lineFragment = /#[Ll]?([1-9][0-9]*)$/u;
 
-function fileTarget(href: string, cwd: string): { path: string; line?: string } | undefined {
+function parseFile(href: string, cwd: string): { path: string; line?: string } | undefined {
   try {
     if (href.startsWith("file:")) {
       const url = new URL(href);
@@ -25,17 +25,21 @@ function fileTarget(href: string, cwd: string): { path: string; line?: string } 
   }
 }
 
+export function fileTarget(href: string, cwd: string) {
+  const target = parseFile(href, cwd);
+  if (!target || target.path.includes("\0")) return;
+  const line = target.line ? Number(target.line) : undefined;
+  if (line && line > 0xffff_ffff) return;
+  return { cwd, path: target.path, line };
+}
+
 export function createFileLinkTransform(
   file: (path: string, options: { cwd: string; line?: number }) => string,
   cwd: () => string,
 ) {
   return (data: string) =>
     data.replace(hyperlinkStart, (sequence: string, prefix: string, href: string, end: string) => {
-      const directory = cwd();
-      const target = fileTarget(href, directory);
-      if (!target || target.path.includes("\0")) return sequence;
-      const line = target.line ? Number(target.line) : undefined;
-      if (line && line > 0xffff_ffff) return sequence;
-      return `${prefix}${file(target.path, { cwd: directory, line })}${end}`;
+      const target = fileTarget(href, cwd());
+      return target ? `${prefix}${file(target.path, target)}${end}` : sequence;
     });
 }

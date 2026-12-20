@@ -1,3 +1,4 @@
+import { cursorAction } from "@dotfiles/pi-ui/code-block";
 import { Row, Stack, Text } from "@dotfiles/pi-ui/components";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import type { Selectable } from "@dotfiles/pi-ui/selection";
@@ -338,6 +339,8 @@ export function createSessionViews(
           .get(event.y)
           ?.some(({ column, width }) => event.x >= column && event.x < column + width);
         if (!hit) return;
+        const cursor = cursorAction(event);
+        if (cursor) return cursor("link", activate);
         if (event.type === "move") {
           pointer.hover(leave, true);
           const changed = hovered !== token;

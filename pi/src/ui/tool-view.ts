@@ -20,6 +20,7 @@ import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import { ACTION_STYLES } from "./action-feedback.ts";
 import { messageScopeId, type ActionScope, type ToolActions } from "./actions.ts";
 import { BlockPreview, inScrollback } from "./block-terminal.ts";
+import { buttonBounds, cursorAction } from "./code-block-pointer.ts";
 import { Source, Stack, Text } from "./components.ts";
 import { ToolImages } from "./image-strip.ts";
 import { openBrowser } from "./open-browser.ts";
@@ -213,7 +214,7 @@ export function indent(child: Component, prefix: string, continuation = prefix):
     },
     selectionRows: (first, last) => collectRows(child, inset, first, last),
     handleMouse: (event) =>
-      event.x < inset
+      event.x < inset && !cursorAction(event)
         ? undefined
         : dispatchMouseEvent(child, {
             ...event,
@@ -266,6 +267,7 @@ export function fileDisclosure(
   const active = theme.style(mark, { fg: "accent", inverse: true, bold: true }) + " ";
   const current = () => state.fileHover as FileHover | undefined;
   return {
+    expanded,
     mark() {
       const hover = current();
       if (hover?.key !== key) return normal;
@@ -299,16 +301,21 @@ export function clickTarget(
     onLink,
     enabled = () => true,
     disclosure,
+    expanded = disclosure?.expanded,
   }: {
     onLink?: (url: string) => void;
     enabled?: () => boolean;
     disclosure?: ToolView["fileDisclosure"];
+    expanded?: boolean;
   } = {},
 ): Selectable {
   let links: LinkScope | undefined;
   let mounted: (() => void) | undefined;
   let cached: { source: readonly string[]; url: string; lines: string[] } | undefined;
   const region = new MouseRegion(child, (event) => {
+    const cursor = cursorAction(event);
+    if (cursor && enabled())
+      return expanded === undefined ? cursor("button", activate, buttonBounds(event)) : cursor({ expanded }, activate);
     if (event.type === "move" && enabled()) return disclosure?.hover();
     if (event.type !== "click" || event.button !== "left" || !enabled()) return;
     disclosure?.hover();
@@ -628,7 +635,10 @@ function record(
     const stack = Stack({
       children: [
         view.headerFold
-          ? clickTarget(ctx.scope, heading, view.headerFold.toggle, { disclosure: view.fileDisclosure })
+          ? clickTarget(ctx.scope, heading, view.headerFold.toggle, {
+              disclosure: view.fileDisclosure,
+              expanded: view.headerFold.expanded,
+            })
           : heading,
         state.args &&
           raw !== undefined &&
@@ -652,6 +662,7 @@ function record(
           },
       enabled: () => !view.headerFold && heading.foldable,
       disclosure: view.fileDisclosure,
+      expanded,
     });
   };
   const component: ToolRecord = {
@@ -706,6 +717,7 @@ function record(
     selectionRows: (first, last) => block?.selectionRows(first, last) ?? new Map(),
     handleMouse(event) {
       const host = ctx.scope?.host;
+      if (cursorAction(event)) return (block && dispatchMouseEvent(block, event)) ?? { handled: true, render: false };
       if (host?.pointer.tui?.mode === "fullscreen" && event.type !== "wheel") {
         if (!state.hover) {
           state.hover = {

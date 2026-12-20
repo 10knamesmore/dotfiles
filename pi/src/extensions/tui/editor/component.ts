@@ -19,10 +19,12 @@ import {
   formatTokenLatency,
   sanitizeFooterText,
 } from "@dotfiles/pi-ui/status-format";
-import { palette, separator } from "@dotfiles/pi-ui/palette";
+import { palette, paletteColors, separator } from "@dotfiles/pi-ui/palette";
 import type { EditorMetrics, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { createActivityLabel } from "./activity-label.js";
+import type { Vim } from "./vim/index.js";
+import { fitVimStatus, type VimStatus } from "./vim/status.js";
 
 const FAST_MODE_ICONS: Record<FastMode, string> = {
   fast: palette.yellow(" \u{F0F85}"),
@@ -31,6 +33,8 @@ const FAST_MODE_ICONS: Record<FastMode, string> = {
 
 /** Pi's input editor, with session information on its borders and optional agent navigation. */
 export class PromptEditor extends CustomEditor {
+  vim?: Vim;
+
   constructor(
     tui: TUI,
     theme: EditorTheme,
@@ -51,6 +55,12 @@ export class PromptEditor extends CustomEditor {
   private readonly activityLabel = createActivityLabel();
   private openingKeys?: string[];
 
+  moveToDraftEdge(edge: "start" | "end") {
+    this["state"].cursorLine = edge === "start" ? 0 : this.getLines().length - 1;
+    if (edge === "start") this["moveToLineStart"]();
+    else this["moveToLineEnd"]();
+  }
+
   pasteContext(text: string): void {
     this.navigation()?.clearSelection();
     // Keep separators outside collapsed pastes so the next reference starts on its own line.
@@ -67,6 +77,7 @@ export class PromptEditor extends CustomEditor {
       return;
     }
     const navigation = this.navigation();
+    if (this.vim && !navigation?.hasSelection() && this.vim.handleInput(data)) return;
     if ((data === "@" || decodePrintableKey(data) === "@") && !this["isInPaste"] && !this["jumpMode"]) {
       const { line, col } = this.getCursor();
       const prefix = this.getLines()[line]!.slice(0, col);
@@ -123,14 +134,18 @@ export class PromptEditor extends CustomEditor {
   }
 
   override render(width: number): string[] {
-    const lines = this.renderFrame(width);
-    if (!this.navigation()?.hasSelection()) return lines;
-    return lines.map((line) =>
-      line.replaceAll(CURSOR_MARKER, "").replaceAll(FAKE_CURSOR_START, "").replaceAll(FAKE_CURSOR_END, ""),
-    );
+    const status = this.vim?.status();
+    const lines = this.renderFrame(width, status);
+    const selected = this.navigation()?.hasSelection();
+    if (!status && !selected) return lines;
+    return lines.map((line, index) => {
+      const text = line.replaceAll(FAKE_CURSOR_START, "").replaceAll(FAKE_CURSOR_END, "");
+      const keepMarker = status?.mode === "INSERT" || (status?.mode === "SEARCH" && index === 0 && this.focused);
+      return keepMarker && !selected ? text : text.replaceAll(CURSOR_MARKER, "");
+    });
   }
 
-  private renderFrame(width: number): string[] {
+  private renderFrame(width: number, status?: VimStatus): string[] {
     if (width < 6) return super.render(width);
     // Reserve one column on each side before the base Editor lays out text,
     // its hardware cursor, scroll indicators, and autocomplete suggestions.
@@ -146,8 +161,20 @@ export class PromptEditor extends CustomEditor {
     const activity = this.activity();
     const label = this.activityLabel(activity.work);
     const metrics = this.metrics();
-    const top = metrics ? ` ${label}${this.borderColor(" ── ")}${this.timingLabel(metrics, activity)}` : ` ${label}`;
+    const timing = metrics ? this.borderColor(" ── ") + this.timingLabel(metrics, activity) : "";
     const ctx = this.context();
+    const action =
+      width >= 18
+        ? truncateToWidth(actionLabel(this.tui) ?? "", Math.floor((width - 6) * 0.48), palette.overlay2("…"))
+        : "";
+    const hint = scrollHint(lines[0] ?? "");
+    const top = status
+      ? fitVimStatus(
+          status,
+          { activity: label, timing, hint, action, accent: ctx?.ui.theme.colors.accent ?? paletteColors.sky },
+          width - 5,
+        )
+      : { label: ` ${label}${timing}`, rightLabel: action, hint };
     const model = ctx?.model;
     const fastMode = this.fastMode();
     const fastModeIcon = fastMode ? FAST_MODE_ICONS[fastMode] : "";
@@ -159,9 +186,9 @@ export class PromptEditor extends CustomEditor {
       (line) => `${this.borderColor("│")}${line}${this.borderColor("│")}`,
     );
     return [
-      this.frameBorder(lines[0] ?? "", top, width, "╭", "╮"),
+      this.frameBorder(top, width, "╭", "╮"),
       ...sides,
-      this.frameBorder(lines[bottom]!, modelAndContext, width, "╰", "╯"),
+      this.frameBorder({ label: modelAndContext, hint: scrollHint(lines[bottom]!) }, width, "╰", "╯"),
     ];
   }
 
@@ -216,19 +243,19 @@ export class PromptEditor extends CustomEditor {
     return `${ttft}${idle}${palette.overlay2("session")} ${session}${palette.overlay2(" · api ")}${api}${tps}`;
   }
 
-  private frameBorder(original: string, text: string, width: number, left: "╭" | "╰", right: "╮" | "╯"): string {
+  private frameBorder(
+    { label: text, rightLabel = "", hint = "" }: { label: string; rightLabel?: string; hint?: string },
+    width: number,
+    left: "╭" | "╰",
+    right: "╮" | "╯",
+  ): string {
     const prefix = left === "╭" ? "╭─" : "╰─ ";
-    let rightLabel = "";
-    if (left === "╭" && width >= 18) {
-      rightLabel = truncateToWidth(actionLabel(this.tui) ?? "", Math.floor((width - 6) * 0.48), palette.overlay2("…"));
-    } else if (left === "╰" && width >= 32) {
+    if (left === "╰" && width >= 32) {
       const space = width - visibleWidth(prefix) - 6;
       rightLabel = this.neovimLabel(space - visibleWidth(text), space);
     }
     const rightWidth = visibleWidth(rightLabel);
     const budget = Math.max(0, width - visibleWidth(prefix) - (rightLabel ? rightWidth + 6 : 3));
-    const scroll = /^─+ ([↑↓]) (\d+) more /u.exec(stripTerminalSequences(original));
-    const hint = scroll ? `${scroll[1]}${scroll[2]}` : "";
     const textWidth = hint && visibleWidth(hint) + 1 < budget ? budget - visibleWidth(hint) - 1 : budget;
     const label = truncateToWidth(text, textWidth, palette.overlay2("…")) + (textWidth < budget ? ` ${hint}` : "");
     const remaining = width - visibleWidth(prefix) - visibleWidth(label) - 1;
@@ -253,4 +280,9 @@ export class PromptEditor extends CustomEditor {
     // pi-tui keeps both the history position and the wrapped-line layout private.
     return this["historyIndex"] === -1 && this["isOnLastVisualLine"]();
   }
+}
+
+function scrollHint(original: string): string {
+  const scroll = /^─+ ([↑↓]) (\d+) more /u.exec(stripTerminalSequences(original));
+  return scroll ? `${scroll[1]}${scroll[2]}` : "";
 }

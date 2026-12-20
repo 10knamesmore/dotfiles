@@ -24,10 +24,12 @@ import {
   type ReportAction,
 } from "./action-feedback.ts";
 import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.js";
+import { buttonBounds, cursorAction, type CursorAction } from "./code-block-pointer.ts";
 import { TargetBindings, type TargetActions } from "./actions.ts";
 import { LinkScope } from "./terminal-links.js";
 import { collectRows } from "./selection.ts";
 export { CodeBlockPointer, inScrollback } from "./block-terminal.js";
+export { cursorAction, type CursorAction } from "./code-block-pointer.ts";
 
 /** Apply Pi's Markdown margin without measuring or padding over Kitty image placements. */
 export class PaddedCodeBlock extends Container {
@@ -593,9 +595,41 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     this.hovered = target.id;
   }
 
+  private handleCursor(event: TuiMouseEvent, cursor: CursorAction) {
+    const target = this.hit(event.x, event.y);
+    if (target && this.clickable(target)) {
+      const control = isControl(target);
+      const bound = !control && this.bindings.get(target.id);
+      const x = target.rect.x + (control ? 0 : bodyInset(this.width!));
+      const w = target.rect.w;
+      if (bound) {
+        if (!this.options.interaction?.busy()) {
+          const result = bound.binding.mouse(event, false, { x, w });
+          if (result) return result;
+        }
+      } else {
+        const activate = () => {
+          this.activate(target, false, undefined, event);
+          this.redraw();
+        };
+        const button = control || ("kind" in target && target.kind === "button");
+        const result = cursor("button", activate, button ? buttonBounds(event, x, w) : undefined);
+        if (result) return result;
+      }
+    }
+    const fold = this.controls.find((control) => control.kind === "fold");
+    if (!fold) return;
+    return cursor({ expanded: !this.hidden }, () => {
+      this.activate(fold, false);
+      this.redraw();
+    });
+  }
+
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     if (this.disposed || this.width === undefined) return undefined;
     try {
+      const cursor = cursorAction(event);
+      if (cursor) return this.handleCursor(event, cursor);
       // Several input reports can arrive before Pi paints the callbacks' new layout.
       if (!this.body && this.view === "rendered") this.render(this.width);
       if (event.type === "press" || event.type === "move") this.cancelDrag();

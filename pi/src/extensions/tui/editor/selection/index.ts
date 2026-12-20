@@ -1,4 +1,4 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   compositeTuiLine,
   getKeybindings,
@@ -20,6 +20,10 @@ import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Highlights } from "../annotations/highlights.js";
 import { capture } from "../annotations/locations.js";
 import type { AnnotationView } from "../annotations/view.js";
+import type { PromptEditor } from "../component.js";
+import { Vim } from "../vim/index.js";
+import type { Span } from "../vim/range.js";
+import { attachCursor } from "../vim/viewport.js";
 import { SelectionLayout, type Columns } from "./layout.js";
 
 interface Point {
@@ -44,7 +48,7 @@ interface Mouse {
 // These methods are private in pi-tui. Keep the overrides local to the mounted renderer.
 interface Viewport extends Pick<
   TuiAltScreen,
-  "requestRender" | "addInputListener" | "resetTextSelection" | "getCopyOnSelect" | "setCopyOnSelect"
+  "requestRender" | "addInputListener" | "resetTextSelection" | "getCopyOnSelect" | "setCopyOnSelect" | "flash"
 > {
   copySelection: NonNullable<TuiAltScreenOptions["copySelection"]>;
   currentLayout?: LayoutFrame;
@@ -53,6 +57,8 @@ interface Viewport extends Pick<
   mousePressTarget?: unknown;
   isOverlayFocused(): boolean;
   selectionAnchor?: Point;
+  selectionFocus?: Point;
+  clearTextSelection(): void;
   selectionPressActive: boolean;
   scrollToEndIndicatorRect?: { row: number; column: number; width: number };
   getSelectionPoint(event: Mouse, scroll?: ScrollView): Point;
@@ -92,8 +98,15 @@ function visibleRuns(obstacles: readonly OverlayBounds[], row: number, start: nu
   return runs;
 }
 
-export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointer, annotations: AnnotationView) {
-  if (tui.mode !== "fullscreen") return { dispose() {}, invalidate() {}, current: () => undefined };
+export function attachSelection(
+  tui: TUI,
+  ctx: ExtensionContext,
+  pointer: CodeBlockPointer,
+  annotations: AnnotationView,
+  editor: PromptEditor,
+) {
+  if (tui.mode !== "fullscreen") return { vim: undefined, dispose() {}, invalidate() {}, current: () => undefined };
+  const theme = ctx.ui.theme;
   // Pi's stable proxy binds method calls to the live renderer. Capture that instance for disposal.
   const view = tui.valueOf() as Viewport;
   const copyOnSelect = view.getCopyOnSelect();
@@ -102,13 +115,15 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   let dirty = false;
   const buttons = new Buttons(tui, theme, pointer);
   let feedback: CopyFeedback | undefined;
+  const vim = new Vim(tui, ctx, pointer, editor, (tool, span, at) => activate(tool, at, span));
+  const cursor = attachCursor(tui, theme, vim);
 
   function clearFeedback() {
     clearTimeout(feedback?.timer);
     feedback = undefined;
   }
 
-  async function copy(text: string) {
+  async function copy(text: string, flash = false) {
     clearFeedback();
     const attempt: CopyFeedback = { state: "pending" };
     feedback = attempt;
@@ -117,6 +132,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     const result = await view.copySelection(text).catch(() => false);
     if (feedback !== attempt) return;
     attempt.state = result === true ? "success" : "error";
+    if (flash) view.flash(result === true ? "Copied" : "Copy failed");
     attempt.timer = setTimeout(() => {
       clearFeedback();
       view.requestRender();
@@ -124,9 +140,11 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     view.requestRender();
   }
 
-  function transcript(frame: LayoutFrame | undefined) {
-    const bounds = view.getSelectionBounds();
+  function transcript(frame: LayoutFrame | undefined, span = vim.selection) {
     const scroll = frame?.primaryScrollView;
+    const bounds = span
+      ? { start: { row: span.first, col: 0, scrollView: scroll }, end: { row: span.last, col: 0, scrollView: scroll } }
+      : view.getSelectionBounds();
     if (!frame || !scroll || !bounds || bounds.start.scrollView !== scroll) {
       cached = undefined;
       return;
@@ -146,7 +164,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
         bounds.end.row,
       );
       dirty = false;
-      if (cached?.changed(next)) {
+      if (!span && cached?.changed(next)) {
         clearFeedback();
         view.resetTextSelection();
         cached = undefined;
@@ -154,25 +172,27 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       }
       cached = next;
     }
-    const columns = (line: string, row: number) => view.getSelectionColumns(line, row, bounds);
+    const columns = span?.columns ?? ((line: string, row: number) => view.getSelectionColumns(line, row, bounds));
     return { bounds, scroll, box, map: cached, columns };
   }
 
   const highlights = new Highlights(tui, theme, pointer, annotations);
   annotations.locate = (note) => highlights.locate(() => view.currentLayout, note);
-  function activate(tool: (typeof tools)[number], at: { x: number; y: number }) {
+  function activate(tool: (typeof tools)[number], at: { x: number; y: number }, span?: Span) {
+    const selected = transcript(view.currentLayout, span);
+    if (!selected) return;
     if (tool === "copy") {
-      const text = view.getActiveSelectionText();
-      if (text) void copy(text);
+      const { map, columns } = selected;
+      const text = map.extract(map.first, map.last, columns)?.text;
+      if (text) void copy(text, !!span);
       return;
     }
-    const selected = transcript(view.currentLayout);
-    if (!selected) return;
     const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
     if (!quote) return;
     clearFeedback();
     buttons.reset();
     view.resetTextSelection();
+    vim.clearVisual();
     annotations.add(quote, at, tool === "comment");
   }
   view.setCopyOnSelect(false);
@@ -212,6 +232,12 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       // /reload reapplies Pi's saved copy setting after extension startup.
       if (event.release) view.setCopyOnSelect(false);
       view.handleSelectionMouseEvent(event);
+      if (event.release && view.selectionFocus && view.getSelectionBounds() && editor.focused) {
+        const focus = view.selectionFocus;
+        const point = (p: Point) => ({ row: p.row, col: p.col - (p.boundary ? 1 : 0) });
+        vim.mouse(point(anchor), point(focus));
+        view.clearTextSelection();
+      }
       return;
     }
     const input = buttonEvent(event);
@@ -222,6 +248,18 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       cached = undefined;
     }
     if (!view.isOverlayFocused() && highlights.mouse(input)) return;
+    if (input.type === "press" && left && !view.isOverlayFocused()) {
+      const frame = view.currentLayout;
+      const scroll = frame?.primaryScrollView;
+      if (
+        frame &&
+        scroll &&
+        getScrollViewsAt(frame, event.x, event.y)[0] === scroll &&
+        !view.renderedOverlayLayouts.some((area) => covers(area, event.x, event.y))
+      ) {
+        vim.mouse(view.getSelectionPoint(event, scroll));
+      }
+    }
     handleMouseEvent.call(view, event);
   };
 
@@ -232,25 +270,24 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     return map.extract(bounds.start.row, bounds.end.row, columns);
   }
   view.getActiveSelectionText = () => {
+    if (vim.selection) return current()?.text;
     if (!view.selectionAnchor?.scrollView || view.selectionAnchor.scrollView !== view.currentLayout?.primaryScrollView)
       return getActiveSelectionText.call(view);
     return current()?.text;
   };
 
   view.applySelection = (screen, frame) => {
+    vim.layout(frame);
     buttons.begin();
-    const selection = transcript(frame);
+    const selection = transcript(frame, vim.paintedSelection);
     // Pi has already composited these panels into the screen. Keep them out of both highlight and Copy.
     const obstacles = [...view.renderedOverlayLayouts];
     const indicator = view.scrollToEndIndicatorRect;
     if (indicator) obstacles.push({ row: indicator.row, col: indicator.column, width: indicator.width, height: 1 });
     obstacles.sort((a, b) => a.col - b.col);
-    screen = highlights.paint(
-      screen,
-      frame,
-      (y, start, end) => visibleRuns(obstacles, y, start, end),
-      !!selection || view.selectionPressActive,
-    );
+    const visible = (y: number, start: number, end: number) => visibleRuns(obstacles, y, start, end);
+    screen = highlights.paint(screen, frame, visible, !!selection || view.selectionPressActive);
+    cursor.paint(screen, frame, visible);
     if (!selection) return applySelection.call(view, screen, frame);
     const { map, bounds, scroll, box, columns } = selection;
     const top = box.rect.y - scroll.scrollTop;
@@ -280,7 +317,12 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
       endRow = y;
       endColumn = cursor;
     }
-    if (startRow !== undefined && !view.selectionPressActive && !view.isOverlayFocused()) {
+    if (
+      startRow !== undefined &&
+      !view.selectionPressActive &&
+      !view.isOverlayFocused() &&
+      (!vim.active || vim.mouseSelection)
+    ) {
       const variants = [
         labels,
         { copy: COPY_LABEL, quote: "[quote]", comment: "[comment]" },
@@ -324,6 +366,11 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
   const removeInput = view.addInputListener((data) => {
     // A focused overlay can close on Esc press, leaving its key release to the transcript.
     if (isKeyRelease(data)) return;
+    if (vim.selection && editor.focused && getKeybindings().matches(data, "app.message.copy")) {
+      const text = current()?.text;
+      if (text) void copy(text, !buttons.length);
+      return { consume: true };
+    }
     const scroll = view.selectionAnchor?.scrollView;
     if (
       !scroll ||
@@ -347,6 +394,8 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     return { consume: true };
   });
   function dispose() {
+    vim.dispose();
+    cursor.dispose();
     clearFeedback();
     highlights.dispose();
     removeInput();
@@ -358,6 +407,7 @@ export function attachSelection(tui: TUI, theme: Theme, pointer: CodeBlockPointe
     Reflect.deleteProperty(view, "getActiveSelectionText");
   }
   return {
+    vim,
     current,
     dispose,
     invalidate() {
