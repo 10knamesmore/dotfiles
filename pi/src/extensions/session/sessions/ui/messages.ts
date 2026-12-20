@@ -17,23 +17,31 @@ import {
   preview,
   resultText,
   toolStatus,
+  toolView,
   type ListSummary,
   type ToolView,
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { hyperlink, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
+import type { SubagentRunner } from "../../../workflow/subagent-workflow/src/runner/runner.ts";
 import type { NavigatorOpenTarget } from "../../../workflow/subagent-workflow/src/ui/navigator/navigator.ts";
 import { listPeers, type Peer } from "../peers.js";
 import type { SendArgs, SendDetails, SessionsArgs, SessionsDetails, SpawnArgs, SpawnDetails } from "../tools.js";
-import { jump } from "./index.js";
 
 type Contact = Pick<
   Peer,
   "sessionId" | "kind" | "label" | "name" | "group" | "cwd" | "rexBlock" | "parentSessionId" | "model" | "thinkingLevel"
 >;
 type Mail = Contact & { body: string };
-type SessionViews = ReturnType<typeof createSessionViews> | undefined;
+type Heading = (peer: Contact, theme: Theme, target?: NavigatorOpenTarget) => Selectable;
+type SessionViewRuntime = {
+  ctx: ExtensionContext;
+  runner: SubagentRunner;
+  launching: ReadonlyMap<string, string>;
+  openTask: (target: NavigatorOpenTarget) => void;
+  jump: typeof import("./index.js").jump;
+};
 
 function clock(time: number) {
   return new Date(time).toTimeString().slice(0, 8);
@@ -79,7 +87,7 @@ function fallback(ctx: ToolViewContext<unknown, unknown>) {
   return undefined;
 }
 
-export function renderSend(ctx: ToolViewContext<SendArgs, SendDetails>, views: SessionViews): ToolView {
+function renderSend(ctx: ToolViewContext<SendArgs, SendDetails>, heading: Heading): ToolView {
   const { args, result, theme, expanded, isPartial, isError } = ctx;
   const peer = result?.details?.peer;
   const accepted = !isPartial && !isError && !!peer?.sessionId && !!peer.kind;
@@ -91,7 +99,7 @@ export function renderSend(ctx: ToolViewContext<SendArgs, SendDetails>, views: S
     name: "→ Send",
     expandable: accepted || content?.expandable,
     nameStyle: nameTint(theme, "customMessageLabel"),
-    subject: accepted ? (views?.heading(peer, theme) ?? nameOf(peer)) : clean(id),
+    subject: accepted ? heading(peer, theme) : clean(id),
     status: accepted ? theme.fg("muted", time ? `Accepted · ${clock(time)}` : "Accepted") : undefined,
     body: Stack({
       children: [content?.body, expanded && accepted && metadata(peer, theme), !accepted && fallback(ctx)],
@@ -118,7 +126,7 @@ function spawnInfo({ args, result, theme, isPartial, isError }: SpawnContext) {
   };
 }
 
-export function spawnSummary(ctx: SpawnContext): ListSummary {
+function spawnSummary(ctx: SpawnContext): ListSummary {
   const { label, expandable, name, nameStyle } = spawnInfo(ctx);
   return { name, nameStyle, directories: [], subjectWidth: () => visibleWidth(label), expandable, failed: ctx.isError };
 }
@@ -143,7 +151,7 @@ function spawnStatus(ctx: SpawnContext) {
   return fields.filter(Boolean).join(theme.fg("dim", " · "));
 }
 
-export function renderSpawn(ctx: SpawnContext, views: SessionViews): ToolView {
+function renderSpawn(ctx: SpawnContext, heading: Heading): ToolView {
   const { theme, expanded, background } = ctx;
   const { peer, prompt, label, expandable, name, nameStyle } = spawnInfo(ctx);
   const target =
@@ -155,7 +163,7 @@ export function renderSpawn(ctx: SpawnContext, views: SessionViews): ToolView {
     nameStyle,
     expandable,
     fileDisclosure: expandable && !ctx.isError ? fileDisclosure(ctx, expanded, ctx.toolCallId) : undefined,
-    subject: peer && views ? views.heading({ ...peer, label }, theme, target) : label,
+    subject: peer ? heading({ ...peer, label }, theme, target) : label,
     status: spawnStatus(ctx),
     body: Stack({
       children: [
@@ -181,7 +189,7 @@ function activityLabel(peer: Peer) {
   return work.kind[0]!.toUpperCase() + work.kind.slice(1);
 }
 
-export function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetails>, views: SessionViews): ToolView {
+function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetails>, heading: Heading): ToolView {
   const { args, result, theme, expanded } = ctx;
   const details = result?.details;
   const action = typeof args.action === "string" ? clean(args.action) : "";
@@ -217,7 +225,7 @@ export function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetail
       children: [
         Row({
           children: [
-            views?.heading(peer, theme) ?? Text({ children: nameOf(peer) }),
+            heading(peer, theme),
             Text({ children: theme.fg(peer.lastError ? "error" : "muted", `  ${state.filter(Boolean).join(" · ")}`) }),
           ],
         }),
@@ -238,14 +246,9 @@ export function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetail
   };
 }
 
-export function createSessionViews(
-  pi: ExtensionAPI,
-  context: ExtensionContext,
-  openTask: (target: NavigatorOpenTarget) => void,
-  editor?: PromptEditorApi,
-) {
-  let ctx: ExtensionContext | undefined = context;
-  let pointer = editor?.blockPointer;
+export function registerSessionRenderers(pi: ExtensionAPI) {
+  let runtime: SessionViewRuntime | undefined;
+  let pointer: PromptEditorApi["blockPointer"] | undefined;
   let regular: { tui: TUI; links: LinkScope } | undefined;
   let pending: AbortController | undefined;
   let hovered: symbol | undefined;
@@ -270,11 +273,12 @@ export function createSessionViews(
     unsubscribe();
     reset();
     pointer = undefined;
-    ctx = undefined;
+    runtime = undefined;
   });
 
   async function open(sessionId: string) {
-    if (!ctx) return;
+    if (!runtime) return;
+    const { ctx, jump } = runtime;
     pending?.abort();
     pending = new AbortController();
     const { signal } = pending;
@@ -316,7 +320,7 @@ export function createSessionViews(
     const id = peer.sessionId;
     const name = nameOf(peer);
     if (!target && (peer.kind !== "peer" || !id || !peer.rexBlock)) return Text({ children: theme.fg("text", name) });
-    const activate = target ? () => openTask(target) : () => void open(id);
+    const activate = target ? () => runtime?.openTask(target) : () => void open(id);
     const token = Symbol();
     let pressed = false;
     let cache: { url?: string; active: boolean; text: Selectable } | undefined;
@@ -391,5 +395,29 @@ export function createSessionViews(
   pi.registerMessageRenderer("pi-session-message", incoming);
   pi.registerMessageRenderer("pi-session-error", incoming);
 
-  return { heading };
+  const sessions = toolView<SessionsArgs, SessionsDetails>(pi, (ctx) => renderSessions(ctx, heading));
+  const send = toolView<SendArgs, SendDetails>(pi, (ctx) => renderSend(ctx, heading));
+  const spawn = toolView<SpawnArgs, SpawnDetails>(pi, (ctx) => renderSpawn(ctx, heading), {
+    listSummary: spawnSummary,
+    background({ toolCallId, result, isError, isPartial }) {
+      if (isPartial) {
+        const id = runtime?.launching.get(toolCallId);
+        return id ? runtime?.runner.directTask(id) : undefined;
+      }
+      const receipt = result?.details;
+      if (isError || receipt?.status !== "started" || !receipt.sessionId) return;
+      if (receipt.kind === "subagent") return runtime?.runner.directTask(receipt.sessionId) ?? receipt;
+      return receipt;
+    },
+  });
+  pi.registerToolRenderer((name, next) => {
+    if (name === "sessions") return sessions;
+    if (name === "session_send") return send;
+    if (name === "session_spawn") return spawn;
+    return next();
+  });
+
+  return (current: SessionViewRuntime) => {
+    runtime = current;
+  };
 }

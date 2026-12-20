@@ -8,19 +8,24 @@ import type { PeerIdentity } from "./role.js";
 import { profilePath } from "./peers.js";
 import type { SessionRuntime } from "./runtime.js";
 import { registerSessionTools } from "./tools.js";
-import { registerSessionsUI } from "./ui/index.js";
-import { createSessionViews } from "./ui/messages.js";
+import { jump, registerSessionsUI } from "./ui/index.js";
+import type { registerSessionRenderers } from "./ui/messages.js";
 
 export async function peerRuntime(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   self: PeerIdentity,
+  attachViews: ReturnType<typeof registerSessionRenderers>,
   editor?: PromptEditorApi,
 ): Promise<SessionRuntime> {
   const { sessionId, label, group } = self;
   const { runner, startPeer, openTask } = registerDelegation(pi, editor);
-  const views = ctx.mode === "tui" ? createSessionViews(pi, ctx, openTask, editor) : undefined;
-  if (views) registerSessionsUI(pi);
+  // Until a spawn returns its receipt, the transcript only has the tool call ID.
+  const launching = new Map<string, string>();
+  if (ctx.mode === "tui") {
+    attachViews({ ctx, runner, launching, openTask, jump });
+    registerSessionsUI(pi);
+  }
   await ensureGroup(group);
   await mkdir(join(getAgentDir(), "profiles"), { recursive: true, mode: 0o700 });
   let queuedMail = 0;
@@ -28,7 +33,7 @@ export async function peerRuntime(
     if (message.role === "custom" && message.customType === "pi-session-message")
       queuedMail = Math.max(0, queuedMail - 1);
   });
-  if (ctx.mode === "tui" || ctx.mode === "rpc") registerSessionTools(pi, runner, self, views, () => queuedMail > 0);
+  if (ctx.mode === "tui" || ctx.mode === "rpc") registerSessionTools(pi, runner, self, launching, () => queuedMail > 0);
 
   return {
     prompt: [

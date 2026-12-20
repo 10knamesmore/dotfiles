@@ -1,6 +1,5 @@
 import { truncateHead, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { readPersonalConfig } from "@dotfiles/pi-config";
 import { Type, type Static } from "typebox";
 import { resolveTierSpec } from "../../workflow/subagent-workflow/src/runner/model-tier.ts";
@@ -17,7 +16,6 @@ import type { PeerIdentity } from "./role.js";
 import { launchPeer } from "./launch.js";
 import { listPeers, messageLimit, sendToPeer, type Peer } from "./peers.js";
 import { deliverResult } from "./results.js";
-import { renderSend, renderSessions, renderSpawn, spawnSummary, type createSessionViews } from "./ui/messages.js";
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
@@ -124,7 +122,7 @@ export function registerSessionTools(
   pi: ExtensionAPI,
   runner: SubagentRunner,
   self: PeerIdentity,
-  views: ReturnType<typeof createSessionViews> | undefined,
+  launching: Map<string, string>,
   hasMail: () => boolean,
 ): void {
   pi.registerTool({
@@ -151,7 +149,6 @@ export function registerSessionTools(
       const notice = truncated ? "\n[Truncated. Use pi_use.online() to inspect all sessions.]" : "";
       return { content: text((content || "No online Pi sessions.") + notice), details };
     },
-    ...toolView<SessionsArgs, SessionsDetails>(pi, (ctx) => renderSessions(ctx, views)),
   });
   pi.registerTool({
     name: "session_send",
@@ -171,10 +168,7 @@ export function registerSessionTools(
         details: { peer, acceptedAt: Date.now() },
       };
     },
-    ...toolView<SendArgs, SendDetails>(pi, (ctx) => renderSend(ctx, views)),
   });
-  // Until the receipt arrives, queued children only have a tool call ID in the transcript.
-  const launching = new Map<string, string>();
   pi.registerTool({
     name: "session_spawn",
     label: "Start Pi session",
@@ -236,18 +230,5 @@ export function registerSessionTools(
       };
       return { content: text(JSON.stringify(receipt)), details: { ...receipt, rexBlock } };
     },
-    ...toolView<SpawnArgs, SpawnDetails>(pi, (ctx) => renderSpawn(ctx, views), {
-      listSummary: spawnSummary,
-      background({ toolCallId, result, isError, isPartial }) {
-        if (isPartial) {
-          const id = launching.get(toolCallId);
-          return id ? runner.directTask(id) : undefined;
-        }
-        const receipt = result?.details;
-        if (isError || receipt?.status !== "started" || !receipt.sessionId) return;
-        if (receipt.kind === "subagent") return runner.directTask(receipt.sessionId) ?? receipt;
-        return receipt;
-      },
-    }),
   });
 }

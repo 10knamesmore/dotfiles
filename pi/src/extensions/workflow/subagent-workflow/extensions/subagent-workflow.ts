@@ -33,8 +33,6 @@ import { readPersonalConfig } from "@dotfiles/pi-config";
 import { applyWorkflowSettings } from "../src/settings/runtime.ts";
 import { registerModelTiersCommand } from "../src/settings/model-tiers-command.ts";
 import { registerModelTierGuidance } from "../src/settings/model-tier-guidance.ts";
-import { registerEntryMarkers } from "../src/ui/entry-markers.ts";
-import { registerDeliveryMessageRenderer } from "../src/ui/delivery-message.ts";
 import { registerNavigator, type NavigatorOpenTarget } from "../src/ui/navigator/navigator.ts";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { SubagentStatusWidget } from "../src/ui/status-widget.ts";
@@ -302,8 +300,6 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
   const usageFooter = new SubagentUsageFooter(runner);
   const settings = readPersonalConfig()["subagent-workflow"];
   applyWorkflowSettings(settings, runner, widget);
-  registerEntryMarkers(pi);
-  registerDeliveryMessageRenderer(pi);
   registerModelTiersCommand(pi);
   registerModelTierGuidance(pi);
   const observeRun = (run: StartedWorkflow, ctx: ExtensionContext) => usageFooter.trackRun(run.runId, ctx);

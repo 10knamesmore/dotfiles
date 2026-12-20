@@ -1,14 +1,21 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
+import { registerDeliveryMessageRenderer } from "../../workflow/subagent-workflow/src/ui/delivery-message.ts";
+import { registerEntryMarkers } from "../../workflow/subagent-workflow/src/ui/entry-markers.ts";
 import { BOOT_ENV } from "./identity.js";
 import { identityOf, identityType, type Identity } from "./role.js";
 import { describePeer, messageLimit, type Peer } from "./peers.js";
 import { runtimeSnapshot, visibleContext, type SessionRuntime } from "./runtime.js";
 import { subagentRuntime } from "./subagent.js";
 import { listen, registration, request } from "./transport.js";
+import { registerSessionRenderers } from "./ui/messages.js";
 
 export default function sessions(pi: ExtensionAPI): void {
+  // /reload restores transcript components before session_start binds the Peer runtime.
+  const attachViews = registerSessionRenderers(pi);
+  registerDeliveryMessageRenderer(pi);
+  registerEntryMarkers(pi);
   let runtime: SessionRuntime | undefined;
   let activity = IDLE_ACTIVITY;
   let lastActivity = Date.now();
@@ -42,7 +49,7 @@ export default function sessions(pi: ExtensionAPI): void {
     const role =
       self.kind === "subagent"
         ? subagentRuntime(pi, self, launched)
-        : await (await import("./peer.ts")).peerRuntime(pi, ctx, self, editor);
+        : await (await import("./peer.ts")).peerRuntime(pi, ctx, self, attachViews, editor);
     stopCapture();
     editor = undefined;
     if (!saved || saved.group !== self.group) pi.appendEntry(identityType, self);
