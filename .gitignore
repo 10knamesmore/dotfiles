@@ -40,6 +40,8 @@ tree/home/.config/mpv/watch_later/
 
 tree/home/.config/kitty/sessions/
 
+tree/home.macos/.config/fcitx5/conf/cached_layouts
+
 tree/home/.config/mpv/scripts/uosc/bin/
 
 .venv

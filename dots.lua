@@ -34,6 +34,10 @@ dots.hook.before_sync({
   args = { "run", "build" },
 })
 if dots.os == "macos" then
+  dots.resource.symlink({
+    source = "tree/home.macos/.config/fcitx5/www",
+    target = "~/.local/share/fcitx5/www",
+  })
   dots.hook.before_sync({
     name = "register tlink URL handler",
     cwd = dots.repo .. "/cli/programs/tlink",

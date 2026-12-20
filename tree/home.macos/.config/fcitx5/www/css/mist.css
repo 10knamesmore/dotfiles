@@ -1,0 +1,108 @@
+#fcitx-theme .fcitx-panel {
+  --mist-blue: #3d70b2;
+  --dark-panel-color: transparent;
+  --dark-panel-color-no-image: transparent;
+  --dark-divider-color: transparent;
+  --dark-text-color: #e3e5e9;
+  --dark-text-hover-color: var(--dark-text-color);
+  --dark-label-color: rgb(227 229 233 / 60%);
+  --dark-comment-color: var(--dark-label-color);
+  --dark-highlight-color: var(--mist-blue);
+  --dark-highlight-hover-color: var(--mist-blue);
+  --dark-highlight-label-color: rgb(255 255 255 / 90%);
+  --dark-hover-color: rgb(255 255 255 / 6%);
+  --dark-paging-button-color: var(--dark-label-color);
+  background-color: rgb(19 21 25 / 65%);
+  border-radius: var(--border-radius);
+}
+
+#fcitx-theme .fcitx-highlighted .fcitx-text {
+  -webkit-text-stroke: 0.025em currentColor;
+}
+
+#fcitx-theme .fcitx-horizontal-scroll .fcitx-label {
+  transition: opacity 120ms ease;
+}
+
+.fcitx-horizontal .fcitx-scroll-area:has(.fcitx-expand):has(:nth-child(9 of .fcitx-candidate)) {
+  min-width: calc(var(--cell-width) * var(--max-column) + var(--scrollbar-width) + var(--scrollbar-redundancy-width));
+}
+
+.fcitx-scroll-area:has(.fcitx-expand) .fcitx-candidate,
+.fcitx-scroll-area:has(.fcitx-expand) .fcitx-candidate-inner {
+  flex-grow: 1;
+}
+
+.fcitx-horizontal .fcitx-candidate-inner {
+  justify-content: center;
+}
+
+.fcitx-scroll-area {
+  position: relative;
+  isolation: isolate;
+}
+
+.fcitx-hoverables.fcitx-horizontal:not(.fcitx-horizontal-scroll, [data-mist-fold]) {
+  width: var(--mist-row-width, auto);
+  overflow: clip;
+  transition: width 120ms cubic-bezier(.22, .65, .32, 1);
+}
+
+.fcitx-horizontal:not(.fcitx-horizontal-scroll, [data-mist-fold]) .fcitx-scroll-area {
+  flex: none;
+  width: max-content;
+}
+
+#fcitx-theme .fcitx-panel:has([data-mist-fold]) {
+  inline-size: fit-content;
+}
+
+.fcitx-hoverables[data-mist-fold] {
+  position: relative;
+  overflow: clip;
+}
+
+[data-mist-fold] .fcitx-scroll-area {
+  flex: none;
+  align-self: flex-start;
+  width: var(--mist-target);
+}
+
+.mist-tail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mist-tail > * {
+  position: absolute;
+  white-space: nowrap;
+  line-height: var(--text-font-size);
+}
+
+.fcitx-scroll-area[data-mist]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: var(--mist-width);
+  height: var(--mist-height);
+  transform: translate(var(--mist-x), var(--mist-y));
+  background: var(--mist-blue);
+  border-radius: var(--highlight-radius);
+  transition: transform 150ms cubic-bezier(.22, .65, .32, 1), width 150ms ease-out;
+}
+
+#fcitx-theme .fcitx-scroll-area[data-mist] .fcitx-highlighted .fcitx-candidate-inner {
+  background-color: transparent;
+}
+
+[data-mist-fold] .fcitx-scroll-area[data-mist]::before {
+  transition: transform 240ms cubic-bezier(.25, .1, .25, 1), width 240ms cubic-bezier(.25, .1, .25, 1);
+}
+
+.fcitx-scroll-area[data-mist="reset"]::before {
+  transition: none;
+}
