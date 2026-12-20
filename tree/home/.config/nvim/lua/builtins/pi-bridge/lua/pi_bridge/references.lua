@@ -1,7 +1,7 @@
 local M = {}
 local api = vim.api
 
-local function file(buf)
+function M.file(buf)
   if buf and buf > 0 and api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" then
     local path = api.nvim_buf_get_name(buf)
     if path:sub(1, 1) == "/" then
@@ -13,7 +13,7 @@ end
 function M.list(location)
   local rows = {}
   local function add(kind, buf, line, extra)
-    local path = file(buf)
+    local path = M.file(buf)
     if not path then
       return
     end
@@ -71,7 +71,7 @@ end
 
 local function loaded(path)
   local buf = vim.fn.bufnr(path)
-  if buf > 0 and api.nvim_buf_is_loaded(buf) and file(buf) == path then
+  if buf > 0 and api.nvim_buf_is_loaded(buf) and M.file(buf) == path then
     return buf
   end
 end
@@ -113,7 +113,7 @@ local function symbol_jobs(pairing, query)
   local jobs = {}
   local buf = api.nvim_get_current_buf()
   local clients = vim.lsp.get_clients()
-  if file(buf) then
+  if M.file(buf) then
     local uri = vim.uri.from_buf(buf)
     local tick = api.nvim_buf_get_changedtick(buf)
     local doc = pairing.document

@@ -51,6 +51,7 @@ export interface NeovimIndicator {
 
 /** Display-only NeovimIndicator, or undefined when unpaired. */
 export const NEOVIM_LOCATION_CHANGED = "dotfiles:neovim:location-changed";
+export const NEOVIM_INSERT = "dotfiles:neovim:insert";
 
 export interface ReplyBodyOptions {
   requestRender(): void;

@@ -3,10 +3,11 @@ import { watch, type FSWatcher } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, isAbsolute, relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
+import { NEOVIM_INSERT, NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import { REQUEST_NEOVIM_PAIRING, type Pairing } from "./api.js";
 import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
 import { chooseInstance } from "./picker.js";
+import { formatReference } from "./references.js";
 import type { Editor, NeovimLocation } from "./rpc.js";
 
 async function release(editor: Editor) {
@@ -81,6 +82,13 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
       if (closed || active?.editor !== editor) return;
       active.location = next;
       pi.events.emit(NEOVIM_LOCATION_CHANGED, indicator(ctx.cwd, next));
+    };
+    editor.onInsert = (items) => {
+      if (closed || active?.editor !== editor) return;
+      const text = items
+        .map((item) => (typeof item === "string" ? item : formatReference(ctx.cwd, item).location))
+        .join("\n");
+      pi.events.emit(NEOVIM_INSERT, text);
     };
     editor.onClose = () => {
       if (closed || active?.editor !== editor) return;

@@ -16,6 +16,15 @@ export interface NeovimLocation {
     { kind: "line"; anchor: number } | { kind: "char" | "block"; anchor: number; start_col: number; end_col: number };
 }
 
+export interface DraftReference {
+  path: string;
+  modified?: boolean;
+  line?: number;
+  selection?: NeovimLocation["selection"];
+  column?: number;
+  note?: string;
+}
+
 type Reply = (error: Error | null, result?: unknown) => void;
 type Incoming =
   [kind: 1, id: number, error: [number, string] | null, result: unknown] | [kind: 2, method: string, params: unknown[]];
@@ -27,6 +36,7 @@ export class Editor {
   private sequence = 0;
   private channel = 0;
   onLocation?: (location: NeovimLocation) => void;
+  onInsert?: (items: (DraftReference | string)[]) => void;
   onClose?: () => void;
 
   private constructor(readonly instance: Instance) {
@@ -64,6 +74,8 @@ export class Editor {
           this.pending.get(id)?.(error ? new Error(error[1]) : null, result);
         } else if (frame[1] === "pi_nvim_location") {
           this.onLocation?.(frame[2][0] as NeovimLocation);
+        } else if (frame[1] === "pi_nvim_insert") {
+          this.onInsert?.(frame[2][0] as (DraftReference | string)[]);
         } else if (frame[1] === "pi_nvim_reference") {
           const [id, result] = frame[2];
           this.pending.get(id as number)?.(null, result);

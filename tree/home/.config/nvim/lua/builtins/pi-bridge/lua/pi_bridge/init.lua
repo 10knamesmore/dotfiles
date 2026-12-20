@@ -499,6 +499,10 @@ local function setup(created)
     hint(vim.env.PI_ORIGIN_BLOCK)
   end
   publish(nil, initial)
+  require("pi_bridge.context").setup(function()
+    check_channels()
+    return pairing
+  end, current_location)
   vim.env.PI_ORIGIN_BLOCK = nil
 end
 

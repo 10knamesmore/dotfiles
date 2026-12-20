@@ -6,7 +6,7 @@ import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import type { Candidate, Provider } from "../../tui/editor/references/types.js";
 import type { PreviewRenderer } from "./renderer.js";
 import { currentPairing } from "./api.js";
-import type { Editor, NeovimLocation } from "./rpc.js";
+import type { DraftReference, Editor, NeovimLocation } from "./rpc.js";
 
 interface SymbolInfo {
   name: string;
@@ -25,9 +25,9 @@ type Reference = { path: string; modified: boolean } & (
   | { type: "symbol"; line: number; symbol: SymbolInfo }
 );
 
-function position(row: Reference) {
-  if (row.type !== "selection") return { first: row.line ?? 1, last: row.line ?? 1, range: String(row.line ?? "") };
+function position(row: DraftReference) {
   const { line, selection } = row;
+  if (!selection || !line) return { first: line ?? 1, last: line ?? 1, range: String(line ?? "") };
   const first = Math.min(selection.anchor, line);
   const last = Math.max(selection.anchor, line);
   if (selection.kind === "line") return { first, last, range: `${first}-${last}` };
@@ -36,6 +36,15 @@ function position(row: Reference) {
   const backwards = selection.anchor > line || (selection.anchor === line && a > b);
   const [start, end] = backwards ? [b, a] : [a, b];
   return { first, last, range: `${first}:${start}-${last}:${end}（字符列）` };
+}
+
+export function formatReference(cwd: string, row: DraftReference) {
+  const { first, last, range } = position(row);
+  const path = relative(cwd, row.path) || ".";
+  const suffix = row.modified ? "（Neovim 未保存）" : "";
+  const column = row.column ? `:${row.column}` : "";
+  const location = `${path}${range ? `:${range}` : ""}${column}${suffix}${row.note ? ` — ${row.note}` : ""}`;
+  return { path, first, last, range, location };
 }
 
 type HoverPart = string | { value: string; language?: string; kind?: "markdown" | "plaintext" };
@@ -90,11 +99,9 @@ async function diskPreview(path: string, first: number, last: number, signal: Ab
 }
 
 function candidate(editor: Editor, renderer: PreviewRenderer, cwd: string, row: Reference): Candidate {
-  const path = relative(cwd, row.path);
+  const { path, first, last, range, location } = formatReference(cwd, row);
   const file = basename(path);
-  const { first, last, range } = position(row);
   const mark = row.modified ? "[+]" : "";
-  const location = `${path}${range ? `:${range}` : ""}${row.modified ? "（Neovim 未保存）" : ""}`;
   const symbol = row.type === "symbol" ? row.symbol : undefined;
   const diagnostic = row.type === "diagnostic" ? row : undefined;
   const name = symbol?.name ?? diagnostic?.code ?? diagnostic?.message ?? file;

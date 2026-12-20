@@ -51,6 +51,15 @@ export class PromptEditor extends CustomEditor {
   private readonly activityLabel = createActivityLabel();
   private openingKeys?: string[];
 
+  pasteContext(text: string): void {
+    this.navigation()?.clearSelection();
+    // Keep separators outside collapsed pastes so the next reference starts on its own line.
+    if (this.getCursor().col) this.insertTextAtCursor("\n");
+    this["handlePaste"](text);
+    if (this.getCursor().col) this.insertTextAtCursor("\n");
+    this.tui.requestRender();
+  }
+
   override handleInput(data: string): void {
     // Pi mounts custom overlays on a microtask. The same terminal read can contain "@query" or "@ Enter".
     if (this.openingKeys) {

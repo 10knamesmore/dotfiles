@@ -10,6 +10,7 @@ import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activi
 import { copyToClipboard, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TuiAltScreenOptions } from "@earendil-works/pi-tui";
 import {
+  NEOVIM_INSERT,
   NEOVIM_LOCATION_CHANGED,
   PROMPT_EDITOR_CONFIGURE,
   REQUEST_TOOL_ACTIONS,
@@ -42,6 +43,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   const installDraftStashShortcut = registerDraftStash(pi, () => draft);
   let currentContext: ExtensionContext | undefined;
   let neovimLocation: NeovimIndicator | undefined;
+  let stopNeovimInsert: (() => void) | undefined;
   let requestRender: (() => void) | undefined;
   let activity = IDLE_ACTIVITY;
   let animation: ReturnType<typeof setInterval> | undefined;
@@ -195,6 +197,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx, pointer);
     installAnnotations(editor, annotations);
+    stopNeovimInsert = pi.events.on(NEOVIM_INSERT, (text) => {
+      if (typeof text === "string" && text) editor.pasteContext(text);
+    });
     const warn = (error: Error) => ctx.ui.notify(`Terminal links: ${error.message}`, "warning");
     const links = await createTerminalLinks(ctx.cwd, warn).catch(warn);
     terminalLinks = links || undefined;
@@ -228,6 +233,8 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     sessionActions = undefined;
     if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
     installedFactory = undefined;
+    stopNeovimInsert?.();
+    stopNeovimInsert = undefined;
     requestRender = undefined;
     neovimLocation = undefined;
     currentContext = undefined;
