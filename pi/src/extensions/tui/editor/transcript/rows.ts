@@ -75,6 +75,10 @@ export class ButtonRow implements Selectable {
     private readonly fullWidth = false,
   ) {}
 
+  get isFoldFooter() {
+    return this.name === "end-work" || this.name === "end-section";
+  }
+
   render(width: number) {
     const { theme } = this.controls;
     const prefix = this.indent === "│ " ? workBar(theme) + " " : this.indent;

@@ -175,6 +175,48 @@ export class Guide {
 }
 
 export class Fold extends Container {
+  static toggleAll(document: Component, kind: "work" | "section") {
+    const folds: Fold[] = [];
+    const visible: { fold: Fold; start: number; height: number }[] = [];
+    function visit(item: Component, start: number) {
+      if (!(item instanceof Container)) return;
+      if (item instanceof Fold && item.kind === kind) {
+        folds.push(item);
+        visible.push({ fold: item, start, height: item.height });
+        return;
+      }
+      if (item instanceof Fold && !item.open) {
+        // Sections inside a closed work change state without taking up any rows.
+        for (const child of item.body) if (child instanceof Fold) folds.push(child);
+        return;
+      }
+      const layout = item["childLines"];
+      if (!layout) return;
+      for (const [i, child] of layout.children.entries()) {
+        visit(child, start);
+        start += layout.parts[i]!.length;
+      }
+    }
+    visit(document, 0);
+    if (!folds.length) return;
+    const close = folds.some((fold) => !fold.closed.has(fold.anchor));
+    for (const fold of folds) {
+      if (close) fold.closed.add(fold.anchor);
+      else fold.closed.delete(fold.anchor);
+    }
+
+    // After the next render, move hidden rows to their header and shift later rows by the height change.
+    return (row: number) => {
+      let shift = 0;
+      for (const { fold, start, height } of visible) {
+        if (row < start) break;
+        if (row < start + height) return start + shift + Math.min(row - start, fold.height - 1);
+        shift += fold.height - height;
+      }
+      return row + shift;
+    };
+  }
+
   private readonly closed: WeakSet<Component>;
   private readonly header: ButtonRow;
   private readonly footer: ButtonRow;

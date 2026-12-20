@@ -1,11 +1,7 @@
-import {
-  getOsc8LinkAtColumn,
-  type OverlayBounds,
-  type TUI,
-  type TuiMouseEvent,
-  type TuiMouseEventResult,
-} from "@earendil-works/pi-tui";
+import { getOsc8LinkAtColumn, type OverlayBounds, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer, CursorAction } from "@dotfiles/pi-ui/code-block";
+import type { TuiMouseDispatchResult } from "@earendil-works/pi-tui/dist/tui.js";
+import { ButtonRow, GuidedRow } from "../transcript/rows.js";
 
 type Key = "Enter" | "za" | "zo" | "zc" | "gd";
 
@@ -16,12 +12,12 @@ interface Viewport {
   renderedOverlayLayouts: readonly OverlayBounds[];
   scrollToEndIndicatorRect?: { row: number; column: number; width: number };
   handleMouseEvent(event: { x: number; y: number; button: number; release: boolean }): void;
-  dispatchMouseToLayout(event: TuiMouseEvent & { cursorAction: CursorAction }): TuiMouseEventResult | undefined;
+  dispatchMouseToLayout(event: TuiMouseEvent & { cursorAction: CursorAction }): TuiMouseDispatchResult | undefined;
   getScreenLines(): string[];
   openUrl?(url: string): void;
 }
 
-function action(key: Key): CursorAction {
+function action(key: Key, onFold: () => void): CursorAction {
   return (target, activate) => {
     if (target === "button") {
       if (key !== "Enter") return;
@@ -31,6 +27,7 @@ function action(key: Key): CursorAction {
       if (key === "gd") return;
       if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded))
         return { handled: true, render: false };
+      onFold();
     }
     activate();
     return { handled: true };
@@ -67,9 +64,20 @@ export class Interaction {
     return bounds;
   }
 
-  activate(x: number, y: number, key: Key): void {
-    const result = this.dispatch(x, y, action(key), key === "gd");
+  activate(x: number, y: number, key: Key) {
+    let folded = false;
+    const activate = action(key, () => {
+      folded = true;
+    });
+    const result = this.dispatch(x, y, activate, key === "gd");
     if (result && result.render !== false) this.tui.requestRender();
+    if (!folded || !result) return;
+    const { component, originY, height } = result.target;
+    if (component instanceof ButtonRow && component.isFoldFooter) return (delta: number) => delta;
+    const offset = y - originY;
+    // Guided rows include the spacer above the heading. A collapsed preview may still contain the cursor.
+    const heading = component instanceof GuidedRow ? 1 : 0;
+    return (delta: number) => (offset < height + delta ? 0 : heading - offset);
   }
 
   private dispatch(x: number, y: number, cursorAction: CursorAction, followLink = false) {

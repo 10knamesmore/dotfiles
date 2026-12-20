@@ -49,6 +49,8 @@ const groups = new Map<string, KeyGroup>([
         ["a", "Toggle fold", "za"],
         ["o", "Open fold", "zo"],
         ["c", "Close fold", "zc"],
+        ["w", "All work", "zw"],
+        ["s", "All sections", "zs"],
         ["z", "Center", "zz"],
         ["t", "Top", "zt"],
         ["b", "Bottom", "zb"],

@@ -14,6 +14,7 @@ import { getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import type { PromptEditor } from "../component.js";
 import { SelectionLayout, type Columns } from "../selection/layout.js";
+import { Fold } from "../transcript/guide.js";
 import { Interaction } from "./interaction.js";
 import { jumpTarget } from "./jumps.js";
 import { bindingFor, type KeyGroup } from "./keymap.js";
@@ -55,6 +56,7 @@ export class Vim {
   private insert = true;
   private restore = false;
   private lastMax = 0;
+  private foldShift?: (delta: number) => number;
   private pending = "";
   private hoverPending = false;
   private visual?: Visual;
@@ -183,6 +185,8 @@ export class Vim {
     this.y = box.rect.y;
     this.document = box.children[0].component;
     const lines = box.scrollContentLines;
+    const shift = this.foldShift?.(lines.length - this.motion.lines.length);
+    this.foldShift = undefined;
     if (!this.motion) this.motion = new Motion(lines, this.document);
     else if (lines !== this.motion.lines) this.motion.update(lines, this.document);
     const max = this.smooth.max;
@@ -201,9 +205,11 @@ export class Vim {
     }
     if (this.smooth.moving) return;
     const { row, col } = this.cursor;
+    // Closing a long tool from its body can bring back a heading above the viewport.
+    if (shift !== undefined && row + shift < scroll.scrollTop) scroll.scrollTo(row + shift);
     // Keep selection endpoints and search matches attached to their text as output grows.
-    const added = atEnd ? max - previousMax : 0;
-    const pinned = atEnd && (this.visual || this.search);
+    const pinned = shift === undefined && atEnd && (this.visual || this.search);
+    const added = shift ?? (atEnd ? max - previousMax : 0);
     const next = this.clamp({ row: pinned ? row : this.visibleRow(row + added), col });
     if (compare(next, this.cursor)) {
       this.cursor = next;
@@ -309,6 +315,26 @@ export class Vim {
     } else this.smooth.to(top, from);
     this.hoverPending = true;
     this.updateSize();
+  }
+
+  private toggleFolds(kind: "work" | "section") {
+    this.smooth.finish();
+    const relocate = Fold.toggleAll(this.document, kind);
+    if (!relocate) return;
+    const { row, col } = this.cursor;
+    const offset = row - this.scroll.scrollTop;
+    const following = this.smooth.atEnd;
+    this.matches = [];
+    this.tui.renderNow();
+    const target = relocate(row);
+    if (!following) this.scroll.scrollTo(target - offset);
+    this.cursor = this.clamp({ row: this.visibleRow(target), col });
+    if (this.visual) {
+      this.visual.anchor = this.clamp({ ...this.visual.anchor, row: relocate(this.visual.anchor.row) });
+      this.updateSize();
+    }
+    this.hoverPending = true;
+    this.tui.requestRender();
   }
 
   private jump(point: Point, origin = this.cursor) {
@@ -525,6 +551,9 @@ export class Vim {
         }
         return;
       }
+      case "zw":
+      case "zs":
+        return this.toggleFolds(motion === "zw" ? "work" : "section");
       case "enter":
       case "gd":
       case "za":
@@ -535,7 +564,7 @@ export class Vim {
           this.tui.renderNow();
         }
         const { x, y } = this.position;
-        this.interaction.activate(x, y, motion === "enter" ? "Enter" : motion);
+        this.foldShift = this.interaction.activate(x, y, motion === "enter" ? "Enter" : motion);
         this.hoverPending = true;
         return;
       }
