@@ -73,6 +73,11 @@ export function sourceLine(raw: string, origin: Origin = {}): SourceLine {
   return { text, expanded, contentEnd: expanded.trimEnd().length, origin };
 }
 
+export function childHeight(layout: ChildLines, index: number): number {
+  const entry = layout.entries[index]!;
+  return entry.kind === "lines" ? entry.lines.length : entry.childLines.height;
+}
+
 /** Follow Pi's last mouse layout. Never call render() to look up a selection. */
 export function collectRows(component: Component, x = 0, first = 0, last = Infinity): SelectionRows {
   const rows = new Map<number, readonly SourceRow[]>();
@@ -105,7 +110,7 @@ export function collectRows(component: Component, x = 0, first = 0, last = Infin
     }
     if (layout) {
       for (const [i, child] of layout.children.entries()) {
-        const height = layout.parts[i]!.length;
+        const height = childHeight(layout, i);
         if (y > last) break;
         if (height && y + height > first) visit(child, x, y);
         y += height;

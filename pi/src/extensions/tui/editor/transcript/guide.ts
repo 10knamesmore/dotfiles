@@ -9,6 +9,7 @@ import {
   type TuiAltScreen,
 } from "@earendil-works/pi-tui";
 import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
+import { childHeight } from "@dotfiles/pi-ui/selection";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
 import { fade, guideEnd, progressInk, workBar } from "./fade.js";
@@ -64,7 +65,7 @@ export class Guide {
           for (const y of [row - d, row + d]) weights.set(y, Math.max(weights.get(y) ?? 0, weight));
         }
       }
-      row += layout.parts[i]!.length;
+      row += childHeight(layout, i);
     }
     return weights;
   }
@@ -72,7 +73,7 @@ export class Guide {
   // Streaming rebuilds the Fold objects, including earlier turns. Keep their painted rows
   // with the same stable anchor that owns the fold state.
   paintWork(anchor: Component, layout: ChildLines) {
-    const source = layout.lines;
+    const source = layout.joinLines();
     if (source.length <= 1) {
       this.painted.delete(anchor);
       return source;
@@ -194,7 +195,7 @@ export class Fold extends Container {
       if (!layout) return;
       for (const [i, child] of layout.children.entries()) {
         visit(child, start);
-        start += layout.parts[i]!.length;
+        start += childHeight(layout, i);
       }
     }
     visit(document, 0);

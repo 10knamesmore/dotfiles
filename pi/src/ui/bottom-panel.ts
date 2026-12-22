@@ -15,7 +15,7 @@ export function fillPanelRows(lines: readonly string[], height: number): string[
 // Pi composites overlays after rendering the base containers. Read their measured
 // heights from that frame so opening a panel never re-renders the transcript.
 function renderedRows(component: Component): number {
-  return (component as Container)["childLines"].lines.length;
+  return (component as Container)["childLines"].height;
 }
 
 export function openBottomPanel<T = void>(

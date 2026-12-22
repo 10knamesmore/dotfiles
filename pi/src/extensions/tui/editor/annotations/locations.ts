@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import {
+  childHeight,
   expandedTab,
   type Origin,
   type SelectionPart,
@@ -75,7 +76,7 @@ export function regions(document: Component): Region[] {
       return;
     }
     for (const [index, child] of layout.children.entries()) {
-      const count = layout.parts[index]!.length;
+      const count = childHeight(layout, index);
       if (count) visit(child, start, count);
       start += count;
     }

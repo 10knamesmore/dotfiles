@@ -398,7 +398,7 @@ export function installTranscript(
     const before = chat["childLines"];
     chat["childLines"] = renderChildLines(layout, columns, before);
     if (toggled && before?.width === columns)
-      guide.expandAtStart(chat["childLines"].lines.length - before.lines.length);
+      guide.expandAtStart(chat["childLines"].height - before.height);
     toggled = false;
     controls.endFrame();
     // Delegated work can still be running after the parent becomes idle.
@@ -409,7 +409,7 @@ export function installTranscript(
       interval = delay;
       clock = delay ? setTimeout(() => tui.requestRender(), delay).unref() : undefined;
     }
-    return chat["childLines"].lines;
+    return chat["childLines"].joinLines();
   };
   return {
     // Pi inserts the live user component between these events, without an entry ID.
