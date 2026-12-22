@@ -6,7 +6,7 @@ import {
   visibleWidth,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
+import { getScrollbarGeometry, getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import type { Columns } from "../selection/layout.js";
 import type { Vim } from "./index.js";
@@ -58,20 +58,25 @@ export function attachCursor(tui: TUI, theme: Theme, vim: Vim) {
     const bottom = box.clip.y + box.clip.height;
     if (vim.hasMatches) {
       for (let y = box.clip.y; y < bottom; y++) {
-        let line = screen[y];
+        const line = screen[y];
         if (!line || isImageLine(line)) continue;
-        for (const match of vim.highlights(y - box.rect.y + scroll.scrollTop)) {
+        const matches = vim.highlights(y - box.rect.y + scroll.scrollTop);
+        if (!matches.length) continue;
+        // Slicing an already highlighted line copies its accumulated ANSI codes into every later span.
+        const lineWidth = visibleWidth(line);
+        let painted = "";
+        let offset = 0;
+        for (const match of matches) {
           const start = box.rect.x + match.start;
-          const end = Math.min(visibleWidth(line), box.rect.x + match.end);
+          const end = Math.min(lineWidth, box.rect.x + match.end);
           for (const run of visible(y, start, end)) {
+            painted += sliceByColumn(line, offset, run.start - offset, true);
             const text = sliceByColumn(line, run.start, run.end - run.start, true);
-            line =
-              sliceByColumn(line, 0, run.start, true) +
-              view.applySearchTextHighlight(text, match.current) +
-              sliceByColumn(line, run.end, frame.width - run.end, true);
+            painted += view.applySearchTextHighlight(text, match.current);
+            offset = run.end;
           }
         }
-        screen[y] = line;
+        if (offset) screen[y] = painted + sliceByColumn(line, offset, frame.width - offset, true);
       }
     }
     if (!vim.blockCursor) return;
@@ -80,13 +85,32 @@ export function attachCursor(tui: TUI, theme: Theme, vim: Vim) {
     block = { row: y, col: x };
     const button = vim.focusedButton;
     const line = screen[y];
-    if (!button || !line || isImageLine(line)) return;
+    if (!line || isImageLine(line)) return;
+    const uncovered = (row: number, start: number, end: number) =>
+      visible(row, start, end).some((run) => run.start === start && run.end === end);
+    const badge = vim.matchBadge;
+    if (badge) {
+      const right = getScrollbarGeometry(box)?.column ?? box.clip.x + box.clip.width;
+      const text = stripTerminalSequences(sliceByColumn(line, 0, right, true)).trimEnd();
+      const tail = Math.max(x + 1, visibleWidth(text)) + 2;
+      const near = Math.min(x, right - badge.length);
+      for (const [col, row] of [
+        [tail, y],
+        [near, y - 1],
+        [near, y + 1],
+      ] as const) {
+        if (row < box.clip.y || row >= bottom || col < box.clip.x || col + badge.length > right) continue;
+        if (isImageLine(screen[row]!) || !uncovered(row, col, col + badge.length)) continue;
+        const label = theme.style(badge, { fg: "accent", inverse: true, bold: true });
+        screen[row] = compositeTuiLine(screen[row]!, label, col, badge.length, frame.width);
+        break;
+      }
+    }
+    if (!button || !uncovered(y, button.start, button.end)) return;
     const { start, end } = button;
-    const runs = visible(y, start, end);
-    if (runs[0]?.start !== start || runs[0].end !== end) return;
     const label = stripTerminalSequences(sliceByColumn(line, start, end - start, true));
     screen[y] = compositeTuiLine(
-      line,
+      screen[y]!,
       theme.style(label, { fg: "accent", inverse: true, bold: true }),
       start,
       end - start,

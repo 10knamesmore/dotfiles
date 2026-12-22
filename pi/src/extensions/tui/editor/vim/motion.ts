@@ -1,5 +1,5 @@
 import type { Component } from "@earendil-works/pi-tui";
-import { TextLines, type Line, type Point } from "./text.js";
+import { MatchPoint, TextLines, type Line, type Point } from "./text.js";
 
 export type { Point } from "./text.js";
 
@@ -13,6 +13,7 @@ function firstNonblank(line: Line): Point {
 
 export class Motion {
   private text: TextLines;
+  private lastSearch?: { query: string; wholeWord: boolean; matches: Range[] };
   private find?: { char: string; direction: number; till: boolean };
 
   /** Without a source document, each physical terminal row is one logical line. */
@@ -26,7 +27,10 @@ export class Motion {
 
   /** Retain the last character search for ; and , across renders. */
   update(lines: readonly string[], document: Component) {
-    if (this.lines !== lines || this.text.document !== document) this.text = new TextLines(lines, document);
+    if (this.lines !== lines || this.text.document !== document) {
+      this.text = this.text.update(lines, document);
+      this.lastSearch = undefined;
+    }
   }
 
   private row(row: number) {
@@ -41,6 +45,7 @@ export class Motion {
 
   /** Exclusive terminal column after the grapheme, or zero on an empty row. */
   end(p: Point): number {
+    if (p instanceof MatchPoint) return p.after;
     const row = this.row(p.row);
     const line = this.text.screen(row);
     return line.cells[line.index({ row, col: p.col })]?.end ?? 0;
@@ -214,28 +219,43 @@ export class Motion {
     return { start: line.point(first), end: end.point, text };
   }
 
+  get searchReady() {
+    return this.text.searchReady;
+  }
+
+  prepareSearch() {
+    this.text.searchLines(512);
+  }
+
   /** Literal matches in document order, with inclusive grapheme endpoints. */
   search(query: string, wholeWord = false): Range[] {
     if (!query) return [];
-    const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp(literal, /\p{Lu}/u.test(query) ? "gu" : "giu");
+    if (this.lastSearch?.query === query && this.lastSearch.wholeWord === wholeWord) return this.lastSearch.matches;
+    const sensitive = /\p{Lu}/u.test(query);
+    const needle = sensitive ? query : query.toLowerCase();
     const matches: Range[] = [];
-    for (let row = 0; row < this.lines.length;) {
-      const line = this.text.line(row);
-      row = line.last + 1;
+    for (const line of this.text.searchLines()) {
+      const text = sensitive ? line.text : line.lowercase;
       let i = 0;
-      for (const match of line.text.matchAll(pattern)) {
+      for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+        const end = at + needle.length;
+        if (!wholeWord) {
+          const first = line.matchPoint(at, needle.length === 1 ? "both" : "start");
+          const last = needle.length === 1 ? first : line.matchPoint(end - 1, "end");
+          if (first && last) matches.push({ start: first, end: last });
+          continue;
+        }
         const { cells } = line;
-        while (cells[i] && cells[i]!.offset < match.index) i++;
-        if (cells[i]?.offset !== match.index) continue;
+        while (cells[i] && cells[i]!.offset < at) i++;
+        if (cells[i]?.offset !== at) continue;
         const first = i;
-        const end = match.index + match[0].length;
         while (cells[i + 1] && cells[i + 1]!.offset < end) i++;
         if (cells[i]!.offset + cells[i]!.char.length !== end) continue;
-        if (wholeWord && (!line.boundary(first) || !line.boundary(i + 1))) continue;
+        if (!line.boundary(first) || !line.boundary(i + 1)) continue;
         matches.push({ start: line.point(first), end: line.point(i) });
       }
     }
+    this.lastSearch = { query, wholeWord, matches };
     return matches;
   }
 }

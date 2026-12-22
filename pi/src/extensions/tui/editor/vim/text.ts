@@ -28,12 +28,37 @@ interface Fragment {
   column: number;
   start: number;
   end: number;
+  segments?: Intl.Segments;
+}
+
+export class MatchPoint implements Point {
+  constructor(
+    private readonly part: Fragment,
+    private readonly text: string,
+    private readonly offset: number,
+    private readonly length: number,
+  ) {}
+
+  get row() {
+    return this.part.row;
+  }
+
+  // Navigation compares rows first. Only the target and visible matches need columns.
+  get col() {
+    return this.part.column + visibleWidth(this.text.slice(this.part.start, this.offset));
+  }
+
+  get after() {
+    return this.part.column + visibleWidth(this.text.slice(this.part.start, this.offset + this.length));
+  }
 }
 
 export class Line {
   text = "";
   private readonly fragments: Fragment[] = [];
   private measured?: Cell[];
+  lowercase = "";
+  private simple = false;
 
   constructor(
     readonly first: number,
@@ -46,6 +71,32 @@ export class Line {
     const start = this.text.length;
     this.text += text;
     this.fragments.push({ row, column, start, end: this.text.length });
+  }
+
+  prepareSearch() {
+    this.simple = /^[\x20-\x7e\u2500-\u259f\u4e00-\u9fff]*$/.test(this.text);
+    // Preserve UTF-16 offsets: lowercasing U+0130 would insert a combining dot.
+    this.lowercase = this.text.toLowerCase();
+    if (this.lowercase.length !== this.text.length)
+      this.lowercase = this.text
+        .split("İ")
+        .map((part) => part.toLowerCase())
+        .join("İ");
+    return this;
+  }
+
+  /** Search endpoints must land on complete, visible graphemes, outside gaps at soft wraps. */
+  matchPoint(offset: number, edge: "start" | "end" | "both"): MatchPoint | undefined {
+    const part = this.fragments.find((f) => f.end > offset);
+    if (!part || offset < part.start) return;
+    if (this.simple) return new MatchPoint(part, this.text, offset, 1);
+    part.segments ??= getGraphemeSegmenter().segment(this.text.slice(part.start, part.end));
+    const { index, segment } = part.segments.containing(offset - part.start)!;
+    const start = part.start + index;
+    if (edge !== "end" && offset !== start) return;
+    if (edge !== "start" && offset !== start + segment.length - 1) return;
+    if (visibleWidth(segment)) return new MatchPoint(part, this.text, start, segment.length);
+    return;
   }
 
   /** Searching a line with no matches needs only its plain text. */
@@ -97,7 +148,26 @@ export class TextLines {
   constructor(
     readonly lines: readonly string[],
     readonly document?: Component,
+    private readonly searchable: Line[] = [],
   ) {}
+
+  update(lines: readonly string[], document: Component) {
+    if (document !== this.document || lines.length !== this.lines.length) return new TextLines(lines, document);
+    // Moving the cursor can change hover controls on two distant rows. Refresh
+    // those logical lines; a reflow invalidates the row boundaries themselves.
+    const next = new TextLines(lines, document, this.searchable);
+    for (let i = 0; i < this.searchable.length; i++) {
+      const line = this.searchable[i]!;
+      for (let row = line.first; row <= line.last; row++) {
+        if (lines[row] === this.lines[row]) continue;
+        const updated = next.line(row);
+        if (updated.first !== line.first || updated.last !== line.last) return new TextLines(lines, document);
+        this.searchable[i] = updated.prepareSearch();
+        break;
+      }
+    }
+    return next;
+  }
 
   private plain(row: number) {
     const display = this.lines[row] ?? "";
@@ -125,6 +195,23 @@ export class TextLines {
       );
     }
     return this.layout.runs(row, false);
+  }
+
+  get searchReady() {
+    return (this.searchable.at(-1)?.last ?? -1) + 1 === this.lines.length;
+  }
+
+  searchLines(limit = Infinity) {
+    let row = (this.searchable.at(-1)?.last ?? -1) + 1;
+    const end = Math.min(this.lines.length, row + limit);
+    if (this.document && row < end)
+      this.layout = new SelectionLayout(this.document, this.lines, Math.max(0, row - 1), end);
+    while (row < end) {
+      const line = this.line(row);
+      this.searchable.push(line.prepareSearch());
+      row = line.last + 1;
+    }
+    return this.searchable;
   }
 
   private single(row: number) {

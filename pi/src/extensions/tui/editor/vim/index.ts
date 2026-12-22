@@ -46,6 +46,7 @@ export class Vim {
   private readonly interaction: Interaction;
   private readonly whichKey: WhichKey;
   private motion!: Motion;
+  private preparing?: NodeJS.Immediate;
   private document!: Component;
   private scroll!: ScrollView;
   private smooth!: SmoothScroll;
@@ -64,6 +65,7 @@ export class Vim {
   private previous?: { query: string; wholeWord: boolean };
   private matches: Target[] = [];
   private match = -1;
+  private showMatchCount = false;
   private back: Point[] = [];
   private forward: Point[] = [];
   private paste?: string;
@@ -87,6 +89,7 @@ export class Vim {
   }
 
   dispose() {
+    clearImmediate(this.preparing);
     this.whichKey.hide();
     this.smooth?.cancel();
     this.editor.vim = undefined;
@@ -99,6 +102,12 @@ export class Vim {
 
   get hasMatches() {
     return this.matches.length > 0 && (!this.visual || !!this.search);
+  }
+
+  get matchBadge() {
+    if (this.showMatchCount && this.hasMatches && !this.search && !this.smooth.moving)
+      return `[${this.match + 1}/${this.matches.length}]`;
+    return;
   }
 
   get blockCursor() {
@@ -189,6 +198,7 @@ export class Vim {
     this.foldShift = undefined;
     if (!this.motion) this.motion = new Motion(lines, this.document);
     else if (lines !== this.motion.lines) this.motion.update(lines, this.document);
+    if (!this.preparing && !this.motion.searchReady && (this.search || this.ctx.isIdle())) this.prepareSearch();
     const max = this.smooth.max;
     const previousMax = this.lastMax;
     if (!this.smooth.moving) this.lastMax = max;
@@ -212,6 +222,7 @@ export class Vim {
     const added = shift ?? (atEnd ? max - previousMax : 0);
     const next = this.clamp({ row: pinned ? row : this.visibleRow(row + added), col });
     if (compare(next, this.cursor)) {
+      this.showMatchCount = false;
       this.cursor = next;
       this.updateSize();
       this.tui.requestRender();
@@ -231,6 +242,17 @@ export class Vim {
     }
   }
 
+  // Warm the index between frames when the transcript settles. Typing can use
+  // the completed prefix immediately and finish the remaining rows on demand.
+  private prepareSearch() {
+    this.preparing = setImmediate(() => {
+      this.preparing = undefined;
+      if (!this.search && !this.ctx.isIdle()) return;
+      this.motion.prepareSearch();
+      if (!this.motion.searchReady) this.prepareSearch();
+    });
+  }
+
   private visibleRow(row: number, top = this.scroll.scrollTop) {
     return Math.max(top, Math.min(row, top + this.scroll.viewportHeight - 1));
   }
@@ -244,6 +266,7 @@ export class Vim {
   private normal() {
     this.insert = false;
     this.visual = undefined;
+    this.showMatchCount = false;
     this.mouseSelection = false;
     this.setPending("");
     this.size = undefined;
@@ -302,7 +325,9 @@ export class Vim {
 
   private go(point: Point, keepColumn = false, adjust = true, scrollTop = this.smooth.top) {
     const from = this.smooth.cursor(this.cursor);
-    this.cursor = this.clamp(keepColumn ? { row: point.row, col: this.desired } : point);
+    const next = this.clamp(keepColumn ? { row: point.row, col: this.desired } : point);
+    if (compare(next, this.cursor)) this.showMatchCount = false;
+    this.cursor = next;
     if (!keepColumn) this.desired = this.cursor.col;
     const { viewportHeight } = this.scroll;
     const margin = Math.min(4, Math.floor((viewportHeight - 1) / 2));
@@ -385,23 +410,35 @@ export class Vim {
     const index = this.matches.findIndex(({ start }) => compare(start, origin) >= (backward ? 0 : 1));
     const first = (index < 0 ? n : index) - Number(backward);
     this.match = (first + (backward ? -1 : 1) * ((count - 1) % n) + n) % n;
-    const target = this.matches[this.match]!.start;
-    if (this.search) this.go(target);
-    else this.jump(target);
+    if (this.search) this.go(this.matches[this.match]!.start);
+    else this.jumpToMatch();
+  }
+
+  private jumpToMatch(origin = this.cursor) {
+    const target = this.matches[this.match];
+    this.jump(target?.start ?? origin, origin);
+    this.showMatchCount = !!target;
   }
 
   highlights(row: number) {
     if (this.insert) return [];
-    const spans = [];
-    for (let i = 0; i < this.matches.length; i++) {
+    const spans: (Columns & { current: boolean })[] = [];
+    let low = 0;
+    let high = this.matches.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.matches[mid]!.end.row < row) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < this.matches.length; i++) {
       const { start, end } = this.matches[i]!;
       if (start.row > row) break;
-      if (end.row < row) continue;
-      spans.push({
-        start: start.row === row ? start.col : 0,
-        end: end.row === row ? this.motion.end(end) : Infinity,
-        current: i === this.match,
-      });
+      const from = start.row === row ? start.col : 0;
+      const to = end.row === row ? this.motion.end(end) : Infinity;
+      const current = i === this.match;
+      const previous = spans.at(-1);
+      if (previous && previous.end === from && !previous.current && !current) previous.end = to;
+      else spans.push({ start: from, end: to, current });
     }
     return spans;
   }
@@ -421,7 +458,7 @@ export class Vim {
         this.find(this.previous.query, search.prefix === "?", search.origin, 1, this.previous.wholeWord);
       } else if (search.query) {
         this.previous = { query: search.query, wholeWord: false };
-        this.jump(this.matches[this.match]?.start ?? search.origin, search.origin);
+        this.jumpToMatch(search.origin);
       }
       return;
     }
