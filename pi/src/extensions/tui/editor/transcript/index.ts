@@ -10,7 +10,6 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { Container, MouseRegion, Spacer, Text, type Component, type TUI } from "@earendil-works/pi-tui";
-import { renderChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import { cursorAction, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Answer, Fold, Guide, type Span } from "./guide.js";
 import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
@@ -202,10 +201,24 @@ function asynchronousTime(child: Component): number | undefined {
   return;
 }
 
-function project(chat: readonly Component[], replies: Replies, guide: Guide, times: Times, idle: boolean) {
-  const output: Component[] = [];
+interface GroupBoundary {
+  input: number;
+  output: number;
+  questions: number;
+}
+
+function project(
+  chat: readonly Component[],
+  replies: Replies,
+  guide: Guide,
+  times: Times,
+  idle: boolean,
+  output: Component[],
+  boundary: GroupBoundary = { input: 0, output: 0, questions: 0 },
+) {
+  output.length = boundary.output;
   const pending: Component[] = [];
-  let questions = 0;
+  let { questions } = boundary;
   let work: Work | undefined;
   function finish(live = false) {
     work?.finish(output, live);
@@ -223,7 +236,10 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
     if (tool["toolName"] === "ask_user_questions" && tool["args"]?.async) questions++;
     turn.add(tool, start, times.tools.get(tool["toolCallId"]));
   }
-  for (let i = 0; i < chat.length; i++) {
+  for (let i = boundary.input; i < chat.length; i++) {
+    // Only an async question can cross a completed group. Keep earlier Fold and
+    // Answer instances (and their cached layouts) while the last reply streams.
+    if (!work) boundary = { input: i, output: output.length, questions };
     const child = chat[i]!;
     if (child instanceof AssistantMessageComponent) {
       const message: Message | undefined = child["lastMessage"];
@@ -334,7 +350,7 @@ function project(chat: readonly Component[], replies: Replies, guide: Guide, tim
     else output.push(child);
   }
   finish(!idle);
-  return output;
+  return boundary;
 }
 
 export function installTranscript(
@@ -345,23 +361,29 @@ export function installTranscript(
   tools: ToolStates,
 ) {
   const document = tui.children[0];
-  const chat = document instanceof Container ? document.children.at(-1) : undefined;
+  if (!(document instanceof Container)) return;
+  const chat = document.children.at(-1);
   if (!(chat instanceof Container)) return;
+  // Pi updates the original chat directly. Leave render() inherited on both display
+  // containers so Pi joins their lines only at the document (regular: TUI) root.
+  const view = Object.assign(new Container(), { sourceChat: chat, invalidate: () => chat.invalidate() });
+  const headroom = new Spacer(0);
+  const rows = new Container();
   const controls = new Controls(tui, ctx.ui.theme, pointer, tools);
   const guide = new Guide(controls);
   const times = new Times(ctx.sessionManager);
   let userStart = 0;
   let previous: Component[] = [];
-  let children: Component[] = [];
+  let boundary: GroupBoundary | undefined;
   let idle: boolean | undefined;
   let dirty = true;
   let width: number | undefined;
   let clock: NodeJS.Timeout | undefined;
   let interval = 0;
   let toggled = false;
-  const handleMouse = chat.handleMouse;
-  chat.handleMouse = (event) => {
-    const result = handleMouse.call(chat, event);
+  const handleMouse = rows.handleMouse;
+  rows.handleMouse = (event) => {
+    const result = handleMouse.call(rows, event);
     if (
       result &&
       event.type === "click" &&
@@ -376,42 +398,45 @@ export function installTranscript(
     return result;
   };
 
-  // Keep chat.children intact: Pi addresses those direct children for Ctrl+O, Ctrl+T,
-  // live tool updates and transcript replacement. Only the rendered layout is grouped.
-  chat.render = (columns) => {
-    tools.beginFrame();
-    const current = chat.children;
-    const ready = ctx.isIdle();
-    const changed = current.length !== previous.length || current.some((child, i) => child !== previous[i]);
-    if (times.sync() || changed || dirty || ready !== idle) {
-      if (changed) {
-        previous = current.slice();
-        guide.headroom = 0;
-      }
-      idle = ready;
-      children = project(current, replies, guide, times, idle);
-      dirty = false;
-    }
-    if (width !== columns || tui.mode !== "fullscreen") guide.headroom = 0;
-    width = columns;
-    const layout = guide.headroom ? [new Spacer(guide.headroom), ...children] : children;
-    const before = chat["childLines"];
-    chat["childLines"] = renderChildLines(layout, columns, before);
+  // The rows have their new height here, before ScrollView updates its follow position.
+  function endFrame(columns: number) {
+    const before = view["childLines"];
     if (toggled && before?.width === columns)
-      guide.expandAtStart(chat["childLines"].height - before.height);
+      guide.expandAtStart(guide.headroom + rows["childLines"]!.height - before.height);
     toggled = false;
     controls.endFrame();
     // Delegated work can still be running after the parent becomes idle.
-    const delay = tools.animating ? 100 : !ready && tui.mode === "fullscreen" ? 1000 : 0;
+    const delay = tools.animating ? 100 : !idle && tui.mode === "fullscreen" ? 1000 : 0;
     if (delay === interval) clock?.refresh();
     else {
       clearTimeout(clock);
       interval = delay;
       clock = delay ? setTimeout(() => tui.requestRender(), delay).unref() : undefined;
     }
-    return chat["childLines"].joinLines();
-  };
+    return [];
+  }
+  view.children = [headroom, rows, { render: endFrame, invalidate() {} }];
+  document.children[document.children.length - 1] = view;
   return {
+    beginFrame(columns: number) {
+      tools.beginFrame();
+      const current = chat.children;
+      const ready = ctx.isIdle();
+      const changed = current.length !== previous.length || current.some((child, i) => child !== previous[i]);
+      if (changed) {
+        previous = current.slice();
+        guide.headroom = 0;
+      }
+      if (times.sync() || changed || ready !== idle) boundary = undefined;
+      idle = ready;
+      if (!boundary || dirty) {
+        boundary = project(current, replies, guide, times, idle, rows.children, boundary);
+        dirty = false;
+      }
+      if (width !== columns || tui.mode !== "fullscreen") guide.headroom = 0;
+      width = columns;
+      headroom.setLines(guide.headroom);
+    },
     // Pi inserts the live user component between these events, without an entry ID.
     userStarted() {
       userStart = chat.children.length;
@@ -420,22 +445,21 @@ export function installTranscript(
       const user = chat.children.slice(userStart).find((child) => child instanceof UserMessageComponent);
       if (!user) return;
       times.liveUsers.set(user, timestamp);
-      dirty = true;
+      boundary = undefined;
       tui.requestRender();
     },
-    changed() {
-      dirty = true;
+    changed(reply?: AssistantMessageComponent) {
+      if (reply && boundary && previous.includes(reply, boundary.input)) dirty = true;
+      else boundary = undefined;
     },
     invalidate() {
       guide.generation++;
-      dirty = true;
+      boundary = undefined;
     },
     dispose() {
       clearTimeout(clock);
       controls.dispose();
-      Reflect.deleteProperty(chat, "handleMouse");
-      Reflect.deleteProperty(chat, "render");
-      Reflect.deleteProperty(chat, "childLines");
+      document.children[document.children.indexOf(view)] = chat;
     },
   };
 }

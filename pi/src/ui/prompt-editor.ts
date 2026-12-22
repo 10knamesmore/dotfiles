@@ -1,9 +1,14 @@
 import type { FastMode } from "@dotfiles/pi-config";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
+import type { Component, Container, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer } from "./code-block.ts";
 import type { SelectionSnapshot } from "./selection.ts";
 import type { ActionScope, ToolActions } from "./actions.ts";
+
+/** Walk Pi's original messages even when the editor displays a grouped transcript. */
+export function messageSource(container: Container & { sourceChat?: Container }): Container {
+  return container.sourceChat ?? container;
+}
 
 /** Keyboard-selectable work below the input editor or in the footer to its right. */
 export interface InputNavigation {

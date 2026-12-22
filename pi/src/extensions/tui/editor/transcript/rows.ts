@@ -62,6 +62,7 @@ const decoration = new Map([[0, []]]);
 export class ButtonRow implements Selectable {
   private hovered = false;
   private size = 0;
+  private cached?: { width: number; colors: Theme["colors"]; label: string; hovered: boolean; lines: string[] };
   url?: string;
 
   constructor(
@@ -81,13 +82,27 @@ export class ButtonRow implements Selectable {
 
   render(width: number) {
     const { theme } = this.controls;
-    const prefix = this.indent === "│ " ? workBar(theme) + " " : this.indent;
     const room = Math.max(0, width - this.indent.length);
-    const text = truncateToWidth(this.label(room), room);
+    const label = this.label(room);
+    // Regular mode retains only links registered during this frame.
+    const url = this.controls.link(this.owner, this.name, this.activate);
+    const cached = this.cached;
+    if (
+      cached?.width === width &&
+      cached.colors === theme.colors &&
+      cached.label === label &&
+      cached.hovered === this.hovered &&
+      this.url === url
+    )
+      return cached.lines;
+    const prefix = this.indent === "│ " ? workBar(theme) + " " : this.indent;
+    const text = truncateToWidth(label, room);
     this.size = this.fullWidth ? width : visibleWidth(text);
-    this.url = this.controls.link(this.owner, this.name, this.activate);
-    const label = this.url ? hyperlink(text, this.url) : this.hovered ? theme.underline(theme.bold(text)) : text;
-    return [this.indent.length > width ? truncateToWidth(prefix, width, "") : prefix + label];
+    this.url = url;
+    const styled = url ? hyperlink(text, url) : this.hovered ? theme.underline(theme.bold(text)) : text;
+    const lines = [this.indent.length > width ? truncateToWidth(prefix, width, "") : prefix + styled];
+    this.cached = { width, colors: theme.colors, label, hovered: this.hovered, lines };
+    return lines;
   }
 
   private readonly leave = () => {
@@ -121,7 +136,9 @@ export class ButtonRow implements Selectable {
     return decoration;
   }
 
-  invalidate() {}
+  invalidate() {
+    this.cached = undefined;
+  }
 }
 
 export function gap(theme: Theme): Selectable {
@@ -226,6 +243,11 @@ export class UserBanner implements Selectable {
   }
 }
 
+// Pi can return fresh arrays for tools with image attachments.
+export function sameLines(a: readonly string[], b: readonly string[]) {
+  return a === b || (a.length === b.length && a.every((line, i) => line === b[i]));
+}
+
 function recordColor(child: Component) {
   const record: Partial<ToolRecord> | undefined =
     child instanceof ToolExecutionComponent
@@ -277,12 +299,7 @@ export class ToolGutter {
     }
     const icon = this.tools.mark(this.tool);
     const mark = this.tool["outputPad"] ? ` ${icon}` : `${icon} `;
-    if (
-      this.mark === mark &&
-      source.length === this.source.length &&
-      source.every((line, i) => line === this.source[i])
-    )
-      return this.lines;
+    if (this.mark === mark && sameLines(source, this.source)) return this.lines;
     this.source = source;
     this.mark = mark;
     // Native tool boxes can add vertical padding inside the leading spacer.
@@ -366,14 +383,7 @@ export class GuidedRow implements Selectable {
     const source = (this.gutter ?? this.child).render(room);
     const ink = this.kind === "thinking" ? "thinkingText" : recordColor(this.child);
     const { colors } = this.controls.theme;
-    // ToolExecutionComponent's self shell copies its child lines on every frame.
-    if (
-      width === this.width &&
-      colors === this.colors &&
-      ink === this.ink &&
-      (source === this.source ||
-        (source.length === this.source.length && source.every((line, i) => line === this.source[i])))
-    )
+    if (width === this.width && colors === this.colors && ink === this.ink && sameLines(source, this.source))
       return this.lines;
     this.source = source;
     this.colors = colors;

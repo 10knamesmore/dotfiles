@@ -13,7 +13,7 @@ import { childHeight } from "@dotfiles/pi-ui/selection";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
 import { fade, guideEnd, progressInk, workBar } from "./fade.js";
-import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader } from "./rows.js";
+import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader, sameLines } from "./rows.js";
 import { ToolList } from "./tool-list.js";
 
 export interface Span {
@@ -70,21 +70,15 @@ export class Guide {
     return weights;
   }
 
-  // Streaming rebuilds the Fold objects, including earlier turns. Keep their painted rows
-  // with the same stable anchor that owns the fold state.
-  paintWork(anchor: Component, layout: ChildLines) {
-    const source = layout.joinLines();
+  // A regrouping can replace the Fold. Its anchor owns both the fold state and painted rows.
+  paintWork(anchor: Component, layout: ChildLines, source: readonly string[]) {
     if (source.length <= 1) {
       this.painted.delete(anchor);
       return source;
     }
     const { theme, tui } = this.controls;
     const previous = this.painted.get(anchor);
-    if (
-      previous?.colors === theme.colors &&
-      (previous.source === source ||
-        (previous.source.length === source.length && source.every((line, i) => line === previous.source[i])))
-    ) {
+    if (previous?.colors === theme.colors && sameLines(source, previous.source)) {
       previous.source = source;
       return previous.lines;
     }
@@ -293,7 +287,7 @@ export class Fold extends Container {
     }
     const lines = super.render(width);
     this.height = lines.length;
-    return this.kind === "section" ? lines : this.guide.paintWork(this.anchor, this["childLines"]!);
+    return this.kind === "section" ? lines : this.guide.paintWork(this.anchor, this["childLines"]!, lines);
   }
 }
 

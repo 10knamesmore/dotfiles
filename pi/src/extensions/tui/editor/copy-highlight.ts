@@ -1,5 +1,6 @@
 import { AssistantMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Container, parseColor, type TUI } from "@earendil-works/pi-tui";
+import { messageSource } from "@dotfiles/pi-ui/prompt-editor";
 import { ReplyBody } from "./reply-body.js";
 
 const COPY_BACKGROUNDS = {
@@ -65,7 +66,7 @@ function findAssistant(parent: Pick<Container, "children">, timestamp: number): 
       const message = (child as unknown as { readonly lastMessage?: { timestamp: number } }).lastMessage;
       if (message?.timestamp === timestamp) return child;
     } else if (child instanceof Container) {
-      const found = findAssistant(child, timestamp);
+      const found = findAssistant(messageSource(child), timestamp);
       if (found) return found;
     }
   }

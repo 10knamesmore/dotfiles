@@ -5,6 +5,7 @@ import { showImageViewer } from "@dotfiles/pi-ui/image-viewer";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container } from "@earendil-works/pi-tui";
 import {
+  messageSource,
   PROMPT_EDITOR_CONFIGURE,
   REPLY_BLOCKS_CONFIGURE,
   type PromptEditorApi,
@@ -69,7 +70,7 @@ export default function (pi: ExtensionAPI) {
       for (const child of parent.children) {
         if (!removed.size) break;
         if (child instanceof VisualizeWidget) removed.delete(child);
-        else if (child instanceof Container) visit(child);
+        else if (child instanceof Container) visit(messageSource(child));
       }
     };
     visit(document);

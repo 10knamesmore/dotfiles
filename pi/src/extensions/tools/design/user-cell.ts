@@ -8,6 +8,7 @@ import {
   type Component,
   type TUI,
 } from "@earendil-works/pi-tui";
+import { messageSource } from "@dotfiles/pi-ui/prompt-editor";
 import { designContextSummary, displayDesignContext } from "./context.js";
 
 const WIDGET = "design-user-cells";
@@ -53,8 +54,10 @@ class WithDesignSummary implements Component {
 function mountDesignSummaries(tui: TUI, ui: ExtensionUIContext, outputPad: () => number) {
   // The transcript is the final container in Pi's document, in both TUI modes.
   const document = tui.children[0];
-  const chat = document instanceof Container ? document.children.at(-1) : undefined;
-  if (!(document instanceof Container) || !(chat instanceof Container)) return;
+  if (!(document instanceof Container)) return;
+  const transcript = document.children.at(-1);
+  if (!(transcript instanceof Container)) return;
+  const chat = messageSource(transcript);
 
   const summaries = new WeakMap<UserMessageComponent, string | undefined>();
   let userStart = chat.children.length;

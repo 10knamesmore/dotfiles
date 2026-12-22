@@ -12,6 +12,7 @@ import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import { ActionScope, messageScopeId, type ActionHost, type EditorActions } from "@dotfiles/pi-ui/actions";
 import { PaddedCodeBlock } from "@dotfiles/pi-ui/code-block";
 import { installImageRows } from "@dotfiles/pi-ui/image-placements";
+import { messageSource } from "@dotfiles/pi-ui/prompt-editor";
 import { collectRows, type Selectable, type SourceRow } from "@dotfiles/pi-ui/selection";
 import type {
   ReplyBlock,
@@ -454,7 +455,7 @@ export function createReplyBodies(
       for (const [index, body] of previous.bodies) if (!bodies.has(index)) body.dispose();
     }
     replies.set(reply, { children: content.children, bodies });
-    transcript?.changed();
+    transcript?.changed(reply);
   };
 
   const detach = (reply: AssistantMessageComponent, bodies: Map<number, ReplyBody>) => {
@@ -475,7 +476,7 @@ export function createReplyBodies(
   // updateContent rebuilds the assistant's children even when it reuses their Markdown.
   const document = tui.children[0];
   const reconcile: Component = {
-    render(): string[] {
+    render(width): string[] {
       mounted.selection.invalidate();
       if (!(document instanceof Container)) return [];
       const removed = new Set(replies.keys());
@@ -500,7 +501,7 @@ export function createReplyBodies(
           } else if (child instanceof CustomMessageComponent) {
             tools.add(messageScopeId(child["message"]));
           } else if (child instanceof Container) {
-            visit(child);
+            visit(messageSource(child));
           }
         }
       };
@@ -508,6 +509,7 @@ export function createReplyBodies(
       actions.beginFrame(tools);
       for (const reply of removed) detach(reply, replies.get(reply)!.bodies);
       for (const user of removedUsers) detachUser(user);
+      transcript?.beginFrame(width);
       return [];
     },
     invalidate() {
