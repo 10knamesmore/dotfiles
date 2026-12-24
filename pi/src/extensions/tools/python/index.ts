@@ -99,12 +99,17 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     terminals.close();
     session = undefined;
   });
-  pi.on("session_tree", async (event, ctx) => {
-    if (event.newLeafId === event.oldLeafId) return;
-    const hadEnvironment = session?.available;
-    await session?.close();
-    session = createSession(ctx);
-    if (hadEnvironment || hasPythonHistory(ctx)) notifyEnvironmentCleared();
+  pi.on("session_tree", ({ oldLeafId, newLeafId }, ctx) => {
+    if (oldLeafId === newLeafId) return;
+    // A shared latest result means neither path since the fork contains another Python result.
+    if (latestPythonResultId(ctx, oldLeafId) === latestPythonResultId(ctx, newLeafId)) return;
+
+    sendEnvironmentNotice(
+      `Tree navigation from ${oldLeafId ?? "the root"} to ${newLeafId ?? "the root"} crossed Python calls. ` +
+        "Navigation keeps the live REPL without undoing or replaying calls, so its state may differ from this branch's history. " +
+        'If relevant, use pi_use.current().tool_calls(name="python_repl", leaf=...) with a leaf ID above to review calls. ' +
+        "Use summarize() and inspect individual objects to verify live state before relying on it.",
+    );
   });
   pi.on("tool_result", (event) => {
     if (event.toolName !== PYTHON_TOOL_NAME) return;
@@ -157,11 +162,15 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   pi.registerTool(tool);
 
   function notifyEnvironmentCleared(): void {
+    sendEnvironmentNotice(EMPTY_ENVIRONMENT_NOTICE);
+  }
+
+  function sendEnvironmentNotice(content: string): void {
     // Use the live message queue so the active tool loop and saved history receive the same notice.
     pi.sendMessage(
       {
         customType: "python-environment",
-        content: EMPTY_ENVIRONMENT_NOTICE,
+        content,
         display: false,
       },
       { deliverAs: "steer" },
@@ -170,6 +179,17 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
 }
 
 export default registerPython;
+
+function latestPythonResultId(ctx: ExtensionContext, leafId: string | null): string | undefined {
+  const { sessionManager } = ctx;
+  let entry = leafId ? sessionManager.getEntry(leafId) : undefined;
+  while (entry) {
+    if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === PYTHON_TOOL_NAME)
+      return entry.id;
+    entry = entry.parentId ? sessionManager.getEntry(entry.parentId) : undefined;
+  }
+  return undefined;
+}
 
 function hasPythonHistory(ctx: ExtensionContext): boolean {
   const { sessionManager } = ctx;
