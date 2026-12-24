@@ -19,11 +19,11 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
   const reporter = new QuestionReporter();
   let tools: (ActiveTool & { id: string })[] = [];
   let running = false;
-  let treeSummary: AbortSignal | undefined;
+  let treeSummaryTimer: ReturnType<typeof setInterval> | undefined;
   let current = IDLE_ACTIVITY;
 
   function work(): SessionWork {
-    if (model.phase === "compacting") return { kind: "compacting" };
+    if (treeSummaryTimer || model.phase === "compacting") return { kind: "compacting" };
     if (tools.length > 0) return { kind: "tool", tools };
     if (model.phase !== "ready") return { kind: model.phase };
     return { kind: running ? "waiting" : "ready" };
@@ -71,7 +71,7 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
     publish();
   });
   pi.on("before_provider_request", () => {
-    if (treeSummary && !treeSummary.aborted) return;
+    if (treeSummaryTimer) return;
     model.startRequest();
     publish();
   });
@@ -106,18 +106,22 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
     endRun();
   });
 
-  // Branch summaries have no matching request-end event on failure.
   function resetTreeSummary(): void {
-    treeSummary = undefined;
+    clearInterval(treeSummaryTimer);
+    treeSummaryTimer = undefined;
   }
-  pi.on("session_before_tree", ({ preparation, signal }) => {
-    treeSummary = preparation.userWantsSummary && preparation.entriesToSummarize.length ? signal : undefined;
-    if (treeSummary) {
-      model.finishRequest();
+  pi.on("session_before_tree", ({ preparation, signal }, ctx) => {
+    resetTreeSummary();
+    if (!preparation.userWantsSummary || !preparation.entriesToSummarize.length) return;
+    model.finishRequest();
+    // Pi only emits session_tree on success. Cancellation and errors also return the session to idle.
+    treeSummaryTimer = setInterval(() => {
+      if (!signal.aborted && !ctx.isIdle()) return;
+      resetTreeSummary();
       publish();
-    }
+    }, 100);
+    publish();
   });
-  pi.on("input", resetTreeSummary);
   pi.on("before_agent_start", resetTreeSummary);
   pi.on("session_tree", () => {
     resetTreeSummary();
@@ -137,6 +141,7 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
   pi.on("session_compact", finishCompaction);
   pi.on("session_compact_failed", finishCompaction);
   pi.on("session_shutdown", () => {
+    resetTreeSummary();
     forms.clear();
     reporter.update(0);
   });

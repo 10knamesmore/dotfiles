@@ -85,7 +85,7 @@ export function fitVimStatus(
   const remaining = width - visibleWidth(label) - (rightLabel ? visibleWidth(rightLabel) + 3 : 0);
   label += fitByDropping(
     [visual ? VISUAL_HINTS : "", ` ${activity}`, timing, hint ? ` ${hint}` : ""],
-    [2, 0, 1, 3],
+    hint ? [2, 0, 1, 3] : [2, 0],
     remaining,
     "",
   );
