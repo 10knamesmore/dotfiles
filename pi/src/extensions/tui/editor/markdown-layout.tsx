@@ -1,5 +1,6 @@
 import {
   type Markdown,
+  type MarkdownTheme,
   sliceByColumn,
   stripTerminalSequences,
   visibleWidth,
@@ -16,7 +17,7 @@ import { collectRows, type Selectable, type SourceLine, type SourceRow } from "@
 interface MarkdownLayout {
   paddingX: number;
   paddingY: number;
-  theme: { bold(text: string): string };
+  theme: MarkdownTheme;
   cachedWidth?: number;
   cachedLines?: readonly string[];
   cachedTokens?: WeakRef<{ tokens: Token[] }>;
@@ -33,6 +34,16 @@ interface Block {
 
 let serial = 0;
 
+// Pi resolves local paths against the session cwd but drops the line from the file URL.
+function sourceLink(resolve: NonNullable<MarkdownTheme["resolveLink"]>, href: string) {
+  const suffix = /(?:#L([1-9]\d*)(?:[-–]L?\d+)?|:([1-9]\d*)(?::\d+)?)$/u.exec(href);
+  if (!suffix) return resolve(href);
+  const path = href.slice(0, suffix.index);
+  if (/^[\w+.-]+:/u.test(path)) return resolve(href);
+  const url = resolve(path.replaceAll("%20", " "));
+  return url && `${url}#L${suffix[1] ?? suffix[2]}`;
+}
+
 /** Keep Pi's parser, inline styles and block cache. Lay out selectable leaves before Pi
  * adds list markers, quote rails, message margins and background colors. */
 export function markdownLayout(markdown: Markdown, centered: boolean, id = `markdown:${++serial}`): Selectable {
@@ -44,7 +55,7 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
 
   function render(width: number) {
     if (lines && native.cachedLines === lines && native.cachedWidth === width) return lines;
-    const { renderBlock, renderToken } = native;
+    const { renderBlock, renderToken, theme } = native;
     const updates = new Map<string, Block[]>();
     native.renderBlock = (block, token, next, outer, inner) => {
       const leaves: { text: string; column: number; runs: readonly SourceRow[] }[] = [];
@@ -125,9 +136,12 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
       updates.set(token.raw, entries);
     };
     let display: readonly string[];
+    const { resolveLink } = theme;
+    if (resolveLink) native.theme = { ...theme, resolveLink: (href) => sourceLink(resolveLink, href) };
     try {
       display = markdown.render(width);
     } finally {
+      native.theme = theme;
       Reflect.deleteProperty(native, "renderBlock");
     }
     if (lines === display) return display;

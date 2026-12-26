@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL } from "./action-feedback.ts";
 import type { Action, ActionScope, FileLocation } from "./actions.ts";
+import { cursorAction } from "./code-block-pointer.ts";
 import { highlightInput, type InputLanguage } from "./input-highlight.ts";
 import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import {
@@ -167,6 +168,10 @@ export function Source({
       return lines;
     },
     handleMouse(event) {
+      if (links && cursorAction(event)) {
+        const line = cached?.rows.get(event.y)?.[0]?.line.origin.sourceLine;
+        return line === undefined ? undefined : links[line - 1]?.mouse(event, true);
+      }
       const index = hits.get(event.y);
       if (index !== undefined && gutter && event.x >= 0 && event.x < gutter.width - 2)
         return links?.[index]?.mouse(event, true);

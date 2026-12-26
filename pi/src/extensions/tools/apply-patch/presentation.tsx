@@ -1,5 +1,6 @@
 import { getLanguageFromPath, type Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { cursorAction } from "@dotfiles/pi-ui/code-block";
 import { FileLink, Row, Source, Stack, Text } from "@dotfiles/pi-ui/components";
 import { fileTree } from "@dotfiles/pi-ui/file-tree";
 import { sourceLine } from "@dotfiles/pi-ui/selection";
@@ -183,10 +184,10 @@ function fileDiff(file: PatchFile, ctx: Context) {
     if (!/^[+\- ]/.test(raw)) return <Text selectable={false}>{theme.fg("dim", sourceLine(raw).text)}</Text>;
     const sign = raw[0]!;
     const color = sign === "+" ? "toolDiffAdded" : sign === "-" ? "toolDiffRemoved" : "toolDiffContext";
-    const number = sign === "+" ? newLine : oldLine;
+    const number = sign === "-" ? oldLine : newLine;
     const prefix = number ? `${sign}${String(number).padStart(digits)} ` : sign;
     const location = file.existsAfter && sign !== "-" ? { cwd, path, line: newLine } : undefined;
-    return (
+    const text = (
       <Text
         sourceId={sourceId}
         sourceLine={index}
@@ -196,6 +197,14 @@ function fileDiff(file: PatchFile, ctx: Context) {
       >
         {theme.fg(color, sourceLine(raw.slice(1).replace(/\r$/, "␍")).text)}
       </Text>
+    );
+    const host = ctx.scope?.host;
+    if (!location || !host) return text;
+    return new MouseRegion(text, (event) =>
+      cursorAction(event)?.("link", () => {
+        const url = host.file(location);
+        if (url) void host.open(url).catch((error: Error) => host.error(error.message));
+      }),
     );
   });
   return <Stack>{rows}</Stack>;
