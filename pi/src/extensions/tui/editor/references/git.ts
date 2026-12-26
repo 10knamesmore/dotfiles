@@ -5,7 +5,7 @@ import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import { plainText } from "@dotfiles/pi-ui/status-format";
-import { label, previewBytes, run } from "./process.js";
+import { label, previewBytes, run } from "@dotfiles/pi-ui/picker/process";
 import type { Candidate, Provider, Preview } from "./types.js";
 
 const diffOptions = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-relative"];

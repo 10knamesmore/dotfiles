@@ -19,6 +19,7 @@
     "./jsx-runtime": "./jsx-runtime.ts",
     "./open-browser": "./open-browser.ts",
     "./prompt-editor": "./prompt-editor.ts",
+    "./rex": "./rex.ts",
     "./selection": "./selection.ts",
     "./session-activity": "./session-activity.ts",
     "./status-format": "./status-format.ts",

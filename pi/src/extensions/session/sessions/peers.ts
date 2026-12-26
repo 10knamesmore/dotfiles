@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { rexBlock } from "@dotfiles/pi-ui/rex";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registrations, request, type Registration } from "./transport.js";
@@ -51,7 +52,7 @@ export async function describePeer(
     thinkingLevel,
     contextUsage: ctx.getContextUsage(),
     activity,
-    rexBlock: identity.kind === "peer" && ctx.mode === "tui" ? process.env.REX_BLOCK : undefined,
+    rexBlock: identity.kind === "peer" ? rexBlock(ctx) : undefined,
     lastActivity,
     leafId: sessionManager.getLeafId(),
   };

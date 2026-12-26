@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { basename, isAbsolute, relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { NEOVIM_INSERT, NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
+import { rexBlock } from "@dotfiles/pi-ui/rex";
 import { REQUEST_NEOVIM_PAIRING, type Pairing } from "./api.js";
 import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
 import { chooseInstance } from "./picker.js";
@@ -46,7 +47,7 @@ function indicator(cwd: string, { path, line, modified, selection }: NeovimLocat
 }
 
 function session(pi: ExtensionAPI, ctx: ExtensionContext) {
-  const block = ctx.mode === "tui" ? process.env.REX_BLOCK : undefined;
+  const block = rexBlock(ctx);
   const sessionId = ctx.sessionManager.getSessionId();
   let active: Pairing | undefined;
   let watcher: FSWatcher | undefined;

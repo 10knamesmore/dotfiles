@@ -4,9 +4,9 @@ import { getSelectListTheme, type ExtensionAPI, type ExtensionContext } from "@e
 import { Editor, truncateToWidth } from "@earendil-works/pi-tui";
 import { Picker } from "@dotfiles/pi-ui/picker/controller";
 import type { Action, Context } from "@dotfiles/pi-ui/picker/types";
+import { jumpToRexBlock } from "@dotfiles/pi-ui/rex";
 import { LiveReferences } from "../../../tui/editor/references/all.js";
 import { openSession, sessionSource, type Reference } from "../../../tui/editor/references/sources.js";
-import { run } from "../../../tui/editor/references/process.js";
 import { sendToPeer, type Peer } from "../peers.js";
 import { isPi, Sessions } from "./provider.js";
 
@@ -62,31 +62,6 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
   });
 }
 
-export async function jump(block: string, signal: AbortSignal) {
-  const rex = (...args: string[]) => run("rex", ["--autostart=false", ...args], signal);
-  const inspect = async (id: string): Promise<{ session_id: string; block: { window_id: string } }> =>
-    JSON.parse(await rex("block", "inspect", "-s", id, id, "--json"));
-  const source = process.env.REX_BLOCK;
-  const target = await inspect(block);
-  const switchSession = !source || (await inspect(source)).session_id !== target.session_id;
-  const client: string[] = [];
-  if (switchSession && !process.env.REX_CLIENT) {
-    const { clients } = JSON.parse(await rex("client", "ls", ...(source ? ["-s", source] : []), "--json"));
-    if (clients?.length !== 1) throw new Error("无法确定当前 Rex 客户端，请设置 REX_CLIENT");
-    client.push("-C", clients[0].client_id);
-  }
-  await rex("block", "focus", "-s", block, block);
-  if (switchSession) {
-    await rex(
-      ...client,
-      "do",
-      "session.select",
-      `session_id=${target.session_id}`,
-      `window_id=${target.block.window_id}`,
-    );
-  }
-}
-
 function session({ current, scope }: Context<Reference>) {
   const item = (current ?? scope)?.item;
   return isPi(item) ? item.hit.session : undefined;
@@ -100,7 +75,7 @@ function contact(ctx: ExtensionContext, go: boolean, done: () => void): Action<R
       if (!peer || peer.pid === process.pid) return "请选择另一个在线会话";
       if (go) {
         if (!peer.rexBlock) throw new Error("这个会话没有 Rex 窗格");
-        await jump(peer.rexBlock, signal);
+        await jumpToRexBlock(peer.rexBlock, signal);
         if (!signal.aborted) done();
       } else if (await compose(ctx, peer)) return `对方已接收 · ${clean(peer.sessionId)}`;
       return undefined;

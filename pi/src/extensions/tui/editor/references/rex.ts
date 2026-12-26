@@ -1,11 +1,10 @@
 import { spawn } from "node:child_process";
-import { hostname } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd } from "@dotfiles/pi-ui/status-format";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
-import { label } from "./process.js";
+import { label } from "@dotfiles/pi-ui/picker/process";
 import type { Candidate, Provider, Preview } from "./types.js";
 
 const script = fileURLToPath(new URL("./rex.lua", import.meta.url));
@@ -114,7 +113,7 @@ class Rex {
 
 function candidate(rex: Rex, serverId: string, pane: Pane): Candidate {
   const { target, details = {} } = pane;
-  const server = label(rex.server ?? hostname());
+  const server = label(rex.server ?? "local");
   const host = pane.host === serverId ? server : `${server} → ${label(pane.hostLabel ?? pane.host)}`;
   const session = label(pane.session);
   const tab = label(pane.tab);

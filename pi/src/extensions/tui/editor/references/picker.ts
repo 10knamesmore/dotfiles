@@ -2,6 +2,7 @@ import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { Picker } from "@dotfiles/pi-ui/picker/controller";
 import { errorText } from "@dotfiles/pi-ui/picker/preview";
 import type { Action, Context, PickerOptions } from "@dotfiles/pi-ui/picker/types";
+import { rexBlock } from "@dotfiles/pi-ui/rex";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { currentNeovim } from "../../../session/neovim/api.js";
 import { neovimProvider } from "../../../session/neovim/references.js";
@@ -39,7 +40,8 @@ function references(
   const providers: Provider[] = [];
   if (currentNeovim(pi)) providers.push(neovimProvider(pi, cwd, renderer));
   providers.push(gitProvider(cwd));
-  if (process.env.REX_BLOCK) providers.push(rexProvider(process.env.REX_BLOCK));
+  const block = rexBlock(ctx);
+  if (block) providers.push(rexProvider(block));
   const sessions = new Sessions(pi, ctx);
   providers.push(sessions);
   const live = new LiveReferences(providers);

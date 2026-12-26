@@ -1,6 +1,7 @@
 import { cursorAction } from "@dotfiles/pi-ui/code-block";
 import { Row, Stack, Text } from "@dotfiles/pi-ui/components";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
+import { jumpToRexBlock } from "@dotfiles/pi-ui/rex";
 import type { Selectable } from "@dotfiles/pi-ui/selection";
 import {
   formatDuration,
@@ -40,7 +41,6 @@ type SessionViewRuntime = {
   runner: SubagentRunner;
   launching: ReadonlyMap<string, string>;
   openTask: (target: NavigatorOpenTarget) => void;
-  jump: typeof import("./index.js").jump;
 };
 
 function clock(time: number) {
@@ -278,7 +278,7 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
 
   async function open(sessionId: string) {
     if (!runtime) return;
-    const { ctx, jump } = runtime;
+    const { ctx } = runtime;
     pending?.abort();
     pending = new AbortController();
     const { signal } = pending;
@@ -293,7 +293,7 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
           "warning",
         );
       if (peer.kind !== "peer" || !peer.rexBlock) return ctx.ui.notify("This session has no Rex pane.", "warning");
-      await jump(peer.rexBlock, signal);
+      await jumpToRexBlock(peer.rexBlock, signal);
     } catch (error) {
       if (!signal.aborted)
         ctx.ui.notify(

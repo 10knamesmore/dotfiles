@@ -8,7 +8,7 @@ import type { PeerIdentity } from "./role.js";
 import { profilePath } from "./peers.js";
 import type { SessionRuntime } from "./runtime.js";
 import { registerSessionTools } from "./tools.js";
-import { jump, registerSessionsUI } from "./ui/index.js";
+import { registerSessionsUI } from "./ui/index.js";
 import type { registerSessionRenderers } from "./ui/messages.js";
 
 export async function peerRuntime(
@@ -23,7 +23,7 @@ export async function peerRuntime(
   // Until a spawn returns its receipt, the transcript only has the tool call ID.
   const launching = new Map<string, string>();
   if (ctx.mode === "tui") {
-    attachViews({ ctx, runner, launching, openTask, jump });
+    attachViews({ ctx, runner, launching, openTask });
     registerSessionsUI(pi);
   }
   await ensureGroup(group);
