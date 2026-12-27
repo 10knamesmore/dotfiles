@@ -46,7 +46,8 @@ return {
     },
   },
   cover_transition = {
-    style = "slide",
+    style = "zoom",
+    -- duration_ms = 1500,
   },
   waveform = {
     contrast = 3,
