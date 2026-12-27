@@ -55,6 +55,7 @@ export class Vim {
   private cursor: Point = { row: 0, col: 0 };
   private desired = 0;
   private insert = true;
+  private insertStatus: VimStatus = { mode: "INSERT" };
   private restore = false;
   private lastMax = 0;
   private foldShift?: (delta: number) => number;
@@ -158,17 +159,22 @@ export class Vim {
     if (this.visual) this.normal();
   }
 
-  status(): VimStatus {
-    if (this.insert) return { mode: "INSERT" };
-    const point = this.paintedCursor;
-    const { row, col } = point;
+  private positionStatus({ row, col }: Point): Pick<VimStatus, "row" | "col" | "progress"> {
     const length = this.motion.lines.length;
     return {
-      mode: this.search ? "SEARCH" : (this.visual?.mode ?? "NORMAL"),
-      showcmd: this.pending,
       row: row + 1,
       col: col + 1,
       progress: this.smooth.atEnd ? "Bot" : `${length <= 1 ? 100 : Math.round((100 * row) / (length - 1))}%`,
+    };
+  }
+
+  status(): VimStatus {
+    if (this.insert) return this.insertStatus;
+    const point = this.paintedCursor;
+    return {
+      mode: this.search ? "SEARCH" : (this.visual?.mode ?? "NORMAL"),
+      showcmd: this.pending,
+      ...this.positionStatus(point),
       selection: this.visual && this.smooth.moving ? this.selectionSizeAt(point) : this.size,
       query: this.search && this.search.prefix + this.search.query,
       matches: this.search && `${this.match + 1}/${this.matches.length}`,
@@ -204,7 +210,16 @@ export class Vim {
     if (!this.smooth.moving) this.lastMax = max;
     const atEnd = this.smooth.atEnd;
     if (atEnd && !scroll.isFollowingEnd) scroll.scrollToEnd();
-    if (this.insert || !this.editor.focused || !lines.length) return;
+    if (this.insert) {
+      const next = this.positionStatus(this.entryPoint());
+      const prev = this.insertStatus;
+      if (next.row !== prev.row || next.col !== prev.col || next.progress !== prev.progress) {
+        this.insertStatus = { mode: "INSERT", ...next };
+        this.tui.requestRender();
+      }
+      return;
+    }
+    if (!this.editor.focused || !lines.length) return;
     // A scroll-only frame can change follow mode without moving the cursor.
     // Refresh the editor on the next frame while retaining the transcript cache.
     for (const component of frame.renderCache.keys()) {
@@ -272,18 +287,21 @@ export class Vim {
     this.size = undefined;
   }
 
+  private entryPoint(): Point {
+    if (this.restore && this.visibleRow(this.cursor.row) === this.cursor.row) return this.cursor;
+    const { scrollTop } = this.scroll;
+    const lines = this.motion.lines;
+    let row = Math.max(0, this.visibleRow(lines.length - 1));
+    const map = new SelectionLayout(this.document, lines, scrollTop, row);
+    while (row > scrollTop && !map.runs(row).some((run) => run.width)) row--;
+    const point = this.motion.move({ row, col: 0 }, "^", undefined, 0);
+    return point.row < scrollTop ? this.motion.clamp({ row, col: 0 }) : point;
+  }
+
   private enter() {
     this.smooth.cancel();
     this.normal();
-    const { scrollTop } = this.scroll;
-    if (!this.restore || this.visibleRow(this.cursor.row) !== this.cursor.row) {
-      const lines = this.motion.lines;
-      let row = Math.max(0, this.visibleRow(lines.length - 1));
-      const map = new SelectionLayout(this.document, lines, scrollTop, row);
-      while (row > scrollTop && !map.runs(row).some((run) => run.width)) row--;
-      const point = this.motion.move({ row, col: 0 }, "^", undefined, 0);
-      this.cursor = point.row < scrollTop ? this.motion.clamp({ row, col: 0 }) : point;
-    }
+    this.cursor = this.entryPoint();
     this.desired = this.cursor.col;
     this.hoverPending = true;
   }

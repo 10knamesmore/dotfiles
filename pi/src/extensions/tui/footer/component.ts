@@ -1,22 +1,11 @@
 import { homedir, hostname, userInfo } from "node:os";
 import type { ExtensionContext, ReadonlyFooterDataProvider } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import {
-  fitByDropping,
-  formatDuration,
-  formatFooterCwd,
-  formatTokens,
-  sanitizeFooterText,
-} from "@dotfiles/pi-ui/status-format";
+import { fitByDropping, formatFooterCwd, formatTokens, sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import type { GitDiffStat, GitFileStatus, GitStatusSnapshot } from "./git-status.js";
 import { GitStatusCache } from "./git-status.js";
 import type { RecentHitRateTracker } from "./metrics.js";
-import type {
-  PromptRunSnapshot,
-  SessionMetrics,
-  SessionMetricsSnapshot,
-  ToolUsageSnapshot,
-} from "./session-metrics.js";
+import type { SessionMetrics, SessionMetricsSnapshot, ToolUsageSnapshot } from "./session-metrics.js";
 import { palette, separator } from "@dotfiles/pi-ui/palette";
 
 interface ClaudeFooterComponentOptions {
@@ -29,7 +18,7 @@ interface ClaudeFooterComponentOptions {
   /** Event-driven git snapshot cache owned by this component. */
   git: GitStatusCache;
 
-  /** Transcript-derived session totals and the current or last run. */
+  /** Transcript-derived session totals. */
   metrics: SessionMetrics;
 
   /** Cache hit rate over the most recent completed turns. */
@@ -62,12 +51,7 @@ interface FirstLineRenderOptions {
 interface SecondLineRenderOptions {
   width: number;
   metrics: SessionMetricsSnapshot;
-}
-
-interface ThirdLineRenderOptions {
-  width: number;
   footerData: ReadonlyFooterDataProvider;
-  promptRun: PromptRunSnapshot | undefined;
   hitRate: string;
   selectedBg: (text: string) => string;
 }
@@ -237,8 +221,7 @@ function formatRecentHitRate(hitRate: number | undefined): string {
   return `${palette.overlay2("hit:")}${colored}`;
 }
 
-function renderSecondLine(options: SecondLineRenderOptions): string {
-  const { width, metrics } = options;
+function renderSessionStats(width: number, metrics: SessionMetricsSnapshot, hitRate: string, statuses: string): string {
   const { usage, tools } = metrics;
   const counts = [
     `${palette.overlay2("runs")} ${palette.lavender(String(metrics.runs))}`,
@@ -250,11 +233,11 @@ function renderSecondLine(options: SecondLineRenderOptions): string {
     palette.peach(`$${usage.parentCostUsd.toFixed(3)}`),
   ].join(" ");
   const cached = usage.cacheRead > 0 ? palette.green(`cached:${formatTokens(usage.cacheRead, 2)}`) : "";
-  const parts = [counts, totals, cached, formatToolUsage(tools, true)];
+  const parts = [counts, totals, cached, hitRate, formatToolUsage(tools, true), statuses];
   if (visibleWidth(parts.filter(Boolean).join(separator)) > width) {
-    parts[3] = formatToolUsage(tools, false);
+    parts[4] = formatToolUsage(tools, false);
   }
-  return fitByDropping(parts, [2, 3], width, separator);
+  return fitByDropping(parts, [4, 2, 3, 5], width, separator);
 }
 
 const NAVIGABLE_STATUSES: readonly string[] = ["bash-background", "design"];
@@ -280,22 +263,9 @@ function formatExtensionStatuses(footerData: ReadonlyFooterDataProvider): string
   return "";
 }
 
-function formatPromptRun(run: PromptRunSnapshot | undefined): string[] {
-  const label = run?.state === "running" ? "run" : "last";
-  const duration = palette.lavender(formatDuration(run?.elapsedMilliseconds ?? 0));
-  const turns = `${palette.overlay2("turns")} ${palette.lavender(String(run?.turns ?? 0))}`;
-  const totals = [
-    palette.peach(`in:${formatTokens(run?.usage?.input ?? 0, 2)}`),
-    palette.sky(`out:${formatTokens(run?.usage?.output ?? 0, 2)}`),
-    palette.peach(`$${(run?.usage?.costUsd ?? 0).toFixed(3)}`),
-  ].join(" ");
-  return [`${palette.overlay2(label)} ${duration}`, turns, totals];
-}
-
-function renderThirdLine(options: ThirdLineRenderOptions): string {
-  const { width, footerData, promptRun, hitRate, selectedBg } = options;
+function renderSecondLine(options: SecondLineRenderOptions): string {
+  const { width, footerData, metrics, hitRate, selectedBg } = options;
   const statuses = formatExtensionStatuses(footerData);
-  const leftParts = [...formatPromptRun(promptRun), hitRate, statuses];
   const extensionStatuses = footerData.getExtensionStatuses();
   const controls = NAVIGABLE_STATUSES.flatMap((key) => {
     const text = sanitizeFooterText(extensionStatuses.get(key) ?? "");
@@ -303,7 +273,7 @@ function renderThirdLine(options: ThirdLineRenderOptions): string {
     const selected = text.startsWith("❯");
     return [{ selected, label: selected ? selectedBg(palette.lavender(` ${text} `)) : palette.lavender(text) }];
   });
-  if (controls.length === 0) return fitByDropping(leftParts, [4, 3], width, separator);
+  if (controls.length === 0) return renderSessionStats(width, metrics, hitRate, statuses);
 
   const right = fitByDropping(
     controls.map((control) => control.label),
@@ -314,12 +284,12 @@ function renderThirdLine(options: ThirdLineRenderOptions): string {
     separator,
   );
   const rightWidth = visibleWidth(right);
-  const left = fitByDropping(leftParts, [4, 3], width - rightWidth - 1, separator);
+  const left = renderSessionStats(width - rightWidth - 1, metrics, hitRate, statuses);
   return `${left}${" ".repeat(Math.max(0, width - visibleWidth(left) - rightWidth))}${right}`;
 }
 
 /**
- * Three-row Catppuccin footer backed only by in-memory Pi and git snapshots
+ * Two-row Catppuccin footer backed only by in-memory Pi and git snapshots
  * during render.
  */
 export class ClaudeFooterComponent implements Component {
@@ -351,7 +321,7 @@ export class ClaudeFooterComponent implements Component {
 
   public render(width: number): string[] {
     if (width <= 0 || this.disposed) {
-      return ["", "", ""];
+      return ["", ""];
     }
 
     const ctx = this.options.getContext();
@@ -366,11 +336,10 @@ export class ClaudeFooterComponent implements Component {
         ctx,
         git,
       }),
-      renderSecondLine({ width, metrics }),
-      renderThirdLine({
+      renderSecondLine({
         width,
+        metrics,
         footerData: this.options.footerData,
-        promptRun: metrics.promptRun,
         hitRate: formatRecentHitRate(this.options.hitRate.hitRatePercent()),
         selectedBg: this.options.selectedBg,
       }),

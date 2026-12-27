@@ -19,21 +19,12 @@ export interface ToolUsageSnapshot {
   top: ReadonlyArray<{ name: string; count: number }>;
 }
 
-export interface PromptRunSnapshot {
-  state: "running" | "finished";
-  elapsedMilliseconds: number;
-  turns: number;
-  /** Parent-model usage, including retries and summaries within this run. */
-  usage: { input: number; output: number; costUsd: number } | undefined;
-}
-
 export interface SessionMetricsSnapshot {
   /** Finished runs with recorded boundaries; older transcripts have no run markers. */
   runs: number;
   turns: number;
   usage: SessionUsageTotals;
   tools: ToolUsageSnapshot;
-  promptRun: PromptRunSnapshot | undefined;
 }
 
 interface FinishedRun {
@@ -60,7 +51,6 @@ function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetrics
     turns: 0,
     usage: { input: 0, output: 0, cacheRead: 0, parentCostUsd: 0 },
     tools: { total: 0, errors: 0, top: [] },
-    promptRun: undefined,
   };
   const toolCounts = new Map<string, number>();
   for (const entry of entries) {
@@ -83,29 +73,6 @@ function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetrics
     .slice(0, 4)
     .map(([name, count]) => ({ name, count }));
   return snapshot;
-}
-
-function collectRunMetrics(
-  entries: readonly SessionEntry[],
-  startEntryId: string,
-  endIndex: number,
-  state: PromptRunSnapshot["state"],
-  elapsedMilliseconds: number,
-): PromptRunSnapshot | undefined {
-  const startIndex = entries.findIndex((entry) => entry.id === startEntryId);
-  if (startIndex < 0) return undefined;
-  const run: PromptRunSnapshot = { state, elapsedMilliseconds, turns: 0, usage: undefined };
-  for (let index = startIndex + 1; index < endIndex; index += 1) {
-    const entry = entries[index]!;
-    if (entry.type === "message" && entry.message.role === "assistant") run.turns += 1;
-    const usage = parentUsage(entry);
-    if (!usage) continue;
-    const totals = (run.usage ??= { input: 0, output: 0, costUsd: 0 });
-    totals.input += usage.input + usage.cacheRead + usage.cacheWrite;
-    totals.output += usage.output;
-    totals.costUsd += usage.cost.total;
-  }
-  return run;
 }
 
 /** Persist run boundaries; derive counts and usage from Pi's loaded transcript. */
@@ -148,37 +115,8 @@ export class SessionMetrics {
   public snapshot(ctx: ExtensionContext): SessionMetricsSnapshot {
     const leafId = ctx.sessionManager.getLeafId();
     if (!this.cachedSnapshot || leafId !== this.cachedLeafId) {
-      const entries = ctx.sessionManager.getEntries();
-      const snapshot = collectSessionMetrics(entries);
-      if (this.activeRun) {
-        snapshot.promptRun = collectRunMetrics(entries, this.activeRun.startEntryId, entries.length, "running", 0);
-      } else {
-        const lastFinished = ctx.sessionManager
-          .getBranch()
-          .reverse()
-          .find((entry) => entry.type === "custom" && entry.customType === RUN_FINISHED);
-        if (lastFinished?.type === "custom") {
-          const data = lastFinished.data as FinishedRun;
-          snapshot.promptRun = collectRunMetrics(
-            entries,
-            data.startEntryId,
-            entries.findIndex((entry) => entry.id === lastFinished.id),
-            "finished",
-            data.elapsedMilliseconds,
-          );
-        }
-      }
+      this.cachedSnapshot = collectSessionMetrics(ctx.sessionManager.getEntries());
       this.cachedLeafId = leafId;
-      this.cachedSnapshot = snapshot;
-    }
-    if (this.activeRun && this.cachedSnapshot.promptRun) {
-      return {
-        ...this.cachedSnapshot,
-        promptRun: {
-          ...this.cachedSnapshot.promptRun,
-          elapsedMilliseconds: Math.max(0, performance.now() - this.activeRun.startedAt),
-        },
-      };
     }
     return this.cachedSnapshot;
   }
