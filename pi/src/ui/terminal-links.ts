@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 import { createLinks, type Callbacks } from "@dotfiles/tlink";
 import { hyperlink, type TUI } from "@earendil-works/pi-tui";
 import { HtmlPreview } from "./html-preview.ts";
-import { openBrowser } from "./open-browser.ts";
 
 // OSC 8 links do not nest. A row may already contain Markdown links or independent buttons.
 export function linkGaps(line: string, url: string): string {
@@ -31,8 +30,7 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
       const absolute = resolve(cwd, options.cwd, path);
       let url = htmlLinks.get(absolute);
       if (!url) {
-        const page = preview.page(absolute);
-        url = callbacks.register(async () => openBrowser(await page())).url;
+        url = callbacks.register(preview.opener(absolute)).url;
         htmlLinks.set(absolute, url);
       }
       return url;
@@ -47,7 +45,7 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
       if (attached && attached[receiverKey] === callbacks) delete attached[receiverKey];
       // The event consumer already reports an unexpected listener exit through onError.
       if (callbacks && !callbacks.closed) await callbacks.close().catch(onError);
-      await preview.close();
+      await preview.close().catch(onError);
     },
   };
 }
