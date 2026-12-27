@@ -20,6 +20,10 @@ local function close_preview(win_id)
   previews[win_id] = nil
 end
 
+function M.is_preview(win_id)
+  return previews[win_id] ~= nil
+end
+
 ---@param buf_id integer
 ---@param win_id integer
 local function update_preview(buf_id, win_id)

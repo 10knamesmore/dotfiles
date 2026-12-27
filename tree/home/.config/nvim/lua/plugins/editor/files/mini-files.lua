@@ -387,5 +387,7 @@ return {
         vim.api.nvim_win_set_config(win_id, config)
       end,
     })
+
+    require("utils.mini-files.animate").setup()
   end,
 }
