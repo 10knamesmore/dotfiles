@@ -86,7 +86,7 @@ export class ToolList extends Container {
       controls,
       first,
       "tools",
-      "",
+      0,
       (width) => this.title(width),
       () => !this.closed,
       () => {
@@ -134,7 +134,7 @@ export class ToolList extends Container {
           this.controls,
           this.first,
           `dir:${key}`,
-          "",
+          0,
           () => theme.fg("dim", branch) + theme.fg("accent", closed ? "▸ " : "▾ ") + theme.bold(label),
           () => !this.folded.has(key),
           () => {

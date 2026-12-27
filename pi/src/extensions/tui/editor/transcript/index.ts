@@ -373,6 +373,8 @@ export function installTranscript(
   const guide = new Guide(controls);
   const times = new Times(ctx.sessionManager);
   let userStart = 0;
+  let userTimestamp: number;
+  const liveUser = () => chat.children.slice(userStart).find((child) => child instanceof UserMessageComponent);
   let previous: Component[] = [];
   let boundary: GroupBoundary | undefined;
   let idle: boolean | undefined;
@@ -438,15 +440,26 @@ export function installTranscript(
       headroom.setLines(guide.headroom);
     },
     // Pi inserts the live user component between these events, without an entry ID.
-    userStarted() {
+    userStarted(timestamp: number) {
       userStart = chat.children.length;
+      userTimestamp = timestamp;
     },
-    userEnded(timestamp: number) {
-      const user = chat.children.slice(userStart).find((child) => child instanceof UserMessageComponent);
+    userEnded() {
+      const user = liveUser();
       if (!user) return;
-      times.liveUsers.set(user, timestamp);
+      times.liveUsers.set(user, userTimestamp);
       boundary = undefined;
       tui.requestRender();
+    },
+    userForAttachment() {
+      const user = liveUser();
+      if (user) return user;
+      // Pi creates no text cell for an image-only prompt.
+      const cell = new UserMessageComponent("");
+      if (chat.children.length) chat.addChild(new Spacer(1));
+      chat.addChild(cell);
+      times.liveUsers.set(cell, userTimestamp);
+      return cell;
     },
     changed(reply?: AssistantMessageComponent) {
       if (reply && boundary && previous.includes(reply, boundary.input)) dirty = true;

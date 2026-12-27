@@ -31,7 +31,17 @@ export interface PromptEditorApi {
   useFooterNavigation(key: string, navigation: InputNavigation): void;
   useMetrics(readMetrics: () => EditorMetrics): void;
   useFastMode(readFastMode: () => FastMode | undefined): void;
+  /** Publish the same serialized suffix that message_end appends after Pi created the live cell. */
+  registerUserMessagePart(parse: UserMessagePartParser): (suffix: string) => void;
   createReplyBody(options: ReplyBodyOptions): ReplyBodyComponent;
+}
+
+/** Recognize one complete trailing part, including its separator. The prefix is parsed again. */
+export type UserMessagePartParser = (text: string) => UserMessagePart | undefined;
+
+export interface UserMessagePart {
+  start: number;
+  markdown(width: number, fullscreen: boolean): string;
 }
 
 export interface EditorMetrics {

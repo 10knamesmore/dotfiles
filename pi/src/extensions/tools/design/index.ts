@@ -1,11 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "@dotfiles/pi-ui/open-browser";
+import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { designContext, isNewDesignRequest, newDesignRequest } from "./context.js";
+import { designContext, isNewDesignRequest, newDesignRequest, parseDesignPart } from "./context.js";
 import { registerDesignStatus, selectDesign } from "./selector.js";
 import { DesignService } from "./service.js";
 import type { DesignProject, DesignState } from "./types.js";
-import { registerDesignUserCells } from "./user-cell.js";
 
 const SKILL = fileURLToPath(new URL("./skills/design/SKILL.md", import.meta.url));
 const PROJECT_ENTRY = "design-project";
@@ -24,7 +24,10 @@ export default function designExtension(pi: ExtensionAPI): void {
   let lastAttached: AttachedState | undefined;
   let panelOpen = false;
   const publishStatus = registerDesignStatus(pi, manageDesign);
-  const showAttachment = registerDesignUserCells(pi);
+  let showAttachment: ((suffix: string) => void) | undefined;
+  pi.events.on(PROMPT_EDITOR_CONFIGURE, (api) => {
+    showAttachment = (api as PromptEditorApi).registerUserMessagePart(parseDesignPart);
+  });
 
   pi.on("resources_discover", () => ({ skillPaths: [SKILL] }));
 
@@ -79,6 +82,7 @@ export default function designExtension(pi: ExtensionAPI): void {
   });
 
   pi.on("session_shutdown", async (_event, ctx) => {
+    showAttachment = undefined;
     publishStatus(ctx, null);
     await service?.close();
     service = undefined;
@@ -155,7 +159,7 @@ export default function designExtension(pi: ExtensionAPI): void {
       selection: state.selection,
       name: state.project.name,
     };
-    showAttachment(text);
+    showAttachment?.(text);
     return { message: { ...message, content: [...content, { type: "text", text }] } };
   });
 

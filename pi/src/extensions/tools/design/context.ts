@@ -1,4 +1,6 @@
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
+import type { UserMessagePart } from "@dotfiles/pi-ui/prompt-editor";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { DesignSnapshot } from "./types.js";
 
 const NEW_DESIGN_END = "</pi_design_new>";
@@ -46,9 +48,7 @@ export function designContext(state: DesignSnapshot, first: boolean): string {
   ].join("\n");
 }
 
-export function designContextSummary(text: string): string | undefined {
-  const json = DESIGN_ATTACHMENT.exec(text)?.[1];
-  if (!json) return;
+function designContextSummary(json: string): string {
   try {
     const data = JSON.parse(json) as ReturnType<typeof attachmentData>;
     const project = data.project?.name;
@@ -63,8 +63,15 @@ export function designContextSummary(text: string): string | undefined {
   }
 }
 
-export function displayDesignContext(markdown: string): string {
-  return markdown
-    .replace(DESIGN_ATTACHMENT, "")
-    .replace(/\n\n<pi_design_new>\n[\s\S]*?\n<\/pi_design_new>$/, "\n\n*New design*");
+export function parseDesignPart(text: string): UserMessagePart | undefined {
+  const request = /\n\n<pi_design_new>\n[\s\S]*?\n<\/pi_design_new>$/.exec(text);
+  if (request) return { start: request.index, markdown: () => "*New design*" };
+  const match = DESIGN_ATTACHMENT.exec(text);
+  if (!match) return;
+  const summary = designContextSummary(match[1]!);
+  const label = summary ? `◈ Design · ${summary}` : "◈ Design";
+  return {
+    start: match.index,
+    markdown: (width) => "`" + truncateToWidth(label.replaceAll("`", "ʼ"), width) + "`",
+  };
 }

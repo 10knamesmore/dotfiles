@@ -1,4 +1,5 @@
 import type { CustomEditor } from "@earendil-works/pi-coding-agent";
+import type { UserMessages } from "../user-message.js";
 import { Annotations, compose, parseDraft, type Draft } from "./draft.js";
 
 // Pi recreates the extension and editor on /reload. Keep drafts local to the same process and session.
@@ -24,9 +25,28 @@ export function saveDraft(sessionId: string, state: Annotations) {
   store.set(sessionId, { draft: state.take(""), stashed: state.stashed });
 }
 
-export function installAnnotations(editor: CustomEditor, state: Annotations) {
+export function installAnnotations(editor: CustomEditor, state: Annotations, messages: UserMessages) {
   const submit = editor.onSubmit;
   editor.onSubmit = (text) => submit?.(state.submit(text));
+
+  // Pi saves the input buffer while browsing history, but the notes live outside that buffer.
+  let draftNotes: Draft["notes"] = [];
+  const navigate = editor["navigateHistory"].bind(editor);
+  editor["navigateHistory"] = (direction: -1 | 1) => {
+    const previous = editor["historyIndex"];
+    navigate(direction);
+    const index = editor["historyIndex"];
+    if (index === previous) return;
+    if (previous === -1) draftNotes = state.notes;
+    if (index === -1) {
+      state.replace(draftNotes);
+      return;
+    }
+    const text = editor["history"][index]!;
+    const { draft } = messages.parse(text);
+    state.replace(draft.notes);
+    if (draft.text !== text) editor["setTextInternal"](draft.text, direction === -1 ? "start" : "end");
+  };
 
   // Follow-up while streaming bypasses onSubmit; the external editor takes the same synchronous
   // snapshot. Keep getEditorText() free of annotations for pickers, peer messages and other tools.

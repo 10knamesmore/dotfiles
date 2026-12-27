@@ -86,16 +86,14 @@ export function parseDraft(value: string): Draft | undefined {
   return notes.length ? { text: value.slice(0, pos).trimEnd(), notes } : undefined;
 }
 
-export function historyPreview(markdown: string, width: number) {
-  const draft = parseDraft(markdown);
-  if (!draft) return markdown;
-  const preview = draft.notes.map((note) => {
+export function historyPreview(notes: Annotation[], width: number) {
+  const preview = notes.map((note) => {
     const label = `[#${note.id}] ${note.source} · ${note.comment || note.text}`
       .replace(/\s+/g, " ")
       .replaceAll("`", "ʼ");
     return "`" + truncateToWidth(label, Math.max(8, width - 2)) + "`";
   });
-  return [draft.text, `**Annotations · ${draft.notes.length}**`, ...preview].filter(Boolean).join("\n\n");
+  return [`**Annotations · ${notes.length}**`, ...preview].join("\n\n");
 }
 
 export class Annotations {
@@ -145,13 +143,14 @@ export class Annotations {
   }
 
   /** Associate the snapshot with one rendered user message, even if the same prompt is sent twice. */
-  thread(owner: object, text: string, historical: boolean): Annotation[] {
-    const existing = this.history.get(owner);
-    if (existing) return existing;
+  bind(owner: object, text: string, historical: boolean, notes: Annotation[]) {
+    if (this.history.has(owner)) return;
     const index = historical ? -1 : this.pending.findIndex((item) => item.message === text);
-    const notes = index < 0 ? (parseDraft(text)?.notes ?? []) : this.pending.splice(index, 1)[0]!.draft.notes;
-    this.history.set(owner, notes);
-    return notes;
+    this.history.set(owner, index < 0 ? notes : this.pending.splice(index, 1)[0]!.draft.notes);
+  }
+
+  thread(owner: object): Annotation[] {
+    return this.history.get(owner) ?? [];
   }
 
   /** Pi joins steering, follow-up and the current draft with blank lines before calling setText.

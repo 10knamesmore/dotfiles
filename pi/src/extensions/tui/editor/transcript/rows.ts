@@ -59,8 +59,17 @@ export class Controls {
 
 const decoration = new Map([[0, []]]);
 
+function sectionInset(width: number) {
+  return width >= 100 ? 6 : width >= 80 ? 4 : 2;
+}
+
+function workPrefix(theme: Theme, columns: number) {
+  return columns ? workBar(theme) + " ".repeat(columns - 1) : "";
+}
+
 export class ButtonRow implements Selectable {
   private hovered = false;
+  private inset = 0;
   private size = 0;
   private cached?: { width: number; colors: Theme["colors"]; label: string; hovered: boolean; lines: string[] };
   url?: string;
@@ -69,7 +78,7 @@ export class ButtonRow implements Selectable {
     private readonly controls: Controls,
     private readonly owner: object,
     private readonly name: string,
-    private readonly indent: string,
+    private readonly indent: number | "section",
     private readonly label: (width: number) => string,
     private readonly expanded: () => boolean,
     private readonly activate: () => void,
@@ -82,7 +91,8 @@ export class ButtonRow implements Selectable {
 
   render(width: number) {
     const { theme } = this.controls;
-    const room = Math.max(0, width - this.indent.length);
+    this.inset = this.indent === "section" ? sectionInset(width) : this.indent;
+    const room = Math.max(0, width - this.inset);
     const label = this.label(room);
     // Regular mode retains only links registered during this frame.
     const url = this.controls.link(this.owner, this.name, this.activate);
@@ -95,12 +105,12 @@ export class ButtonRow implements Selectable {
       this.url === url
     )
       return cached.lines;
-    const prefix = this.indent === "│ " ? workBar(theme) + " " : this.indent;
+    const prefix = this.indent === "section" ? workPrefix(theme, this.inset) : " ".repeat(this.inset);
     const text = truncateToWidth(label, room);
     this.size = this.fullWidth ? width : visibleWidth(text);
     this.url = url;
     const styled = url ? hyperlink(text, url) : this.hovered ? theme.underline(theme.bold(text)) : text;
-    const lines = [this.indent.length > width ? truncateToWidth(prefix, width, "") : prefix + styled];
+    const lines = [this.inset > width ? truncateToWidth(prefix, width, "") : prefix + styled];
     this.cached = { width, colors: theme.colors, label, hovered: this.hovered, lines };
     return lines;
   }
@@ -111,7 +121,7 @@ export class ButtonRow implements Selectable {
   };
 
   handleMouse(event: TuiMouseEvent) {
-    if (!cursorAction(event) && (event.x < this.indent.length || event.x >= this.indent.length + this.size)) return;
+    if (!cursorAction(event) && (event.x < this.inset || event.x >= this.inset + this.size)) return;
     return this.handleAction(event);
   }
 
@@ -169,8 +179,17 @@ export class ReplyHeader implements Selectable {
       const label = time && width >= time.length + 4 ? `├─ ${time} ` : "├";
       const length = Math.max(0, Math.min(66, Math.floor(width * 0.74) + 1) - label.length);
       line = theme.style(label, { fg: ink }) + fade(theme, ink, length, 1).rule();
-    } else if (time && width >= this.pad + time.length) {
-      line = " ".repeat(this.pad) + theme.fg("muted", time);
+    } else if (time && width > this.pad) {
+      const room = width - this.pad;
+      const label = truncateToWidth("━━ Answer ", room, "");
+      const stamp = `· ${time} `;
+      const remaining = room - visibleWidth(label);
+      const timestamp = remaining >= visibleWidth(stamp) ? theme.fg("muted", stamp) : "";
+      line =
+        " ".repeat(this.pad) +
+        theme.style(label, { fg: "mdHeading", bold: true }) +
+        timestamp +
+        fade(theme, "mdHeading", remaining - visibleWidth(timestamp)).rule();
     }
     this.cached = { width, colors: theme.colors, lines: [line] };
     return this.cached.lines;
@@ -198,9 +217,17 @@ export class UserBanner implements Selectable {
   constructor(
     original: Markdown,
     private readonly theme: Theme,
+    markdown: (width: number) => string,
   ) {
+    const options = original["options"];
     this.body = markdownLayout(
-      new Markdown(original["text"], 0, 0, original["theme"], undefined, original["options"]),
+      new Markdown(original["text"], 0, 0, original["theme"], undefined, {
+        ...options,
+        transform: (_, width) => {
+          const text = markdown(width);
+          return options.transform?.(text, width) ?? text;
+        },
+      }),
       false,
     );
   }
@@ -330,16 +357,15 @@ function withGuide(
   ink: NonNullable<ToolRecord["nameColor"]>,
 ): string[] {
   const { theme, tui } = controls;
-  const outer = inset ? workBar(theme) : "";
-  const prefix = inset >= 2 ? outer + " " : outer;
   // Pi tools, custom messages and Thinking each own one leading spacer. Keep only
   // the outer guide in that row so the inner rail belongs to a single record.
   const first = lines.length > 1 && lines[0] === "" ? 1 : 0;
   const height = lines.length - first;
-  const rail = inset === 4 ? fade(theme, ink, tui.mode === "regular" ? 7 : height) : undefined;
+  const rail = inset >= 4 ? fade(theme, ink, tui.mode === "regular" ? 7 : height) : undefined;
+  const prefix = workPrefix(theme, rail ? inset - 2 : inset);
   const result = lines.map((line, y) => {
-    if (!rail) return prefix + (inset === 3 ? outer : "") + line;
-    if (y < first) return outer;
+    if (!rail) return prefix + line;
+    if (y < first) return workBar(theme);
     if (y === first) return prefix + theme.style(height === 1 ? "╶─" : "╭─", { fg: rail.first }) + line;
     if (y === lines.length - 1) return prefix + theme.style("╵", { fg: rail.last }) + " " + line;
     return prefix + rail.bar(y - first) + " " + line;
@@ -378,7 +404,7 @@ export class GuidedRow implements Selectable {
   }
 
   render(width: number): readonly string[] {
-    this.inset = Math.min(this.kind === "progress" ? 2 : 4, Math.max(0, width - 1));
+    this.inset = Math.min(this.kind === "progress" ? 2 : sectionInset(width) + 2, Math.max(0, width - 1));
     const room = width - this.inset;
     const source = (this.gutter ?? this.child).render(room);
     const ink = this.kind === "thinking" ? "thinkingText" : recordColor(this.child);

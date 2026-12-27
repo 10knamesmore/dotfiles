@@ -35,6 +35,7 @@ import type { PromptEditor } from "./component.js";
 import { installTranscript } from "./transcript/index.js";
 import type { ToolStates } from "./transcript/tool-state.js";
 import { UserBanner } from "./transcript/rows.js";
+import type { UserMessages } from "./user-message.js";
 import { attachWebLinks } from "./web-links.js";
 
 let nextReplyBlockId = 0;
@@ -390,6 +391,7 @@ export function createReplyBodies(
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
   actions: EditorActions,
   draft: Annotations,
+  messages: UserMessages,
   tools: ToolStates,
   editor: PromptEditor,
 ) {
@@ -414,6 +416,7 @@ export function createReplyBodies(
   let mounted = attachRenderer();
   const replies = new Map<AssistantMessageComponent, { children: Component[]; bodies: Map<number, ReplyBody> }>();
   const transcript = installTranscript(tui, ctx, pointer, replies, tools);
+  const liveParts = new WeakMap<UserMessageComponent, string>();
   const users = new Map<UserMessageComponent, { original: Markdown; layout: Selectable }>();
   const detachUser = (user: UserMessageComponent) => {
     const entry = users.get(user);
@@ -491,7 +494,11 @@ export function createReplyBodies(
             removedUsers.delete(child);
             const original = child.children[0];
             if (original instanceof Markdown) {
-              const layout = new UserBanner(original, ctx.ui.theme);
+              const message = messages.parse(child["text"] + (liveParts.get(child) ?? ""));
+              draft.bind(child, child["text"], !!child["messageId"], message.draft.notes);
+              const layout = new UserBanner(original, ctx.ui.theme, (width) =>
+                message.markdown(width, tui.mode === "fullscreen"),
+              );
               users.set(child, { original, layout });
               child.children[0] = layout;
               transcript?.changed();
@@ -519,6 +526,13 @@ export function createReplyBodies(
   if (document instanceof Container) document.children.unshift(reconcile);
   return {
     transcript,
+    appendUserPart(suffix: string) {
+      const user = transcript?.userForAttachment();
+      if (!user) return;
+      liveParts.set(user, (liveParts.get(user) ?? "") + suffix);
+      detachUser(user);
+      tui.requestRender();
+    },
     get vim() {
       return mounted.selection.vim;
     },

@@ -70,8 +70,7 @@ export class Highlights {
       let thread: Annotation[] = [];
       for (const { owner, start, role } of this.previous.owners) {
         if (owner instanceof UserMessageComponent) {
-          const text = owner["text"];
-          thread = this.annotations.draft.thread(owner, text, !!owner["messageId"]);
+          thread = this.annotations.draft.thread(owner);
           for (const note of thread) this.historyEnd.set(note, start);
         }
         if (thread.length && (role === "Assistant" || owner instanceof UserMessageComponent))

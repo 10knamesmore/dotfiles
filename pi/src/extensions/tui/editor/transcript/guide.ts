@@ -229,7 +229,7 @@ export class Fold extends Container {
     const { controls } = guide;
     const section = kind === "section";
     this.closed = section ? guide.sections : guide.work;
-    const prefix = section ? "│ " : "";
+    const prefix = section ? "section" : 0;
     this.header = new ButtonRow(
       controls,
       anchor,
@@ -317,7 +317,7 @@ class Thinking extends Container {
       controls,
       this,
       "thinking",
-      " ".repeat(pad),
+      pad,
       () => theme.fg("dim", `${this.closed ? "▸" : "▾"} Thinking`),
       () => !this.closed,
       () => this.setClosed(!this.closed),

@@ -7,6 +7,7 @@ import { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { createTerminalLinks } from "@dotfiles/pi-ui/terminal-links";
 import { transformTerminalOutput } from "@dotfiles/pi-ui/terminal-output";
 import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
+import { contentText } from "@earendil-works/pi-ai";
 import { copyToClipboard, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TuiAltScreenOptions } from "@earendil-works/pi-tui";
 import {
@@ -23,7 +24,8 @@ import {
   type ReplyBlockRegistration,
 } from "@dotfiles/pi-ui/prompt-editor";
 import { installAnnotations, openDraft, saveDraft } from "./annotations/editor.js";
-import { historyPreview, type Annotations } from "./annotations/draft.js";
+import type { Annotations } from "./annotations/draft.js";
+import { UserMessages } from "./user-message.js";
 import { PromptEditor } from "./component.js";
 import { installCopyCommand } from "./copy.js";
 import { registerDraftStash } from "./draft-stash.js";
@@ -58,19 +60,13 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("message_start", ({ message }) => {
     if (message.role === "user") {
       if (!replies?.vim?.active) replies?.vim?.follow();
-      replies?.transcript?.userStarted();
+      replies?.transcript?.userStarted(message.timestamp);
     }
   });
   pi.on("message_end", ({ message }) => {
-    if (message.role === "user") replies?.transcript?.userEnded(message.timestamp);
+    if (message.role === "user") replies?.transcript?.userEnded();
   });
-  pi.registerMarkdownTransformer((markdown, context) =>
-    context.messageType === "user" &&
-    currentContext?.mode === "tui" &&
-    sessionActions?.host.pointer.tui?.mode === "fullscreen"
-      ? historyPreview(markdown, context.availableWidth)
-      : replyMarkdown.transform(markdown, context),
-  );
+  pi.registerMarkdownTransformer(replyMarkdown.transform, { messageTypes: ["assistant"] });
 
   onSessionActivity(pi, (next) => {
     if (currentContext?.mode !== "tui") return;
@@ -93,10 +89,11 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     if (sessionActions && typeof request === "function") request(sessionActions);
   });
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
     if (ctx.mode !== "tui") return;
     currentContext = ctx;
     const annotations = openDraft(ctx.sessionManager.getSessionId());
+    const messages = new UserMessages();
     draft = annotations;
     ctx.ui.setWorkingVisible(false);
     const renderer = new PreviewRenderer();
@@ -161,6 +158,10 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       useFastMode: (contribution) => {
         readFastMode = contribution;
       },
+      registerUserMessagePart(parse) {
+        messages.register(parse);
+        return (suffix) => replies?.appendUserPart(suffix);
+      },
       createReplyBody: (options) =>
         createReplyBody(options, ctx.ui, replyMarkdown, blockRenderers, actions.host, pi.getSettings().outputPad ?? 1),
     };
@@ -199,7 +200,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     ctx.ui.setEditorComponent(installedFactory);
     installDraftStashShortcut(editor, ctx.ui);
     installCopyCommand(editor, ctx, pointer);
-    installAnnotations(editor, annotations);
+    installAnnotations(editor, annotations, messages);
+    // On reload and session switches Pi rebuilds the chat before installing this editor.
+    if (event.reason !== "startup") {
+      for (const entry of ctx.sessionManager.buildContextEntries()) {
+        if (entry.type === "message" && entry.message.role === "user") {
+          editor.addToHistory(contentText(entry.message.content, ""));
+        }
+      }
+    }
     stopNeovimInsert = pi.events.on(NEOVIM_INSERT, (text) => {
       if (typeof text === "string" && text) editor.pasteContext(text);
     });
@@ -219,6 +228,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         blockRenderers,
         actions,
         annotations,
+        messages,
         tools,
         editor,
       ));
