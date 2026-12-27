@@ -6,6 +6,8 @@
   const keyAction = window.fcitx.scrollKeyAction;
   const SCROLLING = 2;
   const move = { duration: 150, easing: "cubic-bezier(.22, .65, .32, 1)" };
+  const typing = { ...move, duration: 90 };
+  const graphemes = new Intl.Segmenter();
   const fold = { duration: 240, easing: "cubic-bezier(.25, .1, .25, 1)" };
   let resize;
   let tail;
@@ -71,6 +73,18 @@
     return [...area.querySelectorAll(".fcitx-highlighted-row .fcitx-label")];
   }
 
+  // CSS shortens a running transition when a key reverses its direction.
+  function highlightTiming(property, fallback) {
+    const transition = area
+      .getAnimations({ subtree: true })
+      .find(
+        (animation) =>
+          animation.transitionProperty === property &&
+          animation.effect.target === area,
+      );
+    return transition?.effect.getTiming() ?? fallback;
+  }
+
   function moveLabels(previous) {
     const labels = rowLabels();
     if (labels[0] === previous[0]?.label) return;
@@ -78,15 +92,7 @@
       for (const animation of label.getAnimations()) animation.cancel();
     }
     const targets = labels.map((label) => label.getBoundingClientRect());
-    // CSS shortens the highlight transition when a key reverses its direction.
-    const slide = area
-      .getAnimations({ subtree: true })
-      .find(
-        (animation) =>
-          animation.transitionProperty === "transform" &&
-          animation.effect.target === area,
-      );
-    const timing = slide?.effect.getTiming() ?? move;
+    const timing = highlightTiming("transform", move);
     for (const { label, text, opacity } of previous.slice(labels.length)) {
       // Fcitx replaces the old row's numbers with zero before returning from keyAction.
       label.textContent = text;
@@ -165,6 +171,78 @@
     return words;
   }
 
+  function rowLayout() {
+    return Array.from(area.querySelectorAll(".fcitx-text"), (node) => {
+      const box = node.getBoundingClientRect();
+      const inner = node.parentElement;
+      return {
+        node,
+        text: node.textContent,
+        left: box.left,
+        room: inner.getBoundingClientRect().right - box.left,
+      };
+    });
+  }
+
+  function animateRow(previous, pagingLeft) {
+    const current = rowLayout();
+    highlight();
+    const timing = highlightTiming("width", typing);
+    const backward = current[0].text.length < previous[0].text.length;
+    const shift = `translateY(${backward ? -2.5 : 2.5}px)`;
+    const incoming = [];
+    for (const [i, word] of current.entries()) {
+      const old = previous[i];
+      if (word.text === old?.text) continue;
+      let prefix = "";
+      const parts = [];
+      for (const { segment } of graphemes.segment(word.text)) {
+        if (!parts.length && old?.text.startsWith(prefix + segment)) {
+          prefix += segment;
+          continue;
+        }
+        const span = document.createElement("span");
+        span.style.display = "inline-block";
+        span.textContent = segment;
+        parts.push(span);
+        incoming.push({ span, word, old });
+      }
+      word.node.replaceChildren(prefix, ...parts);
+    }
+
+    // Keyframe offsets share the highlight's eased progress. Wait for each
+    // glyph to fit before fading it in, including multi-codepoint emoji.
+    for (const { span, word, old } of incoming) {
+      const right = span.getBoundingClientRect().right - word.left;
+      const frames = [{ transform: shift, opacity: 0.56 }];
+      if (old && right > old.room && word.room > old.room) {
+        const growth = word.room - old.room;
+        const start = Math.min(1, (right - old.room) / growth);
+        frames[0].opacity = 0;
+        frames.push(
+          { offset: start, opacity: 0 },
+          { offset: Math.min(1, start + 6 / growth), opacity: 1 },
+        );
+      }
+      frames.push({ transform: "none", opacity: 1 });
+      span.animate(frames, timing);
+    }
+
+    for (const [i, word] of current.entries()) {
+      if (!previous[i]) continue;
+      const dx = previous[i].left - word.left;
+      if (!dx) continue;
+      for (const child of word.node.parentElement.children) {
+        child.animate({ transform: [`translateX(${dx}px)`, "none"] }, timing);
+      }
+    }
+    const paging = area.querySelector(".fcitx-paging");
+    if (paging && pagingLeft !== undefined) {
+      const dx = pagingLeft - paging.getBoundingClientRect().left;
+      paging.animate({ transform: [`translateX(${dx}px)`, "none"] }, timing);
+    }
+  }
+
   function finishFold() {
     resize?.cancel();
     resize = null;
@@ -181,12 +259,28 @@
     const opening = state === SCROLLING;
     if (!opening || start) stopScroll();
     if (wasOpen === opening || !candidates.length || !area.childElementCount) {
+      const row =
+        !opening &&
+        candidates.length &&
+        list.classList.contains("fcitx-horizontal")
+          ? rowLayout()
+          : [];
+      const changed =
+        row.length > 0 &&
+        (row.length !== candidates.length ||
+          row.some((word, i) => word.text !== candidates[i].text));
+      const pagingLeft = changed
+        ? area.querySelector(".fcitx-paging")?.getBoundingClientRect().left
+        : undefined;
+      area.toggleAttribute("data-mist-typing", changed);
       if (!opening || start) finishFold();
       render(...args);
       fitRow();
+      if (changed) animateRow(row, pagingLeft);
       return;
     }
 
+    area.removeAttribute("data-mist-typing");
     const before = list.getBoundingClientRect();
     const previous = visibleWords(before);
     finishFold();
@@ -268,6 +362,7 @@
       finishFold();
       list.style.removeProperty("--mist-row-width");
       area.removeAttribute("data-mist");
+      area.removeAttribute("data-mist-typing");
       for (const key of ["scroll", "x", "y", "width", "height"])
         area.style.removeProperty(`--mist-${key}`);
     },
