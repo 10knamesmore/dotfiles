@@ -32,7 +32,8 @@
   },
   "dependencies": {
     "@dotfiles/pi-native": "workspace:*",
-    "@dotfiles/tlink": "link:../../../cli/programs/tlink/sdk/typescript"
+    "@dotfiles/tlink": "link:../../../cli/programs/tlink/sdk/typescript",
+    "mrmime": "2.0.1"
   },
   "devDependencies": {
     "@dotfiles/pi-config": "workspace:*",

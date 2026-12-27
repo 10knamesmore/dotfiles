@@ -1,5 +1,8 @@
+import { resolve } from "node:path";
 import { createLinks, type Callbacks } from "@dotfiles/tlink";
 import { hyperlink, type TUI } from "@earendil-works/pi-tui";
+import { HtmlPreview } from "./html-preview.ts";
+import { openBrowser } from "./open-browser.ts";
 
 // OSC 8 links do not nest. A row may already contain Markdown links or independent buttons.
 export function linkGaps(line: string, url: string): string {
@@ -19,9 +22,21 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
   if (process.env.TERM_PROGRAM !== "rex" && !process.env.KITTY_WINDOW_ID) return;
   const links = await createLinks({ cwd });
   const callbacks = await links.callbacks({ onError }).catch(onError);
+  const preview = new HtmlPreview();
+  const htmlLinks = new Map<string, string>();
   let attached: LinkedTerminal | undefined;
   return {
-    file: links.file,
+    file(path: string, options: { cwd: string; line?: number }) {
+      if (!/\.html?$/i.test(path) || !callbacks || callbacks.closed) return links.file(path, options);
+      const absolute = resolve(cwd, options.cwd, path);
+      let url = htmlLinks.get(absolute);
+      if (!url) {
+        const page = preview.page(absolute);
+        url = callbacks.register(async () => openBrowser(await page())).url;
+        htmlLinks.set(absolute, url);
+      }
+      return url;
+    },
     attach(tui: TUI) {
       if (!callbacks || callbacks.closed) return;
       if (attached) delete attached[receiverKey];
@@ -32,6 +47,7 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
       if (attached && attached[receiverKey] === callbacks) delete attached[receiverKey];
       // The event consumer already reports an unexpected listener exit through onError.
       if (callbacks && !callbacks.closed) await callbacks.close().catch(onError);
+      await preview.close();
     },
   };
 }
