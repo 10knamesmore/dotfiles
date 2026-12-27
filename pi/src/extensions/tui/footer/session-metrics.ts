@@ -13,18 +13,11 @@ interface SessionUsageTotals {
   parentCostUsd: number;
 }
 
-export interface ToolUsageSnapshot {
-  total: number;
-  errors: number;
-  top: ReadonlyArray<{ name: string; count: number }>;
-}
-
 export interface SessionMetricsSnapshot {
   /** Finished runs with recorded boundaries; older transcripts have no run markers. */
   runs: number;
   turns: number;
   usage: SessionUsageTotals;
-  tools: ToolUsageSnapshot;
 }
 
 interface FinishedRun {
@@ -50,9 +43,7 @@ function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetrics
     runs: 0,
     turns: 0,
     usage: { input: 0, output: 0, cacheRead: 0, parentCostUsd: 0 },
-    tools: { total: 0, errors: 0, top: [] },
   };
-  const toolCounts = new Map<string, number>();
   for (const entry of entries) {
     if (entry.type === "custom" && entry.customType === RUN_FINISHED) snapshot.runs += 1;
     const usage = parentUsage(entry);
@@ -60,18 +51,8 @@ function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetrics
     if (entry.type !== "message") continue;
     const message = entry.message;
     if (message.role === "assistant") snapshot.turns += 1;
-    if (message.role !== "toolResult") continue;
-    snapshot.tools.total += 1;
-    if (message.isError) snapshot.tools.errors += 1;
-    toolCounts.set(message.toolName, (toolCounts.get(message.toolName) ?? 0) + 1);
-    if (message.usage) addSessionUsage(snapshot.usage, message.usage, false);
+    if (message.role === "toolResult" && message.usage) addSessionUsage(snapshot.usage, message.usage, false);
   }
-  snapshot.tools.top = [...toolCounts.entries()]
-    .sort(
-      ([leftName, leftCount], [rightName, rightCount]) => rightCount - leftCount || leftName.localeCompare(rightName),
-    )
-    .slice(0, 4)
-    .map(([name, count]) => ({ name, count }));
   return snapshot;
 }
 

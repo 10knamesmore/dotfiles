@@ -5,7 +5,7 @@ import { fitByDropping, formatFooterCwd, formatTokens, sanitizeFooterText } from
 import type { GitDiffStat, GitFileStatus, GitStatusSnapshot } from "./git-status.js";
 import { GitStatusCache } from "./git-status.js";
 import type { RecentHitRateTracker } from "./metrics.js";
-import type { SessionMetrics, SessionMetricsSnapshot, ToolUsageSnapshot } from "./session-metrics.js";
+import type { SessionMetrics, SessionMetricsSnapshot } from "./session-metrics.js";
 import { palette, separator } from "@dotfiles/pi-ui/palette";
 
 interface ClaudeFooterComponentOptions {
@@ -185,30 +185,6 @@ function renderFirstLine(options: FirstLineRenderOptions): string {
   return fitByDropping(parts, dropOrder, width);
 }
 
-function formatToolUsage(snapshot: ToolUsageSnapshot, includeDetails: boolean): string {
-  if (snapshot.total === 0) {
-    return "";
-  }
-
-  const top = snapshot.top
-    .map(({ name, count }) => {
-      const cleanName = sanitizeFooterText(name);
-      return `${cleanName}:${count}`;
-    })
-    .join(" ");
-  const parts = [palette.overlay2("tools"), palette.peach(String(snapshot.total))];
-
-  if (includeDetails && top) {
-    parts.push(palette.sky(top));
-  }
-
-  if (snapshot.errors > 0) {
-    parts.push(palette.red(`✘${snapshot.errors}`));
-  }
-
-  return parts.join(" ");
-}
-
 function formatRecentHitRate(hitRate: number | undefined): string {
   if (hitRate === undefined) {
     return "";
@@ -222,7 +198,7 @@ function formatRecentHitRate(hitRate: number | undefined): string {
 }
 
 function renderSessionStats(width: number, metrics: SessionMetricsSnapshot, hitRate: string, statuses: string): string {
-  const { usage, tools } = metrics;
+  const { usage } = metrics;
   const counts = [
     `${palette.overlay2("runs")} ${palette.lavender(String(metrics.runs))}`,
     `${palette.overlay2("turns")} ${palette.lavender(String(metrics.turns))}`,
@@ -233,11 +209,7 @@ function renderSessionStats(width: number, metrics: SessionMetricsSnapshot, hitR
     palette.peach(`$${usage.parentCostUsd.toFixed(3)}`),
   ].join(" ");
   const cached = usage.cacheRead > 0 ? palette.green(`cached:${formatTokens(usage.cacheRead, 2)}`) : "";
-  const parts = [counts, totals, cached, hitRate, formatToolUsage(tools, true), statuses];
-  if (visibleWidth(parts.filter(Boolean).join(separator)) > width) {
-    parts[4] = formatToolUsage(tools, false);
-  }
-  return fitByDropping(parts, [4, 2, 3, 5], width, separator);
+  return fitByDropping([counts, totals, cached, hitRate, statuses], [2, 3, 4], width, separator);
 }
 
 const NAVIGABLE_STATUSES: readonly string[] = ["bash-background", "design"];
