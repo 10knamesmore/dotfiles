@@ -3,7 +3,7 @@ import type { TUI, TuiInputListener, TuiMouseEvent, TuiMouseEventResult } from "
 /** Pi forwards the event through each local coordinate transform. Returning undefined
  * lets a containing disclosure handle the same cell as a nested link or button. */
 export type CursorAction = (
-  target: "button" | "link" | { expanded: boolean },
+  target: "button" | "link" | "heading" | { expanded: boolean },
   activate: () => void,
   button?: { start: number; end: number },
 ) => TuiMouseEventResult | undefined;

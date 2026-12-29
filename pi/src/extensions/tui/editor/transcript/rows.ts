@@ -167,7 +167,13 @@ export class ReplyHeader implements Selectable {
     readonly kind: "progress" | "answer",
     readonly end: number | undefined,
     readonly pad: number,
+    public closed = false,
   ) {}
+
+  toggle() {
+    this.closed = !this.closed;
+    this.invalidate();
+  }
 
   render(width: number) {
     const { theme, end } = this;
@@ -179,10 +185,10 @@ export class ReplyHeader implements Selectable {
       const label = time && width >= time.length + 4 ? `├─ ${time} ` : "├";
       const length = Math.max(0, Math.min(66, Math.floor(width * 0.74) + 1) - label.length);
       line = theme.style(label, { fg: ink }) + fade(theme, ink, length, 1).rule();
-    } else if (time && width > this.pad) {
+    } else if ((time || this.closed) && width > this.pad) {
       const room = width - this.pad;
-      const label = truncateToWidth("━━ Answer ", room, "");
-      const stamp = `· ${time} `;
+      const label = truncateToWidth(this.closed ? "▸ Answer " : "━━ Answer ", room, "");
+      const stamp = time ? `· ${time} ` : "";
       const remaining = room - visibleWidth(label);
       const timestamp = remaining >= visibleWidth(stamp) ? theme.fg("muted", stamp) : "";
       line =

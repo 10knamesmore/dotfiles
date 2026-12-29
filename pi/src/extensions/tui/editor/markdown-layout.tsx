@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { Table, Text } from "@dotfiles/pi-ui/components";
-import { collectRows, type Selectable, type SourceLine, type SourceRow } from "@dotfiles/pi-ui/selection";
+import { collectRows, type SourceLine, type SourceRow } from "@dotfiles/pi-ui/selection";
 
 // Pi caches top-level blocks by raw Markdown and the following token's type. A list or
 // blockquote renders its children recursively, with the prefix already deducted from width.
@@ -32,6 +32,12 @@ interface Block {
   rows: Map<number, SourceRow[]>;
 }
 
+interface Heading {
+  start: number;
+  end: number;
+  depth: number;
+}
+
 let serial = 0;
 
 // Pi resolves local paths against the session cwd but drops the line from the file URL.
@@ -46,11 +52,12 @@ function sourceLink(resolve: NonNullable<MarkdownTheme["resolveLink"]>, href: st
 
 /** Keep Pi's parser, inline styles and block cache. Lay out selectable leaves before Pi
  * adds list markers, quote rails, message margins and background colors. */
-export function markdownLayout(markdown: Markdown, centered: boolean, id = `markdown:${++serial}`): Selectable {
+export function markdownLayout(markdown: Markdown, centered: boolean, id = `markdown:${++serial}`) {
   const native = markdown as unknown as MarkdownLayout;
   let cache = new Map<string, Block[]>();
   let lines: readonly string[] | undefined;
   let rows = new Map<number, SourceRow[]>();
+  const headings: Heading[] = [];
   markdown.invalidate();
 
   function render(width: number) {
@@ -147,6 +154,7 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
     if (lines === display) return display;
     lines = display;
     rows = new Map();
+    headings.length = 0;
     const tokens = native.cachedTokens?.deref()?.tokens ?? [];
     const used = new Map<string, Block[]>();
     let y = native.paddingY;
@@ -155,6 +163,11 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
       const block =
         updates.get(token.raw)?.find((b) => b.next === next) ?? cache.get(token.raw)?.find((b) => b.next === next);
       if (!block) break;
+      if (token.type === "heading") {
+        let end = y + block.height;
+        if (end > y + 1 && !display[end - 1]!.trim()) end--;
+        headings.push({ start: y, end, depth: (token as Tokens.Heading).depth });
+      }
       const entries = used.get(token.raw) ?? [];
       if (!entries.includes(block)) entries.push(block);
       used.set(token.raw, entries);
@@ -180,5 +193,5 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
     cache = used;
     return display;
   }
-  return { render, selectionRows: () => rows, invalidate: () => markdown.invalidate() };
+  return { render, headings, selectionRows: () => rows, invalidate: () => markdown.invalidate() };
 }

@@ -12,6 +12,7 @@ import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import { childHeight } from "@dotfiles/pi-ui/selection";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
+import { HeadingFold } from "../heading-fold.js";
 import { fade, guideEnd, progressInk, workBar } from "./fade.js";
 import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader, sameLines } from "./rows.js";
 import { ToolList } from "./tool-list.js";
@@ -47,7 +48,7 @@ export class Guide {
   header(body: Component, kind: ReplyHeader["kind"], end?: number, pad = 0) {
     let header = this.headers.get(body);
     if (!header || header.kind !== kind || header.end !== end || header.pad !== pad) {
-      header = new ReplyHeader(this.controls.theme, kind, end, pad);
+      header = new ReplyHeader(this.controls.theme, kind, end, pad, header?.kind === kind && header.closed);
       this.headers.set(body, header);
     }
     return header;
@@ -361,8 +362,15 @@ export class Answer extends Container {
     super();
     const children = reply["contentContainer"].children as Component[];
     const index = children.indexOf(first);
-    this.tail = index < 0 ? [] : [header ?? new Spacer(1), ...children.slice(index)];
-    if (header) this.addChild(new Spacer(1));
+    this.tail = index < 0 ? [] : children.slice(index);
+    if (header) {
+      this.addChild(new Spacer(1));
+      // Pi separates a stop notice from the answer with a spacer. Keep it visible.
+      const notice = this.tail.findIndex((part) => part instanceof Spacer);
+      const fold = new HeadingFold(header);
+      fold.body.children = this.tail.splice(0, notice < 0 ? this.tail.length : notice);
+      this.tail.unshift(fold);
+    } else this.tail.unshift(new Spacer(1));
     this.addChild(reply);
   }
 

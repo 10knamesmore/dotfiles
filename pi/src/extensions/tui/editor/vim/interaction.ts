@@ -23,6 +23,9 @@ function action(key: Key, onFold: () => void): CursorAction {
       if (key !== "Enter") return;
     } else if (target === "link") {
       if (key !== "gd") return;
+    } else if (target === "heading") {
+      if (key !== "za") return;
+      onFold();
     } else {
       if (key === "gd") return;
       if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded))

@@ -27,6 +27,7 @@ import type {
 } from "@dotfiles/pi-ui/prompt-editor";
 import { ordinaryCode } from "#ordinary-code";
 import { markdownLayout } from "#markdown-layout";
+import { HeadingFold } from "./heading-fold.js";
 import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.js";
 import type { Annotations } from "./annotations/draft.js";
 import { AnnotationView } from "./annotations/view.js";
@@ -100,10 +101,37 @@ function nestedCode(
   };
 }
 
+class HeadingSection extends HeadingFold {
+  constructor(
+    readonly depth: number,
+    lines: string[],
+    rows: ReadonlyMap<number, readonly SourceRow[]>,
+    closed: Set<number>,
+    index: number,
+  ) {
+    const summary = lines.slice();
+    summary[0] = lines[0]!.replace(/^ | +$/u, "▸");
+    super({
+      get closed() {
+        return closed.has(index);
+      },
+      toggle() {
+        if (!closed.delete(index)) closed.add(index);
+      },
+      render() {
+        return this.closed ? summary : lines;
+      },
+      selectionRows: () => rows,
+      invalidate() {},
+    });
+  }
+}
+
 export class ReplyBody extends Container {
   private sourceLines?: readonly string[];
   private readonly proseId = `reply:${++nextProseId}`;
-  private prose: Selectable;
+  private prose: ReturnType<typeof markdownLayout>;
+  private readonly closedHeadings = new Set<number>();
   private readonly blockCache = new Map<string, MountedBlock>();
   private inlineBlocks: PlacedBlock[] = [];
   private highlight?: CodeHighlight;
@@ -210,19 +238,45 @@ export class ReplyBody extends Container {
       this.inlineBlocks = nextBlocks;
       this.clear();
       const proseRows = this.prose.selectionRows();
+      const { headings } = this.prose;
+      const sections: HeadingSection[] = [];
+      const parent = () => sections.at(-1)?.body ?? this;
+      let headingIndex = 0;
       let start = 0;
+      const rowsFor = (from: number, end: number) => {
+        const rows = new Map<number, readonly SourceRow[]>();
+        for (let y = from; y < end; y++) {
+          const runs = proseRows.get(y);
+          if (runs) rows.set(y - from, runs);
+        }
+        return rows;
+      };
       const flush = (end: number) => {
         if (start >= end) return;
         const part = lines.slice(start, end);
-        const rows = new Map<number, readonly SourceRow[]>();
-        for (let y = start; y < end; y++) {
-          const runs = proseRows.get(y);
-          if (runs) rows.set(y - start, runs);
-        }
+        const rows = rowsFor(start, end);
         const prose: Selectable = { render: () => part, selectionRows: () => rows, invalidate() {} };
-        this.addChild(prose);
+        parent().addChild(prose);
       };
       for (let row = 0; row < lines.length; row++) {
+        const heading = headings[headingIndex];
+        if (heading?.start === row) {
+          flush(row);
+          while (sections.length && sections.at(-1)!.depth >= heading.depth) sections.pop();
+          const section = new HeadingSection(
+            heading.depth,
+            lines.slice(row, heading.end),
+            rowsFor(row, heading.end),
+            this.closedHeadings,
+            headingIndex,
+          );
+          parent().addChild(section);
+          sections.push(section);
+          headingIndex++;
+          start = heading.end;
+          row = start - 1;
+          continue;
+        }
         const line = lines[row]!;
         const marker = REPLY_BLOCK_MARKER.exec(line);
         if (!marker) continue;
@@ -235,7 +289,7 @@ export class ReplyBody extends Container {
           this.highlight?.key === key && this.highlight.occurrence === occurrence ? this.highlight.paint : undefined;
         const prefix = line.slice(0, marker.index);
         if (!block.nested) {
-          this.addChild(new PaddedCodeBlock(block.component, visibleWidth(prefix), paint));
+          parent().addChild(new PaddedCodeBlock(block.component, visibleWidth(prefix), paint));
           continue;
         }
         const prefixes = [prefix];
@@ -246,7 +300,7 @@ export class ReplyBody extends Container {
           start++;
         }
         row = start - 1;
-        this.addChild(nestedCode(block.component, block.nested, prefixes, paint));
+        parent().addChild(nestedCode(block.component, block.nested, prefixes, paint));
       }
       flush(lines.length);
     }
