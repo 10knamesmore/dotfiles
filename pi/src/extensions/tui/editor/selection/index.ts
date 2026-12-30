@@ -5,6 +5,7 @@ import {
   isKeyRelease,
   matchesKey,
   sliceByColumn,
+  stripTerminalSequences,
   visibleWidth,
   type OverlayBounds,
   type ScrollView,
@@ -14,7 +15,13 @@ import {
 } from "@earendil-works/pi-tui";
 import { getScrollViewBox, getScrollViewsAt, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
-import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL, FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
+import {
+  ACTION_STYLES,
+  ACTIVATION_DURATION_MS,
+  COPIED_LABEL,
+  COPY_LABEL,
+  FEEDBACK_DURATION_MS,
+} from "@dotfiles/pi-ui/action-feedback";
 import { Buttons, type ButtonEvent } from "@dotfiles/pi-ui/buttons";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Highlights } from "../annotations/highlights.js";
@@ -46,10 +53,7 @@ interface Mouse {
 }
 
 // These methods are private in pi-tui. Keep the overrides local to the mounted renderer.
-interface Viewport extends Pick<
-  TuiAltScreen,
-  "requestRender" | "addInputListener" | "resetTextSelection" | "getCopyOnSelect" | "setCopyOnSelect" | "flash"
-> {
+interface Viewport extends Pick<TuiAltScreen, "requestRender" | "addInputListener" | "resetTextSelection" | "flash"> {
   copySelection: NonNullable<TuiAltScreenOptions["copySelection"]>;
   currentLayout?: LayoutFrame;
   renderedOverlayLayouts: readonly OverlayBounds[];
@@ -79,7 +83,7 @@ function buttonEvent(event: Mouse): ButtonEvent {
 const labels = { copy: COPY_LABEL, quote: "-[quote]-", comment: "-[comment]-" };
 const tools = ["copy", "quote", "comment"] as const;
 const feedbackLabels = { pending: "-[wait]-", success: COPIED_LABEL, error: "-[fail]-" };
-type CopyFeedback = { state: keyof typeof feedbackLabels; timer?: NodeJS.Timeout };
+type CopyFeedback = { state: keyof typeof feedbackLabels; timer?: NodeJS.Timeout; yank?: Span };
 
 function covers(area: OverlayBounds, x: number, y: number): boolean {
   return y >= area.row && y < area.row + area.height && x >= area.col && x < area.col + area.width;
@@ -109,7 +113,6 @@ export function attachSelection(
   const theme = ctx.ui.theme;
   // Pi's stable proxy binds method calls to the live renderer. Capture that instance for disposal.
   const view = tui.valueOf() as Viewport;
-  const copyOnSelect = view.getCopyOnSelect();
   const { handleMouseEvent, getSelectionPoint, applySelection, getActiveSelectionText } = view;
   let cached: SelectionLayout | undefined;
   let dirty = false;
@@ -123,7 +126,7 @@ export function attachSelection(
     feedback = undefined;
   }
 
-  async function copy(text: string, flash = false) {
+  async function copy(text: string, yank?: Span) {
     clearFeedback();
     const attempt: CopyFeedback = { state: "pending" };
     feedback = attempt;
@@ -132,11 +135,13 @@ export function attachSelection(
     const result = await view.copySelection(text).catch(() => false);
     if (feedback !== attempt) return;
     attempt.state = result === true ? "success" : "error";
-    if (flash) view.flash(result === true ? "Copied" : "Copy failed");
+    if (result === true) attempt.yank = yank;
+    if (yank || !buttons.length) view.flash(result === true ? "Copied" : "Copy failed");
+    const duration = yank ? ACTIVATION_DURATION_MS : FEEDBACK_DURATION_MS;
     attempt.timer = setTimeout(() => {
       clearFeedback();
       view.requestRender();
-    }, FEEDBACK_DURATION_MS).unref();
+    }, duration).unref();
     view.requestRender();
   }
 
@@ -184,7 +189,7 @@ export function attachSelection(
     if (tool === "copy") {
       const { map, columns } = selected;
       const text = map.extract(map.first, map.last, columns)?.text;
-      if (text) void copy(text, !!span);
+      if (text) void copy(text, span);
       return;
     }
     const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
@@ -195,7 +200,6 @@ export function attachSelection(
     vim.clearVisual();
     annotations.add(quote, at, tool === "comment");
   }
-  view.setCopyOnSelect(false);
   view.getSelectionPoint = (event, scroll) => {
     // Pi skips the scroll-view lookup whenever any overlay is visible, even a corner Todo panel.
     // Only the press chooses a coordinate space; later motion and release follow the original anchor.
@@ -229,8 +233,6 @@ export function attachSelection(
       ((motion && left) || event.release)
     ) {
       // Once a text drag starts, controls crossed en route must not consume its release.
-      // /reload reapplies Pi's saved copy setting after extension startup.
-      if (event.release) view.setCopyOnSelect(false);
       view.handleSelectionMouseEvent(event);
       if (event.release && view.selectionFocus && view.getSelectionBounds() && editor.focused) {
         const focus = view.selectionFocus;
@@ -270,8 +272,8 @@ export function attachSelection(
     return map.extract(bounds.start.row, bounds.end.row, columns);
   }
   view.getActiveSelectionText = () => {
-    if (vim.selection) return current()?.text;
-    if (!view.selectionAnchor?.scrollView || view.selectionAnchor.scrollView !== view.currentLayout?.primaryScrollView)
+    const anchor = view.selectionAnchor;
+    if (anchor && (!anchor.scrollView || anchor.scrollView !== view.currentLayout?.primaryScrollView))
       return getActiveSelectionText.call(view);
     return current()?.text;
   };
@@ -279,7 +281,9 @@ export function attachSelection(
   view.applySelection = (screen, frame) => {
     vim.layout(frame);
     buttons.begin();
-    const selection = transcript(frame, vim.paintedSelection);
+    const visual = vim.paintedSelection;
+    const yank = !visual && vim.blockCursor ? feedback?.yank : undefined;
+    const selection = transcript(frame, visual ?? yank);
     // Pi has already composited these panels into the screen. Keep them out of both highlight and Copy.
     const obstacles = [...view.renderedOverlayLayouts];
     const indicator = view.scrollToEndIndicatorRect;
@@ -309,7 +313,10 @@ export function attachSelection(
       let cursor = 0;
       for (const { start, end } of runs) {
         painted += sliceByColumn(line, cursor, start - cursor, true);
-        painted += view.applySelectionHighlight(sliceByColumn(line, start, end - start, true));
+        const text = sliceByColumn(line, start, end - start, true);
+        painted += yank
+          ? theme.style(stripTerminalSequences(text), { fg: "success", inverse: true })
+          : view.applySelectionHighlight(text);
         cursor = end;
       }
       result[y] = painted + sliceByColumn(line, cursor, frame.width - cursor, true);
@@ -368,7 +375,7 @@ export function attachSelection(
     if (isKeyRelease(data)) return;
     if (vim.selection && editor.focused && getKeybindings().matches(data, "app.message.copy")) {
       const text = current()?.text;
-      if (text) void copy(text, !buttons.length);
+      if (text) void copy(text);
       return { consume: true };
     }
     const scroll = view.selectionAnchor?.scrollView;
@@ -382,7 +389,6 @@ export function attachSelection(
     // An empty, decoration-only drag must not fall through to copying the last assistant reply.
     if (getKeybindings().matches(data, "app.message.copy")) {
       const text = view.getActiveSelectionText();
-      if (text && !buttons.length) return;
       if (text) void copy(text);
       return { consume: true };
     }
@@ -400,7 +406,6 @@ export function attachSelection(
     highlights.dispose();
     removeInput();
     buttons.reset();
-    view.setCopyOnSelect(copyOnSelect);
     Reflect.deleteProperty(view, "getSelectionPoint");
     Reflect.deleteProperty(view, "handleMouseEvent");
     Reflect.deleteProperty(view, "applySelection");
