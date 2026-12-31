@@ -1,7 +1,8 @@
 local M = {}
 local uv = vim.uv
 local record, registry_path, monitor
-local pairing, agent, preview
+local pairing, preview
+local agents = {}
 local origin, declined, hint_timer
 
 function M.log(event, fields)
@@ -65,20 +66,13 @@ local function stop_preview()
   redraw()
 end
 
-local function release_agent(close)
-  local previous = agent
-  if not previous then
-    return
-  end
+local function release_agent(connection)
   -- Cancellation can invoke an LSP callback synchronously.
-  agent = nil
-  for _, request in pairs(previous.pending) do
+  agents[connection.channel] = nil
+  for _, request in pairs(connection.pending) do
     if request.request_id then
       pcall(request.client.cancel_request, request.client, request.request_id)
     end
-  end
-  if close then
-    pcall(vim.fn.chanclose, previous.channel)
   end
 end
 
@@ -96,7 +90,6 @@ local function unpair(reason)
   for _, cancel in pairs(previous.references) do
     cancel()
   end
-  release_agent(true)
   publish(nil)
   M.log("unpaired", { channel = previous.channel, reason = reason })
   changed()
@@ -111,10 +104,13 @@ local function check_channels()
   end
   if pairing and not alive(pairing.channel) then
     unpair("channel_closed")
-  elseif agent and not alive(agent.channel) then
-    release_agent(false)
   end
-  if not pairing and not preview then
+  for channel, connection in pairs(agents) do
+    if not alive(channel) then
+      release_agent(connection)
+    end
+  end
+  if not pairing and not preview and not next(agents) then
     monitor:stop()
   end
 end
@@ -334,46 +330,37 @@ end
 
 function M.connect(channel, identity, instance_id)
   verify(instance_id)
-  if
-    not pairing
-    or identity.session_id ~= pairing.identity.session_id
-    or identity.pairing_id ~= pairing.identity.pairing_id
-  then
-    M.fail("pairing_mismatch")
-  end
-  if agent or channel == pairing.channel or not alive(channel) then
+  if agents[channel] or (pairing and channel == pairing.channel) or not alive(channel) then
     M.fail("agent_unavailable")
   end
-  agent = { channel = channel, pid = identity.pid, pending = {} }
-  return record
+  agents[channel] = { channel = channel, identity = identity, pending = {} }
+  watch_channels()
 end
 
-function M.require_owner(channel)
-  check_channels()
-  if not agent or agent.channel ~= channel then
-    M.fail("not_owner", { channel = channel })
+function M.require_agent(channel)
+  local connection = agents[channel]
+  if not connection then
+    M.fail("agent_disconnected", { channel = channel })
   end
-  return agent
+  return connection
 end
 
-function M.is_owner(connection)
-  check_channels()
-  return agent == connection
+function M.is_connected(connection)
+  return agents[connection.channel] == connection and alive(connection.channel)
 end
 
 function M.disconnect(channel)
-  M.require_owner(channel)
-  release_agent(false)
+  release_agent(M.require_agent(channel))
 end
 
 function M.begin_operation(channel, operation)
-  local connection = M.require_owner(channel)
+  local connection = M.require_agent(channel)
   connection.operation = operation
   connection.operation_started_at = os.time()
 end
 
 function M.end_operation(channel)
-  local connection = M.require_owner(channel)
+  local connection = M.require_agent(channel)
   connection.operation = nil
   connection.operation_started_at = nil
 end
@@ -404,17 +391,22 @@ local function show_connection()
     if pi.model ~= vim.NIL then
       lines[#lines + 1] = "Model: " .. pi.model.name .. " (" .. pi.model.provider .. "/" .. pi.model.id .. ")"
     end
-    if agent then
-      lines[#lines + 1] = "Worker: " .. agent.pid .. " (RPC " .. agent.channel .. ")"
-      if agent.operation then
-        lines[#lines + 1] = "Operation: "
-          .. agent.operation
-          .. " since "
-          .. os.date("%H:%M:%S", agent.operation_started_at)
-      end
-    end
   else
-    lines[#lines + 1] = "Pi: disconnected"
+    lines[#lines + 1] = "Pi: unpaired"
+  end
+  for _, channel in ipairs(vim.fn.sort(vim.tbl_keys(agents), "n")) do
+    local agent = agents[channel]
+    lines[#lines + 1] = ("Worker: %d (RPC %d, session %s)"):format(
+      agent.identity.pid,
+      channel,
+      agent.identity.session_id
+    )
+    if agent.operation then
+      lines[#lines + 1] = "  Operation: "
+        .. agent.operation
+        .. " since "
+        .. os.date("%H:%M:%S", agent.operation_started_at)
+    end
   end
   vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO, { title = "Pi connection" })
 end
@@ -492,7 +484,7 @@ local function setup(created)
       unpair("user_disconnect")
       pcall(vim.fn.chanclose, channel)
     end
-  end, { desc = "Disconnect Pi and its Python worker" })
+  end, { desc = "Unpair the Pi UI, keeping Python connections open" })
   created.disconnect = true
   monitor = assert(uv.new_timer())
   if vim.env.PI_ORIGIN_BLOCK then

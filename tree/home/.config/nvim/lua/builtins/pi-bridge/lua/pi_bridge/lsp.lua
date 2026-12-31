@@ -1,5 +1,5 @@
 --- Forward raw LSP traffic through existing Neovim clients without changing editor focus.
---- Every call belongs to the current Pi channel; callbacks cannot outlive that ownership.
+--- Route each reply to the worker that started the request.
 local M = {}
 local bridge = require("pi_bridge")
 local api = vim.api
@@ -41,7 +41,7 @@ local function request_buffer(params, buffer)
 end
 
 local function begin_request(channel, token)
-  local connection = bridge.require_owner(channel)
+  local connection = bridge.require_agent(channel)
   if type(token) ~= "string" or token == "" then
     bridge.fail("invalid_token")
   end
@@ -51,7 +51,7 @@ local function begin_request(channel, token)
   local request = {}
   connection.pending[token] = request
   local function complete(err, result)
-    if not bridge.is_owner(connection) or connection.pending[token] ~= request then
+    if not bridge.is_connected(connection) or connection.pending[token] ~= request then
       return
     end
     connection.pending[token] = nil
@@ -81,7 +81,7 @@ local function registered(connection, token, request, request_id)
   if
     request_id
     and not request.finished
-    and (not bridge.is_owner(connection) or connection.pending[token] ~= request)
+    and (not bridge.is_connected(connection) or connection.pending[token] ~= request)
   then
     local ok = pcall(request.client.cancel_request, request.client, request_id)
     if not ok then
@@ -94,7 +94,7 @@ end
 ---@param channel integer
 ---@return table[] clients Fields: id, name, root_dir, workspace_folders, offset_encoding, server_capabilities, attached_buffers
 function M.clients(channel)
-  bridge.require_owner(channel)
+  bridge.require_agent(channel)
   local clients = {}
   for _, client in ipairs(vim.lsp.get_clients()) do
     local buffers = {}
@@ -129,7 +129,7 @@ end
 ---@param client_id? integer Select one eligible client explicitly
 ---@return table selection {client_id, params={textDocument={uri},position={line,character}}}
 function M.position_params(channel, method, buffer, position, client_id)
-  bridge.require_owner(channel)
+  bridge.require_agent(channel)
   buffer = loaded_buffer(buffer)
   local candidates = {}
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buffer })) do
@@ -213,7 +213,7 @@ end
 ---@param token string
 ---@return boolean cancelled False when the token has already completed
 function M.cancel(channel, token)
-  local connection = bridge.require_owner(channel)
+  local connection = bridge.require_agent(channel)
   local request = connection.pending[token]
   if not request then
     return false
@@ -242,7 +242,7 @@ end
 ---@param params any
 ---@return boolean success
 function M.notify(channel, client_id, method, params)
-  bridge.require_owner(channel)
+  bridge.require_agent(channel)
   local client = client_by_id(client_id)
   local ok, success = pcall(client.notify, client, method, params)
   if not ok then
@@ -261,7 +261,7 @@ end
 ---@param uri string Document URI
 ---@return integer buffer Loaded buffer; use native Neovim APIs to unload it later
 function M.open_document(channel, client_id, uri)
-  bridge.require_owner(channel)
+  bridge.require_agent(channel)
   local client = client_by_id(client_id)
   local buffer = vim.uri.to_buf(uri)
   vim.fn.bufload(buffer)

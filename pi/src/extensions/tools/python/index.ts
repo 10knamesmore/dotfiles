@@ -9,9 +9,9 @@ import { executionText, pythonView } from "./render.js";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
 import { McpDiscovery } from "./mcp.js";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
-import { identityOf, registerPeerCommand } from "../../session/sessions/role.js";
+import { registerPeerCommand } from "../../session/sessions/role.js";
 import { describePythonEnvironment } from "./environment.js";
-import { currentNeovim } from "../../session/neovim/api.js";
+import { currentNeovimId } from "../../session/neovim/api.js";
 import { serverMenu } from "./mcp-inspector/catalog.js";
 import { inspectMcp } from "./mcp-inspector/view.js";
 
@@ -57,14 +57,8 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const resources = await getPluginResources(pi);
   const { servers } = resources;
   const serverPurposes = Object.entries(servers).map(([alias, config]) => ({ alias, purpose: config.description }));
-  pi.on("resources_discover", (_event, ctx) => ({
-    skillPaths: [
-      TERMINAL_USE_SKILL,
-      BROWSER_USE_SKILL,
-      COMPUTER_USE_SKILL,
-      PI_USE_SKILL,
-      ...(identityOf(ctx.sessionManager)?.kind === "subagent" ? [] : [NVIM_USE_SKILL]),
-    ],
+  pi.on("resources_discover", () => ({
+    skillPaths: [TERMINAL_USE_SKILL, BROWSER_USE_SKILL, COMPUTER_USE_SKILL, PI_USE_SKILL, NVIM_USE_SKILL],
   }));
 
   let session: PythonSession | undefined;
@@ -146,7 +140,8 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
         ],
         details: undefined,
       });
-      const result = await runtime.execute(params.code, params.timeout ?? 60, callId, currentNeovim(pi), signal, () => {
+      const instanceId = currentNeovimId(pi);
+      const result = await runtime.execute(params.code, params.timeout ?? 60, callId, instanceId, signal, () => {
         onUpdate?.({
           content: [{ type: "text", text: "Running Python…" }],
           details: undefined,

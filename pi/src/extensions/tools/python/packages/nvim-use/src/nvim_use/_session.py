@@ -1,4 +1,4 @@
-"""Lazily attach the Python worker to Pi's paired Neovim instance."""
+"""Reuse one RPC connection per Neovim instance in this Python worker."""
 
 import atexit
 import os
@@ -11,35 +11,40 @@ from typing import Any, Self, TypeVar
 
 from pynvim import Nvim
 
-from ._connection import Connection, Target, bridge, seconds
+from ._connection import Connection, WorkerIdentity, bridge, seconds
 from ._diagnostics import event
 from ._lsp import Lsp
 
 T = TypeVar("T")
-_target: Target | None = None
-_current: "Session | None" = None
+_worker: WorkerIdentity | None = None
+_current_id: str | None = None
+_sessions: dict[str, "Session"] = {}
 
 
 class Session:
-    """Use current() to obtain the agent connection for the current Pi pairing.
+    """A connection to one editor, independent of changes to the Pi UI pairing.
 
     run() callbacks receive native pynvim.Nvim on a persistent RPC thread. Native
     handles are valid only on this connection, inside its callbacks. disconnect()
     closes the agent socket and leaves Pi paired to the editor.
     """
 
-    def __init__(self, target: Target, timeout: float) -> None:
-        self.instance_id = target.instance_id
+    def __init__(
+        self, instance_id: str, identity: WorkerIdentity, timeout: float
+    ) -> None:
+        self.instance_id = instance_id
         self._notification_handler: Callable[[Nvim, str, list[Any]], None] | None = None
         self._responses: dict[str, Future[Any]] = {}
         self._responses_lock = threading.Lock()
-        self._connection = Connection(target, self._notification, timeout)
+        self._connection = Connection(
+            instance_id, identity, self._notification, timeout
+        )
         self.lsp = Lsp(self)
         event(
             "connect",
             "completed",
             instance_id=self.instance_id,
-            session_id=target.session_id,
+            session_id=identity["session_id"],
         )
 
     @property
@@ -125,16 +130,15 @@ class Session:
         self._notification_handler = handler
 
     def disconnect(self) -> None:
-        """Close this worker's connection. Pi stays paired; current() can reconnect."""
-        global _current
+        """Close only this worker's connection to this editor, leaving its UI pairing intact."""
         self._connection.check_thread()
         try:
             if not self.closed:
                 self._connection.call(lambda nv: bridge(nv, "", "disconnect"), 2)
         finally:
             self._connection.stop()
-            if _current is self:
-                _current = None
+            if _sessions.get(self.instance_id) is self:
+                del _sessions[self.instance_id]
         event("disconnect", "completed", instance_id=self.instance_id)
 
     def __enter__(self) -> Self:
@@ -150,67 +154,67 @@ class Session:
 
 
 def _release() -> None:
-    """A lost agent socket must not prevent the next cell from running."""
-    session = _current
-    if session is None:
-        return
-    try:
-        session.disconnect()
-    except Exception as error:  # noqa: BLE001 - The editor may already have revoked the channel.
-        event(
-            "disconnect",
-            "failed",
-            instance_id=session.instance_id,
-            error_type=type(error).__name__,
-        )
+    for session in list(_sessions.values()):
+        try:
+            session.disconnect()
+        except Exception as error:  # noqa: BLE001 - Keep closing the other editors at exit.
+            event(
+                "disconnect",
+                "failed",
+                instance_id=session.instance_id,
+                error_type=type(error).__name__,
+            )
 
 
 def _configure_worker(session_id: str, cwd: str) -> Callable[[object], None]:
-    """Capture worker identity at startup and return the per-cell target setter."""
-    pid = os.getpid()
+    """Capture worker identity once; only the UI selection changes between cells."""
+    global _worker
+    _worker = WorkerIdentity(session_id=session_id, cwd=cwd, pid=os.getpid())
 
     def set_target(value: object) -> None:
-        global _target
-        match value:
-            case None:
-                target = None
-            case {"instance_id": str(instance), "pairing_id": str(pair)} if (
-                instance and pair
-            ):
-                target = Target(instance, pair, session_id, cwd, pid)
-            case _:
-                raise ValueError("Invalid Neovim pairing in Python execution request")
-        if target != _target:
-            _release()
-            _target = target
+        global _current_id
+        if value is not None and (not isinstance(value, str) or not value):
+            raise ValueError("Invalid Neovim instance ID in Python execution request")
+        _current_id = value
 
     return set_target
 
 
 def current(*, timeout: float = 10) -> Session:
-    """Reuse or open the agent connection for the pairing supplied with this cell.
+    """Connect to this cell's UI pairing. Raises ConnectionError when unpaired."""
+    if _current_id is None:
+        raise ConnectionError(
+            "No paired Neovim. Use nvim.instances() and nvim.instance(id), or /nvim to pair."
+        )
+    return instance(_current_id, timeout=timeout)
 
-    timeout is the connection deadline in seconds. After Pi changes the pairing,
-    call current() again in a new cell to obtain a fresh session.
+
+def instance(instance_id: str, *, timeout: float = 10) -> Session:
+    """Open or reuse this worker's connection without changing either UI pairing.
+
+    Use a full instance_id from instances(). The connection deadline is in seconds.
+    Other workers can read and write the same editor concurrently.
     """
-    global _current
     if threading.current_thread() is not threading.main_thread():
-        raise RuntimeError("Call nvim.current() on the Python cell's main thread")
-    if _target is None:
-        raise ConnectionError("No paired Neovim instance. Run /nvim in Pi to pair one.")
+        raise RuntimeError("Connect to Neovim on the Python cell's main thread")
+    if _worker is None:
+        raise RuntimeError("Use nvim.instance() inside Pi's Python worker")
     seconds(timeout)
-    if _current is None or _current.closed:
-        try:
-            _current = Session(_target, timeout)
-        except BaseException as error:
-            event(
-                "connect",
-                "failed",
-                instance_id=_target.instance_id,
-                error_type=type(error).__name__,
-            )
-            raise
-    return _current
+    session = _sessions.get(instance_id)
+    if session is not None and not session.closed:
+        return session
+    try:
+        session = Session(instance_id, _worker, timeout)
+    except BaseException as error:
+        event(
+            "connect",
+            "failed",
+            instance_id=instance_id,
+            error_type=type(error).__name__,
+        )
+        raise
+    _sessions[instance_id] = session
+    return session
 
 
 atexit.register(_release)

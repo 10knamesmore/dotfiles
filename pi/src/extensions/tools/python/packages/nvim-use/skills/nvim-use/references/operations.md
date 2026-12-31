@@ -1,6 +1,6 @@
 # 原生操作示例
 
-每个 cell 先用 `import nvim_use as nvim` 和 `editor = nvim.current()` 获取当前配对的连接。换配对或重连后，重新获取对象和 ID，并按需重新订阅事件。按任务选择要返回的数据，避免一次读取全部 buffer 正文。
+先用 `import nvim_use as nvim`，再用 `editor = nvim.current()` 访问当前配对，或用 `editor = nvim.instance(instance_id)` 连接指定实例。换实例或重连后，重新获取对象和 ID，并按需重新订阅事件。按任务选择要返回的数据，避免一次读取全部 buffer 正文。
 
 ## 读取与修改 buffer
 

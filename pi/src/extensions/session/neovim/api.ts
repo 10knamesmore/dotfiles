@@ -2,20 +2,13 @@ import { NEOVIM_LOCATION_CHANGED } from "@dotfiles/pi-ui/prompt-editor";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { Editor, NeovimLocation } from "./rpc.js";
 
-export interface NeovimTarget {
-  instance_id: string;
-  pairing_id: string;
-}
-
 export interface Pairing {
-  target: NeovimTarget;
   editor: Editor;
   location: NeovimLocation;
 }
 
 export const REQUEST_NEOVIM_PAIRING = "dotfiles:neovim:request-pairing";
 
-/** The synchronous reply keeps both channels tied to the same pairing. */
 export function currentPairing(pi: ExtensionAPI): Pairing | undefined {
   let pairing: Pairing | undefined;
   pi.events.emit(REQUEST_NEOVIM_PAIRING, (value: Pairing) => {
@@ -24,8 +17,8 @@ export function currentPairing(pi: ExtensionAPI): Pairing | undefined {
   return pairing;
 }
 
-export function currentNeovim(pi: ExtensionAPI): NeovimTarget | null {
-  return currentPairing(pi)?.target ?? null;
+export function currentNeovimId(pi: ExtensionAPI): string | null {
+  return currentPairing(pi)?.editor.instance.instance_id ?? null;
 }
 
 /** The status event only signals a change. Read the current pairing even when notifications were batched. */

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { watch, type FSWatcher } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, isAbsolute, relative } from "node:path";
@@ -15,7 +14,7 @@ async function release(editor: Editor) {
   try {
     await editor.call("unpair");
   } catch {
-    // Neovim also revokes the worker when the UI socket closes.
+    // Neovim also clears the pairing when the UI socket closes.
   } finally {
     editor.close();
   }
@@ -58,15 +57,12 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
 
   async function pair(candidate: Candidate, automatic: boolean) {
     const { editor } = candidate;
-    const instance_id = editor.instance.instance_id;
-    if (closed || instance_id === active?.target.instance_id) return;
+    if (closed || editor.instance.instance_id === active?.editor.instance.instance_id) return;
     if (candidate.session_id) throw new Error("该 Neovim 已与其他 Pi 配对");
-    const target = { instance_id, pairing_id: randomUUID() };
     const location = await editor.call<NeovimLocation>(
       "pair",
       {
         session_id: sessionId,
-        pairing_id: target.pairing_id,
         cwd: ctx.cwd,
         pid: process.pid,
         rex_block: block ?? null,
@@ -76,7 +72,7 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
     );
     if (closed || editor.closed) throw new Error("Neovim 已断开");
     const previous = active;
-    active = { editor, target, location };
+    active = { editor, location };
     stopLayout?.();
     stopLayout = undefined;
     editor.onLocation = (next) => {
@@ -121,7 +117,7 @@ function session(pi: ExtensionAPI, ctx: ExtensionContext) {
         }
       } else {
         if (!candidates.length) return ctx.ui.notify("没有响应的 Neovim 实例", "info");
-        const selected = await chooseInstance(ctx, candidates, active?.target.instance_id);
+        const selected = await chooseInstance(ctx, candidates, active?.editor.instance.instance_id);
         if (selected) await pair(selected, false);
       }
     } finally {

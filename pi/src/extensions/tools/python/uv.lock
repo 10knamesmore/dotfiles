@@ -1138,12 +1138,14 @@ name = "nvim-use-sdk"
 version = "0.1.0"
 source = { editable = "packages/nvim-use" }
 dependencies = [
+    { name = "msgpack" },
     { name = "psutil" },
     { name = "pynvim" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "msgpack", specifier = ">=1.0" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pynvim", specifier = ">=0.6.0" },
 ]

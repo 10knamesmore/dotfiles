@@ -7,7 +7,6 @@ import { createInterface } from "node:readline";
 import type { Duplex, Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { ImageContent } from "@earendil-works/pi-ai";
-import type { NeovimTarget } from "../../session/neovim/api.js";
 import {
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
@@ -169,7 +168,7 @@ export class PythonSession {
     code: string,
     timeoutSeconds: number,
     callId: string,
-    neovim: NeovimTarget | null,
+    neovim: string | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
@@ -188,7 +187,7 @@ export class PythonSession {
     code: string,
     timeoutSeconds: number,
     callId: string,
-    neovim: NeovimTarget | null,
+    neovim: string | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
@@ -434,7 +433,7 @@ export class PythonSession {
     timeoutSeconds: number,
     callId: string,
     outputPath: string,
-    neovim: NeovimTarget | null,
+    neovim: string | null,
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<SubmittedResult> {

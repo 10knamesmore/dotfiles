@@ -4,7 +4,7 @@ import { errorText } from "@dotfiles/pi-ui/picker/preview";
 import type { Action, Context, PickerOptions } from "@dotfiles/pi-ui/picker/types";
 import { rexBlock } from "@dotfiles/pi-ui/rex";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { currentNeovim } from "../../../session/neovim/api.js";
+import { currentPairing } from "../../../session/neovim/api.js";
 import { neovimProvider } from "../../../session/neovim/references.js";
 import type { PreviewRenderer } from "../../../session/neovim/renderer.js";
 import { isPi, Sessions } from "../../../session/sessions/ui/provider.js";
@@ -38,7 +38,7 @@ function references(
 ): PickerOptions<Reference> {
   const { cwd } = ctx;
   const providers: Provider[] = [];
-  if (currentNeovim(pi)) providers.push(neovimProvider(pi, cwd, renderer));
+  if (currentPairing(pi)) providers.push(neovimProvider(pi, cwd, renderer));
   providers.push(gitProvider(cwd));
   const block = rexBlock(ctx);
   if (block) providers.push(rexProvider(block));

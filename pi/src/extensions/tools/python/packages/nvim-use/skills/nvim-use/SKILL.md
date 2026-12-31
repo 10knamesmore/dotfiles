@@ -1,11 +1,13 @@
 ---
 name: nvim-use
-description: 连接与 Pi 配对的 Neovim，读取当前窗口和未保存的 buffer、调用 LSP、操作编辑器。用于现场排查和源码导航。
+description: 在 python_repl 中查询本机 Neovim 实例，按 Pi 配对或实例 ID 连接，读取窗口和未保存的 buffer、调用 LSP、操作编辑器。用于现场排查和源码导航。
 ---
 
 # Neovim Use
 
-在需要操作 Neovim 的 `python_repl` cell 开始时调用 `nvim.current()`。它按需连接当前配对的实例，同一配对下会复用活连接：
+## 选择实例
+
+用户指的是与当前 Pi 配对的编辑器时，在 `python_repl` cell 开始时取 `nvim.current()`：
 
 ```python
 import nvim_use as nvim
@@ -13,7 +15,24 @@ import nvim_use as nvim
 editor = nvim.current()
 ```
 
-Pi 会话与 Neovim 实例一对一配对。同一 Rex tab 的同一主机上只有一个 Pi 和一个可用 Neovim 时，Pi 自动配对。如果没有配对或需要切换实例，请用户在 Pi 执行 `/nvim` 选择实例，再在新 cell 中调用 `nvim.current()`。用户可在 Neovim 用 `:PiConnection` 查看状态，用 `:PiDisconnect` 解除整个配对。
+未配对时 `current()` 抛出 `ConnectionError`。要查找其他实例，或在没有界面配对的会话（包括 Subagent）中工作，先列出本机实例：
+
+```python
+import nvim_use as nvim
+
+for info in nvim.instances():
+    print(info.instance_id, info.cwd, info.current_file, info.workspace_roots)
+```
+
+按目标文件、工作目录或 LSP 工作区选择实例。还可核对 `info.rex_block`、`info.pid` 和 `info.paired_session_id`。将示例 ID 换成选中的完整 `instance_id`：
+
+```python
+editor = nvim.instance("12345-1A2B3C4D")
+```
+
+同一 worker 可以同时操作多个实例，多个 Pi 也可以读写同一实例。按 ID 连接不改变界面配对。多个候选都符合用户描述时，先确认目标。不同实例的 buffer、窗口和 LSP client ID 可能相同，只在对应实例内使用。
+
+用户可用 Pi 的 `/nvim` 切换界面配对，在 Neovim 用 `:PiConnection` 查看配对和所有 Python 连接，或用 `:PiDisconnect` 解除界面配对。
 
 ## 原生编辑器 API
 
@@ -104,11 +123,11 @@ print(editor.lua("return vim.diagnostic.get(...) ", buffer_id))
 
 ## 生命周期与执行
 
-- `run()`、`lua()`、`command()` 默认 30 秒，`nvim.current()` 建连默认 10 秒。时间单位均为秒。
+- `run()`、`lua()`、`command()` 默认 30 秒；`nvim.current()` 和 `nvim.instance()` 建连默认 10 秒。
 - LSP `request()` / `execute_command()` 默认 30 秒；超时或 Python 中断会取消请求，连接保留。
 - 原生 callback 超时或中断会关闭连接，阻止后续排队 callback。已经执行的修改保留。
-- 解除或更换配对、Neovim 退出、worker 重置或连接关闭后，旧 handle 失效。重新调用 `nvim.current()`，再获取 buffer、窗口和 LSP client 信息。即使用户重新配对同一实例，也要重新获取。
-- `editor.disconnect()` 只关闭 worker 的 agent 连接，保留 Pi 配对。之后可调用 `nvim.current()` 重新连接。
+- 同一 worker 的 `current()` 和 `instance(id)` 复用到同一实例的活连接。界面配对变更从下个 cell 的 `current()` 生效，已有 `editor` 仍连接原实例。
+- `editor.disconnect()` 只断开当前 worker 到该实例的连接。连接关闭或 worker 重置后，重新获取 `editor`、buffer、窗口和 LSP client 信息。Neovim 重启后用 `instances()` 查新 ID。
 - 在 callback 内只用原生 `nv`，外层 `editor` / `editor.lsp` 在 cell 主线程调用。
 
 更多原生编辑、事件订阅、rename、code action 示例见 [操作示例]。包接口与日志位置见 [README]。
