@@ -17,24 +17,12 @@ interface Viewport {
   openUrl?(url: string): void;
 }
 
-function action(key: Key, onFold: () => void): CursorAction {
-  return (target, activate) => {
-    if (target === "button") {
-      if (key !== "Enter") return;
-    } else if (target === "link") {
-      if (key !== "gd") return;
-    } else if (target === "heading") {
-      if (key !== "za") return;
-      onFold();
-    } else {
-      if (key === "gd") return;
-      if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded))
-        return { handled: true, render: false };
-      onFold();
-    }
-    activate();
-    return { handled: true };
-  };
+function foldShift({ component, originY, height }: TuiMouseDispatchResult["target"], y: number) {
+  if (component instanceof ButtonRow && component.isFoldFooter) return (delta: number) => delta;
+  const offset = y - originY;
+  // Guided rows include the spacer above the heading. A collapsed preview may still contain the cursor.
+  const heading = component instanceof GuidedRow ? 1 : 0;
+  return (delta: number) => (offset < height + delta ? 0 : heading - offset);
 }
 
 /** Coordinates are zero-based screen cells in the last painted fullscreen layout. */
@@ -68,19 +56,30 @@ export class Interaction {
   }
 
   activate(x: number, y: number, key: Key) {
+    let activated = false;
     let folded = false;
-    const activate = action(key, () => {
-      folded = true;
-    });
-    const result = this.dispatch(x, y, activate, key === "gd");
+    const cursorAction: CursorAction = (target, activate) => {
+      if (target === "button") {
+        if (key !== "Enter") return;
+      } else if (target === "link") {
+        if (key !== "gd") return;
+      } else if (target === "heading") {
+        if (key !== "za") return;
+        folded = true;
+      } else {
+        if (key === "gd") return;
+        if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded))
+          return { handled: true, render: false };
+        folded = true;
+      }
+      // A component may consume the mouse event without activating anything.
+      activated = true;
+      activate();
+      return { handled: true };
+    };
+    const result = this.dispatch(x, y, cursorAction, key === "gd");
     if (result && result.render !== false) this.tui.requestRender();
-    if (!folded || !result) return;
-    const { component, originY, height } = result.target;
-    if (component instanceof ButtonRow && component.isFoldFooter) return (delta: number) => delta;
-    const offset = y - originY;
-    // Guided rows include the spacer above the heading. A collapsed preview may still contain the cursor.
-    const heading = component instanceof GuidedRow ? 1 : 0;
-    return (delta: number) => (offset < height + delta ? 0 : heading - offset);
+    return { activated, foldShift: folded && result ? foldShift(result.target, y) : undefined };
   }
 
   private dispatch(x: number, y: number, cursorAction: CursorAction, followLink = false) {

@@ -531,8 +531,7 @@ export class Vim {
       return false;
     }
     this.mouseSelection = false;
-    this.command(key);
-    return true;
+    return this.command(key) !== "submit";
   }
 
   private setPending(keys: string, group?: KeyGroup) {
@@ -542,7 +541,7 @@ export class Vim {
     else this.whichKey.hide();
   }
 
-  private command(key: string) {
+  private command(key: string): void | "submit" {
     const command = this.pending + key;
     if (this.visual && ["y", "t", "c"].includes(command)) {
       this.smooth.finish();
@@ -619,8 +618,10 @@ export class Vim {
           this.tui.renderNow();
         }
         const { x, y } = this.position;
-        this.foldShift = this.interaction.activate(x, y, motion === "enter" ? "Enter" : motion);
+        const result = this.interaction.activate(x, y, motion === "enter" ? "Enter" : motion);
+        this.foldShift = result.foldShift;
         this.hoverPending = true;
+        if (command === "enter" && !this.visual && !result.activated) return "submit";
         return;
       }
       case "/":
