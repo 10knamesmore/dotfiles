@@ -4,12 +4,15 @@ import { CustomEditor, type ExtensionContext, type KeybindingsManager } from "@e
 import {
   CURSOR_MARKER,
   decodePrintableKey,
+  matchesKey,
+  renderFakeCursor,
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   type EditorTheme,
   type TUI,
 } from "@earendil-works/pi-tui";
+import { wordWrapLine } from "@earendil-works/pi-tui/dist/components/editor.js";
 import { FAKE_CURSOR_END, FAKE_CURSOR_START } from "@earendil-works/pi-tui/dist/tui.js";
 import {
   fitPath,
@@ -22,9 +25,13 @@ import {
 import { palette, paletteColors, separator } from "@dotfiles/pi-ui/palette";
 import type { EditorMetrics, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
+import { spinnerFrameAt } from "../titlebar/spinner.js";
 import { createActivityLabel } from "./activity-label.js";
+import type { PromptPrediction } from "./prediction.js";
 import type { Vim } from "./vim/index.js";
 import { fitVimStatus, type VimStatus } from "./vim/status.js";
+
+const graphemes = new Intl.Segmenter();
 
 const FAST_MODE_ICONS: Record<FastMode, string> = {
   fast: palette.yellow(" \u{F0F85}"),
@@ -45,6 +52,7 @@ export class PromptEditor extends CustomEditor {
     private readonly context: () => ExtensionContext | undefined,
     private readonly fastMode: () => FastMode | undefined,
     private readonly neovimLocation: () => NeovimIndicator | undefined,
+    private readonly prediction: PromptPrediction,
     private readonly pickReference: (openingKeys: string[]) => Promise<string | undefined>,
   ) {
     super(tui, theme, keybindings);
@@ -54,6 +62,15 @@ export class PromptEditor extends CustomEditor {
   private readonly inputKeybindings: KeybindingsManager;
   private readonly activityLabel = createActivityLabel();
   private openingKeys?: string[];
+
+  private visiblePrediction() {
+    const text = this.prediction.text;
+    if (!text || !this.focused || this.vim?.active || this.navigation()?.hasSelection()) return;
+    if (this.isShowingAutocomplete() || this["isInPaste"] || this["jumpMode"]) return;
+    const draft = this.getText();
+    if (this.getCursor().col !== draft.length || draft === text || !text.startsWith(draft)) return;
+    return { text, offset: draft.length };
+  }
 
   moveToDraftEdge(edge: "start" | "end") {
     this["state"].cursorLine = edge === "start" ? 0 : this.getLines().length - 1;
@@ -77,7 +94,15 @@ export class PromptEditor extends CustomEditor {
       return;
     }
     const navigation = this.navigation();
+    if (this.inputKeybindings.matches(data, "app.interrupt")) this.prediction.cancel();
     if (this.vim && !navigation?.hasSelection() && this.vim.handleInput(data)) return;
+    if (this.inputKeybindings.matches(data, "tui.input.tab") || matchesKey(data, "right")) {
+      const suggestion = this.visiblePrediction();
+      if (suggestion) {
+        this.insertTextAtCursor(suggestion.text.slice(suggestion.offset));
+        return;
+      }
+    }
     if ((data === "@" || decodePrintableKey(data) === "@") && !this["isInPaste"] && !this["jumpMode"]) {
       const { line, col } = this.getCursor();
       const prefix = this.getLines()[line]!.slice(0, col);
@@ -159,7 +184,9 @@ export class PromptEditor extends CustomEditor {
     if (bottom < 0) return super.render(width);
 
     const activity = this.activity();
-    const label = this.activityLabel(activity.work);
+    let label = this.activityLabel(activity.work);
+    if (this.prediction.pending) label += ` ${palette.lavender(spinnerFrameAt(Date.now()))}`;
+    else if (this.prediction.error) label += palette.red(` · Prediction: ${sanitizeFooterText(this.prediction.error)}`);
     const metrics = this.metrics();
     const timing = metrics ? this.borderColor(" ── ") + this.timingLabel(metrics, activity) : "";
     const ctx = this.context();
@@ -182,7 +209,11 @@ export class PromptEditor extends CustomEditor {
       ? `${palette.overlay2(`${sanitizeFooterText(model.provider)}/`)}${palette.sky(sanitizeFooterText(model.name || model.id))}${fastModeIcon}${model.reasoning ? `${palette.overlay2(" · ")}${palette.mauve(ctx.thinkingLevel ?? "off")}` : ""}`
       : palette.sky("no-model");
     const modelAndContext = ctx ? `${modelLabel}${separator}${this.contextLabel(ctx)}` : modelLabel;
-    const sides = [...lines.slice(1, bottom), ...lines.slice(bottom + 1)].map(
+    const suggestion = this.visiblePrediction();
+    const body = suggestion
+      ? this.renderPrediction(suggestion.text, suggestion.offset, width - 2)
+      : lines.slice(1, bottom);
+    const sides = [...body, ...lines.slice(bottom + 1)].map(
       (line) => `${this.borderColor("│")}${line}${this.borderColor("│")}`,
     );
     return [
@@ -190,6 +221,24 @@ export class PromptEditor extends CustomEditor {
       ...sides,
       this.frameBorder({ label: modelAndContext, hint: scrollHint(lines[bottom]!) }, width, "╰", "╯"),
     ];
+  }
+
+  private renderPrediction(text: string, offset: number, width: number): string[] {
+    const padding = Math.min(this.getPaddingX(), Math.floor((width - 2) / 2));
+    // Match the editor's wrap points, including the cursor column when there is no padding.
+    const layoutWidth = width - Math.max(1, 2 * padding);
+    return wordWrapLine(text, layoutWidth).map(({ text: line, startIndex, endIndex }) => {
+      let content = line;
+      if (startIndex > offset) {
+        content = palette.overlay2(line);
+      } else if (endIndex > offset) {
+        const prefix = line.slice(0, offset - startIndex);
+        const suffix = line.slice(prefix.length);
+        const first = graphemes.segment(suffix).containing(0)!.segment;
+        content = prefix + palette.overlay2(CURSOR_MARKER + renderFakeCursor(first) + suffix.slice(first.length));
+      }
+      return " ".repeat(padding) + content + " ".repeat(width - padding - visibleWidth(line));
+    });
   }
 
   private neovimLabel(available: number, maxWidth: number): string {

@@ -27,6 +27,7 @@ import { installAnnotations, openDraft, saveDraft } from "./annotations/editor.j
 import type { Annotations } from "./annotations/draft.js";
 import { UserMessages } from "./user-message.js";
 import { PromptEditor } from "./component.js";
+import { registerPrediction } from "./prediction.js";
 import { installCopyCommand } from "./copy.js";
 import { registerDraftStash } from "./draft-stash.js";
 import { chainInputNavigation } from "./navigation.js";
@@ -47,6 +48,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   let neovimLocation: NeovimIndicator | undefined;
   let stopNeovimInsert: (() => void) | undefined;
   let requestRender: (() => void) | undefined;
+  const prediction = registerPrediction(pi, () => !!draft?.notes.length, refreshActivity);
   let activity = IDLE_ACTIVITY;
   let animation: ReturnType<typeof setInterval> | undefined;
   let installedFactory: EditorFactory | undefined;
@@ -68,16 +70,20 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   });
   pi.registerMarkdownTransformer(replyMarkdown.transform, { messageTypes: ["assistant"] });
 
-  onSessionActivity(pi, (next) => {
-    if (currentContext?.mode !== "tui") return;
-    activity = next;
-    if (activity.work.kind === "ready") {
+  function refreshActivity() {
+    if (activity.work.kind === "ready" && !prediction.pending) {
       clearInterval(animation);
       animation = undefined;
     } else {
       animation ??= setInterval(() => requestRender?.(), 50);
     }
     requestRender?.();
+  }
+
+  onSessionActivity(pi, (next) => {
+    if (currentContext?.mode !== "tui") return;
+    activity = next;
+    refreshActivity();
   });
 
   pi.events.on(NEOVIM_LOCATION_CHANGED, (location) => {
@@ -182,6 +188,7 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         () => currentContext,
         () => readFastMode?.(),
         () => neovimLocation,
+        prediction,
         (openingKeys) => pickReference(pi, currentContext ?? ctx, openingKeys, renderer),
       );
       return editor;

@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { registerSideRequests } from "./request.js";
+import { registerBtwRequest } from "./request.js";
 import { createPanel, type SideTurn } from "./panel.js";
 
 interface Thread {
@@ -21,7 +21,7 @@ function newThread(): Thread {
 }
 
 export default function registerBtw(pi: ExtensionAPI): void {
-  const request = registerSideRequests(pi);
+  const request = registerBtwRequest(pi);
   let thread = newThread();
   let panel: OpenPanel | undefined;
   let promptEditor: PromptEditorApi | undefined;
