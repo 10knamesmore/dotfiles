@@ -1,4 +1,5 @@
 eval "$(starship init zsh)"
+ZLE_RPROMPT_INDENT=0
 
 # OSC 133：缩放时让 Rex 清除正在编辑的提示符，交给 ZLE 按新宽度重绘。
 # 从命令开始执行到退出，终端应保留并重排输出。
