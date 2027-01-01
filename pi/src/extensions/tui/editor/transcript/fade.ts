@@ -39,7 +39,9 @@ export function fade(theme: Theme, ink: NonNullable<ThemeStyle["fg"]>, length: n
       for (let x = 0; x < length;) {
         const step = index(x);
         const from = x++;
-        while (x < length && index(x) === step) x++;
+        while (x < length && index(x) === step) {
+          x++;
+        }
         line += theme.style("─".repeat(x - from), { fg: at(step) });
       }
       return line;

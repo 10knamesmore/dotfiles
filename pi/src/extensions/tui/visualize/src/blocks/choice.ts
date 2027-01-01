@@ -47,10 +47,16 @@ export function collectChoices(root: El | undefined, levels: ReadonlySet<El>): C
   const out: Choice[] = [];
   const keys = new Set<string>();
   const walk = (x: unknown) => {
-    if (!x || typeof x !== "object") return;
-    if (Array.isArray(x)) return x.forEach(walk);
+    if (!x || typeof x !== "object") {
+      return;
+    }
+    if (Array.isArray(x)) {
+      return x.forEach(walk);
+    }
     const el = x as El;
-    if (el.type === "Level" && !levels.has(el)) return;
+    if (el.type === "Level" && !levels.has(el)) {
+      return;
+    }
     if (el.type === "Choice") {
       const c = makeChoice(el.props);
       if (!keys.has(c.key)) {
@@ -59,7 +65,11 @@ export function collectChoices(root: El | undefined, levels: ReadonlySet<El>): C
       }
       return;
     }
-    if (el.props && typeof el.props === "object") for (const v of Object.values(el.props)) walk(v);
+    if (el.props && typeof el.props === "object") {
+      for (const v of Object.values(el.props)) {
+        walk(v);
+      }
+    }
   };
   walk(root);
   return out;
@@ -89,25 +99,32 @@ export function cleanOther(raw: unknown): string {
 export const otherLength = (raw: unknown): number => Array.from(tidyOther(raw)).length;
 
 export function toggleOption(a: Answers, c: Choice, i: number): Answers {
-  if (!Number.isInteger(i) || i < 0 || i >= c.options.length) return a;
+  if (!Number.isInteger(i) || i < 0 || i >= c.options.length) {
+    return a;
+  }
   const now = cur(a, c);
   let next: Answer;
-  if (c.multiple)
+  if (c.multiple) {
     next = {
       ...now,
       picks: now.picks.includes(i) ? now.picks.filter((x) => x !== i) : [...now.picks, i].sort((x, y) => x - y),
     };
-  else
-    next = now.picks.length === 1 && now.picks[0] === i ? { ...now, picks: [] } : { ...now, picks: [i], other: false }; // another option moves the pick and replaces Other
+  } else {
+    next = now.picks.length === 1 && now.picks[0] === i ? { ...now, picks: [] } : { ...now, picks: [i], other: false };
+  } // another option moves the pick and replaces Other
   return { ...a, [c.key]: next };
 }
 
 /** The user saved their own answer. Text selects the Other row (single mode: it replaces the option); empty text unselects it. */
 export function setOther(a: Answers, c: Choice, text: string): Answers {
-  if (!c.other) return a;
+  if (!c.other) {
+    return a;
+  }
   const clean = cleanOther(text);
   const now = cur(a, c);
-  if (!clean) return { ...a, [c.key]: { ...now, other: false, text: "" } };
+  if (!clean) {
+    return { ...a, [c.key]: { ...now, other: false, text: "" } };
+  }
   return { ...a, [c.key]: { picks: c.multiple ? now.picks : [], other: true, text: clean } };
 }
 
@@ -128,7 +145,9 @@ export function answerWords(c: Choice, a: Answers): string {
   const now = cur(a, c);
   const parts = now.picks.filter((i) => i >= 0 && i < c.options.length).map((i) => c.options[i]);
   const text = otherOf(c, now);
-  if (text) parts.push("other: " + text.split("\n").join("\n   "));
+  if (text) {
+    parts.push("other: " + text.split("\n").join("\n   "));
+  }
   return parts.join("; ");
 }
 
@@ -144,7 +163,9 @@ export function buildMessage(cs: Choice[], a: Answers, title: string): string {
     const now = cur(a, c);
     if (now.picks.length === 1 && c.options[now.picks[0]] !== undefined && !otherOf(c, now)) {
       const line = `${c.question} \u2014 ${c.options[now.picks[0]]}`;
-      if (!runsAsCommand(line)) return line;
+      if (!runsAsCommand(line)) {
+        return line;
+      }
     }
   }
   const name = title ? quiet(title, 60) : "";

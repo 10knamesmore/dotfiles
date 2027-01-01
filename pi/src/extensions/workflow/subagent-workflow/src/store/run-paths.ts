@@ -14,7 +14,9 @@ export function sessionRunsDirectory(sessionId: string, root: string = runsRoot(
 }
 
 export function runDirectory(sessionId: string, runId: string, root?: string): string {
-  if (!RUN_ID.test(runId)) throw new Error(`Invalid run id: "${runId}"`);
+  if (!RUN_ID.test(runId)) {
+    throw new Error(`Invalid run id: "${runId}"`);
+  }
   return join(sessionRunsDirectory(sessionId, root), runId);
 }
 
@@ -25,7 +27,9 @@ export function sessionRunIds(sessionId: string, root?: string): string[] {
       .filter((entry) => entry.isDirectory() && RUN_ID.test(entry.name))
       .map((entry) => entry.name);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
     throw error;
   }
 }

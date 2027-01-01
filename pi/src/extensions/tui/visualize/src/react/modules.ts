@@ -27,25 +27,37 @@ export function bundle(
 
   function visit(path: string, text: string, origin = path) {
     size += text.length;
-    if (size > LIMITS.source) throw Error(`JSX and its imports exceed ${LIMITS.source} characters`);
+    if (size > LIMITS.source) {
+      throw Error(`JSX and its imports exceed ${LIMITS.source} characters`);
+    }
     const { outputText, imports } = transpile(text, path);
-    if (path === entry && !imports.length) return outputText;
+    if (path === entry && !imports.length) {
+      return outputText;
+    }
     pending.add(path);
     const links = [];
     let app = "App";
     for (const { specifier, line, names, importedAsApp } of imports) {
       // Bare specifiers stay with the VM's restricted require. Never invoke Node's package resolver.
-      if (!specifier.startsWith("./") && !specifier.startsWith("../")) continue;
+      if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+        continue;
+      }
       const target = join(dirname(path), specifier);
       const location = `${path} line ${line} → ${target}`;
       try {
-        if (!extensions.has(extname(target))) throw Error("expected an explicit .js, .jsx, .ts or .tsx extension");
-        if (target.split("/").some((part) => part.toLowerCase() === "node_modules"))
+        if (!extensions.has(extname(target))) {
+          throw Error("expected an explicit .js, .jsx, .ts or .tsx extension");
+        }
+        if (target.split("/").some((part) => part.toLowerCase() === "node_modules")) {
           throw Error("cannot import from node_modules in a reply");
-        if (pending.has(target)) throw Error("circular import");
+        }
+        if (pending.has(target)) {
+          throw Error("circular import");
+        }
         if (!files.has(target)) {
-          if (pending.size + files.size >= MAX_MODULES)
+          if (pending.size + files.size >= MAX_MODULES) {
             throw Error(`a reply allows at most ${MAX_MODULES} modules including the entry`);
+          }
           visit(target, readFile(target), location);
         }
       } catch (error) {
@@ -53,7 +65,9 @@ export function bundle(
       }
       links.push({ specifier, target, line, names });
       // TypeScript rewrites an imported App into a property access, leaving no local App for the wrapper.
-      if (importedAsApp !== undefined) app = `require(${JSON.stringify(specifier)})[${JSON.stringify(importedAsApp)}]`;
+      if (importedAsApp !== undefined) {
+        app = `require(${JSON.stringify(specifier)})[${JSON.stringify(importedAsApp)}]`;
+      }
     }
     pending.delete(path);
     const result = path === entry ? `exports.default ?? exports.App ?? ${app}` : "exports";
@@ -68,7 +82,9 @@ export function bundle(
   }
 
   const main = visit(entry, source);
-  if (main !== undefined) return main;
+  if (main !== undefined) {
+    return main;
+  }
 
   // Factories close over the wrapper's React, components and hooks, never another module's bindings.
   return `exports.default = ((files) => {

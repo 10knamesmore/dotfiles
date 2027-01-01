@@ -58,7 +58,9 @@ type ComputedStyles = Partial<Record<Property, string>>;
 function useComputedStyles(board: string | null, id: string | null, element?: ElementBounds) {
   const [values, setValues] = useState<ComputedStyles>({});
   useLayoutEffect(() => {
-    if (!board || !id) return;
+    if (!board || !id) {
+      return;
+    }
     const frame = document.querySelector<HTMLIFrameElement>(`iframe[data-artboard-id="${CSS.escape(board)}"]`);
     const doc = frame?.contentDocument;
     const view = doc?.defaultView;
@@ -74,12 +76,16 @@ function useComputedStyles(board: string | null, id: string | null, element?: El
       const next: ComputedStyles = {};
       if (node) {
         const style = view.getComputedStyle(node);
-        for (const [property] of fields) next[property] = style[property];
+        for (const [property] of fields) {
+          next[property] = style[property];
+        }
       }
       setValues((prev) => (fields.every(([key]) => prev[key] === next[key]) ? prev : next));
     };
     function schedule() {
-      if (!pending) pending = requestAnimationFrame(read);
+      if (!pending) {
+        pending = requestAnimationFrame(read);
+      }
     }
     // A color or font change can leave the bounds message unchanged.
     const observer = new MutationObserver(schedule);
@@ -99,7 +105,9 @@ function useComputedStyles(board: string | null, id: string | null, element?: El
 
 function styleValue(value: string) {
   const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
   return /^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed) ? Number(trimmed) : trimmed;
 }
 
@@ -121,7 +129,9 @@ export function Inspector({ state, connection, element, sharedCount }: Props) {
     const value = String(override ?? actual ?? "");
     const title = actual ? `Computed: ${actual}` : undefined;
     function change(next: string | number | null) {
-      if (!selected || next === (override ?? null)) return;
+      if (!selected || next === (override ?? null)) {
+        return;
+      }
       connection.edit([{ type: "style", element: selected, style: { [property]: next } }]);
     }
     return (
@@ -231,7 +241,9 @@ function ArtboardInspector({ artboard, connection }: { artboard: Artboard; conne
       required
       value={artboard[property]}
       onCommit={(value) => {
-        if (property === "x" || property === "y" || Number(value) > 0) change({ [property]: Number(value) });
+        if (property === "x" || property === "y" || Number(value) > 0) {
+          change({ [property]: Number(value) });
+        }
       }}
     />
   );

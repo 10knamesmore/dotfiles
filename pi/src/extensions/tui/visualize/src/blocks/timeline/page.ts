@@ -27,8 +27,12 @@ function layout(model: Timeline, cols: number, span: Interval, start: number, en
     const left = labelLeft(x, event.width, cols);
     const { ends, labels } = lanes.get(event.track)!;
     let tier = ends.findIndex((end) => end + 1 < left);
-    if (tier < 0) tier = ends.length;
-    if (tier >= 2) return undefined;
+    if (tier < 0) {
+      tier = ends.length;
+    }
+    if (tier >= 2) {
+      return undefined;
+    }
     ends[tier] = left + Math.min(cols, event.width) - 1;
     labels.push({ event, x, tier });
   }
@@ -41,7 +45,9 @@ export function detailPage(model: Timeline, cols: number, selection: Interval, p
   const first = lowerBound(events, (e) => e.position < selection[0]);
   const past = lowerBound(events, (e) => e.position <= selection[1]);
   const complete = layout(model, cols, selection, first, past);
-  if (complete) return { span: selection, lanes: complete, start: first, end: past, first, past };
+  if (complete) {
+    return { span: selection, lanes: complete, start: first, end: past, first, past };
+  }
 
   const anchor = clamp(page?.index ?? first, first, past - 1);
   const candidate = (count: number) => {
@@ -60,15 +66,18 @@ export function detailPage(model: Timeline, cols: number, selection: Interval, p
     if (fit) {
       best = fit;
       lo = count + 1;
-    } else hi = count - 1;
+    } else {
+      hi = count - 1;
+    }
   }
   // Keep simultaneous events together when they fit on a fresh page.
   const edge = page?.backward ? best.start : best.end - 1;
   const neighbor = page?.backward ? edge - 1 : edge + 1;
   if (events[neighbor]?.position === events[edge].position && best.span[0] !== best.span[1]) {
     let count = best.end - best.start;
-    while (events[page?.backward ? best.end - count : best.start + count - 1].position === events[edge].position)
+    while (events[page?.backward ? best.end - count : best.start + count - 1].position === events[edge].position) {
       count--;
+    }
     return candidate(count) ?? best;
   }
   return best;

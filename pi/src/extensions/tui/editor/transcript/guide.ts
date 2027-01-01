@@ -63,7 +63,9 @@ export class Guide {
       if (child instanceof ReplyHeader && child.kind === "progress") {
         for (let d = 1; d < 4; d++) {
           const weight = 1 - d / 4;
-          for (const y of [row - d, row + d]) weights.set(y, Math.max(weights.get(y) ?? 0, weight));
+          for (const y of [row - d, row + d]) {
+            weights.set(y, Math.max(weights.get(y) ?? 0, weight));
+          }
         }
       }
       row += childHeight(layout, i);
@@ -113,16 +115,22 @@ export class Guide {
 
   toolList(tools: readonly ToolExecutionComponent[]) {
     const first = tools[0]!;
-    if (tools.length === 1) return this.row(first, "activity");
+    if (tools.length === 1) {
+      return this.row(first, "activity");
+    }
     let list = this.toolLists.get(first);
-    if (!list) this.toolLists.set(first, (list = new ToolList(this.controls, first)));
+    if (!list) {
+      this.toolLists.set(first, (list = new ToolList(this.controls, first)));
+    }
     list.update(tools);
     return this.row(list, "activity");
   }
 
   thinking(reply: AssistantMessageComponent, index: number, text: string) {
     let parts = this.thoughts.get(reply);
-    if (!parts) this.thoughts.set(reply, (parts = new Map()));
+    if (!parts) {
+      this.thoughts.set(reply, (parts = new Map()));
+    }
     const pad: number = reply["outputPad"];
     let thought = parts.get(index);
     if (!thought || thought.pad !== pad) {
@@ -135,14 +143,18 @@ export class Guide {
 
   private scrollView() {
     const { tui } = this.controls;
-    if (tui.mode !== "fullscreen") return;
+    if (tui.mode !== "fullscreen") {
+      return;
+    }
     const view = tui.valueOf() as TuiAltScreen;
     return view["currentLayout"]?.primaryScrollView;
   }
 
   expandAtStart(addedRows: number) {
     const scroll = this.scrollView();
-    if (!scroll?.isFollowingEnd || addedRows <= 0) return;
+    if (!scroll?.isFollowingEnd || addedRows <= 0) {
+      return;
+    }
     // Pi measures the document before updating the viewport. Suppressing follow at
     // the old end would persist if the entire expansion still fit on screen.
     if (scroll["contentHeight"] + addedRows > scroll.viewportHeight) {
@@ -151,7 +163,9 @@ export class Guide {
   }
 
   toggleAtStart(closed: WeakSet<Component>, anchor: Component) {
-    if (closed.delete(anchor)) return;
+    if (closed.delete(anchor)) {
+      return;
+    }
     closed.add(anchor);
     const scroll = this.scrollView();
     if (this.headroom && scroll && !scroll.isFollowingEnd) {
@@ -162,11 +176,17 @@ export class Guide {
 
   collapseAtEnd(height: number) {
     const scroll = this.scrollView();
-    if (!scroll) return;
+    if (!scroll) {
+      return;
+    }
     const next = scroll.scrollTop - (height - 1);
     // The first turn may have fewer preceding rows than we need above the anchor.
-    if (next < 0) this.headroom -= next;
-    if (!scroll.isFollowingEnd) scroll.scrollTo(Math.max(0, next), { disableFollow: true });
+    if (next < 0) {
+      this.headroom -= next;
+    }
+    if (!scroll.isFollowingEnd) {
+      scroll.scrollTo(Math.max(0, next), { disableFollow: true });
+    }
   }
 }
 
@@ -175,7 +195,9 @@ export class Fold extends Container {
     const folds: Fold[] = [];
     const visible: { fold: Fold; start: number; height: number }[] = [];
     function visit(item: Component, start: number) {
-      if (!(item instanceof Container)) return;
+      if (!(item instanceof Container)) {
+        return;
+      }
       if (item instanceof Fold && item.kind === kind) {
         folds.push(item);
         visible.push({ fold: item, start, height: item.height });
@@ -183,30 +205,45 @@ export class Fold extends Container {
       }
       if (item instanceof Fold && !item.open) {
         // Sections inside a closed work change state without taking up any rows.
-        for (const child of item.body) if (child instanceof Fold) folds.push(child);
+        for (const child of item.body) {
+          if (child instanceof Fold) {
+            folds.push(child);
+          }
+        }
         return;
       }
       const layout = item["childLines"];
-      if (!layout) return;
+      if (!layout) {
+        return;
+      }
       for (const [i, child] of layout.children.entries()) {
         visit(child, start);
         start += childHeight(layout, i);
       }
     }
     visit(document, 0);
-    if (!folds.length) return;
+    if (!folds.length) {
+      return;
+    }
     const close = folds.some((fold) => !fold.closed.has(fold.anchor));
     for (const fold of folds) {
-      if (close) fold.closed.add(fold.anchor);
-      else fold.closed.delete(fold.anchor);
+      if (close) {
+        fold.closed.add(fold.anchor);
+      } else {
+        fold.closed.delete(fold.anchor);
+      }
     }
 
     // After the next render, move hidden rows to their header and shift later rows by the height change.
     return (row: number) => {
       let shift = 0;
       for (const { fold, start, height } of visible) {
-        if (row < start) break;
-        if (row < start + height) return start + shift + Math.min(row - start, fold.height - 1);
+        if (row < start) {
+          break;
+        }
+        if (row < start + height) {
+          return start + shift + Math.min(row - start, fold.height - 1);
+        }
         shift += fold.height - height;
       }
       return row + shift;
@@ -250,7 +287,9 @@ export class Fold extends Container {
         controls.theme.fg("muted", `↑ Collapse ${kind}`),
       () => !this.closed.has(anchor),
       () => {
-        if (this.closed.has(anchor)) return;
+        if (this.closed.has(anchor)) {
+          return;
+        }
         guide.collapseAtEnd(this.height);
         this.closed.add(anchor);
       },
@@ -272,11 +311,15 @@ export class Fold extends Container {
     const lead = theme.fg("text", section ? arrow : `${arrow} ${title}`);
     const detail = (section ? [count, elapsed] : [live && elapsed, count]).filter(Boolean).join(" · ");
     const meta = detail ? theme.fg("muted", (section ? " " : " · ") + detail) : "";
-    if (!n || (section && this.open) || (live && !ticking && this.open)) return lead + meta;
+    if (!n || (section && this.open) || (live && !ticking && this.open)) {
+      return lead + meta;
+    }
     const room = width - visibleWidth(lead);
     const compact = section || width < 68;
     const status = tools.summary(calls, room - visibleWidth(meta), compact);
-    if (status && visibleWidth(status + meta) > room) return lead + status;
+    if (status && visibleWidth(status + meta) > room) {
+      return lead + status;
+    }
     return lead + meta + status;
   }
 
@@ -345,7 +388,9 @@ class Thinking extends Container {
   private setClosed(closed: boolean) {
     this.closed = closed;
     this.children.length = 2;
-    if (!closed) this.addChild(this.body);
+    if (!closed) {
+      this.addChild(this.body);
+    }
   }
 }
 
@@ -370,7 +415,9 @@ export class Answer extends Container {
       const fold = new HeadingFold(header);
       fold.body.children = this.tail.splice(0, notice < 0 ? this.tail.length : notice);
       this.tail.unshift(fold);
-    } else this.tail.unshift(new Spacer(1));
+    } else {
+      this.tail.unshift(new Spacer(1));
+    }
     this.addChild(reply);
   }
 

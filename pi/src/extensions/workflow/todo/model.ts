@@ -45,7 +45,9 @@ function isTodoStatus(value: unknown): value is TodoStatus {
  */
 export function normalizeTodoIdentifier(value: string, label: "phase" | "task"): string {
   const normalized = value.trim();
-  if (!normalized) throw new Error(`${label === "phase" ? "Phase" : "Task"} cannot be empty.`);
+  if (!normalized) {
+    throw new Error(`${label === "phase" ? "Phase" : "Task"} cannot be empty.`);
+  }
   if (CONTROL_CHARACTER.test(normalized)) {
     throw new Error(`${label === "phase" ? "Phase" : "Task"} must be one line and contain no control characters.`);
   }
@@ -57,9 +59,13 @@ export function normalizeTodoIdentifier(value: string, label: "phase" | "task"):
 
 /** Normalize an optional status explanation to a terminal-safe single line. */
 export function normalizeTodoReason(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   const normalized = value.replace(/\s+/gu, " ").trim();
-  if (!normalized) return undefined;
+  if (!normalized) {
+    return undefined;
+  }
   if (CONTROL_CHARACTER.test(normalized)) {
     throw new Error("Todo reason must contain no terminal control characters.");
   }
@@ -88,7 +94,9 @@ export function cloneTodoPhases(phases: readonly TodoPhase[]): TodoPhase[] {
  * are unique, task content is unique across all phases, and at most one task is active.
  */
 export function parseTodoPhases(value: unknown): TodoPhase[] | undefined {
-  if (!Array.isArray(value)) return undefined;
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
 
   const phases: TodoPhase[] = [];
   const phaseNames = new Set<string>();
@@ -105,7 +113,9 @@ export function parseTodoPhases(value: unknown): TodoPhase[] | undefined {
     } catch {
       return undefined;
     }
-    if (phaseName !== rawPhase.name || phaseNames.has(phaseName)) return undefined;
+    if (phaseName !== rawPhase.name || phaseNames.has(phaseName)) {
+      return undefined;
+    }
     phaseNames.add(phaseName);
 
     const tasks: TodoItem[] = [];
@@ -119,20 +129,30 @@ export function parseTodoPhases(value: unknown): TodoPhase[] | undefined {
       } catch {
         return undefined;
       }
-      if (content !== rawTask.content || taskContents.has(content)) return undefined;
+      if (content !== rawTask.content || taskContents.has(content)) {
+        return undefined;
+      }
       taskContents.add(content);
 
-      if (rawTask.status === "in_progress") activeTasks += 1;
-      if (activeTasks > 1) return undefined;
+      if (rawTask.status === "in_progress") {
+        activeTasks += 1;
+      }
+      if (activeTasks > 1) {
+        return undefined;
+      }
 
-      if (rawTask.reason !== undefined && typeof rawTask.reason !== "string") return undefined;
+      if (rawTask.reason !== undefined && typeof rawTask.reason !== "string") {
+        return undefined;
+      }
       let reason: string | undefined;
       try {
         reason = normalizeTodoReason(rawTask.reason);
       } catch {
         return undefined;
       }
-      if (reason !== rawTask.reason) return undefined;
+      if (reason !== rawTask.reason) {
+        return undefined;
+      }
       tasks.push(
         reason === undefined ? { content, status: rawTask.status } : { content, status: rawTask.status, reason },
       );
@@ -150,17 +170,25 @@ export function parseTodoPhases(value: unknown): TodoPhase[] | undefined {
 export function normalizeActiveTask(phases: TodoPhase[]): void {
   const tasks = phases.flatMap((phase) => phase.tasks);
   const active = tasks.filter((task) => task.status === "in_progress");
-  for (const extra of active.slice(1)) extra.status = "pending";
-  if (active.length > 0) return;
+  for (const extra of active.slice(1)) {
+    extra.status = "pending";
+  }
+  if (active.length > 0) {
+    return;
+  }
   const firstPending = tasks.find((task) => task.status === "pending");
-  if (firstPending) firstPending.status = "in_progress";
+  if (firstPending) {
+    firstPending.status = "in_progress";
+  }
 }
 
 /** Return the task currently selected for work, if any. */
 export function activeTodoTask(phases: readonly TodoPhase[]): TodoItem | undefined {
   for (const phase of phases) {
     const active = phase.tasks.find((task) => task.status === "in_progress");
-    if (active) return active;
+    if (active) {
+      return active;
+    }
   }
   return undefined;
 }

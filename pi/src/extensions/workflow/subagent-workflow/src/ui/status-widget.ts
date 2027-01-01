@@ -24,9 +24,15 @@ type WidgetRow = StatusRow & { runId: string; childId?: string };
 function activityCounts(children: LiveChild[], includeDone = false): string[] {
   const { running, pending, done } = countStatuses(children.map((child) => child.status));
   const parts = [];
-  if (running) parts.push(`${running} running`);
-  if (pending) parts.push(`${pending} queued`);
-  if (includeDone && done) parts.push(`${done} done`);
+  if (running) {
+    parts.push(`${running} running`);
+  }
+  if (pending) {
+    parts.push(`${pending} queued`);
+  }
+  if (includeDone && done) {
+    parts.push(`${done} done`);
+  }
   return parts;
 }
 
@@ -35,14 +41,28 @@ function singleLine(value: string): string {
 }
 
 function childAction({ status, stopping, action }: LiveChild): string {
-  if (stopping) return "Stopping";
-  if (status === "pending") return "Queued";
-  if (status === "completed") return "Done";
-  if (status === "failed") return "Failed";
-  if (status === "aborted") return "Stopped";
-  if (!action) return "Running";
+  if (stopping) {
+    return "Stopping";
+  }
+  if (status === "pending") {
+    return "Queued";
+  }
+  if (status === "completed") {
+    return "Done";
+  }
+  if (status === "failed") {
+    return "Failed";
+  }
+  if (status === "aborted") {
+    return "Stopped";
+  }
+  if (!action) {
+    return "Running";
+  }
   const capitalize = (name: string) => name.replace(/^[a-z]/, (letter) => letter.toUpperCase());
-  if (typeof action === "string") return capitalize(action);
+  if (typeof action === "string") {
+    return capitalize(action);
+  }
   const name = TOOL_LABELS.get(action.toolName) ?? capitalize(singleLine(action.toolName).trim() || "Tool");
   const suffix = action.count > 1 ? ` +${action.count - 1}` : "";
   return truncateToWidth(name, TOOL_LABEL_WIDTH - suffix.length, "…") + suffix;
@@ -84,7 +104,9 @@ function workflowRows(run: LiveRun, collapsed: boolean): WidgetRow[] {
       ...tokenUsageColumns(run.usage),
     },
   ];
-  if (collapsed) return rows;
+  if (collapsed) {
+    return rows;
+  }
 
   const ordered = [
     ...run.children.filter((child) => child.status === "running"),
@@ -122,8 +144,12 @@ export class SubagentStatusWidget {
   constructor(private readonly runner: SubagentRunner) {}
 
   attach(ctx: ExtensionContext): void {
-    if (this.ctx) this.dispose();
-    if (ctx.mode !== "tui") return;
+    if (this.ctx) {
+      this.dispose();
+    }
+    if (ctx.mode !== "tui") {
+      return;
+    }
     this.ctx = ctx;
     this.unsubscribe = this.runner.subscribeLiveStatus(() => this.refresh());
     this.refresh();
@@ -145,7 +171,9 @@ export class SubagentStatusWidget {
   /** A downward step past the last row lets the editor move focus to its footer. */
   selectRun(delta: -1 | 1): boolean {
     const index = this.selected ? this.rows.indexOf(this.selected) + delta : delta > 0 ? 0 : this.rows.length - 1;
-    if (index >= this.rows.length) return false;
+    if (index >= this.rows.length) {
+      return false;
+    }
     this.selected = this.rows[index];
     this.tui?.requestRender();
     return !!this.selected;
@@ -156,14 +184,18 @@ export class SubagentStatusWidget {
   }
 
   takeSelectedRun(): { runId: string; childId?: string } | undefined {
-    if (!this.selected) return undefined;
+    if (!this.selected) {
+      return undefined;
+    }
     const { runId, childId } = this.selected;
     this.clearSelectedRun();
     return { runId, childId };
   }
 
   clearSelectedRun(): void {
-    if (!this.selected) return;
+    if (!this.selected) {
+      return;
+    }
     this.selected = undefined;
     this.tui?.requestRender();
   }
@@ -174,9 +206,14 @@ export class SubagentStatusWidget {
 
   setExpanded(expanded: boolean): boolean {
     const workflow = this.selectedWorkflow();
-    if (!workflow) return false;
-    if (expanded) this.collapsed.delete(workflow.runId);
-    else this.collapsed.add(workflow.runId);
+    if (!workflow) {
+      return false;
+    }
+    if (expanded) {
+      this.collapsed.delete(workflow.runId);
+    } else {
+      this.collapsed.add(workflow.runId);
+    }
     this.refresh();
     return true;
   }
@@ -191,7 +228,9 @@ export class SubagentStatusWidget {
     this.rows = [];
     this.selected = undefined;
     this.unmount();
-    if (!this.signature) return;
+    if (!this.signature) {
+      return;
+    }
     this.signature = "";
     this.summary = "";
     this.ctx?.ui.setWidget(WIDGET_KEY, undefined);
@@ -207,9 +246,15 @@ export class SubagentStatusWidget {
   }
 
   private update(): void {
-    if (!this.ctx) return;
+    if (!this.ctx) {
+      return;
+    }
     const runs = this.enabled ? this.runner.liveStatuses() : [];
-    for (const id of this.collapsed) if (!runs.some((run) => run.runId === id)) this.collapsed.delete(id);
+    for (const id of this.collapsed) {
+      if (!runs.some((run) => run.runId === id)) {
+        this.collapsed.delete(id);
+      }
+    }
     if (!runs.length) {
       this.hide();
       return;
@@ -228,12 +273,18 @@ export class SubagentStatusWidget {
         this.rows.find((row) => row.key === previous.key) ?? this.rows.find((row) => row.key === previous.runId);
     }
     const parts = activityCounts(runs.flatMap((run) => run.children));
-    if (workflows.length) parts.unshift(`${workflows.length} workflow${workflows.length > 1 ? "s" : ""}`);
+    if (workflows.length) {
+      parts.unshift(`${workflows.length} workflow${workflows.length > 1 ? "s" : ""}`);
+    }
     const summary = parts.join(" · ");
     const signature = JSON.stringify([summary, this.rows]);
-    if (this.signature === signature) return;
+    if (this.signature === signature) {
+      return;
+    }
     const register = !this.signature;
-    if (this.summary !== summary) this.ctx.ui.setStatus(WIDGET_KEY, summary);
+    if (this.summary !== summary) {
+      this.ctx.ui.setStatus(WIDGET_KEY, summary);
+    }
     this.summary = summary;
     if (register) {
       this.ctx.ui.setWidget(

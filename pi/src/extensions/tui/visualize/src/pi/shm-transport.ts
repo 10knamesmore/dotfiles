@@ -8,7 +8,9 @@ const LAST_CHUNK = "\x1b_Gm=0;";
 const encodeName = (shm: SharedMemory) => Buffer.from(shm.name).toString("base64");
 
 export function installImageTransport(tui: TUI): () => void {
-  if (getCapabilities().images !== "kitty") return () => {};
+  if (getCapabilities().images !== "kitty") {
+    return () => {};
+  }
   let probe: SharedMemory;
   try {
     probe = loadNative().shareBytes(Buffer.alloc(3));
@@ -21,7 +23,9 @@ export function installImageTransport(tui: TUI): () => void {
   let partial = "";
   const removeInput = tui.addInputListener((data) => {
     const reply = /^\x1b_Gi=(\d+)(?:,[^;]*)?;([^\x1b]*)\x1b\\$/.exec(data);
-    if (!reply) return;
+    if (!reply) {
+      return;
+    }
     const id = Number(reply[1]);
     if (id === probeId) {
       supported = reply[2] === "OK";
@@ -30,9 +34,13 @@ export function installImageTransport(tui: TUI): () => void {
       return { consume: true };
     }
     const queue = pending.get(id);
-    if (!queue) return;
+    if (!queue) {
+      return;
+    }
     queue.shift()!.discard();
-    if (!queue.length) pending.delete(id);
+    if (!queue.length) {
+      pending.delete(id);
+    }
     return { consume: true };
   });
   const timeout = setTimeout(() => probe.discard(), 2000);
@@ -42,7 +50,9 @@ export function installImageTransport(tui: TUI): () => void {
   // Fullscreen Pi has already replaced cache hits with a=p at this point. Regular mode
   // can split a transmission across terminal.write calls at its 1 MiB flush boundary.
   const removeOutput = transformTerminalOutput(tui.terminal, (chunk) => {
-    if (!supported) return chunk;
+    if (!supported) {
+      return chunk;
+    }
     const data = partial + chunk;
     partial = "";
     let start = 0;
@@ -83,11 +93,17 @@ export function installImageTransport(tui: TUI): () => void {
   });
   return () => {
     removeOutput();
-    if (partial) tui.terminal.write(partial);
+    if (partial) {
+      tui.terminal.write(partial);
+    }
     removeInput();
     clearTimeout(timeout);
     probe.discard();
-    for (const queue of pending.values()) for (const shm of queue) shm.discard();
+    for (const queue of pending.values()) {
+      for (const shm of queue) {
+        shm.discard();
+      }
+    }
     pending.clear();
   };
 }

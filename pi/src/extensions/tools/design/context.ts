@@ -55,8 +55,11 @@ function designContextSummary(json: string): string {
     const board = data.artboards.find(({ id }) => id === data.selection.artboard)?.name ?? data.selection.artboard;
     const selected = [board, data.selection.element].filter(Boolean).join(" / ");
     let reason = selected ? `Selected ${selected}` : "No selection";
-    if (data.elements) reason = "Connected";
-    else if (data.changes.length) reason = "Design data updated";
+    if (data.elements) {
+      reason = "Connected";
+    } else if (data.changes.length) {
+      reason = "Design data updated";
+    }
     return sanitizeFooterText([project, reason].filter(Boolean).join(" · "));
   } catch {
     return "";
@@ -65,9 +68,13 @@ function designContextSummary(json: string): string {
 
 export function parseDesignPart(text: string): UserMessagePart | undefined {
   const request = /\n\n<pi_design_new>\n[\s\S]*?\n<\/pi_design_new>$/.exec(text);
-  if (request) return { start: request.index, markdown: () => "*New design*" };
+  if (request) {
+    return { start: request.index, markdown: () => "*New design*" };
+  }
   const match = DESIGN_ATTACHMENT.exec(text);
-  if (!match) return;
+  if (!match) {
+    return;
+  }
   const summary = designContextSummary(match[1]!);
   const label = summary ? `◈ Design · ${summary}` : "◈ Design";
   return {

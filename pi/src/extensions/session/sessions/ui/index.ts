@@ -38,11 +38,17 @@ function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
         editor.focused = value;
       },
       handleInput(data) {
-        if (sending) return;
+        if (sending) {
+          return;
+        }
         error = "";
-        if (keys.matches(data, "tui.select.cancel")) done(false);
-        else if (keys.matches(data, "tui.input.submit")) void send();
-        else editor.handleInput(data);
+        if (keys.matches(data, "tui.select.cancel")) {
+          done(false);
+        } else if (keys.matches(data, "tui.input.submit")) {
+          void send();
+        } else {
+          editor.handleInput(data);
+        }
       },
       render(width) {
         const target = [peer.label || peer.name, peer.sessionId, peer.group, peer.cwd].filter(Boolean).join(" · ");
@@ -72,12 +78,20 @@ function contact(ctx: ExtensionContext, go: boolean, done: () => void): Action<R
     key: go ? "ctrl+g" : "ctrl+s",
     async run(context, signal) {
       const peer = session(context)?.peer;
-      if (!peer || peer.pid === process.pid) return "请选择另一个在线会话";
+      if (!peer || peer.pid === process.pid) {
+        return "请选择另一个在线会话";
+      }
       if (go) {
-        if (!peer.rexBlock) throw new Error("这个会话没有 Rex 窗格");
+        if (!peer.rexBlock) {
+          throw new Error("这个会话没有 Rex 窗格");
+        }
         await jumpToRexBlock(peer.rexBlock, signal);
-        if (!signal.aborted) done();
-      } else if (await compose(ctx, peer)) return `对方已接收 · ${clean(peer.sessionId)}`;
+        if (!signal.aborted) {
+          done();
+        }
+      } else if (await compose(ctx, peer)) {
+        return `对方已接收 · ${clean(peer.sessionId)}`;
+      }
       return undefined;
     },
   };
@@ -87,7 +101,9 @@ export function registerSessionsUI(pi: ExtensionAPI): void {
   pi.registerCommand("sessions", {
     description: "浏览本机 Pi 会话、搜索消息、发送私信或跳转到 Rex",
     async handler(args, ctx) {
-      if (ctx.mode !== "tui") return ctx.ui.notify("/sessions 需要 Pi TUI", "error");
+      if (ctx.mode !== "tui") {
+        return ctx.ui.notify("/sessions 需要 Pi TUI", "error");
+      }
       await openBottomPanel<void>(ctx.ui, (tui, _theme, _keys, done) => {
         const sessions = new Sessions(pi, ctx, true);
         const live = new LiveReferences([sessions]);

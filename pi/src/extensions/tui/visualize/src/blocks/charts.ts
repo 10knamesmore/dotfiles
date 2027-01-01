@@ -23,7 +23,9 @@ function legendRow(names: string[], width: number, el: El): { block: Block; rect
   const cells: Cell[] = [];
   const rects: Rect[] = [];
   names.forEach((n, i) => {
-    if (i) cells.push(cell(" "), cell(" "));
+    if (i) {
+      cells.push(cell(" "), cell(" "));
+    }
     const x0 = cells.length;
     cells.push(cell("■", `color.${chartColor(el, i)}`), cell(" "), ...textCells(truncateText(n, 24), "chart.legend"));
     rects.push({ x: x0, y: 0, w: cells.length - x0, h: 1 });
@@ -48,7 +50,9 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
   const lw = Math.max(1, ...labels.map((l) => textWidth(l)));
   const colW = Math.min(14, Math.max(6, lw + 1));
   const head = titleRow(el.props.title, width);
-  if (!n) return { block: vstack(head, 0, width), anchors };
+  if (!n) {
+    return { block: vstack(head, 0, width), anchors };
+  }
   if (!hasNeg && n * colW <= width - 1) {
     const H = 8;
     const bw = colW - 2;
@@ -60,7 +64,9 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
         const inner = heights[i] - r * 8;
         const ch = inner >= 8 ? "█" : inner > 0 ? EIGHTHS[inner] : " ";
         row.push(cell(" "));
-        for (let k = 0; k < bw; k++) row.push(cell(ch, ch === " " ? "" : `color.${chartColor(el, i)}`));
+        for (let k = 0; k < bw; k++) {
+          row.push(cell(ch, ch === " " ? "" : `color.${chartColor(el, i)}`));
+        }
         row.push(cell(" "));
       });
       rows.push(row);
@@ -69,9 +75,13 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
     values.forEach((v, i) => {
       const t = truncateText(fmtNum(v) + unit, colW);
       const pad = Math.floor((colW - textWidth(t)) / 2);
-      for (let k = 0; k < pad; k++) vals.push(cell(" "));
+      for (let k = 0; k < pad; k++) {
+        vals.push(cell(" "));
+      }
       vals.push(...textCells(t, "chart.value"));
-      for (let k = 0; k < colW - pad - textWidth(t); k++) vals.push(cell(" "));
+      for (let k = 0; k < colW - pad - textWidth(t); k++) {
+        vals.push(cell(" "));
+      }
       void i;
     });
     const axis = Array.from({ length: n * colW }, () => cell("─", "chart.axis"));
@@ -79,9 +89,13 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
     labels.forEach((l) => {
       const t = truncateText(l, colW - 1);
       const pad = Math.floor((colW - textWidth(t)) / 2);
-      for (let k = 0; k < pad; k++) labs.push(cell(" "));
+      for (let k = 0; k < pad; k++) {
+        labs.push(cell(" "));
+      }
       labs.push(...textCells(t, "chart.label"));
-      for (let k = 0; k < colW - pad - textWidth(t); k++) labs.push(cell(" "));
+      for (let k = 0; k < colW - pad - textWidth(t); k++) {
+        labs.push(cell(" "));
+      }
     });
     const body = fromRows(n * colW, [vals, ...rows, axis, labs]);
     const off = 1 + head.length; // not used for anchors inside body; anchors are relative to the final block
@@ -106,7 +120,7 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
       ...textCells(t, "chart.label"),
       ...Array.from({ length: lab - textWidth(t) + 1 }, () => cell(" ")),
     ];
-    for (let x = 0; x < bwid; x++)
+    for (let x = 0; x < bwid; x++) {
       row.push(
         x >= from && x < to
           ? cell("█", `color.${chartColor(el, i)}`)
@@ -114,6 +128,7 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
             ? cell("│", "chart.axis")
             : cell(" "),
       );
+    }
     row.push(cell(" "), ...textCells(fmtNum(v) + unit, "chart.value"));
     rows.push(row);
     anchors.set(labels[i], { rect: { x: 0, y: head.length + i, w: width, h: 1 } });
@@ -131,14 +146,26 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
   const n = labels.length;
   const names = series.map((s) => String(s.props.category ?? ""));
   const data = series.map((s) => (s.props.values ?? []).map((v: number) => (Number.isFinite(v) ? v : 0)) as number[]);
-  if (!n || !data.length) return { block: fromRows(width, [textCells("(no data)", "text.muted")]), anchors };
+  if (!n || !data.length) {
+    return { block: fromRows(width, [textCells("(no data)", "text.muted")]), anchors };
+  }
   const cum = data.map((d) => d.slice());
-  if (stacked) for (let s = 1; s < cum.length; s++) for (let i = 0; i < n; i++) cum[s][i] += cum[s - 1][i];
+  if (stacked) {
+    for (let s = 1; s < cum.length; s++) {
+      for (let i = 0; i < n; i++) {
+        cum[s][i] += cum[s - 1][i];
+      }
+    }
+  }
   const all = (stacked ? cum : data).flat();
   let hi = Math.max(...all);
   let lo = stacked ? 0 : Math.min(...all);
-  if (!stacked && lo > 0 && lo / (hi || 1) < 0.6) lo = 0;
-  if (hi === lo) hi = lo + 1;
+  if (!stacked && lo > 0 && lo / (hi || 1) < 0.6) {
+    lo = 0;
+  }
+  if (hi === lo) {
+    hi = lo + 1;
+  }
   const step = niceNum((hi - lo) / 4, true);
   hi = Math.ceil(hi / step) * step;
   lo = lo < 0 || stacked ? Math.floor(lo / step) * step : lo === 0 ? 0 : Math.floor(lo / step) * step;
@@ -155,7 +182,9 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     if (variant === "step") {
       return (x: number) => {
         let i = 0;
-        while (i < n - 1 && x >= (xs[i] + xs[i + 1]) / 2) i++;
+        while (i < n - 1 && x >= (xs[i] + xs[i + 1]) / 2) {
+          i++;
+        }
         return ys[i];
       };
     }
@@ -164,9 +193,13 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
       return (x: number) => Math.min(d.h - 1, Math.max(0, f(x)));
     }
     return (x: number) => {
-      if (n === 1) return ys[0];
+      if (n === 1) {
+        return ys[0];
+      }
       let i = 0;
-      while (i < n - 2 && x > xs[i + 1]) i++;
+      while (i < n - 2 && x > xs[i + 1]) {
+        i++;
+      }
       const t = (x - xs[i]) / (xs[i + 1] - xs[i] || 1);
       return ys[i] + (ys[i + 1] - ys[i]) * Math.min(1, Math.max(0, t));
     };
@@ -178,7 +211,9 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
       for (let x = 0; x < d.w; x++) {
         const top = fns[s](x);
         const bot = lower(x);
-        for (let y = Math.round(top); y <= Math.round(bot); y++) d.set(x, y, s);
+        for (let y = Math.round(top); y <= Math.round(bot); y++) {
+          d.set(x, y, s);
+        }
       }
     }
   }
@@ -189,7 +224,11 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
       d.line(x - 1, py, x, y, s);
       py = y;
     }
-    if (variant === "step" || n <= 12) for (let i = 0; i < n; i++) d.set(xs[i], fns[s](xs[i]), s);
+    if (variant === "step" || n <= 12) {
+      for (let i = 0; i < n; i++) {
+        d.set(xs[i], fns[s](xs[i]), s);
+      }
+    }
   }
   const body = d.rows2cells((o) => (o >= 0 ? `color.${chartColor(el, o)}` : ""));
   const out: Cell[][] = [];
@@ -220,20 +259,26 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     const cx = axisW + 1 + Math.round(X(i) / 2);
     let x0 = align === "l" ? cx : align === "r" ? cx - tw + 1 : cx - Math.floor(tw / 2);
     x0 = Math.max(axisW + 1, Math.min(axisW + 1 + plotW - tw, x0));
-    if (placed.some(([a, b]) => x0 < b + 1 && x0 + tw > a - 1)) return;
+    if (placed.some(([a, b]) => x0 < b + 1 && x0 + tw > a - 1)) {
+      return;
+    }
     placed.push([x0, x0 + tw]);
     textCells(t, "chart.label").forEach((c, k) => (xl[x0 + k] = c));
   };
   put(0, "l");
   put(n - 1, "r");
   const stepI = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(plotW / 12))));
-  for (let i = stepI; i < n - 1; i += stepI) put(i, "c");
+  for (let i = stepI; i < n - 1; i += stepI) {
+    put(i, "c");
+  }
   out.push(xl);
   const meta: Block[] = [];
   const axisNames = [el.props.yLabel ? `↑ ${el.props.yLabel}` : "", el.props.xLabel ? `→ ${el.props.xLabel}` : ""]
     .filter(Boolean)
     .join("   ");
-  if (axisNames) meta.push(fromRows(width, [textCells(axisNames, "text.muted")]));
+  if (axisNames) {
+    meta.push(fromRows(width, [textCells(axisNames, "text.muted")]));
+  }
   const legend = legendRow(names, width, el);
   const top = meta.length;
   // a tooltip on a category: hover anywhere in its column of the plot; the badge sits on the curve at that point
@@ -245,8 +290,9 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     const yTop = Math.min(...ys);
     const by = top + Math.max(0, Math.min(rowsN - 1, Math.floor(yTop / 4)));
     const x0 = Math.max(axisW + 1, Math.min(axisW + plotW + 1 - colW, cx - Math.floor(colW / 2)));
-    if (!anchors.has(String(l)))
+    if (!anchors.has(String(l))) {
       anchors.set(String(l), { rect: { x: x0, y: top, w: colW, h: rowsN }, badge: [cx, by], badgeForce: true });
+    }
   });
   names.forEach((nm, i) => {
     const r = legend.rects[i];
@@ -276,7 +322,9 @@ export function pieChart(el: El, width: number): { block: Block; anchors: Map<st
   const labels: string[] = el.props.labels ?? [];
   const vals: number[] = (el.props.values ?? []).map((v: number) => Math.max(0, Number.isFinite(v) ? v : 0));
   const total = vals.reduce((a, b) => a + b, 0);
-  if (!labels.length || total <= 0) return { block: fromRows(width, [textCells("(no data)", "text.muted")]), anchors };
+  if (!labels.length || total <= 0) {
+    return { block: fromRows(width, [textCells("(no data)", "text.muted")]), anchors };
+  }
   const order = labels.map((_, i) => i).sort((a, b) => vals[b] - vals[a] || a - b);
   const frac = order.map((i) => vals[i] / total);
   const cumulative: number[] = [];
@@ -294,14 +342,20 @@ export function pieChart(el: El, width: number): { block: Block; anchors: Map<st
     const dx = x + 0.5 - R;
     const dy = y + 0.5 - R;
     const r2 = dx * dx + dy * dy;
-    if (r2 > R * R || (donut && r2 < (R * 0.55) ** 2)) return "x";
+    if (r2 > R * R || (donut && r2 < (R * 0.55) ** 2)) {
+      return "x";
+    }
     let f = semi
       ? (Math.atan2(dx, -dy) + Math.PI / 2) / Math.PI
       : ((Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI);
-    if (semi && (f < 0 || f > 1)) return "x";
+    if (semi && (f < 0 || f > 1)) {
+      return "x";
+    }
     f = Math.min(0.999999, Math.max(0, f));
     let k = 0;
-    while (k < cumulative.length - 1 && f >= cumulative[k]) k++;
+    while (k < cumulative.length - 1 && f >= cumulative[k]) {
+      k++;
+    }
     return k;
   };
   const disc: Cell[][] = [];
@@ -311,11 +365,19 @@ export function pieChart(el: El, width: number): { block: Block; anchors: Map<st
     for (let x = 0; x < D; x++) {
       const a = sliceAt(x, r * 2);
       const b = r * 2 + 1 < pxH ? sliceAt(x, r * 2 + 1) : "x";
-      if (a !== "x") wedge[a].push([x, r]);
-      if (b !== "x" && b !== a) wedge[b].push([x, r]);
-      if (a === "x") row.push(b === "x" ? cell(" ") : cell("▄", `color.${chartColor(el, order[b])}`));
-      else if (b === "x") row.push(cell("▀", `color.${chartColor(el, order[a])}`));
-      else row.push(cell("▀", `color.${chartColor(el, order[a])}.${chartColor(el, order[b])}`));
+      if (a !== "x") {
+        wedge[a].push([x, r]);
+      }
+      if (b !== "x" && b !== a) {
+        wedge[b].push([x, r]);
+      }
+      if (a === "x") {
+        row.push(b === "x" ? cell(" ") : cell("▄", `color.${chartColor(el, order[b])}`));
+      } else if (b === "x") {
+        row.push(cell("▀", `color.${chartColor(el, order[a])}`));
+      } else {
+        row.push(cell("▀", `color.${chartColor(el, order[a])}.${chartColor(el, order[b])}`));
+      }
     }
     disc.push(row);
   }
@@ -363,8 +425,9 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
   const data = series.map(
     (s) => (s.props.values ?? []).map((v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0)) as number[],
   );
-  if (n < 3 || !data.length)
+  if (n < 3 || !data.length) {
     return { block: fromRows(width, [textCells("(a radar chart needs at least 3 axes)", "text.muted")]), anchors };
+  }
   const labW = Math.min(14, Math.max(...labels.map((l) => textWidth(l))));
   const plotCols = Math.max(16, Math.min(40, width - 2 * (labW + 2)) & ~1);
   const rowsN = Math.floor(plotCols / 2);
@@ -380,15 +443,17 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
       const [x0, y0] = pt(i, ring);
       const [x1, y1] = pt((i + 1) % n, ring);
       const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0));
-      for (let s = 0; s <= steps; s += ring === 1 ? 1 : 2)
+      for (let s = 0; s <= steps; s += ring === 1 ? 1 : 2) {
         d.set(x0 + ((x1 - x0) * s) / (steps || 1), y0 + ((y1 - y0) * s) / (steps || 1), 99);
+      }
     }
   }
   for (let i = 0; i < n; i++) {
     const [x1, y1] = pt(i, 1);
     const steps = Math.ceil(Math.hypot(x1 - cx, y1 - cy));
-    for (let s = 0; s <= steps; s += 3)
+    for (let s = 0; s <= steps; s += 3) {
       d.set(cx + ((x1 - cx) * s) / (steps || 1), cy + ((y1 - cy) * s) / (steps || 1), 99);
+    }
   }
   data.forEach((vals, s) => {
     for (let i = 0; i < n; i++) {
@@ -415,12 +480,15 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
     const x0 = Math.abs(c) < 0.3 ? col - Math.floor(tw / 2) : c > 0 ? col + 1 : col - tw;
     textCells(t, "chart.label").forEach((ce, k) => {
       const x = x0 + k;
-      if (x >= 0 && x < totalW && row >= 0) rows[row][x] = ce;
+      if (x >= 0 && x < totalW && row >= 0) {
+        rows[row][x] = ce;
+      }
     });
-    if (!anchors.has(String(l)))
+    if (!anchors.has(String(l))) {
       anchors.set(String(l), {
         rect: { x: Math.max(0, x0), y: row, w: Math.max(1, Math.min(tw, totalW - Math.max(0, x0))), h: 1 },
       });
+    }
   });
   const meta = fromRows(width, [textCells(`scale 0–${fmtNum(max)}`, "text.muted")]);
   const legend = legendRow(names, width, el);

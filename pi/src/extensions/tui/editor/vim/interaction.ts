@@ -18,7 +18,9 @@ interface Viewport {
 }
 
 function foldShift({ component, originY, height }: TuiMouseDispatchResult["target"], y: number) {
-  if (component instanceof ButtonRow && component.isFoldFooter) return (delta: number) => delta;
+  if (component instanceof ButtonRow && component.isFoldFooter) {
+    return (delta: number) => delta;
+  }
   const offset = y - originY;
   // Guided rows include the spacer above the heading. A collapsed preview may still contain the cursor.
   const heading = component instanceof GuidedRow ? 1 : 0;
@@ -33,9 +35,13 @@ export class Interaction {
   ) {}
 
   hover(x: number, y: number): void {
-    if (this.tui.mode !== "fullscreen") return;
+    if (this.tui.mode !== "fullscreen") {
+      return;
+    }
     const view = this.tui.valueOf() as Viewport;
-    if (view.mouseCapture || view.mousePressTarget || view.scrollbarDrag) return;
+    if (view.mouseCapture || view.mousePressTarget || view.scrollbarDrag) {
+      return;
+    }
     // Enter after Pi's parser, before the transcript's annotation and button hit tests.
     const move = { x, y, button: 32 | 3, release: false };
     this.pointer.hoverCursor(() => view.handleMouseEvent(move));
@@ -49,7 +55,9 @@ export class Interaction {
   buttonAt(x: number, y: number): { start: number; end: number } | undefined {
     let bounds: { start: number; end: number } | undefined;
     this.dispatch(x, y, (target, _activate, button) => {
-      if (target === "button") bounds = button;
+      if (target === "button") {
+        bounds = button;
+      }
       return { handled: true, render: false };
     });
     return bounds;
@@ -60,16 +68,25 @@ export class Interaction {
     let folded = false;
     const cursorAction: CursorAction = (target, activate) => {
       if (target === "button") {
-        if (key !== "Enter") return;
+        if (key !== "Enter") {
+          return;
+        }
       } else if (target === "link") {
-        if (key !== "gd") return;
+        if (key !== "gd") {
+          return;
+        }
       } else if (target === "heading") {
-        if (key !== "za") return;
+        if (key !== "za") {
+          return;
+        }
         folded = true;
       } else {
-        if (key === "gd") return;
-        if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded))
+        if (key === "gd") {
+          return;
+        }
+        if ((key === "zo" && target.expanded) || (key === "zc" && !target.expanded)) {
           return { handled: true, render: false };
+        }
         folded = true;
       }
       // A component may consume the mouse event without activating anything.
@@ -78,21 +95,28 @@ export class Interaction {
       return { handled: true };
     };
     const result = this.dispatch(x, y, cursorAction, key === "gd");
-    if (result && result.render !== false) this.tui.requestRender();
+    if (result && result.render !== false) {
+      this.tui.requestRender();
+    }
     return { activated, foldShift: folded && result ? foldShift(result.target, y) : undefined };
   }
 
   private dispatch(x: number, y: number, cursorAction: CursorAction, followLink = false) {
-    if (this.tui.mode !== "fullscreen") return;
+    if (this.tui.mode !== "fullscreen") {
+      return;
+    }
     const view = this.tui.valueOf() as Viewport;
     const indicator = view.scrollToEndIndicatorRect;
-    if (indicator && y === indicator.row && x >= indicator.column && x < indicator.column + indicator.width) return;
+    if (indicator && y === indicator.row && x >= indicator.column && x < indicator.column + indicator.width) {
+      return;
+    }
     if (
       view.renderedOverlayLayouts.some(
         ({ col, row, width, height }) => x >= col && x < col + width && y >= row && y < row + height,
       )
-    )
+    ) {
       return;
+    }
     if (followLink && view.openUrl) {
       const url = getOsc8LinkAtColumn(view.getScreenLines()[y] ?? "", x);
       if (url) {

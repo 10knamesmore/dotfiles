@@ -82,8 +82,12 @@ function messagePreview(text: string, theme: Theme, expanded: boolean, error = f
 
 function fallback(ctx: ToolViewContext<unknown, unknown>) {
   const text = resultText(ctx.result);
-  if (text) return messageBody(text, ctx.theme, ctx.isError);
-  if (ctx.isError) return Text({ children: ctx.theme.fg("error", "No error details available.") });
+  if (text) {
+    return messageBody(text, ctx.theme, ctx.isError);
+  }
+  if (ctx.isError) {
+    return Text({ children: ctx.theme.fg("error", "No error details available.") });
+  }
   return undefined;
 }
 
@@ -135,18 +139,28 @@ function spawnStatus(ctx: SpawnContext) {
   const { args, background: task, theme, elapsedSeconds } = ctx;
   const tier = typeof args.model === "string" ? clean(args.model) : "";
   const fields = tier ? [theme.fg("muted", tier)] : [];
-  if (!task) fields.push(toolStatus(ctx));
-  else if (task.status === "started") fields.push(theme.fg("muted", `${kindOf(args.kind)} · Started`));
-  else if (task.status === "pending") fields.push(theme.fg("muted", "Queued"));
-  else {
-    if (task.status === "failed") fields.push(theme.fg("error", "Failed"));
-    if (task.status === "aborted") fields.push(theme.fg("warning", "Aborted"));
+  if (!task) {
+    fields.push(toolStatus(ctx));
+  } else if (task.status === "started") {
+    fields.push(theme.fg("muted", `${kindOf(args.kind)} · Started`));
+  } else if (task.status === "pending") {
+    fields.push(theme.fg("muted", "Queued"));
+  } else {
+    if (task.status === "failed") {
+      fields.push(theme.fg("error", "Failed"));
+    }
+    if (task.status === "aborted") {
+      fields.push(theme.fg("warning", "Aborted"));
+    }
     let seconds = elapsedSeconds;
     if (task.endedAt !== undefined && task.startedAt !== undefined) {
       seconds = (task.endedAt - task.startedAt) / 1000;
     }
-    if (seconds !== undefined) fields.push(theme.fg("muted", seconds < 1 ? "<1s" : formatDuration(seconds * 1000)));
-    else if (task.status === "running") fields.push(theme.fg("muted", "Running"));
+    if (seconds !== undefined) {
+      fields.push(theme.fg("muted", seconds < 1 ? "<1s" : formatDuration(seconds * 1000)));
+    } else if (task.status === "running") {
+      fields.push(theme.fg("muted", "Running"));
+    }
   }
   return fields.filter(Boolean).join(theme.fg("dim", " · "));
 }
@@ -181,11 +195,19 @@ function renderSpawn(ctx: SpawnContext, heading: Heading): ToolView {
 }
 
 function activityLabel(peer: Peer) {
-  if (peer.lastError) return "Failed";
+  if (peer.lastError) {
+    return "Failed";
+  }
   const work = peer.activity?.work;
-  if (!work) return "";
-  if (work.kind === "tool") return toolActivityLabel(work.tools);
-  if (work.kind === "ready") return "Idle";
+  if (!work) {
+    return "";
+  }
+  if (work.kind === "tool") {
+    return toolActivityLabel(work.tools);
+  }
+  if (work.kind === "ready") {
+    return "Idle";
+  }
   return work.kind[0]!.toUpperCase() + work.kind.slice(1);
 }
 
@@ -220,7 +242,9 @@ function renderSessions(ctx: ToolViewContext<SessionsArgs, SessionsDetails>, hea
       (!current || expanded || !!peer.lastError) && activityLabel(peer),
     ];
     const questions = peer.activity?.questions?.total;
-    if (questions) state.push(`${questions} question${questions === 1 ? "" : "s"}`);
+    if (questions) {
+      state.push(`${questions} question${questions === 1 ? "" : "s"}`);
+    }
     return Stack({
       children: [
         Row({
@@ -277,7 +301,9 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
   });
 
   async function open(sessionId: string) {
-    if (!runtime) return;
+    if (!runtime) {
+      return;
+    }
     const { ctx } = runtime;
     pending?.abort();
     pending = new AbortController();
@@ -286,29 +312,39 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
       const matches = (await listPeers(signal)).filter((p) => p.sessionId === sessionId);
       signal.throwIfAborted();
       const peer = matches[0];
-      if (!peer) return ctx.ui.notify(`Session ${clean(sessionId)} is offline.`, "warning");
-      if (matches.length > 1)
+      if (!peer) {
+        return ctx.ui.notify(`Session ${clean(sessionId)} is offline.`, "warning");
+      }
+      if (matches.length > 1) {
         return ctx.ui.notify(
           `Session ${clean(sessionId)} is open in multiple instances. Close the extras first.`,
           "warning",
         );
-      if (peer.kind !== "peer" || !peer.rexBlock) return ctx.ui.notify("This session has no Rex pane.", "warning");
+      }
+      if (peer.kind !== "peer" || !peer.rexBlock) {
+        return ctx.ui.notify("This session has no Rex pane.", "warning");
+      }
       await jumpToRexBlock(peer.rexBlock, signal);
     } catch (error) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
         ctx.ui.notify(
           `Could not open Rex pane: ${clean(error instanceof Error ? error.message : String(error))}`,
           "error",
         );
+      }
     } finally {
-      if (!signal.aborted) pending = undefined;
+      if (!signal.aborted) {
+        pending = undefined;
+      }
     }
   }
 
   // Pi rebuilds rows without unmount callbacks. All occurrences of an ID share one immutable destination.
   function urlFor(sessionId: string, activate: () => void) {
     const tui = pointer?.tui;
-    if (tui?.mode !== "regular") return;
+    if (tui?.mode !== "regular") {
+      return;
+    }
     if (regular?.tui !== tui) {
       regular?.links.dispose();
       regular = { tui, links: new LinkScope(tui) };
@@ -319,7 +355,9 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
   function heading(peer: Contact, theme: Theme, target?: NavigatorOpenTarget): Selectable {
     const id = peer.sessionId;
     const name = nameOf(peer);
-    if (!target && (peer.kind !== "peer" || !id || !peer.rexBlock)) return Text({ children: theme.fg("text", name) });
+    if (!target && (peer.kind !== "peer" || !id || !peer.rexBlock)) {
+      return Text({ children: theme.fg("text", name) });
+    }
     const activate = target ? () => runtime?.openTask(target) : () => void open(id);
     const token = Symbol();
     let pressed = false;
@@ -337,26 +375,42 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
       },
       selectionRows: () => cache?.text.selectionRows() ?? new Map(),
       handleMouse(event) {
-        if (pointer?.tui?.mode !== "fullscreen") return;
+        if (pointer?.tui?.mode !== "fullscreen") {
+          return;
+        }
         const hit = cache?.text
           .selectionRows()
           .get(event.y)
           ?.some(({ column, width }) => event.x >= column && event.x < column + width);
-        if (!hit) return;
+        if (!hit) {
+          return;
+        }
         const cursor = cursorAction(event);
-        if (cursor) return cursor("link", activate);
+        if (cursor) {
+          return cursor("link", activate);
+        }
         if (event.type === "move") {
           pointer.hover(leave, true);
           const changed = hovered !== token;
           hovered = token;
           return { handled: true, render: changed };
         }
-        if (event.button !== "left") return;
+        if (event.button !== "left") {
+          return;
+        }
         // Leave the press to Pi's selection handler. It emits a click only for a stationary release.
-        if (event.type === "press") pressed = true;
-        if (event.type === "drag") pressed = false;
-        if (event.type !== "click") return;
-        if (pressed && (event.clickCount ?? 1) === 1) activate();
+        if (event.type === "press") {
+          pressed = true;
+        }
+        if (event.type === "drag") {
+          pressed = false;
+        }
+        if (event.type !== "click") {
+          return;
+        }
+        if (pressed && (event.clickCount ?? 1) === 1) {
+          activate();
+        }
         pressed = false;
         return { handled: true, render: false };
       },
@@ -405,15 +459,25 @@ export function registerSessionRenderers(pi: ExtensionAPI) {
         return id ? runtime?.runner.directTask(id) : undefined;
       }
       const receipt = result?.details;
-      if (isError || receipt?.status !== "started" || !receipt.sessionId) return;
-      if (receipt.kind === "subagent") return runtime?.runner.directTask(receipt.sessionId) ?? receipt;
+      if (isError || receipt?.status !== "started" || !receipt.sessionId) {
+        return;
+      }
+      if (receipt.kind === "subagent") {
+        return runtime?.runner.directTask(receipt.sessionId) ?? receipt;
+      }
       return receipt;
     },
   });
   pi.registerToolRenderer((name, next) => {
-    if (name === "sessions") return sessions;
-    if (name === "session_send") return send;
-    if (name === "session_spawn") return spawn;
+    if (name === "sessions") {
+      return sessions;
+    }
+    if (name === "session_send") {
+      return send;
+    }
+    if (name === "session_spawn") {
+      return spawn;
+    }
     return next();
   });
 

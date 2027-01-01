@@ -72,12 +72,16 @@ export function regions(document: Component): Region[] {
             : undefined;
     const layout = !role && owner instanceof Container ? owner["childLines"] : undefined;
     if (!layout) {
-      if (height) result.push({ owner, start, end: start + height, role: role ?? "Transcript" });
+      if (height) {
+        result.push({ owner, start, end: start + height, role: role ?? "Transcript" });
+      }
       return;
     }
     for (const [index, child] of layout.children.entries()) {
       const count = childHeight(layout, index);
-      if (count) visit(child, start, count);
+      if (count) {
+        visit(child, start, count);
+      }
       start += count;
     }
   }
@@ -100,10 +104,14 @@ function captureRange(
   const anchors: Anchor[] = [];
   const roles: string[] = [];
   const snapshot = map.extract(first, last, columns, (row, line, part) => {
-    while (owners[index] && owners[index]!.end <= row) index++;
+    while (owners[index] && owners[index]!.end <= row) {
+      index++;
+    }
     const region = owners[index];
     roles.push(region?.role ?? "Transcript");
-    if (region && part.text) anchors.push({ owner: new WeakRef(region.owner), row: row - region.start, line, part });
+    if (region && part.text) {
+      anchors.push({ owner: new WeakRef(region.owner), row: row - region.start, line, part });
+    }
   });
   return snapshot && { text: snapshot.text, source: describe(snapshot, roles), anchors };
 }
@@ -122,7 +130,9 @@ function sameSource(a: Origin, b: Origin) {
 function intersect(run: SourceRow, row: number, start: number, end: number): Mark[] {
   const lo = Math.max(run.offset, start);
   const hi = Math.min(run.end, end);
-  if (lo >= hi) return [];
+  if (lo >= hi) {
+    return [];
+  }
   const column = (at: number) => run.column + visibleWidth(run.line.expanded.slice(run.offset, at));
   return [{ row, start: column(lo), end: column(hi) }];
 }
@@ -146,13 +156,17 @@ export class Locations {
     let text = "";
     const entireRow = () => ({ start: 0, end: Infinity });
     for (const [regionIndex, region] of this.owners.entries()) {
-      if (region.start >= before) break;
+      if (region.start >= before) {
+        break;
+      }
       for (let y = region.start; y < region.end; y++) {
         const { fragments, lastRow } = map.readingOrder(y, region.end - 1, entireRow);
         y = lastRow;
         for (const { run, row } of fragments) {
           const value = run.line.expanded.slice(run.offset, run.end).replace(/\s/g, "");
-          if (!value) continue;
+          if (!value) {
+            continue;
+          }
           chunks.push({ regionIndex, row, run, offset: text.length });
           text += value;
         }
@@ -164,16 +178,23 @@ export class Locations {
   /** History previews may repeat a quote verbatim. Only matches from its original source count. */
   recover(quote: Quote, before: number) {
     const needle = quote.text.replace(/\s/g, "");
-    if (!needle) return;
-    if (this.index?.before !== before) this.index = this.indexBefore(before);
+    if (!needle) {
+      return;
+    }
+    if (this.index?.before !== before) {
+      this.index = this.indexBefore(before);
+    }
     const { map, chunks, text } = this.index;
     const endpoint = (index: number, end: boolean) => {
       let low = 0,
         high = chunks.length;
       while (low + 1 < high) {
         const mid = Math.floor((low + high) / 2);
-        if (chunks[mid]!.offset <= index) low = mid;
-        else high = mid;
+        if (chunks[mid]!.offset <= index) {
+          low = mid;
+        } else {
+          high = mid;
+        }
       }
       const chunk = chunks[low]!;
       const { run, row } = chunk;
@@ -217,22 +238,34 @@ export class Locations {
         left.row,
         right.row,
       );
-      if (!found || found.source !== quote.source) continue;
-      if (found.text !== quote.text) {
-        if (found.anchors.some(({ part }) => part.sourceId || part.sourceLine)) continue;
-        if (found.text.replaceAll("\n", " ") !== quote.text.replaceAll("\n", " ")) continue;
+      if (!found || found.source !== quote.source) {
+        continue;
       }
-      if (unique) return;
+      if (found.text !== quote.text) {
+        if (found.anchors.some(({ part }) => part.sourceId || part.sourceLine)) {
+          continue;
+        }
+        if (found.text.replaceAll("\n", " ") !== quote.text.replaceAll("\n", " ")) {
+          continue;
+        }
+      }
+      if (unique) {
+        return;
+      }
       unique = found.anchors;
     }
-    if (unique) quote.anchors = unique;
+    if (unique) {
+      quote.anchors = unique;
+    }
   }
 
   locate(quote: Quote): Mark[] {
     const byOwner = new Map<Component, Anchor[]>();
     for (const anchor of quote.anchors) {
       const owner = anchor.owner.deref();
-      if (!owner) continue;
+      if (!owner) {
+        continue;
+      }
       const anchors = byOwner.get(owner) ?? [];
       anchors.push(anchor);
       byOwner.set(owner, anchors);
@@ -240,7 +273,9 @@ export class Locations {
     const marks: Mark[] = [];
     for (const region of this.owners) {
       const anchors = byOwner.get(region.owner);
-      if (!anchors) continue;
+      if (!anchors) {
+        continue;
+      }
       let map = this.maps.get(region.owner);
       if (!map) {
         map = new SelectionLayout(this.document, this.lines, region.start, region.end - 1);
@@ -257,8 +292,11 @@ export class Locations {
                   .runs(row)
                   .filter((run) => run.line.text === anchor.line.text && sameSource(run.line.origin, anchor.part))
               : [];
-          if (exact.length === 1) marks.push(...intersect(exact[0]!, row, anchor.part.start, anchor.part.end));
-          else plain.push(anchor);
+          if (exact.length === 1) {
+            marks.push(...intersect(exact[0]!, row, anchor.part.start, anchor.part.end));
+          } else {
+            plain.push(anchor);
+          }
           continue;
         }
         const key = `${anchor.part.sourceId}:${anchor.part.sourceLine}`;
@@ -266,7 +304,9 @@ export class Locations {
         group.push(anchor);
         mapped.set(key, group);
       }
-      if (!plain.length && !mapped.size) continue;
+      if (!plain.length && !mapped.size) {
+        continue;
+      }
       // Sibling Text components can have identical source IDs, line numbers and text. Soft wraps
       // share a SourceLine object; prefer that identity and decline ambiguous replacements.
       const matches = new Map<Anchor, Map<SourceLine, Mark[]>>();
@@ -276,13 +316,17 @@ export class Locations {
         for (const run of map.runs(row, plain.length > 0)) {
           const { origin, expanded } = run.line;
           if (!origin.sourceId && !origin.sourceLine) {
-            if (!plain.length) continue;
+            if (!plain.length) {
+              continue;
+            }
             fallback.push({ row, run, offset: compact.length });
             compact += expanded.replace(/\s/g, "");
             continue;
           }
           for (const anchor of mapped.get(`${origin.sourceId}:${origin.sourceLine}`) ?? []) {
-            if (anchor.line.text !== run.line.text || !sameSource(anchor.part, origin)) continue;
+            if (anchor.line.text !== run.line.text || !sameSource(anchor.part, origin)) {
+              continue;
+            }
             const candidates = matches.get(anchor) ?? new Map<SourceLine, Mark[]>();
             const segments = candidates.get(run.line) ?? [];
             segments.push(...intersect(run, row, anchor.part.start, anchor.part.end));
@@ -293,22 +337,33 @@ export class Locations {
       }
       for (const [anchor, candidates] of matches) {
         const exact = candidates.get(anchor.line);
-        if (exact) marks.push(...exact);
-        else if (candidates.size === 1) marks.push(...candidates.values().next().value!);
+        if (exact) {
+          marks.push(...exact);
+        } else if (candidates.size === 1) {
+          marks.push(...candidates.values().next().value!);
+        }
       }
       for (const anchor of plain) {
         const { start, end } = anchor.part;
         const original = anchor.line.expanded;
         const full = original.replace(/\s/g, "");
         const offset = compact.indexOf(full);
-        if (!full || offset < 0) continue;
-        if (compact.indexOf(full, offset + 1) >= 0) continue;
+        if (!full || offset < 0) {
+          continue;
+        }
+        if (compact.indexOf(full, offset + 1) >= 0) {
+          continue;
+        }
         const first = offset + original.slice(0, start).replace(/\s/g, "").length;
         const last = offset + original.slice(0, end).replace(/\s/g, "").length;
         for (const item of fallback) {
-          if (item.offset >= last) break;
+          if (item.offset >= last) {
+            break;
+          }
           const text = item.run.line.expanded;
-          if (item.offset + text.length <= first) continue;
+          if (item.offset + text.length <= first) {
+            continue;
+          }
           if (text === original && item.offset === offset) {
             marks.push(...intersect(item.run, item.row, start, end));
             continue;
@@ -316,7 +371,9 @@ export class Locations {
           const offsets = Array.from(text.matchAll(/\S/g), (m) => m.index);
           const lo = Math.max(0, first - item.offset),
             hi = Math.min(offsets.length, last - item.offset);
-          if (lo < hi) marks.push(...intersect(item.run, item.row, offsets[lo]!, offsets[hi - 1]! + 1));
+          if (lo < hi) {
+            marks.push(...intersect(item.run, item.row, offsets[lo]!, offsets[hi - 1]! + 1));
+          }
         }
       }
     }

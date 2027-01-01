@@ -18,7 +18,9 @@ export function formatSearch(sources: SearchSource[]): string {
       .join(" · ");
     return [`${index + 1}. ${source.title}`, source.url, metadata, source.summary].filter(Boolean).join("\n");
   });
-  if (sections.length === 0) sections.push("No linked sources returned.");
+  if (sections.length === 0) {
+    sections.push("No linked sources returned.");
+  }
   const output = truncateHead(sections.join("\n\n"), { maxBytes: 40 * 1024, maxLines: 1_800 });
   return output.content + (output.truncated ? TRUNCATION_SUFFIX : "");
 }
@@ -41,12 +43,16 @@ export function parseSearch(text: string, count: number): SearchResult | undefin
   const content = notice ? text.slice(0, -TRUNCATION_SUFFIX.length) : text;
   // Excerpts can contain blank lines and numbered lists. A source starts with a numbered title followed by a URL.
   const headings = [...content.matchAll(/(?:^|\n\n)(\d+)\. ([^\n]+(?:\n[^\n]+)*?)\n(https?:\/\/\S+)(?=\n|$)/g)];
-  if (headings[0]?.index !== 0 || headings.length > count || (headings.length < count && !notice)) return;
+  if (headings[0]?.index !== 0 || headings.length > count || (headings.length < count && !notice)) {
+    return;
+  }
   const sources: SearchResult["sources"] = [];
   for (const [i, heading] of headings.entries()) {
     const [, rank, title, url] = heading;
     const key = cleanUrl(url);
-    if (Number(rank) !== i + 1 || !title || !url || !key) return;
+    if (Number(rank) !== i + 1 || !title || !url || !key) {
+      return;
+    }
     const body = content.slice(heading.index + heading[0].length + 1, headings[i + 1]?.index);
     const metadata = /^(?:deepseek|exa)\b[^\n]*/.exec(body)?.[0];
     const summary = metadata ? body.slice(metadata.length + 1) : body;

@@ -28,16 +28,24 @@ function targets(patch: string, cwd: string) {
   let source: string | undefined;
   for (const line of patch.split("\n")) {
     const header = patchHeader(line, cwd);
-    if (!header) continue;
+    if (!header) {
+      continue;
+    }
     const { operation, path } = header;
-    if (paths.has(path)) reused.add(path);
+    if (paths.has(path)) {
+      reused.add(path);
+    }
     paths.add(path);
-    if (operation === "Move" && source) moves.set(source, path);
+    if (operation === "Move" && source) {
+      moves.set(source, path);
+    }
     source = operation === "Update" ? path : undefined;
   }
   // Snapshots alone cannot tell which operation produced a reused path after a partial failure.
   for (const [path, destination] of moves) {
-    if (reused.has(path) || reused.has(destination)) moves.delete(path);
+    if (reused.has(path) || reused.has(destination)) {
+      moves.delete(path);
+    }
   }
   return { paths: [...paths], moves };
 }
@@ -53,11 +61,17 @@ export async function runPatch(
   // Resolve aliases before nesting locks: two names for one file must not lock it twice.
   const files = [...new Set(await Promise.all(paths.map(mutationPath)))].sort();
   const apply = async (index: number): Promise<PatchResult> => {
-    if (signal?.aborted) return cancelled();
+    if (signal?.aborted) {
+      return cancelled();
+    }
     const file = files[index];
-    if (file !== undefined) return withFileMutationQueue(file, () => apply(index + 1));
+    if (file !== undefined) {
+      return withFileMutationQueue(file, () => apply(index + 1));
+    }
     const before = new Map(await Promise.all(paths.map(async (path) => [path, await fileContents(path)] as const)));
-    if (signal?.aborted) return cancelled();
+    if (signal?.aborted) {
+      return cancelled();
+    }
 
     let status: PatchDetails["status"];
     let text: string;
@@ -77,8 +91,11 @@ export async function runPatch(
     const errors: string[] = [];
     const snapshots = await Promise.allSettled(paths.map(fileContents));
     for (const [i, snapshot] of snapshots.entries()) {
-      if (snapshot.status === "fulfilled") after.set(paths[i]!, snapshot.value);
-      else errors.push(`Could not verify ${paths[i]}: ${snapshot.reason}`);
+      if (snapshot.status === "fulfilled") {
+        after.set(paths[i]!, snapshot.value);
+      } else {
+        errors.push(`Could not verify ${paths[i]}: ${snapshot.reason}`);
+      }
     }
     const changes = changedFiles(before, after, moves, cwd);
     return {
@@ -116,10 +133,14 @@ function changedFiles(
   }
   const changes: PatchFileChange[] = [];
   for (const [path, original] of before) {
-    if (moved.has(path)) continue;
+    if (moved.has(path)) {
+      continue;
+    }
     const destination = completed.get(path);
     const current = after.get(destination ?? path);
-    if (current === undefined || (!destination && current === original)) continue;
+    if (current === undefined || (!destination && current === original)) {
+      continue;
+    }
     const from = original === null ? "/dev/null" : displayPath(path, cwd);
     const to = current === null ? "/dev/null" : displayPath(destination ?? path, cwd);
     const diff = generateUnifiedPatch(from, original ?? "", current ?? "").replace(/^\+\+\+ .*$/m, () => `+++ ${to}`);
@@ -132,7 +153,9 @@ async function fileContents(path: string): Promise<string | null> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
     throw error;
   }
 }
@@ -141,7 +164,9 @@ async function mutationPath(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return path;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return path;
+    }
     throw error;
   }
 }

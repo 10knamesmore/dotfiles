@@ -65,11 +65,15 @@ export function readJournal(path: string, events: readonly unknown[] = []): Work
   try {
     contents = readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw error;
+    }
   }
   const lines = (contents ?? "").split("\n");
   for (const [index, line] of lines.entries()) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -94,9 +98,15 @@ export function readJournal(path: string, events: readonly unknown[] = []): Work
   const saved = new Set([...journal.values()].map((entry) => entry.result.sessionId));
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const event = events[i];
-    if (!isRecord(event)) continue;
-    if (event.type === "workflow_started" && contents !== undefined) break;
-    if (event.type !== "status" && event.type !== "result") continue;
+    if (!isRecord(event)) {
+      continue;
+    }
+    if (event.type === "workflow_started" && contents !== undefined) {
+      break;
+    }
+    if (event.type !== "status" && event.type !== "result") {
+      continue;
+    }
     const status = isRecord(event.result) ? event.result.status : event.status;
     if (status === "completed" && typeof event.id === "string" && !saved.has(event.id)) {
       throw new Error(
@@ -117,8 +127,12 @@ export function readJournal(path: string, events: readonly unknown[] = []): Work
  */
 export function isInCausalTail(candidate: WorkflowCallIdentity, origin: WorkflowCallIdentity): boolean {
   if (scopeStartsWith(candidate.scope, origin.scope)) {
-    if (candidate.scope.length === origin.scope.length) return candidate.operation >= origin.operation;
-    if (candidate.scope[origin.scope.length]!.operation >= origin.operation) return true;
+    if (candidate.scope.length === origin.scope.length) {
+      return candidate.operation >= origin.operation;
+    }
+    if (candidate.scope[origin.scope.length]!.operation >= origin.operation) {
+      return true;
+    }
   }
 
   // A changed branch also invalidates work after each ancestor join. Siblings
@@ -126,10 +140,14 @@ export function isInCausalTail(candidate: WorkflowCallIdentity, origin: Workflow
   // parallel(...)` cannot splice in state from the pre-change generation.
   for (let depth = 0; depth < origin.scope.length; depth += 1) {
     const ancestor = origin.scope.slice(0, depth);
-    if (!scopeStartsWith(candidate.scope, ancestor)) continue;
+    if (!scopeStartsWith(candidate.scope, ancestor)) {
+      continue;
+    }
     const groupOperation = origin.scope[depth]!.operation;
     if (candidate.scope.length === depth) {
-      if (candidate.operation >= groupOperation) return true;
+      if (candidate.operation >= groupOperation) {
+        return true;
+      }
     } else if (candidate.scope[depth]!.operation > groupOperation) {
       return true;
     }
@@ -138,7 +156,9 @@ export function isInCausalTail(candidate: WorkflowCallIdentity, origin: Workflow
 }
 
 function scopeStartsWith(candidate: WorkflowCallScopeSegment[], prefix: WorkflowCallScopeSegment[]): boolean {
-  if (candidate.length < prefix.length) return false;
+  if (candidate.length < prefix.length) {
+    return false;
+  }
   return prefix.every((segment, index) => {
     const other = candidate[index];
     return other?.operation === segment.operation && other.branch === segment.branch && other.kind === segment.kind;
@@ -146,11 +166,17 @@ function scopeStartsWith(candidate: WorkflowCallScopeSegment[], prefix: Workflow
 }
 
 function isWorkflowCallIdentity(value: unknown): value is WorkflowCallIdentity {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   const call = value as Partial<WorkflowCallIdentity>;
-  if (!Number.isSafeInteger(call.operation) || call.operation! < 0 || !Array.isArray(call.scope)) return false;
+  if (!Number.isSafeInteger(call.operation) || call.operation! < 0 || !Array.isArray(call.scope)) {
+    return false;
+  }
   return call.scope.every((segment) => {
-    if (!isRecord(segment)) return false;
+    if (!isRecord(segment)) {
+      return false;
+    }
     const item = segment as Partial<WorkflowCallScopeSegment>;
     return (
       Number.isSafeInteger(item.operation) &&
@@ -163,7 +189,9 @@ function isWorkflowCallIdentity(value: unknown): value is WorkflowCallIdentity {
 }
 
 function isJournalEntry(value: unknown): value is JournalEntry {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   return (
     isWorkflowCallIdentity(value.call) &&
     typeof value.hash === "string" &&
@@ -176,7 +204,9 @@ function isJournalEntry(value: unknown): value is JournalEntry {
 }
 
 export function isCallFingerprint(value: unknown): value is CallFingerprint {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   const fingerprint = value as Partial<CallFingerprint>;
   return (
     typeof fingerprint.provider === "string" &&
@@ -216,9 +246,15 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function stableJson(value: unknown): string {
-  if (value === undefined) return "undefined";
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value === undefined) {
+    return "undefined";
+  }
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(",")}]`;
+  }
   const object = value as Record<string, unknown>;
   return `{${Object.keys(object)
     .sort()

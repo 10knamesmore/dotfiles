@@ -61,7 +61,9 @@ export default function schedule(pi: ExtensionAPI) {
   );
 
   onPeerStart(pi, (ctx) => {
-    if (!ctx.hasUI) return;
+    if (!ctx.hasUI) {
+      return;
+    }
     const scheduler = startScheduler(pi, ctx);
 
     pi.registerTool({
@@ -78,12 +80,17 @@ export default function schedule(pi: ExtensionAPI) {
       async execute(_callId, { action, time, prompt, id }, signal) {
         signal?.throwIfAborted();
         let text: string;
-        if (action === "list") text = list(scheduler.list());
-        else if (action === "cancel") {
-          if (!id) throw new Error("取消任务需要 id，可用 list 查询。");
+        if (action === "list") {
+          text = list(scheduler.list());
+        } else if (action === "cancel") {
+          if (!id) {
+            throw new Error("取消任务需要 id，可用 list 查询。");
+          }
           text = scheduler.cancel(id.replace(/^#/, ""));
         } else {
-          if (!time?.trim() || !prompt?.trim()) throw new Error("创建定时任务需要 time 和 prompt。");
+          if (!time?.trim() || !prompt?.trim()) {
+            throw new Error("创建定时任务需要 time 和 prompt。");
+          }
           const task = scheduler.add(prompt.trim(), parseTiming(action, time.trim(), Date.now()));
           const scope = ctx.sessionManager.getSessionFile() ? "已保存到当前会话" : "临时会话，关闭后失效";
           text = `${scope}，下次执行时间 (${zone})：\n${describe(task)}`;
@@ -117,15 +124,21 @@ export default function schedule(pi: ExtensionAPI) {
         if (!input && tasks.length) {
           const rows = tasks.map(describe);
           const selected = await ui.select(`定时任务 · ${zone} · 选择后可取消`, rows);
-          if (!selected) return;
+          if (!selected) {
+            return;
+          }
           const task = tasks[rows.indexOf(selected)]!;
-          if (!(await ui.confirm(`取消定时任务 #${task.id}？`, sanitizeFooterText(task.prompt)))) return;
+          if (!(await ui.confirm(`取消定时任务 #${task.id}？`, sanitizeFooterText(task.prompt)))) {
+            return;
+          }
           id = task.id;
         } else if (!input || input === "list") {
           return ui.notify(list(tasks), "info");
         } else {
           const match = /^cancel\s+#?(\S+)$/.exec(input);
-          if (!match) return ui.notify("用法：/schedule 或 /schedule cancel <id>", "warning");
+          if (!match) {
+            return ui.notify("用法：/schedule 或 /schedule cancel <id>", "warning");
+          }
           id = match[1]!;
         }
         try {

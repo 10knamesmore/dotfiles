@@ -85,17 +85,20 @@ function nestedCode(
           return truncateToWidth(composed, width, "");
         }
         const runs = source.get(y);
-        if (runs)
+        if (runs) {
           rows.set(
             y,
             runs.map((run) => ({ ...run, column: x + run.column })),
           );
+        }
         return paint ? paint(composed) : composed;
       });
     },
     handleMouse(event) {
       const offset = offsets[event.y];
-      if (offset === undefined || event.x < offset || event.x >= offset + nested.width || !rows.has(event.y)) return;
+      if (offset === undefined || event.x < offset || event.x >= offset + nested.width || !rows.has(event.y)) {
+        return;
+      }
       return dispatchMouseEvent(block, { ...event, x: event.x - offset, width: nested.width });
     },
     selectionRows: () => rows,
@@ -118,7 +121,9 @@ class HeadingSection extends HeadingFold {
         return closed.has(index);
       },
       toggle() {
-        if (!closed.delete(index)) closed.add(index);
+        if (!closed.delete(index)) {
+          closed.add(index);
+        }
       },
       render() {
         return this.closed ? summary : lines;
@@ -162,7 +167,9 @@ export class ReplyBody extends Container {
       // Trimmed Markdown can stay identical while the fence gains a newline or the reply ends.
       markdown.setText(transcript.text.trim());
     }
-    if (this.markdown !== markdown) this.prose = markdownLayout(markdown, true, this.proseId);
+    if (this.markdown !== markdown) {
+      this.prose = markdownLayout(markdown, true, this.proseId);
+    }
     this.markdown = markdown;
     this.transcript = transcript;
   }
@@ -170,11 +177,15 @@ export class ReplyBody extends Container {
   private unmount(key: string, { actions, result }: MountedBlock) {
     this.blockCache.delete(key);
     actions.dispose();
-    if ("component" in result) result.component.dispose?.();
+    if ("component" in result) {
+      result.component.dispose?.();
+    }
   }
 
   override render(width: number): readonly string[] {
-    if (this.disposed) return [];
+    if (this.disposed) {
+      return [];
+    }
     // Markdown caches the empty fence even when the file or the excerpt's height changes.
     for (const [key, block] of this.blockCache) {
       if ("changed" in block.result && block.result.changed?.()) {
@@ -191,7 +202,9 @@ export class ReplyBody extends Container {
     ) => {
       usedKeys.add(key);
       const previous = this.blockCache.get(key);
-      if (previous) return previous.result;
+      if (previous) {
+        return previous.result;
+      }
       const actions = new ActionScope(`reply-block-${++nextReplyBlockId}`, this.host);
       const result = create({
         metadata,
@@ -199,7 +212,9 @@ export class ReplyBody extends Container {
         pointer: this.host.pointer,
         theme: this.host.theme,
         requestRender: () => {
-          if (!this.disposed && this.blockCache.get(key)?.actions === actions) this.host.requestRender();
+          if (!this.disposed && this.blockCache.get(key)?.actions === actions) {
+            this.host.requestRender();
+          }
         },
       });
       this.blockCache.set(key, { actions, result });
@@ -208,12 +223,20 @@ export class ReplyBody extends Container {
     const lines = this.renderer.renderBody(
       (block) => {
         const registration = this.blockRenderers.get(block.language);
-        if (!registration) return undefined;
+        if (!registration) {
+          return undefined;
+        }
         const { phase, source } = block.fence;
         const closedOnly = typeof registration === "function";
-        if (closedOnly && phase === "open") return undefined;
-        if (!closedOnly && !block.isStreaming && phase === "open") return { rawSource: source };
-        if (!closedOnly && phase === "open" && !source.trim()) return undefined;
+        if (closedOnly && phase === "open") {
+          return undefined;
+        }
+        if (!closedOnly && !block.isStreaming && phase === "open") {
+          return { rawSource: source };
+        }
+        if (!closedOnly && phase === "open" && !source.trim()) {
+          return undefined;
+        }
         const key = JSON.stringify(
           closedOnly ? [block.key, block.occurrence] : [block.ordinal, block.language, block.metadata],
         );
@@ -222,7 +245,9 @@ export class ReplyBody extends Container {
             ? registration(block.text, host.actions.id, host, this.scope)
             : { component: registration.createStream(host), input: undefined },
         );
-        if ("errors" in result) return result;
+        if ("errors" in result) {
+          return result;
+        }
         if ("input" in result) {
           const previous = result.input;
           if (previous?.source !== source || previous.width !== block.width || previous.phase !== phase) {
@@ -240,7 +265,9 @@ export class ReplyBody extends Container {
         const result = mount(key, code.metadata, ({ actions }) =>
           ordinaryCode(code, actions, this.blockRenderers.has(code.language.toLowerCase()) ? undefined : this.cwd),
         );
-        if ("errors" in result) throw new Error("Invalid ordinary code block");
+        if ("errors" in result) {
+          throw new Error("Invalid ordinary code block");
+        }
         const component = result.component;
         const slot = nextBlocks.length;
         const nested =
@@ -252,7 +279,11 @@ export class ReplyBody extends Container {
       () => this.prose.render(width),
     );
     if (lines !== this.sourceLines) {
-      for (const [key, block] of this.blockCache) if (!usedKeys.has(key)) this.unmount(key, block);
+      for (const [key, block] of this.blockCache) {
+        if (!usedKeys.has(key)) {
+          this.unmount(key, block);
+        }
+      }
       this.sourceLines = lines;
       this.inlineBlocks = nextBlocks;
       this.clear();
@@ -266,12 +297,16 @@ export class ReplyBody extends Container {
         const rows = new Map<number, readonly SourceRow[]>();
         for (let y = from; y < end; y++) {
           const runs = proseRows.get(y);
-          if (runs) rows.set(y - from, runs);
+          if (runs) {
+            rows.set(y - from, runs);
+          }
         }
         return rows;
       };
       const flush = (end: number) => {
-        if (start >= end) return;
+        if (start >= end) {
+          return;
+        }
         const part = lines.slice(start, end);
         const rows = rowsFor(start, end);
         const prose: Selectable = { render: () => part, selectionRows: () => rows, invalidate() {} };
@@ -281,7 +316,9 @@ export class ReplyBody extends Container {
         const heading = headings[headingIndex];
         if (heading?.start === row) {
           flush(row);
-          while (sections.length && sections.at(-1)!.depth >= heading.depth) sections.pop();
+          while (sections.length && sections.at(-1)!.depth >= heading.depth) {
+            sections.pop();
+          }
           const section = new HeadingSection(
             heading.depth,
             lines.slice(row, heading.end),
@@ -298,11 +335,15 @@ export class ReplyBody extends Container {
         }
         const line = lines[row]!;
         const marker = REPLY_BLOCK_MARKER.exec(line);
-        if (!marker) continue;
+        if (!marker) {
+          continue;
+        }
         flush(row);
         start = row + 1;
         const block = nextBlocks[Number(marker[1])];
-        if (!block || marker[2] !== "0") continue;
+        if (!block || marker[2] !== "0") {
+          continue;
+        }
         const { key, occurrence } = block.identity;
         const paint =
           this.highlight?.key === key && this.highlight.occurrence === occurrence ? this.highlight.paint : undefined;
@@ -314,7 +355,9 @@ export class ReplyBody extends Container {
         const prefixes = [prefix];
         while (prefixes.length < block.nested.lines.length && start < lines.length) {
           const next = REPLY_BLOCK_MARKER.exec(lines[start]!);
-          if (!next || next[1] !== marker[1] || Number(next[2]) !== prefixes.length) break;
+          if (!next || next[1] !== marker[1] || Number(next[2]) !== prefixes.length) {
+            break;
+          }
           prefixes.push(lines[start]!.slice(0, next.index));
           start++;
         }
@@ -342,8 +385,9 @@ export class ReplyBody extends Container {
       this.highlight?.key === highlight?.key &&
       this.highlight?.occurrence === highlight?.occurrence &&
       this.highlight?.paint === highlight?.paint
-    )
+    ) {
       return;
+    }
     this.highlight = highlight;
     this.markdown.invalidate();
   }
@@ -354,9 +398,13 @@ export class ReplyBody extends Container {
   }
 
   dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
-    for (const [key, block] of this.blockCache) this.unmount(key, block);
+    for (const [key, block] of this.blockCache) {
+      this.unmount(key, block);
+    }
     this.inlineBlocks = [];
     this.clear();
   }
@@ -368,7 +416,9 @@ async function promptInOverlay(
   initial: string,
   signal: AbortSignal,
 ): Promise<string | undefined> {
-  if (signal.aborted) return undefined;
+  if (signal.aborted) {
+    return undefined;
+  }
   let cancel: (() => void) | undefined;
   const onAbort = () => cancel?.();
   try {
@@ -381,8 +431,11 @@ async function promptInOverlay(
         overlay: true,
         blocked: { kind: "question", message: title },
         onHandle: () => {
-          if (signal.aborted) onAbort();
-          else signal.addEventListener("abort", onAbort, { once: true });
+          if (signal.aborted) {
+            onAbort();
+          } else {
+            signal.addEventListener("abort", onAbort, { once: true });
+          }
         },
       },
     );
@@ -403,11 +456,15 @@ export function createReplyBody(
   let disposed = false;
   const scope: ReplyBlockScope = {
     requestRender: () => {
-      if (!disposed) options.requestRender();
+      if (!disposed) {
+        options.requestRender();
+      }
     },
     sendFollowUp: (text) => !disposed && options.sendFollowUp(text),
     pasteToEditor: (text) => {
-      if (!disposed) options.pasteToEditor(text);
+      if (!disposed) {
+        options.pasteToEditor(text);
+      }
     },
     prompt: (title, initial, cancelled) =>
       options.prompt ? options.prompt(title, initial, cancelled) : promptInOverlay(ui, title, initial, cancelled),
@@ -431,7 +488,9 @@ export function createReplyBody(
       ...host,
       requestRender: scope.requestRender,
       insert(value) {
-        if (disposed) return false;
+        if (disposed) {
+          return false;
+        }
         options.pasteToEditor(value);
         scope.requestRender();
         return true;
@@ -441,7 +500,9 @@ export function createReplyBody(
   );
   return {
     setText(next, isStreaming = false) {
-      if (disposed || (next === text && isStreaming === streaming)) return;
+      if (disposed || (next === text && isStreaming === streaming)) {
+        return;
+      }
       text = next;
       streaming = isStreaming;
       markdown.setText(next);
@@ -451,7 +512,9 @@ export function createReplyBody(
     handleMouse: (event) => (disposed ? undefined : body.handleMouse(event)),
     invalidate: () => body.invalidate(),
     dispose() {
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       disposed = true;
       body.dispose();
     },
@@ -504,9 +567,13 @@ export function createReplyBodies(
 
   const attach = (reply: AssistantMessageComponent) => {
     const content = reply.children[0];
-    if (!(content instanceof Container)) return;
+    if (!(content instanceof Container)) {
+      return;
+    }
     const previous = replies.get(reply);
-    if (previous?.children === content.children) return;
+    if (previous?.children === content.children) {
+      return;
+    }
 
     // Pi trims each text part and wraps its thinking Markdown separately.
     type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
@@ -514,14 +581,20 @@ export function createReplyBodies(
       readonly lastMessage?: Message;
       readonly isStreaming: boolean;
     };
-    if (!message) return;
+    if (!message) {
+      return;
+    }
     const bodies = new Map<number, ReplyBody>();
     const parts = message.content.entries();
     content.children.forEach((child, row) => {
       const markdown = child instanceof ReplyBody ? child.markdown : child;
-      if (!(markdown instanceof Markdown)) return;
+      if (!(markdown instanceof Markdown)) {
+        return;
+      }
       for (const [index, part] of parts) {
-        if (part.type !== "text" || !part.text.trim()) continue;
+        if (part.type !== "text" || !part.text.trim()) {
+          continue;
+        }
         const body =
           previous?.bodies.get(index) ?? new ReplyBody(markdown, renderer, blockRenderers, ctx.cwd, actions.host);
         body.bindTranscript(markdown, { text: part.text, isStreaming });
@@ -531,7 +604,11 @@ export function createReplyBodies(
       }
     });
     if (previous) {
-      for (const [index, body] of previous.bodies) if (!bodies.has(index)) body.dispose();
+      for (const [index, body] of previous.bodies) {
+        if (!bodies.has(index)) {
+          body.dispose();
+        }
+      }
     }
     replies.set(reply, { children: content.children, bodies });
     transcript?.changed(reply);
@@ -547,7 +624,9 @@ export function createReplyBodies(
         }
       });
     }
-    for (const body of bodies.values()) body.dispose();
+    for (const body of bodies.values()) {
+      body.dispose();
+    }
     replies.delete(reply);
   };
 
@@ -557,7 +636,9 @@ export function createReplyBodies(
   const reconcile: Component = {
     render(width): string[] {
       mounted.selection.invalidate();
-      if (!(document instanceof Container)) return [];
+      if (!(document instanceof Container)) {
+        return [];
+      }
       const removed = new Set(replies.keys());
       const removedUsers = new Set(users.keys());
       const tools = new Set<string>();
@@ -590,8 +671,12 @@ export function createReplyBodies(
       };
       visit(document);
       actions.beginFrame(tools);
-      for (const reply of removed) detach(reply, replies.get(reply)!.bodies);
-      for (const user of removedUsers) detachUser(user);
+      for (const reply of removed) {
+        detach(reply, replies.get(reply)!.bodies);
+      }
+      for (const user of removedUsers) {
+        detachUser(user);
+      }
       transcript?.beginFrame(width);
       return [];
     },
@@ -599,12 +684,16 @@ export function createReplyBodies(
       transcript?.invalidate();
     },
   };
-  if (document instanceof Container) document.children.unshift(reconcile);
+  if (document instanceof Container) {
+    document.children.unshift(reconcile);
+  }
   return {
     transcript,
     appendUserPart(suffix: string) {
       const user = transcript?.userForAttachment();
-      if (!user) return;
+      if (!user) {
+        return;
+      }
       liveParts.set(user, (liveParts.get(user) ?? "") + suffix);
       detachUser(user);
       tui.requestRender();
@@ -626,9 +715,15 @@ export function createReplyBodies(
       annotations.dispose();
       mounted.dispose();
       transcript?.dispose();
-      if (document instanceof Container) document.removeChild(reconcile);
-      for (const user of users.keys()) detachUser(user);
-      for (const [reply, { bodies }] of replies) detach(reply, bodies);
+      if (document instanceof Container) {
+        document.removeChild(reconcile);
+      }
+      for (const user of users.keys()) {
+        detachUser(user);
+      }
+      for (const [reply, { bodies }] of replies) {
+        detach(reply, bodies);
+      }
     },
   };
 }

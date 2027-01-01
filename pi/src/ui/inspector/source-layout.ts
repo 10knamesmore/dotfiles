@@ -88,7 +88,9 @@ export class SourceLayouts {
 
   public updateTheme(theme: Theme): boolean {
     const styles = syntaxStyles(theme);
-    if (JSON.stringify(styles) === JSON.stringify(this.styles)) return false;
+    if (JSON.stringify(styles) === JSON.stringify(this.styles)) {
+      return false;
+    }
     this.styles = styles;
     this.worker?.postMessage({ type: "theme", styles } satisfies SourceWorkerMessage);
     return true;
@@ -109,10 +111,14 @@ export class SourceLayouts {
         this.dispatch();
       });
       worker.on("error", (error) => {
-        if (this.worker === worker) this.onError(error);
+        if (this.worker === worker) {
+          this.onError(error);
+        }
       });
       worker.on("exit", (code) => {
-        if (this.worker === worker && code === 0) this.onError(new Error("Source layout worker exited."));
+        if (this.worker === worker && code === 0) {
+          this.onError(new Error("Source layout worker exited."));
+        }
       });
       worker.postMessage({ type: "theme", styles: this.styles } satisfies SourceWorkerMessage);
     }
@@ -130,7 +136,9 @@ export class SourceLayouts {
   }
 
   private dispatch(): void {
-    if (this.active || !this.queued.size) return;
+    if (this.active || !this.queued.size) {
+      return;
+    }
     const pending = this.queued.values().next().value!;
     this.queued.delete(pending.request.documentId);
     this.active = pending;

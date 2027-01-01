@@ -29,7 +29,9 @@ function object(value: JsonValue | undefined): value is JsonObject {
 }
 
 function fieldText(value: JsonValue): string {
-  if (typeof value === "string") return value;
+  if (typeof value === "string") {
+    return value;
+  }
   return JSON.stringify(value, null, 2);
 }
 
@@ -54,8 +56,12 @@ function metadataSections(title: string, data: JsonObject): ReportSection[] {
   return [
     ...(scalars.length || !entries.length ? [fields(title, Object.fromEntries(scalars))] : []),
     ...entries.flatMap(([key, value]) => {
-      if (!object(value)) return [];
-      if (key === "_meta" && object(value["io.modelcontextprotocol/serverInfo"])) return metadataSections(key, value);
+      if (!object(value)) {
+        return [];
+      }
+      if (key === "_meta" && object(value["io.modelcontextprotocol/serverInfo"])) {
+        return metadataSections(key, value);
+      }
       return [fields(key, value)];
     }),
   ];
@@ -65,7 +71,9 @@ function toolReport(tool: JsonObject): ReportSection[] {
   const { inputSchema, outputSchema, ...metadata } = tool;
   const sections = metadataSections("工具定义", metadata);
   for (const [key, schema] of Object.entries({ inputSchema, outputSchema })) {
-    if (schema === undefined) continue;
+    if (schema === undefined) {
+      continue;
+    }
     if (!object(schema) || !object(schema.properties)) {
       sections.push(fields(key, object(schema) ? schema : { [key]: schema }));
       continue;
@@ -82,7 +90,9 @@ function toolReport(tool: JsonObject): ReportSection[] {
       ],
       rows: Object.entries(properties as JsonObject).map(([name, definition]) => {
         const { type, description, ...rest } = object(definition) ? definition : {};
-        if (description !== undefined && typeof description !== "string") rest.description = description;
+        if (description !== undefined && typeof description !== "string") {
+          rest.description = description;
+        }
         const constraints = object(definition)
           ? Object.entries(rest)
               .map(([k, v]) => `${k}: ${fieldText(v)}`)
@@ -118,16 +128,25 @@ export function serverMenu(servers: ReadonlyMap<string, ConfiguredServer>, disco
         const connection: JsonObject = { 别名: alias, 状态: phase, 传输: transport, 配置来源: origin };
         if (source.kind === "personal") {
           connection["配置位置"] = `${configPath} › mcpServers › ${alias}`;
-          if (source.overrides.length) connection["覆盖插件声明"] = source.overrides.join(", ");
+          if (source.overrides.length) {
+            connection["覆盖插件声明"] = source.overrides.join(", ");
+          }
         }
-        if ("command" in config) connection["程序"] = config.command;
-        else if (URL.canParse(config.url)) {
+        if ("command" in config) {
+          connection["程序"] = config.command;
+        } else if (URL.canParse(config.url)) {
           const url = new URL(config.url);
           connection["HTTP 地址（主机与路径）"] = url.origin + url.pathname;
         }
-        if (config.description) connection["配置说明"] = config.description;
-        if (status?.error) connection["错误"] = status.error;
-        if (status?.protocolVersion) connection["协商协议版本"] = status.protocolVersion;
+        if (config.description) {
+          connection["配置说明"] = config.description;
+        }
+        if (status?.error) {
+          connection["错误"] = status.error;
+        }
+        if (status?.protocolVersion) {
+          connection["协商协议版本"] = status.protocolVersion;
+        }
         const handshake = status?.handshake;
         const document: Document = {
           title: `${alias} › Server 信息`,

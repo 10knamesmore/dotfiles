@@ -18,7 +18,9 @@ function taskMarker(task: TodoItem): string {
 /** Full model-facing summary returned by `todo` calls. */
 export function formatTodoSummary(phases: readonly TodoPhase[], readOnly: boolean): string {
   const tasks = phases.flatMap((phase) => phase.tasks);
-  if (tasks.length === 0) return readOnly ? "Todo list is empty." : "Todo list cleared.";
+  if (tasks.length === 0) {
+    return readOnly ? "Todo list is empty." : "Todo list cleared.";
+  }
 
   const closed = tasks.filter(isClosedTodo).length;
   const blocked = tasks.filter((task) => task.status === "blocked").length;

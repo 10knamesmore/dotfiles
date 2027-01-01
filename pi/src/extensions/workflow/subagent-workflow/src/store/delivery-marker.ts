@@ -42,7 +42,9 @@ const closedSessions = new Set<string>();
 const deferredPublications: Array<{ target: DeliveryTarget; sessionId: string; catchUp: boolean }> = [];
 
 export function parseRunDeliveryIdentity(record: unknown): RunDeliveryIdentity | undefined {
-  if (!isRecord(record) || !isRecord(record.delivery)) return undefined;
+  if (!isRecord(record) || !isRecord(record.delivery)) {
+    return undefined;
+  }
   const { generation } = record.delivery;
   return Number.isSafeInteger(generation) && (generation as number) >= 0
     ? { generation: generation as number }
@@ -63,8 +65,9 @@ export function readDeliveryMarker(runDir: string): DeliveryMarker | undefined {
       typeof value.catchUp !== "boolean" ||
       !Number.isSafeInteger(value.generation) ||
       (value.generation as number) < 0
-    )
+    ) {
       return undefined;
+    }
     return value as unknown as DeliveryMarker;
   } catch {
     return undefined;
@@ -88,7 +91,9 @@ export function claimRunDelivery(
   try {
     ownership = acquireRunOwnership(runDir);
   } catch (error) {
-    if (error instanceof RunOwnershipConflictError) return "conflict";
+    if (error instanceof RunOwnershipConflictError) {
+      return "conflict";
+    }
     throw error;
   }
   try {
@@ -107,8 +112,12 @@ export function claimRunDelivery(
 /** Publish only while ownership is held for the claimed generation. */
 export function publishClaimedDelivery(claim: ClaimedDeliveryTarget, sessionId: string, catchUp: boolean): boolean {
   const existing = readDeliveryMarker(claim.runDir);
-  if (existing?.generation === claim.identity.generation) return true;
-  if (existing && existing.generation > claim.identity.generation) return false;
+  if (existing?.generation === claim.identity.generation) {
+    return true;
+  }
+  if (existing && existing.generation > claim.identity.generation) {
+    return false;
+  }
 
   replaceAtomicFile(
     join(claim.runDir, DELIVERED_FILE),
@@ -129,7 +138,9 @@ export function publishClaimedDelivery(claim: ClaimedDeliveryTarget, sessionId: 
 /** Inline tool results are already accepted by the current tool call. */
 export function writeDeliveryMarker(runDir: string, sessionId: string, identity: RunDeliveryIdentity): boolean {
   const claim = claimRunDelivery(runDir, identity);
-  if (claim === "conflict" || !claim) return false;
+  if (claim === "conflict" || !claim) {
+    return false;
+  }
   try {
     return publishClaimedDelivery(claim, sessionId, false);
   } finally {
@@ -151,7 +162,9 @@ function publishAcknowledgedTarget(target: DeliveryTarget, sessionId: string, ca
       deferPublication(target, sessionId, catchUp);
       return;
     }
-    if (!claim) return;
+    if (!claim) {
+      return;
+    }
     publishClaimedDelivery(claim, sessionId, catchUp);
   } catch (error) {
     // A transient failure (ENOSPC, damaged lock database) must not drop an
@@ -162,7 +175,9 @@ function publishAcknowledgedTarget(target: DeliveryTarget, sessionId: string, ca
       `[subagent-workflow] delivery acknowledgement failed for ${target.runDir}: ${errorMessage(error)}`,
     );
   } finally {
-    if (claim !== "conflict") claim?.ownership.release();
+    if (claim !== "conflict") {
+      claim?.ownership.release();
+    }
   }
 }
 
@@ -171,7 +186,9 @@ function deferPublication(target: DeliveryTarget, sessionId: string, catchUp: bo
     (deferred) =>
       deferred.target.runDir === target.runDir && deferred.target.identity.generation === target.identity.generation,
   );
-  if (!duplicate) deferredPublications.push({ target, sessionId, catchUp });
+  if (!duplicate) {
+    deferredPublications.push({ target, sessionId, catchUp });
+  }
 }
 
 /** Retry acknowledged publications that hit a temporary ownership conflict. */
@@ -211,7 +228,9 @@ export function queueAcknowledgedDelivery(
     catchUp?: boolean;
   },
 ): void {
-  if (closedSessions.has(request.sessionId)) return;
+  if (closedSessions.has(request.sessionId)) {
+    return;
+  }
   const pending: PendingDelivery = {
     sessionId: request.sessionId,
     deliveryId: randomUUID(),
@@ -242,12 +261,20 @@ export function queueAcknowledgedDelivery(
 export function acknowledgeDeliveryMessage(sessionId: string, deliveryId: string): boolean {
   retryDeferredPublications();
   const sessionPending = pendingDeliveries.get(sessionId);
-  if (!sessionPending) return false;
+  if (!sessionPending) {
+    return false;
+  }
   const index = sessionPending.findIndex((pending) => pending.deliveryId === deliveryId);
-  if (index < 0) return false;
+  if (index < 0) {
+    return false;
+  }
   const pending = sessionPending.splice(index, 1)[0];
-  if (!pending) return false;
-  if (sessionPending.length === 0) pendingDeliveries.delete(sessionId);
+  if (!pending) {
+    return false;
+  }
+  if (sessionPending.length === 0) {
+    pendingDeliveries.delete(sessionId);
+  }
 
   for (const target of pending.targets) {
     publishAcknowledgedTarget(target, sessionId, pending.catchUp);
@@ -275,10 +302,16 @@ function sameIdentity(left: RunDeliveryIdentity, right: RunDeliveryIdentity): bo
 
 function removePending(pending: PendingDelivery): void {
   const sessionPending = pendingDeliveries.get(pending.sessionId);
-  if (!sessionPending) return;
+  if (!sessionPending) {
+    return;
+  }
   const index = sessionPending.indexOf(pending);
-  if (index >= 0) sessionPending.splice(index, 1);
-  if (sessionPending.length === 0) pendingDeliveries.delete(pending.sessionId);
+  if (index >= 0) {
+    sessionPending.splice(index, 1);
+  }
+  if (sessionPending.length === 0) {
+    pendingDeliveries.delete(pending.sessionId);
+  }
 }
 
 function markerText(marker: DeliveryMarker): string {

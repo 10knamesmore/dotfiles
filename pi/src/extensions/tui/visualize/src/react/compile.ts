@@ -5,7 +5,9 @@ import { bundle, type ModuleImport } from "./modules.ts";
 
 /** Only a standalone literal reference selects an entry file. Calls inside components are hooks. */
 function entryFile(source: string): string | undefined {
-  if (!/^\s*useFile\s*\(/.test(source)) return;
+  if (!/^\s*useFile\s*\(/.test(source)) {
+    return;
+  }
   const { body } = parse(source, { ecmaVersion: "latest" });
   const call = body[0]?.type === "ExpressionStatement" ? body[0].expression : undefined;
   const path = call?.type === "CallExpression" && call.arguments.length === 1 ? call.arguments[0] : undefined;
@@ -16,25 +18,34 @@ function entryFile(source: string): string | undefined {
     call.callee.name !== "useFile" ||
     path?.type !== "Literal" ||
     typeof path.value !== "string"
-  )
+  ) {
     throw Error('For an external JSX entry, use only useFile("path/to/App.jsx") in the block');
+  }
   return path.value;
 }
 
 function staticImport(node: ts.ImportDeclaration | ts.ExportDeclaration, line: number): ModuleImport | undefined {
   const specifier = node.moduleSpecifier;
-  if (!specifier || !ts.isStringLiteral(specifier)) return;
+  if (!specifier || !ts.isStringLiteral(specifier)) {
+    return;
+  }
   const importing = ts.isImportDeclaration(node);
-  if (importing ? node.importClause?.isTypeOnly : node.isTypeOnly) return;
+  if (importing ? node.importClause?.isTypeOnly : node.isTypeOnly) {
+    return;
+  }
   const names = importing && node.importClause?.name ? ["default"] : [];
   let importedAsApp = importing && node.importClause?.name?.text === "App" ? "default" : undefined;
   const bindings = importing ? node.importClause?.namedBindings : node.exportClause;
   if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) {
     for (const item of bindings.elements) {
-      if (item.isTypeOnly) continue;
+      if (item.isTypeOnly) {
+        continue;
+      }
       const name = (item.propertyName ?? item.name).text;
       names.push(name);
-      if (importing && item.name.text === "App") importedAsApp = name;
+      if (importing && item.name.text === "App") {
+        importedAsApp = name;
+      }
     }
   }
   return { specifier: specifier.text, line, names, importedAsApp };
@@ -50,10 +61,13 @@ function transformReply(context: ts.TransformationContext, source: ts.SourceFile
   const visit: ts.Visitor = (node) => {
     if (ts.isSourceFile(node.parent) && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))) {
       const dependency = staticImport(node, lineOf(node));
-      if (dependency) imports.push(dependency);
+      if (dependency) {
+        imports.push(dependency);
+      }
     }
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       throw Error(`line ${lineOf(node)}: dynamic import() is unavailable in a reply; use a static import`);
+    }
 
     // JSX evaluates tags and props in the parent before React can enter a child's error boundary.
     const inner = ts.visitEachChild(node, visit, context);
@@ -64,7 +78,9 @@ function transformReply(context: ts.TransformationContext, source: ts.SourceFile
         : ts.isJsxElement(inner) || ts.isJsxSelfClosingElement(inner) || ts.isJsxFragment(inner)
           ? inner
           : undefined;
-    if (!expression || suspends(expression)) return inner;
+    if (!expression || suspends(expression)) {
+      return inner;
+    }
     used = true;
     const call = f.createCallExpression(guard, undefined, [
       f.createNumericLiteral(lineOf(node)),
@@ -73,7 +89,9 @@ function transformReply(context: ts.TransformationContext, source: ts.SourceFile
     return child || ts.isJsxAttribute(node.parent) ? f.createJsxExpression(undefined, call) : call;
   };
   const body = ts.visitEachChild(source, visit, context);
-  if (!used) return body;
+  if (!used) {
+    return body;
+  }
   const binding = f.createVariableStatement(
     undefined,
     f.createVariableDeclarationList(
@@ -97,9 +115,13 @@ function transformReply(context: ts.TransformationContext, source: ts.SourceFile
 }
 
 export function compile(source: string, readFile: (path: string) => string, sourcePath?: string): string {
-  if (source.length > LIMITS.source) throw Error(`JSX exceeds ${LIMITS.source} characters`);
+  if (source.length > LIMITS.source) {
+    throw Error(`JSX exceeds ${LIMITS.source} characters`);
+  }
   const path = entryFile(source);
-  if (path === undefined) return bundle(source, sourcePath, readFile, transpile);
+  if (path === undefined) {
+    return bundle(source, sourcePath, readFile, transpile);
+  }
   try {
     return bundle(readFile(path), path, readFile, transpile);
   } catch (error) {

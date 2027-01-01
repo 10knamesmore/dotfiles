@@ -22,11 +22,15 @@ export function placementFor(
 ): Placement | undefined {
   const seq = lines[0] ?? "";
   const cols = Number(/\x1b_G[^;]*,c=(\d+)/.exec(seq)?.[1]);
-  if (!cols) return;
+  if (!cols) {
+    return;
+  }
   // Pi may rotate a JPEG during conversion. Crop in the transmitted PNG's coordinates.
   const start = seq.indexOf(";") + 1;
   const dims = getPngDimensions(seq.slice(start, start + 32));
-  if (!dims?.widthPx || !dims.heightPx) return;
+  if (!dims?.widthPx || !dims.heightPx) {
+    return;
+  }
   return { ...source, dims, cols, rows: lines.length, sequence: seq.replace("\x1b_Ga=T,", DIRECT_UPLOAD) };
 }
 
@@ -52,20 +56,28 @@ interface Strip {
  * fan that rectangle out into the original, independently cached placements. */
 export function installImageRows(tui: TUI) {
   const view = tui.valueOf() as Screen;
-  if (tui.mode !== "fullscreen" || getCapabilities().images !== "kitty" || !view.prepareKittyScreen) return;
+  if (tui.mode !== "fullscreen" || getCapabilities().images !== "kitty" || !view.prepareKittyScreen) {
+    return;
+  }
   const registry = new Map<number, Strip>();
   // Tools and the editor may load separate copies of this module.
   view[registryKey] = registry;
   const prepare = view.prepareKittyScreen;
   view.prepareKittyScreen = function (screen) {
-    if (!registry.size) return prepare.call(this, screen);
+    if (!registry.size) {
+      return prepare.call(this, screen);
+    }
     const expanded = screen.slice();
     const joins: { row: number; start: number; end: number; tail: string }[] = [];
     screen.forEach((line, row) => {
       const match = /\x1b_Ga=p,i=(\d+),([^;]*);\x1b\\/.exec(line);
-      if (!match) return;
+      if (!match) {
+        return;
+      }
       const strip = registry.get(Number(match[1]));
-      if (!strip) return;
+      if (!strip) {
+        return;
+      }
       const top = Number(/(?:^|,)y=(\d+)/.exec(match[2]!)?.[1] ?? 0) / strip.cellHeight;
       const height = Number(/(?:^|,)r=(\d+)/.exec(match[2]!)?.[1]);
       const start = expanded.length;
@@ -89,7 +101,9 @@ export function installImageRows(tui: TUI) {
     });
     const prepared = prepare.call(this, expanded);
     const { lines } = prepared;
-    for (const { row, start, end, tail } of joins) lines[row] += lines.slice(start, end).join("") + tail;
+    for (const { row, start, end, tail } of joins) {
+      lines[row] += lines.slice(start, end).join("") + tail;
+    }
     lines.length = screen.length;
     return prepared;
   };
@@ -107,7 +121,9 @@ export function supportsImageRows(tui: TUI) {
 /** The layout marker reserves cells only. No image data is sent under its ID. */
 export function imageRow(tui: TUI, tiles: readonly Tile[]) {
   const registry = (tui.valueOf() as Screen)[registryKey];
-  if (!registry) return;
+  if (!registry) {
+    return;
+  }
   const id = allocateImageId();
   const cell = getCellDimensions();
   const cols = Math.max(...tiles.map((t) => t.x + t.cols));

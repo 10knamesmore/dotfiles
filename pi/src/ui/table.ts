@@ -14,11 +14,15 @@ function allocate(min: number[], ideal: number[], available: number) {
   const extra = available - min.reduce((a, b) => a + b, 0);
   const room = ideal.map((n, i) => n - min[i]!);
   const total = room.reduce((a, b) => a + b, 0);
-  if (total <= extra) return ideal;
+  if (total <= extra) {
+    return ideal;
+  }
   const widths = min.map((n, i) => n + Math.floor((extra * room[i]!) / total));
   let remaining = available - widths.reduce((a, b) => a + b, 0);
   for (let i = 0; remaining && i < widths.length; i++) {
-    if (widths[i]! >= ideal[i]!) continue;
+    if (widths[i]! >= ideal[i]!) {
+      continue;
+    }
     widths[i]!++;
     remaining--;
   }
@@ -39,14 +43,17 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
       const width = visibleWidth(line.expanded);
       if (minimum[x] === 1 && /[^\x00-\x7f]/u.test(line.expanded)) {
         for (const { segment } of getGraphemeSegmenter().segment(line.expanded)) {
-          if (visibleWidth(segment) < 2) continue;
+          if (visibleWidth(segment) < 2) {
+            continue;
+          }
           minimum[x] = 2;
           break;
         }
       }
       natural[x] = Math.max(natural[x]!, width);
-      for (const word of line.expanded.split(/\s+/u))
+      for (const word of line.expanded.split(/\s+/u)) {
         words[x] = Math.max(minimum[x]!, words[x]!, Math.min(30, visibleWidth(word)));
+      }
       return { styled, line, cell: { row: group, column: x } };
     });
   });
@@ -54,8 +61,12 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
   return {
     selectionRows: () => cache?.runs ?? new Map(),
     render(width) {
-      if (cache?.width === width) return cache.lines;
-      if (!count) return [];
+      if (cache?.width === width) {
+        return cache.lines;
+      }
+      if (!count) {
+        return [];
+      }
       const available = width - 3 * count - 1;
       const stacked = available < minimum.reduce((a, b) => a + b, 0);
       const widths = stacked
@@ -72,11 +83,15 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
         lines.push(line);
       };
       const border = (left: string, mid: string, right: string) => {
-        if (!stacked) add(margin + left + widths.map((n) => "─".repeat(n + 2)).join(mid) + right, []);
+        if (!stacked) {
+          add(margin + left + widths.map((n) => "─".repeat(n + 2)).join(mid) + right, []);
+        }
       };
       border("╭", "┬", "╮");
       for (const [y, row] of cells.entries()) {
-        if (y) border("├", "┼", "┤");
+        if (y) {
+          border("├", "┼", "┤");
+        }
         const wrapped = row.map(({ styled, line, cell }, x) => {
           let offset = 0;
           const segments = width < 2 ? [truncateToWidth(styled, width, "…")] : wrapTextWithAnsi(styled, widths[x]!);
@@ -88,8 +103,11 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
           });
         });
         if (stacked) {
-          for (const cell of wrapped)
-            for (const { text, run } of cell) add(y === 0 && header ? header(text) : text, [run]);
+          for (const cell of wrapped) {
+            for (const { text, run } of cell) {
+              add(y === 0 && header ? header(text) : text, [run]);
+            }
+          }
           continue;
         }
         const height = Math.max(...wrapped.map((parts) => parts.length));
@@ -101,8 +119,9 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
             const text = fragment?.text ?? "";
             const padding = Math.max(0, widths[x]! - visibleWidth(text));
             const left = centered ? Math.floor(padding / 2) : 0;
-            if (fragment && (fragment.run.width || !fragment.run.line.text))
+            if (fragment && (fragment.run.width || !fragment.run.line.text)) {
               parts.push({ ...fragment.run, column: column + left });
+            }
             column += widths[x]! + 3;
             const padded = " ".repeat(left) + text + " ".repeat(padding - left);
             return y === 0 && header ? header(padded) : padded;

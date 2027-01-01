@@ -20,7 +20,9 @@ export function createExpandableMessageRenderer<T>(
     };
     rebuild();
     return new MouseRegion(content, (event) => {
-      if (event.type !== "click" || event.button !== "left") return undefined;
+      if (event.type !== "click" || event.button !== "left") {
+        return undefined;
+      }
       state.expanded = !state.expanded;
       rebuild();
       return { handled: true };

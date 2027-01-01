@@ -16,7 +16,9 @@ export class RecentHitRateTracker {
 
   /** Accumulate one assistant message's usage into the in-flight turn. */
   public record(usage: Usage | undefined): void {
-    if (!usage) return;
+    if (!usage) {
+      return;
+    }
     this.current.input += usage.input;
     this.current.cacheWrite += usage.cacheWrite ?? 0;
     this.current.cacheRead += usage.cacheRead ?? 0;
@@ -24,7 +26,9 @@ export class RecentHitRateTracker {
 
   /** Close the in-flight turn, keep only the most recent window, and skip empty turns. */
   public endTurn(): void {
-    if (this.current.input === 0 && this.current.cacheWrite === 0 && this.current.cacheRead === 0) return;
+    if (this.current.input === 0 && this.current.cacheWrite === 0 && this.current.cacheRead === 0) {
+      return;
+    }
     this.turnTokens.push(this.current);
     this.totals.input += this.current.input;
     this.totals.cacheWrite += this.current.cacheWrite;
@@ -50,7 +54,9 @@ export class RecentHitRateTracker {
   /** Hit rate percentage over the window, undefined when the window has no input tokens. */
   public hitRatePercent(): number | undefined {
     const promptTokens = this.totals.input + this.totals.cacheWrite + this.totals.cacheRead;
-    if (promptTokens <= 0) return undefined;
+    if (promptTokens <= 0) {
+      return undefined;
+    }
     return (this.totals.cacheRead / promptTokens) * 100;
   }
 }
@@ -65,17 +71,23 @@ export class RecentTokensPerSecondTracker {
 
   /** Accumulate generated tokens from one assistant message in the current turn. */
   public record(usage: Usage | undefined): void {
-    if (usage) this.currentOutputTokens += usage.output;
+    if (usage) {
+      this.currentOutputTokens += usage.output;
+    }
   }
 
   /** Close one turn and retain only the recent window. */
   public endTurn(modelMilliseconds: number): void {
-    if (this.currentOutputTokens === 0 && modelMilliseconds === 0) return;
+    if (this.currentOutputTokens === 0 && modelMilliseconds === 0) {
+      return;
+    }
     this.turns.push({
       outputTokens: this.currentOutputTokens,
       modelMilliseconds,
     });
-    if (this.turns.length > RECENT_TURNS) this.turns.shift();
+    if (this.turns.length > RECENT_TURNS) {
+      this.turns.shift();
+    }
     this.currentOutputTokens = 0;
   }
 
@@ -93,7 +105,9 @@ export class RecentTokensPerSecondTracker {
       outputTokens += turn.outputTokens;
       modelMilliseconds += turn.modelMilliseconds;
     }
-    if (outputTokens <= 0 || modelMilliseconds <= 0) return undefined;
+    if (outputTokens <= 0 || modelMilliseconds <= 0) {
+      return undefined;
+    }
     return outputTokens / (modelMilliseconds / 1_000);
   }
 }
@@ -105,14 +119,18 @@ export class ModelDurationTracker {
 
   /** Start one sequential model call; duplicate starts do not discard already elapsed time. */
   public start(): boolean {
-    if (this.startedAt !== undefined) return false;
+    if (this.startedAt !== undefined) {
+      return false;
+    }
     this.startedAt = performance.now();
     return true;
   }
 
   /** Finish an in-flight model call and retain its wall duration. */
   public finish(): boolean {
-    if (this.startedAt === undefined) return false;
+    if (this.startedAt === undefined) {
+      return false;
+    }
     this.accumulatedMilliseconds += Math.max(0, performance.now() - this.startedAt);
     this.startedAt = undefined;
     return true;

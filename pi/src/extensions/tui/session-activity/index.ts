@@ -23,9 +23,15 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
   let current = IDLE_ACTIVITY;
 
   function work(): SessionWork {
-    if (treeSummaryTimer || model.phase === "compacting") return { kind: "compacting" };
-    if (tools.length > 0) return { kind: "tool", tools };
-    if (model.phase !== "ready") return { kind: model.phase };
+    if (treeSummaryTimer || model.phase === "compacting") {
+      return { kind: "compacting" };
+    }
+    if (tools.length > 0) {
+      return { kind: "tool", tools };
+    }
+    if (model.phase !== "ready") {
+      return { kind: model.phase };
+    }
     return { kind: running ? "waiting" : "ready" };
   }
 
@@ -49,7 +55,9 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
     const questions = { total: 0, async: 0 };
     for (const form of forms) {
       questions.total += form.count;
-      if (form.async) questions.async += form.count;
+      if (form.async) {
+        questions.async += form.count;
+      }
     }
     publish(questions);
     reporter.update(questions.async);
@@ -57,21 +65,29 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
 
   pi.events.on(QUESTIONS_OPENED, (data) => {
     const { form, terminal } = data as QuestionsOpened;
-    if (form.async) reporter.attach(terminal);
+    if (form.async) {
+      reporter.attach(terminal);
+    }
     forms.add(form);
     formsChanged();
   });
   pi.events.on(QUESTIONS_CLOSED, (data) => {
-    if (forms.delete(data as QuestionForm)) formsChanged();
+    if (forms.delete(data as QuestionForm)) {
+      formsChanged();
+    }
   });
 
   pi.on("agent_start", () => {
-    if (!running) model.reset();
+    if (!running) {
+      model.reset();
+    }
     running = true;
     publish();
   });
   pi.on("before_provider_request", () => {
-    if (treeSummaryTimer) return;
+    if (treeSummaryTimer) {
+      return;
+    }
     model.startRequest();
     publish();
   });
@@ -80,7 +96,9 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
     publish();
   });
   pi.on("message_end", ({ message }) => {
-    if (message.role !== "assistant") return;
+    if (message.role !== "assistant") {
+      return;
+    }
     model.finishRequest();
     publish();
   });
@@ -112,11 +130,15 @@ export default function registerSessionActivity(pi: ExtensionAPI): void {
   }
   pi.on("session_before_tree", ({ preparation, signal }, ctx) => {
     resetTreeSummary();
-    if (!preparation.userWantsSummary || !preparation.entriesToSummarize.length) return;
+    if (!preparation.userWantsSummary || !preparation.entriesToSummarize.length) {
+      return;
+    }
     model.finishRequest();
     // Pi only emits session_tree on success. Cancellation and errors also return the session to idle.
     treeSummaryTimer = setInterval(() => {
-      if (!signal.aborted && !ctx.isIdle()) return;
+      if (!signal.aborted && !ctx.isIdle()) {
+        return;
+      }
       resetTreeSummary();
       publish();
     }, 100);

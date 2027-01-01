@@ -20,7 +20,9 @@ export function openDraft(sessionId: string) {
 }
 
 export function saveDraft(sessionId: string, state: Annotations) {
-  if (!state.notes.length && !state.stashed.length) return;
+  if (!state.notes.length && !state.stashed.length) {
+    return;
+  }
   const store = (owner[storeKey] ??= new Map());
   store.set(sessionId, { draft: state.take(""), stashed: state.stashed });
 }
@@ -36,8 +38,12 @@ export function installAnnotations(editor: CustomEditor, state: Annotations, mes
     const previous = editor["historyIndex"];
     navigate(direction);
     const index = editor["historyIndex"];
-    if (index === previous) return;
-    if (previous === -1) draftNotes = state.notes;
+    if (index === previous) {
+      return;
+    }
+    if (previous === -1) {
+      draftNotes = state.notes;
+    }
     if (index === -1) {
       state.replace(draftNotes);
       return;
@@ -45,7 +51,9 @@ export function installAnnotations(editor: CustomEditor, state: Annotations, mes
     const text = editor["history"][index]!;
     const { draft } = messages.parse(text);
     state.replace(draft.notes);
-    if (draft.text !== text) editor["setTextInternal"](draft.text, direction === -1 ? "start" : "end");
+    if (draft.text !== text) {
+      editor["setTextInternal"](draft.text, direction === -1 ? "start" : "end");
+    }
   };
 
   // Follow-up while streaming bypasses onSubmit; the external editor takes the same synchronous
@@ -56,9 +64,13 @@ export function installAnnotations(editor: CustomEditor, state: Annotations, mes
   const getText = editor.getExpandedText.bind(editor);
   editor.getExpandedText = () => {
     const text = getText();
-    if (!reading || !state.notes.length) return text;
+    if (!reading || !state.notes.length) {
+      return text;
+    }
     if (reading === "queue") {
-      if (/^[!/]/.test(text.trimStart())) return text;
+      if (/^[!/]/.test(text.trimStart())) {
+        return text;
+      }
       followUp = text.trim();
       return compose({ text: followUp, notes: state.notes });
     }
@@ -70,7 +82,9 @@ export function installAnnotations(editor: CustomEditor, state: Annotations, mes
     ["app.editor.external", "external"],
   ] as const) {
     const action = editor.actionHandlers.get(key);
-    if (!action) continue;
+    if (!action) {
+      continue;
+    }
     editor.onAction(key, () => {
       reading = mode;
       try {

@@ -5,7 +5,9 @@ type Part = UserMessagePart & { notes?: Annotation[] };
 
 function annotations(text: string): Part | undefined {
   const draft = parseDraft(text);
-  if (!draft) return;
+  if (!draft) {
+    return;
+  }
   const start = draft.text.length;
   return {
     start,
@@ -25,7 +27,9 @@ export class UserMessages {
     const parts: Part[] = [];
     while (text) {
       const part = this.trailingPart(text);
-      if (!part) break;
+      if (!part) {
+        break;
+      }
       parts.unshift(part);
       text = text.slice(0, part.start);
     }
@@ -41,7 +45,9 @@ export class UserMessages {
   private trailingPart(text: string) {
     for (const parse of this.parsers) {
       const part = parse(text);
-      if (part && part.start >= 0 && part.start < text.length) return part;
+      if (part && part.start >= 0 && part.start < text.length) {
+        return part;
+      }
     }
     return undefined;
   }

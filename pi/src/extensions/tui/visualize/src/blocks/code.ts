@@ -64,7 +64,9 @@ export function normLang(lang?: string): string | null {
 }
 
 function highlightLine(line: string, lang: string | null): Cell[] {
-  if (!lang) return textCells(line, "code");
+  if (!lang) {
+    return textCells(line, "code");
+  }
   const kw = new Set(KW[lang]);
   const ci = lang === "sql";
   const cm = COMMENT[lang];
@@ -79,7 +81,9 @@ function highlightLine(line: string, lang: string | null): Cell[] {
     }
     if (c === '"' || c === "'" || c === "`") {
       let j = i + 1;
-      while (j < line.length && line[j] !== c) j += line[j] === "\\" ? 2 : 1;
+      while (j < line.length && line[j] !== c) {
+        j += line[j] === "\\" ? 2 : 1;
+      }
       const s = line.slice(i, Math.min(j + 1, line.length));
       const next = line.slice(j + 1).trimStart()[0];
       push(s, (lang === "json" || lang === "yaml") && next === ":" ? "code.key" : "code.str");
@@ -96,11 +100,17 @@ function highlightLine(line: string, lang: string | null): Cell[] {
       const m = /^[A-Za-z_$][\w$-]*/.exec(line.slice(i))!;
       const w = m[0];
       let role = "code";
-      if (kw.has(ci ? w.toLowerCase() : w)) role = "code.kw";
-      else if (lang === "yaml" && line.slice(i + w.length).startsWith(":")) role = "code.key";
-      else if (line[i + w.length] === "(") role = "code.fn";
-      else if (/^[A-Z][a-z]/.test(w) && lang !== "bash") role = "code.type";
-      else if (lang === "bash" && line[i - 1] === "$") role = "code.fn";
+      if (kw.has(ci ? w.toLowerCase() : w)) {
+        role = "code.kw";
+      } else if (lang === "yaml" && line.slice(i + w.length).startsWith(":")) {
+        role = "code.key";
+      } else if (line[i + w.length] === "(") {
+        role = "code.fn";
+      } else if (/^[A-Z][a-z]/.test(w) && lang !== "bash") {
+        role = "code.type";
+      } else if (lang === "bash" && line[i - 1] === "$") {
+        role = "code.fn";
+      }
       push(w, role);
       i += w.length;
       continue;

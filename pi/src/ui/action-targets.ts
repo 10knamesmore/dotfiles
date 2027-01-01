@@ -34,7 +34,9 @@ function targetEdges(line: string, y: number, targets: BoundTarget[]) {
   const width = visibleWidth(line);
   const edges = new Set([0, width]);
   const edge = (x: number) => {
-    if (x <= 0 || x >= width) return;
+    if (x <= 0 || x >= width) {
+      return;
+    }
     const cell = getGraphemeCellRange(line, x);
     edges.add(cell && cell.start < x ? cell.end : x);
   };
@@ -44,7 +46,9 @@ function targetEdges(line: string, y: number, targets: BoundTarget[]) {
       edge(rect.x + rect.w);
     }
     for (const [column, row] of cells ?? []) {
-      if (y !== row) continue;
+      if (y !== row) {
+        continue;
+      }
       edge(column);
       edge(column + 1);
     }
@@ -59,12 +63,16 @@ function drawLine(
   scope: ActionScope,
   rows: Map<number, readonly SourceRow[]>,
 ) {
-  if (!line || isImageLine(line)) return line;
+  if (!line || isImageLine(line)) {
+    return line;
+  }
   const edges = targetEdges(line, y, targets);
   const fallback: SourceRow[] = [];
   let selectableStart = 0;
   const selectUntil = (end: number) => {
-    if (selectableStart >= end || rows.has(y)) return;
+    if (selectableStart >= end || rows.has(y)) {
+      return;
+    }
     for (const run of visibleRuns(sliceByColumn(line, selectableStart, end - selectableStart, true))) {
       fallback.push({ ...run, column: selectableStart + run.column });
     }
@@ -72,7 +80,9 @@ function drawLine(
   let start = 0;
   let result = "";
   for (const end of edges) {
-    if (!end) continue;
+    if (!end) {
+      continue;
+    }
     const target = targetAt(targets, start, y);
     if (target && !selectable(target)) {
       selectUntil(start);
@@ -81,8 +91,12 @@ function drawLine(
     let segment = sliceByColumn(line, start, end - start, true);
     if (target) {
       const state = target.binding.appearance;
-      if (state !== "idle") segment = scope.host.theme.style(segment, ACTION_STYLES[state]);
-      if (target.url && !segment.includes("\x1b]8;")) segment = hyperlink(segment, target.url);
+      if (state !== "idle") {
+        segment = scope.host.theme.style(segment, ACTION_STYLES[state]);
+      }
+      if (target.url && !segment.includes("\x1b]8;")) {
+        segment = hyperlink(segment, target.url);
+      }
     }
     result += segment;
     start = end;
@@ -106,27 +120,34 @@ export function bindTargets(
   let disposed = false;
   return {
     render(width) {
-      if (disposed) return [];
+      if (disposed) {
+        return [];
+      }
       const current = layout(width);
       bindings.update(current.targets, { scope, version: current.version, resolve: (target) => target.action });
       targets = current.targets.map((target) => ({ ...target, ...bindings.get(target.id)! }));
       const mapped = new Map(current.rows);
       rows = mapped;
       lines = current.lines;
-      if (!targets.length) return lines;
+      if (!targets.length) {
+        return lines;
+      }
       return lines.map((line, y) => {
         const active = targets.filter(
           ({ rect, cells }) => (y >= rect.y && y < rect.y + rect.h) || cells?.some(([, row]) => row === y),
         );
-        if (!active.some((t) => t.url || t.binding.appearance !== "idle" || (!mapped.has(y) && !selectable(t))))
+        if (!active.some((t) => t.url || t.binding.appearance !== "idle" || (!mapped.has(y) && !selectable(t)))) {
           return line;
+        }
         return drawLine(line, y, active, scope, mapped);
       });
     },
     selectionRows: () => rows,
     handleMouse(event) {
       const line = lines[event.y];
-      if (!line || event.x < 0 || event.x >= visibleWidth(line)) return;
+      if (!line || event.x < 0 || event.x >= visibleWidth(line)) {
+        return;
+      }
       const x = getGraphemeCellRange(line, event.x)?.start ?? event.x;
       const target = targetAt(targets, x, event.y);
       return target?.binding.mouse(event, selectable(target), target.rect);

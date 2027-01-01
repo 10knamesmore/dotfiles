@@ -66,11 +66,15 @@ export class AnnotationDialog {
         text += " ";
         x++;
       }
-      if (x + visibleWidth(label) > width - 1) break;
+      if (x + visibleWidth(label) > width - 1) {
+        break;
+      }
       text += this.buttons.button({ id, x, y, label, activate });
       x += visibleWidth(label);
     }
-    if (visibleWidth(hint) + x - 1 <= inner) text += this.theme.fg("muted", hint);
+    if (visibleWidth(hint) + x - 1 <= inner) {
+      text += this.theme.fg("muted", hint);
+    }
     return text;
   }
 
@@ -99,7 +103,9 @@ export class AnnotationDialog {
     });
     editor.setText(note?.comment ?? "");
     const save = (comment = editor.getExpandedText().trim()) => {
-      if (note) note.comment = comment;
+      if (note) {
+        note.comment = comment;
+      }
       this.saved(note ?? state.add(quote, comment));
       this.close();
     };
@@ -114,9 +120,15 @@ export class AnnotationDialog {
         editor.focused = value;
       },
       handleInput: (data: string) => {
-        if (isKeyRelease(data)) return;
-        if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) return this.close();
-        if (getKeybindings().matches(data, "app.message.followUp")) return save();
+        if (isKeyRelease(data)) {
+          return;
+        }
+        if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
+          return this.close();
+        }
+        if (getKeybindings().matches(data, "app.message.followUp")) {
+          return save();
+        }
         editor.handleInput(data);
         tui.requestRender();
       },
@@ -142,8 +154,9 @@ export class AnnotationDialog {
         return frame(theme, width, header, lines, actions);
       },
       handleMouse: (event: TuiMouseEvent) => {
-        if (!buttons.handle(event) && event.y > 0 && event.y < footer)
+        if (!buttons.handle(event) && event.y > 0 && event.y < footer) {
           editor.handleMouse({ ...event, x: event.x - 1, width: Math.max(1, event.width - 2), y: event.y + top });
+        }
         return { handled: true };
       },
       invalidate: () => editor.invalidate(),
@@ -168,13 +181,27 @@ export class AnnotationDialog {
     this.handle = tui.showOverlay(
       {
         handleInput: (data: string) => {
-          if (isKeyRelease(data)) return;
-          if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) return this.close();
-          if (matchesKey(data, "enter")) return source();
-          if (matchesKey(data, "up")) scroll(-1);
-          if (matchesKey(data, "down")) scroll(1);
-          if (matchesKey(data, "pageUp")) scroll(-footer + 1);
-          if (matchesKey(data, "pageDown")) scroll(footer - 1);
+          if (isKeyRelease(data)) {
+            return;
+          }
+          if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
+            return this.close();
+          }
+          if (matchesKey(data, "enter")) {
+            return source();
+          }
+          if (matchesKey(data, "up")) {
+            scroll(-1);
+          }
+          if (matchesKey(data, "down")) {
+            scroll(1);
+          }
+          if (matchesKey(data, "pageUp")) {
+            scroll(-footer + 1);
+          }
+          if (matchesKey(data, "pageDown")) {
+            scroll(footer - 1);
+          }
         },
         render: (width: number) => {
           const caption = `${numberLabel(note.id)} ${inline(note.source)}`;
@@ -192,7 +219,9 @@ export class AnnotationDialog {
           const lines = rows.slice(offset, offset + page);
           footer = lines.length + 1;
           const controls: [string, string, () => void][] = [["[close]", "[×]", () => this.close()]];
-          if (jump) controls.push(["[source]", "[↗]", source]);
+          if (jump) {
+            controls.push(["[source]", "[↗]", source]);
+          }
           const actions = this.footer(
             width,
             footer,
@@ -202,7 +231,9 @@ export class AnnotationDialog {
           return frame(theme, width, theme.fg("accent", caption), lines, actions);
         },
         handleMouse: (event: TuiMouseEvent) => {
-          if (event.type === "wheel") scroll(event.wheelDelta ?? 0);
+          if (event.type === "wheel") {
+            scroll(event.wheelDelta ?? 0);
+          }
           this.buttons.handle(event);
           return { handled: true };
         },

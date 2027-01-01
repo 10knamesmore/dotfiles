@@ -14,26 +14,47 @@ import {
 import { DEFAULT_PREVIEW_WIDTH, renderPreview } from "./src/preview.ts";
 
 function typeOf(t: T, forDocs = false): string {
-  if (t === "color") return "string";
-  if (t === "colors") return "Record<string, string>";
+  if (t === "color") {
+    return "string";
+  }
+  if (t === "colors") {
+    return "Record<string, string>";
+  }
   if (t === "inline") {
     const parts = typeOf({ comp: inlineComponents }, forDocs);
     return forDocs ? `text | ${parts}` : `Children<string | number | ${parts}>`;
   }
-  if (t === "child") return forDocs ? "component" : "React.ReactElement";
-  if (t === "cell") return "string | number";
-  if (typeof t === "string") return t;
-  if ("callback" in t) return callbackTypes[t.callback];
-  if ("enum" in t) return t.enum.map((s) => JSON.stringify(s)).join(" | ");
-  if ("arr" in t) return `Array<${typeOf(t.arr, forDocs)}>`;
-  if ("fields" in t)
+  if (t === "child") {
+    return forDocs ? "component" : "React.ReactElement";
+  }
+  if (t === "cell") {
+    return "string | number";
+  }
+  if (typeof t === "string") {
+    return t;
+  }
+  if ("callback" in t) {
+    return callbackTypes[t.callback];
+  }
+  if ("enum" in t) {
+    return t.enum.map((s) => JSON.stringify(s)).join(" | ");
+  }
+  if ("arr" in t) {
+    return `Array<${typeOf(t.arr, forDocs)}>`;
+  }
+  if ("fields" in t) {
     return `{ ${t.fields.map((p) => `${p.name}${p.opt ? "?" : ""}: ${typeOf(p.t, forDocs)}`).join("; ")} }`;
-  if (forDocs) return t.comp.join(" | ");
+  }
+  if (forDocs) {
+    return t.comp.join(" | ");
+  }
   return t.comp.map((name) => `React.ReactElement<${name}Props, typeof ${name}>`).join(" | ");
 }
 function propType(spec: CompSpec, prop: Param) {
   if (spec.children === prop.name) {
-    if (prop.t === "string") return "Children<string | number>";
+    if (prop.t === "string") {
+      return "Children<string | number>";
+    }
     if (typeof prop.t === "object" && "arr" in prop.t) {
       const item = prop.t.arr;
       const acceptsText =
@@ -60,7 +81,9 @@ write(
 );
 
 function slotComponents({ t }: Param): readonly string[] {
-  if (t === "inline") return inlineComponents;
+  if (t === "inline") {
+    return inlineComponents;
+  }
   return typeof t === "object" && "arr" in t && typeof t.arr === "object" && "comp" in t.arr ? t.arr.comp : [];
 }
 
@@ -83,12 +106,16 @@ for (const example of componentExamples) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  for (const name of example.components) examples.set(name, section);
+  for (const name of example.components) {
+    examples.set(name, section);
+  }
 }
 
 for (const spec of SPECS) {
   const example = examples.get(spec.name);
-  if (!example) throw Error(`Missing JSX example for ${spec.name}`);
+  if (!example) {
+    throw Error(`Missing JSX example for ${spec.name}`);
+  }
   const links = new Set<string>();
   function link(name: string) {
     links.add(name);
@@ -100,9 +127,13 @@ for (const spec of SPECS) {
     const t = p.t;
     const type = child && t === "string" ? "text" : typeOf(t, true);
     const signature = `- \`${name}${p.opt ? "?" : ""}: ${type}\``;
-    if (p.max) return `${signature}（最多 ${p.max} 字符）`;
+    if (p.max) {
+      return `${signature}（最多 ${p.max} 字符）`;
+    }
     if (typeof t === "object" && "arr" in t && (t.min || t.max)) {
-      if (t.min === t.max) return `${signature}（${t.min} 项）`;
+      if (t.min === t.max) {
+        return `${signature}（${t.min} 项）`;
+      }
       return `${signature}（${t.min ?? 0}–${t.max ?? LIMITS.elements} 项）`;
     }
     return signature;
@@ -125,7 +156,7 @@ for (const spec of SPECS) {
     sections.push(`放入：${slots.join("、")}。`);
   }
   sections.push(example, "## 参数", props.join("\n"));
-  if (spec.name === "Viewport")
+  if (spec.name === "Viewport") {
     sections.push(
       "## 浏览与缩放",
       `只浏览一张图时可直接写 \`<Viewport><Dag {...graph} /></Viewport>\`。普通组件按空间重新布局，字号固定。场景中的分区见 ${link("Scene")}，放大后切换内容见 ${link("Level")}。`,
@@ -133,7 +164,8 @@ for (const spec of SPECS) {
       "手动浏览会暂停 `follow`，点击 `Resume` 恢复。用父组件的 React 状态保存跨层级的选择。各层级只显示当前匹配的内容，隐藏层级中的 Frame 暂时无法跟随。",
       "单个子组件最多按 1,024 列排版。固定字号下，`Fit` 后仍放不下的图可平移查看。位图只露出一部分时显示文字标签。",
     );
-  if (spec.name === "Canvas")
+  }
+  if (spec.name === "Canvas") {
     sections.push(
       "## 绘制与事件",
       "把 Hook 放在 React 组件中，`draw` 只做同步绘制。状态或宽度变化时会重新绘制。`height` 取 1–1500 的整数，同一回复块里画布总面积受 1500 行的限制。",
@@ -143,14 +175,21 @@ for (const spec of SPECS) {
       "用 `/visualize-gallery canvas-line` 试画一条线段，点击 `source` 查看点阵和拖动的完整写法。",
       `\`\`\`ts\n${canvasApi}\n\`\`\``,
     );
+  }
   const children = [
     ...new Set([
       ...spec.params.flatMap(slotComponents),
       ...Object.keys(sceneParents).filter((name) => sceneParents[name].includes(spec.name)),
     ]),
   ].filter((name) => name !== spec.name);
-  if (children.length) sections.push(`可搭配：${children.map(link).join("、")}。`);
-  if (TARGET_HELP[spec.name]) sections.push(`\`Tooltip.target\`：${TARGET_HELP[spec.name]}`);
-  if (links.size) sections.push([...links].map((name) => `[${name}]: ${name}.md`).join("\n"));
+  if (children.length) {
+    sections.push(`可搭配：${children.map(link).join("、")}。`);
+  }
+  if (TARGET_HELP[spec.name]) {
+    sections.push(`\`Tooltip.target\`：${TARGET_HELP[spec.name]}`);
+  }
+  if (links.size) {
+    sections.push([...links].map((name) => `[${name}]: ${name}.md`).join("\n"));
+  }
   write(`./skills/visualize/references/${spec.name}.md`, `${sections.join("\n\n")}\n`);
 }

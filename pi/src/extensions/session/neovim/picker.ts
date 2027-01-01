@@ -61,12 +61,18 @@ export async function chooseInstance(ctx: ExtensionContext, candidates: Candidat
           invalidate() {},
           handleInput(data) {
             let next = selected;
-            if (keys.matches(data, "tui.select.up") || data === "k") next = Math.max(0, selected - 1);
-            else if (keys.matches(data, "tui.select.down") || data === "j")
+            if (keys.matches(data, "tui.select.up") || data === "k") {
+              next = Math.max(0, selected - 1);
+            } else if (keys.matches(data, "tui.select.down") || data === "j") {
               next = Math.min(rows.length - 1, selected + 1);
-            else if (keys.matches(data, "tui.select.confirm")) return done(candidates[selected]);
-            else if (keys.matches(data, "tui.select.cancel")) return done(undefined);
-            if (next === selected) return;
+            } else if (keys.matches(data, "tui.select.confirm")) {
+              return done(candidates[selected]);
+            } else if (keys.matches(data, "tui.select.cancel")) {
+              return done(undefined);
+            }
+            if (next === selected) {
+              return;
+            }
             void preview(false);
             selected = next;
             void preview(true);

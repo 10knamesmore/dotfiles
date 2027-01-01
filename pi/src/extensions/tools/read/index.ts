@@ -37,7 +37,9 @@ export default function registerNumberedRead(pi: ExtensionAPI): void {
           createReadStream: readLocalChunks,
           async detectImageMimeType(path) {
             const mimeType = await detectSupportedImageMimeTypeFromFile(path);
-            if (mimeType === null) textPath = path;
+            if (mimeType === null) {
+              textPath = path;
+            }
             return mimeType;
           },
           async readFile(path) {
@@ -50,7 +52,9 @@ export default function registerNumberedRead(pi: ExtensionAPI): void {
         },
       });
       const result = await read.execute(id, input, signal, onUpdate, ctx);
-      if (!textPath) return result;
+      if (!textPath) {
+        return result;
+      }
 
       const firstIndex = Math.trunc(start);
       const requestedLines =

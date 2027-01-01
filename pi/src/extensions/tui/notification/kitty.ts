@@ -8,7 +8,9 @@ export function isDirectKittyTerminal(
   environment: NodeJS.ProcessEnv = process.env,
   output: NodeJS.WriteStream = process.stdout,
 ): boolean {
-  if (output.isTTY !== true || environment.KITTY_WINDOW_ID === undefined) return false;
+  if (output.isTTY !== true || environment.KITTY_WINDOW_ID === undefined) {
+    return false;
+  }
   return (
     environment.TMUX === undefined && environment.ZELLIJ === undefined && environment.ZELLIJ_SESSION_NAME === undefined
   );
@@ -31,8 +33,11 @@ export function sendKittyNotification(message: SettledNotificationMessage): Prom
   return new Promise((resolve, reject) => {
     try {
       process.stdout.write(payload, (error) => {
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
       });
     } catch (error: unknown) {
       reject(error instanceof Error ? error : new Error(String(error)));

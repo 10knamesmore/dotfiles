@@ -123,7 +123,9 @@ export default function demo(pi: ExtensionAPI): void {
     (register as RegisterReplyBlock)("ui-demo", (text, _id, { actions }) => {
       const cwd = process.cwd();
       const { location, reference } = example(cwd);
-      if (text === "frame") return { component: framedDiagram(actions, location, reference) };
+      if (text === "frame") {
+        return { component: framedDiagram(actions, location, reference) };
+      }
       const canvas = diagram(actions, location, reference);
       const content = (
         <Stack>
@@ -137,9 +139,13 @@ export default function demo(pi: ExtensionAPI): void {
   pi.registerCommand("ui-demo", {
     description: "Preview TSX and drawing actions; use /ui-demo frame for CodeBlockFrame or /ui-demo off to hide",
     async handler(args, ctx) {
-      if (args === "off") return ctx.ui.setWidget("ui-demo", undefined);
+      if (args === "off") {
+        return ctx.ui.setWidget("ui-demo", undefined);
+      }
       const api = editor;
-      if (!api) return ctx.ui.notify("Enable the prompt editor extension first.", "warning");
+      if (!api) {
+        return ctx.ui.notify("Enable the prompt editor extension first.", "warning");
+      }
       ctx.ui.setWidget("ui-demo", (tui) => {
         const body = api.createReplyBody({
           requestRender: () => tui.requestRender(),

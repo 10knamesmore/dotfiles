@@ -9,11 +9,15 @@ export default function rex(pi: ExtensionAPI) {
 
   pi.on("session_start", async (_, ctx) => {
     const block = rexBlock(ctx);
-    if (!block) return;
+    if (!block) {
+      return;
+    }
     const result = await pi.exec("rex", ["--autostart=false", "do", "-s", block, "-b", block, script, "--json"], {
       timeout: 2500,
     });
-    if (result.code !== 0) return;
+    if (result.code !== 0) {
+      return;
+    }
     const host: { id: string; label?: string } = JSON.parse(result.stdout);
     prompt = `You're running in a Rex terminal.
 Host: ${host.label ?? "remote"}
@@ -27,6 +31,8 @@ already describes the same work.`;
   });
 
   pi.on("before_agent_start", ({ systemPromptOptions }) => {
-    if (prompt) systemPromptOptions.sections.rex = prompt;
+    if (prompt) {
+      systemPromptOptions.sections.rex = prompt;
+    }
   });
 }

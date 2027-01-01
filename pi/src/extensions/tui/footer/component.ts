@@ -112,8 +112,12 @@ function formatGitTracking(snapshot: GitStatusSnapshot): string {
   } else if (snapshot.ahead === 0 && snapshot.behind === 0) {
     parts.push(palette.green("synced"));
   } else {
-    if (snapshot.ahead > 0) parts.push(palette.peach(`↑${snapshot.ahead}`));
-    if (snapshot.behind > 0) parts.push(palette.peach(`↓${snapshot.behind}`));
+    if (snapshot.ahead > 0) {
+      parts.push(palette.peach(`↑${snapshot.ahead}`));
+    }
+    if (snapshot.behind > 0) {
+      parts.push(palette.peach(`↓${snapshot.behind}`));
+    }
   }
 
   return parts.join(" ");
@@ -127,8 +131,12 @@ function formatGitDiffStat(label: string, stat: GitDiffStat, labelColor: (text: 
 
   const parts = [labelColor(`${label} ${stat.files}`)];
 
-  if (stat.added > 0) parts.push(palette.green(`+${stat.added}`));
-  if (stat.deleted > 0) parts.push(palette.red(`−${stat.deleted}`));
+  if (stat.added > 0) {
+    parts.push(palette.green(`+${stat.added}`));
+  }
+  if (stat.deleted > 0) {
+    parts.push(palette.red(`−${stat.deleted}`));
+  }
 
   return parts.join(" ");
 }
@@ -241,11 +249,15 @@ function renderSecondLine(options: SecondLineRenderOptions): string {
   const extensionStatuses = footerData.getExtensionStatuses();
   const controls = NAVIGABLE_STATUSES.flatMap((key) => {
     const text = sanitizeFooterText(extensionStatuses.get(key) ?? "");
-    if (!text) return [];
+    if (!text) {
+      return [];
+    }
     const selected = text.startsWith("❯");
     return [{ selected, label: selected ? selectedBg(palette.lavender(` ${text} `)) : palette.lavender(text) }];
   });
-  if (controls.length === 0) return renderSessionStats(width, metrics, hitRate, statuses);
+  if (controls.length === 0) {
+    return renderSessionStats(width, metrics, hitRate, statuses);
+  }
 
   const right = fitByDropping(
     controls.map((control) => control.label),
@@ -324,7 +336,9 @@ export class ClaudeFooterComponent implements Component {
 
   /** Stop the git refresh timer and any running git process. */
   public dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.options.git.dispose();
   }

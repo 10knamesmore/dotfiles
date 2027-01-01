@@ -72,9 +72,11 @@ export class InspectorAppearance {
           this.markdownCells.set(cell, component);
         }
         let lines = component.render(column.width);
-        if (!wrap) lines = lines.slice(0, 1);
-        else if (cell.trailingText)
+        if (!wrap) {
+          lines = lines.slice(0, 1);
+        } else if (cell.trailingText) {
           lines = [...lines, ...wrapTextWithAnsi(stripTerminalSequences(cell.trailingText), column.width)];
+        }
         return { ...column, lines, color: undefined, bold: undefined };
       }
       const { text, color, bold } = typeof cell === "string" ? { text: cell, color: undefined, bold: undefined } : cell;
@@ -97,7 +99,9 @@ export class InspectorAppearance {
 
   public panel(body: string[], width: number, selection?: string): string[] {
     const inner = Math.max(1, width - 4);
-    if (this.frameWidth !== width) this.framedRows.clear();
+    if (this.frameWidth !== width) {
+      this.framedRows.clear();
+    }
     this.frameWidth = width;
     const nextFramedRows = new Map<string, string>();
     const leftBorder = this.theme.style("│ ", { fg: "border", bg: this.surface });
@@ -132,7 +136,9 @@ export class InspectorReport implements Component {
   ) {}
 
   public render(width: number): string[] {
-    if (this.cachedLines && this.cachedWidth === width) return this.cachedLines;
+    if (this.cachedLines && this.cachedWidth === width) {
+      return this.cachedLines;
+    }
     this.cachedWidth = width;
     this.cachedLines = this.reportLines(width);
     return this.cachedLines;
@@ -147,7 +153,9 @@ export class InspectorReport implements Component {
     const { theme } = this.appearance;
     const lines: string[] = [];
     for (const section of this.sections) {
-      if (lines.length) lines.push(this.appearance.fill("", width));
+      if (lines.length) {
+        lines.push(this.appearance.fill("", width));
+      }
       const title = theme.style(stripTerminalSequences(section.title).replace(/\s+/g, " "), {
         fg: "accent",
         bold: true,

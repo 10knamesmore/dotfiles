@@ -22,19 +22,25 @@ function toolResult(text: string, details: AskUserQuestionsDetails): AgentToolRe
 
 function replyText(questions: UserQuestion[], { answers, cancelled }: UserQuestionInteractionResult): string {
   const status = cancelled ? "Cancelled · No answers submitted." : `Submitted · ${answers.length}/${questions.length}`;
-  if (!answers.length) return `${status}\nQuestions: ${questions.map((q) => sanitizeQuestionDisplay(q.id)).join(", ")}`;
+  if (!answers.length) {
+    return `${status}\nQuestions: ${questions.map((q) => sanitizeQuestionDisplay(q.id)).join(", ")}`;
+  }
 
   const byId = new Map(answers.map((answer) => [answer.id, answer]));
   const lines = [status];
   for (const [index, question] of questions.entries()) {
     const answer = byId.get(question.id);
-    if (!answer) continue;
+    if (!answer) {
+      continue;
+    }
     const value = answer.source === "option" ? `${answer.label} (value: ${answer.value})` : answer.value;
     lines.push(
       `Q${index + 1}  ${sanitizeQuestionDisplay(question.question)} [${sanitizeQuestionDisplay(question.id)}]`,
       `  ↳ ${sanitizeQuestionDisplay(value)}`,
     );
-    if (answer.note !== undefined) lines.push(`    Note: ${sanitizeQuestionDisplay(answer.note)}`);
+    if (answer.note !== undefined) {
+      lines.push(`    Note: ${sanitizeQuestionDisplay(answer.note)}`);
+    }
   }
   return lines.join("\n");
 }
@@ -66,7 +72,9 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const { questions } = params;
-      if (!questions.length) throw new Error("No questions provided.");
+      if (!questions.length) {
+        throw new Error("No questions provided.");
+      }
       if (new Set(questions.map((q) => q.id)).size !== questions.length) {
         throw new Error("Each question needs a unique id.");
       }
@@ -87,10 +95,14 @@ export function registerUserQuestionsTool(pi: ExtensionAPI): void {
       if (params.async) {
         void reply
           .then((interaction) => {
-            if (!session.aborted) pi.sendUserMessage(replyText(questions, interaction), { deliverAs: "steer" });
+            if (!session.aborted) {
+              pi.sendUserMessage(replyText(questions, interaction), { deliverAs: "steer" });
+            }
           })
           .catch((error) => {
-            if (!session.aborted) ctx.ui.notify(`Failed to collect answers: ${error}`, "error");
+            if (!session.aborted) {
+              ctx.ui.notify(`Failed to collect answers: ${error}`, "error");
+            }
           });
         return toolResult("Questions sent. The reply will arrive as a user message. Continue independent work.", {
           questions,

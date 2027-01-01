@@ -84,15 +84,21 @@ export async function executeWorkflowBody(
   }
 
   const argsJson = JSON.stringify(api.args);
-  if (argsJson === undefined) throw new TypeError("Workflow args must be JSON-serializable");
-  if (api.signal?.aborted) throw new Error("Workflow stopped");
+  if (argsJson === undefined) {
+    throw new TypeError("Workflow args must be JSON-serializable");
+  }
+  if (api.signal?.aborted) {
+    throw new Error("Workflow stopped");
+  }
 
   // Yield once before constructing the worker. Run-level controllers are
   // registered immediately before this function is called, so an immediate
   // session shutdown can cancel cleanly without racing a worker that has not
   // reached its online state yet.
   await Promise.resolve();
-  if (api.signal?.aborted) throw new Error("Workflow stopped");
+  if (api.signal?.aborted) {
+    throw new Error("Workflow stopped");
+  }
 
   const heartbeatIntervalMs = Math.max(10, Math.min(1_000, Math.floor(synchronousTimeoutMs / 4)));
   const data: WorkflowWorkerData = {
@@ -128,21 +134,28 @@ export async function executeWorkflowBody(
       worker.removeAllListeners();
     };
     const finish = (outcome: { value: unknown } | { error: unknown }): void => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       cleanup();
       // Await termination so cancellation cannot leave a worker running.
       void worker.terminate().then(
         () => {
-          if ("error" in outcome) reject(outcome.error);
-          else resolve(outcome.value);
+          if ("error" in outcome) {
+            reject(outcome.error);
+          } else {
+            resolve(outcome.value);
+          }
         },
         (terminationError) => reject(terminationError),
       );
     };
     const fail = (error: unknown): void => finish({ error: toError(error) });
     const post = (message: WorkerResponse): void => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       try {
         worker.postMessage(message);
       } catch (error) {
@@ -160,7 +173,9 @@ export async function executeWorkflowBody(
           ([, request]) => !request.warned && now - request.startedAt >= synchronousTimeoutMs,
         );
         if (overdue.length > 0) {
-          for (const [, request] of overdue) request.warned = true;
+          for (const [, request] of overdue) {
+            request.warned = true;
+          }
           let activeAgents: readonly string[] = [];
           try {
             activeAgents = api.describeActiveAgents?.() ?? [];
@@ -194,7 +209,9 @@ export async function executeWorkflowBody(
           livenessChallenge = undefined;
           return;
         }
-        if (now - livenessChallenge.sentAt < challengeWindowMs) return;
+        if (now - livenessChallenge.sentAt < challengeWindowMs) {
+          return;
+        }
         let activeAgents: readonly string[] = [];
         try {
           activeAgents = api.describeActiveAgents?.() ?? [];
@@ -217,7 +234,9 @@ export async function executeWorkflowBody(
     }, heartbeatIntervalMs);
 
     worker.on("message", (message: WorkerRequest) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       switch (message.type) {
         case "heartbeat":
           receivedFirstHeartbeat = true;
@@ -254,7 +273,9 @@ export async function executeWorkflowBody(
         case "error": {
           const error = new Error(message.message);
           error.name = message.name;
-          if (message.stack) error.stack = message.stack;
+          if (message.stack) {
+            error.stack = message.stack;
+          }
           fail(error);
         }
       }
@@ -262,10 +283,14 @@ export async function executeWorkflowBody(
     worker.once("error", fail);
     worker.once("messageerror", fail);
     worker.once("exit", (code) => {
-      if (!settled) fail(new Error(`Workflow worker exited before returning a result (code ${code})`));
+      if (!settled) {
+        fail(new Error(`Workflow worker exited before returning a result (code ${code})`));
+      }
     });
     api.signal?.addEventListener("abort", onAbort, { once: true });
-    if (api.signal?.aborted) onAbort();
+    if (api.signal?.aborted) {
+      onAbort();
+    }
   });
 }
 
@@ -307,7 +332,9 @@ function isWorkflowWorkerData(value: unknown): value is WorkflowWorkerData {
 
 async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
   const port = parentPort;
-  if (!port) throw new Error("Workflow worker started without a parent message port");
+  if (!port) {
+    throw new Error("Workflow worker started without a parent message port");
+  }
 
   const pendingAgents = new Map<number, PendingAgentRequest>();
   const bufferedAgentResponses = new Map<number, Extract<WorkerResponse, { type: "agent-result" | "agent-error" }>>();
@@ -315,7 +342,9 @@ async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
   let nextAgentId = 0;
   let nextAgentResponseId = 0;
   const signalPendingProgress = (): void => {
-    for (const wake of pendingWaiters) wake();
+    for (const wake of pendingWaiters) {
+      wake();
+    }
     pendingWaiters.clear();
   };
   const scopes = new AsyncLocalStorage<ExecutionScope>();
@@ -324,17 +353,24 @@ async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
   const deliverBufferedAgentResponses = (): void => {
     while (true) {
       const message = bufferedAgentResponses.get(nextAgentResponseId);
-      if (!message) return;
+      if (!message) {
+        return;
+      }
       bufferedAgentResponses.delete(nextAgentResponseId);
       nextAgentResponseId += 1;
       const pending = pendingAgents.get(message.id);
-      if (!pending) continue;
+      if (!pending) {
+        continue;
+      }
       pendingAgents.delete(message.id);
       signalPendingProgress();
       pending.scope.agentInFlight = false;
       signalScopeProgress(pending.scope);
-      if (message.type === "agent-error") pending.reject(new Error(message.message));
-      else pending.resolve(message.resultJson);
+      if (message.type === "agent-error") {
+        pending.reject(new Error(message.message));
+      } else {
+        pending.resolve(message.resultJson);
+      }
     }
   };
 
@@ -343,7 +379,9 @@ async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
       port.postMessage({ type: "heartbeat" } satisfies WorkerRequest);
       return;
     }
-    if (message.type !== "agent-result" && message.type !== "agent-error") return;
+    if (message.type !== "agent-result" && message.type !== "agent-error") {
+      return;
+    }
     bufferedAgentResponses.set(message.id, message);
     deliverBufferedAgentResponses();
   });
@@ -438,7 +476,9 @@ async function runWorkflowWorker(data: WorkflowWorkerData): Promise<void> {
   try {
     await drainExecutionScope(rootScope);
     await drainPendingAgentRequests(pendingAgents, pendingWaiters);
-    if (workflowFailed) throw workflowError;
+    if (workflowFailed) {
+      throw workflowError;
+    }
     const resultJson = result === undefined ? undefined : serializeVmValue(result, "workflow return value");
     port.postMessage({ type: "result", resultJson } satisfies WorkerRequest);
   } catch (error) {
@@ -463,7 +503,9 @@ async function drainPendingAgentRequests(
       await new Promise<void>((resolve) => pendingWaiters.add(resolve));
     }
     await new Promise<void>((resolve) => setImmediate(resolve));
-    if (pendingAgents.size === 0) return;
+    if (pendingAgents.size === 0) {
+      return;
+    }
   }
 }
 
@@ -478,7 +520,9 @@ async function runScopeToQuiescence(scope: ExecutionScope, run: () => unknown): 
     failure = error;
   }
   await drainExecutionScope(scope);
-  if (failed) throw failure;
+  if (failed) {
+    throw failure;
+  }
   return result;
 }
 
@@ -493,7 +537,9 @@ async function drainExecutionScope(scope: ExecutionScope): Promise<void> {
     // the request that emptied the scope. Cross one event-loop turn so all such
     // microtasks run before deciding the workflow is finished.
     await new Promise<void>((resolve) => setImmediate(resolve));
-    if (scopeIsQuiescent(scope)) return;
+    if (scopeIsQuiescent(scope)) {
+      return;
+    }
   }
 }
 
@@ -509,17 +555,23 @@ function signalScopeProgress(scope: ExecutionScope): void {
 
 function requireExecutionScope(scopes: AsyncLocalStorage<ExecutionScope>): ExecutionScope {
   const scope = scopes.getStore();
-  if (!scope) throw new Error("Workflow VM lost its deterministic execution scope");
+  if (!scope) {
+    throw new Error("Workflow VM lost its deterministic execution scope");
+  }
   return scope;
 }
 
 function serializeVmValue(value: unknown, label: string): string {
   try {
     const json = JSON.stringify(value);
-    if (json === undefined) throw new TypeError(`${label} is not JSON-serializable`);
+    if (json === undefined) {
+      throw new TypeError(`${label} is not JSON-serializable`);
+    }
     return json;
   } catch (error) {
-    if (error instanceof TypeError && error.message === `${label} is not JSON-serializable`) throw error;
+    if (error instanceof TypeError && error.message === `${label} is not JSON-serializable`) {
+      throw error;
+    }
     throw new TypeError(`${label} is not JSON-serializable: ${errorMessage(error)}`);
   }
 }

@@ -62,7 +62,9 @@ export function createPanel(
   const editor = new Editor(tui, { borderColor: (s) => theme.fg("borderMuted", s), selectList: getSelectListTheme() });
   editor.setText(conversation.draft);
   function send(text: string): boolean {
-    if (conversation.answering() || !text.trim()) return false;
+    if (conversation.answering() || !text.trim()) {
+      return false;
+    }
     scroll.scrollToEnd();
     conversation.submit(text);
     return true;
@@ -87,9 +89,13 @@ export function createPanel(
           };
           views.set(turn, view);
         }
-        if (lines.length) lines.push("");
+        if (lines.length) {
+          lines.push("");
+        }
         lines.push(...view.question.render(width));
-        if (turn.answer || turn.notice) lines.push("");
+        if (turn.answer || turn.notice) {
+          lines.push("");
+        }
         if (turn.answer) {
           view.reply.setText(turn.answer, turn.outcome === "pending");
           const body = view.reply.render(width);
@@ -122,11 +128,15 @@ export function createPanel(
       editor.focused = value;
     },
     handleInput(data) {
-      if (matchesKey(data, "escape")) conversation.dismiss(editor.getExpandedText());
-      else if (matchesKey(data, "ctrl+c")) conversation.cancel();
-      else if (keys.matches(data, "tui.editor.pageUp")) scroll.scrollBy(-scroll.viewportHeight);
-      else if (keys.matches(data, "tui.editor.pageDown")) scroll.scrollBy(scroll.viewportHeight);
-      else {
+      if (matchesKey(data, "escape")) {
+        conversation.dismiss(editor.getExpandedText());
+      } else if (matchesKey(data, "ctrl+c")) {
+        conversation.cancel();
+      } else if (keys.matches(data, "tui.editor.pageUp")) {
+        scroll.scrollBy(-scroll.viewportHeight);
+      } else if (keys.matches(data, "tui.editor.pageDown")) {
+        scroll.scrollBy(scroll.viewportHeight);
+      } else {
         editor.disableSubmit = conversation.answering();
         editor.handleInput(data);
       }
@@ -140,8 +150,12 @@ export function createPanel(
         const region = replyRegions.find(({ top, height }) => y >= top && y < top + height);
         if (region) {
           const result = region.body.handleMouse({ ...event, x, width, y: y - region.top, height: region.height });
-          if (result?.capture) return result;
-          if (result?.handled) return { handled: true, render: result.render };
+          if (result?.capture) {
+            return result;
+          }
+          if (result?.handled) {
+            return { handled: true, render: result.render };
+          }
         }
       }
       if (event.type === "wheel" && event.wheelDelta) {
@@ -179,7 +193,9 @@ export function createPanel(
       editor.invalidate();
     },
     dispose() {
-      for (const view of views.values()) view.reply.dispose();
+      for (const view of views.values()) {
+        view.reply.dispose();
+      }
       views.clear();
     },
   };

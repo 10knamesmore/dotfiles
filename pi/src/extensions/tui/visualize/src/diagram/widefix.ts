@@ -27,10 +27,15 @@ export function healWide(
     for (const [s, e] of spans) {
       const next: Array<[number, number]> = [];
       for (const [a, b] of pieces) {
-        if (b < s || a > e) next.push([a, b]);
-        else {
-          if (a < s) next.push([a, s - 1]);
-          if (b > e) next.push([e + 1, b]);
+        if (b < s || a > e) {
+          next.push([a, b]);
+        } else {
+          if (a < s) {
+            next.push([a, s - 1]);
+          }
+          if (b > e) {
+            next.push([e + 1, b]);
+          }
         }
       }
       pieces = next;
@@ -43,18 +48,24 @@ export function healWide(
     let start = -1;
     for (let cp = s; cp <= e; cp++) {
       const wide = probe(cp) === 2;
-      if (wide && start < 0) start = cp;
-      else if (!wide && start >= 0) {
+      if (wide && start < 0) {
+        start = cp;
+      } else if (!wide && start >= 0) {
         asked.push([start, cp - 1]);
         start = -1;
       }
     }
-    if (start >= 0) asked.push([start, e]);
+    if (start >= 0) {
+      asked.push([start, e]);
+    }
   }
   const out: number[] = [];
   for (const [a, b] of [...keep, ...asked].sort((x, y) => x[0] - y[0])) {
-    if (out.length && a <= out[out.length - 1] + 1) out[out.length - 1] = Math.max(out[out.length - 1], b);
-    else out.push(a, b);
+    if (out.length && a <= out[out.length - 1] + 1) {
+      out[out.length - 1] = Math.max(out[out.length - 1], b);
+    } else {
+      out.push(a, b);
+    }
   }
   return out;
 }

@@ -23,12 +23,17 @@ export function createActivityFold(complete = true): RunActivityFold {
 export function foldActivity(state: RunActivityFold, event: ActivityFoldEvent): void {
   if (event.type === "child") {
     const current = state.children.get(event.id);
-    if (current) current.label = event.label;
-    else state.children.set(event.id, { label: event.label, tools: {} });
+    if (current) {
+      current.label = event.label;
+    } else {
+      state.children.set(event.id, { label: event.label, tools: {} });
+    }
     return;
   }
   const child = state.children.get(event.id);
-  if (!child) return;
+  if (!child) {
+    return;
+  }
   const tool = safeDeliveryValue(event.description.split(" ", 1)[0] || "unknown");
   child.tools[tool] = (child.tools[tool] ?? 0) + 1;
 }
@@ -41,12 +46,16 @@ export function activityFoldFromSnapshot(snapshot: RunSnapshot): RunActivityFold
       }
     | undefined;
   for (const child of record?.children ?? []) {
-    if (typeof child.id !== "string") continue;
+    if (typeof child.id !== "string") {
+      continue;
+    }
     foldActivity(fold, { type: "child", id: child.id, label: child.resolved?.label ?? child.spec?.label ?? child.id });
   }
   for (const value of snapshot.events) {
     const event = value as { type?: unknown; id?: unknown; description?: unknown };
-    if (event.type !== "activity" || typeof event.id !== "string" || typeof event.description !== "string") continue;
+    if (event.type !== "activity" || typeof event.id !== "string" || typeof event.description !== "string") {
+      continue;
+    }
     foldActivity(fold, { type: "activity", id: event.id, description: event.description });
   }
   return fold;

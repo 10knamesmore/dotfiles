@@ -154,7 +154,9 @@ export class PythonSession {
     this.executionQueue = this.ensureWorker().then(
       () => {},
       (error) => {
-        if (!this.disposed) this.mcp.reset(errorMessage(error));
+        if (!this.disposed) {
+          this.mcp.reset(errorMessage(error));
+        }
       },
     );
   }
@@ -191,7 +193,9 @@ export class PythonSession {
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<PythonExecutionResult> {
-    if (this.disposed) throw new Error("This Python session has been closed.");
+    if (this.disposed) {
+      throw new Error("This Python session has been closed.");
+    }
     const started = Date.now();
     let directory: string | undefined;
     let worker: WorkerProcess | undefined;
@@ -204,11 +208,13 @@ export class PythonSession {
     let outputPath: string | undefined;
     this.log({ phase: "execute_start", callId, cwd: this.sessionCwd });
     try {
-      if (signal?.aborted) outcome = "interrupted";
-      else {
+      if (signal?.aborted) {
+        outcome = "interrupted";
+      } else {
         worker = await this.ensureWorker(signal);
-        if (signal?.aborted || this.disposed) outcome = "interrupted";
-        else {
+        if (signal?.aborted || this.disposed) {
+          outcome = "interrupted";
+        } else {
           directory = await mkdtemp(join(tmpdir(), "pi-python-output-"));
           const path = join(directory, "output.txt");
           // Create before dispatch so even an immediate process exit has a readable output file.
@@ -239,12 +245,16 @@ export class PythonSession {
           const preview = await readOutput(path);
           output = preview.text;
           truncated = preview.truncated;
-          if (truncated) outputPath = path;
+          if (truncated) {
+            outputPath = path;
+          }
         }
       }
     } catch (error) {
       outcome = signal?.aborted || this.disposed ? "interrupted" : worker ? "output_error" : "startup_error";
-      if (!worker && !this.disposed) this.mcp.reset(errorMessage(error));
+      if (!worker && !this.disposed) {
+        this.mcp.reset(errorMessage(error));
+      }
       this.log({ phase: "execution_failure", callId, outcome, reason: errorMessage(error) });
     } finally {
       if (directory) {
@@ -278,10 +288,14 @@ export class PythonSession {
     this.disposed = true;
     this.mcp.close();
     const worker = this.worker;
-    if (!worker || worker.ended) return;
+    if (!worker || worker.ended) {
+      return;
+    }
     this.log({ phase: "shutdown", pid: worker.info?.pid });
     if (!worker.stopping) {
-      if (worker.pending) this.interrupt(worker, "interrupted");
+      if (worker.pending) {
+        this.interrupt(worker, "interrupted");
+      }
       // EOF leaves the request loop and runs native atexit cleanup. Disconnecting
       // a virtual keyboard alone does not make Hyprland release its pressed keys.
       worker.requests.end();
@@ -295,9 +309,13 @@ export class PythonSession {
   }
 
   private async ensureWorker(signal?: AbortSignal): Promise<WorkerProcess> {
-    if (this.available) return this.worker!;
+    if (this.available) {
+      return this.worker!;
+    }
     this.mcp.reset();
-    if (this.worker && !this.worker.ended) await this.worker.exited;
+    if (this.worker && !this.worker.ended) {
+      await this.worker.exited;
+    }
     const directory = await mkdtemp(join(tmpdir(), "pi-python-startup-"));
     if (this.disposed || signal?.aborted) {
       await rm(directory, { recursive: true, force: true });
@@ -355,10 +373,14 @@ export class PythonSession {
     const discovery = streams[5] as Readable;
     const discoveryLines = createInterface({ input: discovery });
     discoveryLines.on("line", (line) => {
-      if (worker.stopping || worker.ended || this.disposed) return;
+      if (worker.stopping || worker.ended || this.disposed) {
+        return;
+      }
       try {
         const status = parseInspectorJson(line);
-        if (!isMcpStatus(status)) throw new Error("Invalid MCP discovery event");
+        if (!isMcpStatus(status)) {
+          throw new Error("Invalid MCP discovery event");
+        }
         this.mcp.update(status as McpStatus);
       } catch (error) {
         this.log({ phase: "protocol_failure", reason: errorMessage(error), logPath });
@@ -376,7 +398,9 @@ export class PythonSession {
           buffer = buffer.slice(end + 1);
           this.receive(worker, parseMessage(line));
         }
-        if (Buffer.byteLength(buffer) > 64 * 1024) throw new Error("Python control frame exceeded 64 KiB.");
+        if (Buffer.byteLength(buffer) > 64 * 1024) {
+          throw new Error("Python control frame exceeded 64 KiB.");
+        }
       } catch (error) {
         this.log({ phase: "protocol_failure", reason: errorMessage(error), logPath });
         this.terminate(worker);
@@ -390,7 +414,9 @@ export class PythonSession {
     worker.events.on("error", transportFailure);
     discoveryLines.on("error", transportFailure);
     worker.events.on("end", () => {
-      if (!worker.ended) this.terminate(worker);
+      if (!worker.ended) {
+        this.terminate(worker);
+      }
     });
     launcher.once("error", (error) => {
       this.log({ phase: "startup_failure", reason: error.message, logPath });
@@ -406,11 +432,15 @@ export class PythonSession {
       this.terminate(worker);
     }, STARTUP_TIMEOUT_MS);
     signal?.addEventListener("abort", abort, { once: true });
-    if (signal?.aborted) abort();
+    if (signal?.aborted) {
+      abort();
+    }
     this.log({ phase: "startup", pid: launcher.pid, logPath });
     try {
       await ready;
-      if (worker.stopping || worker.ended) throw new Error("Python exited during startup.");
+      if (worker.stopping || worker.ended) {
+        throw new Error("Python exited during startup.");
+      }
       if (this.mcp.configured) {
         worker.requests.write(
           `${JSON.stringify({ type: "mcp", servers: this.mcp.servers, inspect: this.mcp.inspected, stateDir: join(getAgentDir(), "mcp-oauth") })}\n`,
@@ -437,10 +467,12 @@ export class PythonSession {
     signal?: AbortSignal,
     onStarted?: () => void,
   ): Promise<SubmittedResult> {
-    if (signal?.aborted || this.disposed)
+    if (signal?.aborted || this.disposed) {
       return Promise.resolve({ outcome: "interrupted", images: [], inputCleanupFailed: false });
-    if (worker.ended || worker.stopping)
+    }
+    if (worker.ended || worker.stopping) {
       return Promise.resolve({ outcome: "process_exited", images: [], inputCleanupFailed: false });
+    }
     return new Promise((resolve) => {
       const abort = (): void => this.interrupt(worker, "interrupted");
       const pending: PendingExecution = {
@@ -452,7 +484,9 @@ export class PythonSession {
         inputCleanupFailed: false,
         onStarted,
         finish: (outcome) => {
-          if (worker.pending !== pending) return;
+          if (worker.pending !== pending) {
+            return;
+          }
           worker.pending = undefined;
           clearTimeout(pending.timer);
           clearTimeout(pending.forceTimer);
@@ -485,7 +519,9 @@ export class PythonSession {
       return;
     }
     // A terminated worker only still reports process ownership; later control events are stale.
-    if (worker.stopping || worker.ended) return;
+    if (worker.stopping || worker.ended) {
+      return;
+    }
     if (message.type === "startup_error") {
       if (!worker.info) {
         worker.rejectReady(new Error(`Python worker startup failed: ${message.reason}`));
@@ -494,7 +530,9 @@ export class PythonSession {
       return;
     }
     if (message.type === "ready") {
-      if (worker.info) throw new Error("Python sent duplicate readiness.");
+      if (worker.info) {
+        throw new Error("Python sent duplicate readiness.");
+      }
       worker.info = message;
       worker.resolveReady(message);
       this.log({
@@ -504,27 +542,39 @@ export class PythonSession {
       return;
     }
     const pending = worker.pending;
-    if (!pending || pending.callId !== message.callId)
+    if (!pending || pending.callId !== message.callId) {
       throw new Error("Python returned an unexpected call identifier.");
+    }
     if (message.type === "started") {
-      if (pending.started) throw new Error("Python started a call twice.");
+      if (pending.started) {
+        throw new Error("Python started a call twice.");
+      }
       pending.started = true;
       clearTimeout(pending.timer);
       pending.timer = setTimeout(() => this.interrupt(worker, "timed_out"), pending.timeoutSeconds * 1000);
       this.log({ phase: "code_started", callId: pending.callId, pid: worker.info?.pid });
-      if (pending.stopReason) this.sendInterrupt(worker);
+      if (pending.stopReason) {
+        this.sendInterrupt(worker);
+      }
       pending.onStarted?.();
     } else if (message.type === "image") {
-      if (!pending.started) throw new Error("Python emitted an image before starting its call.");
-      if (dirname(message.path) !== pending.outputDirectory)
+      if (!pending.started) {
+        throw new Error("Python emitted an image before starting its call.");
+      }
+      if (dirname(message.path) !== pending.outputDirectory) {
         throw new Error("Python image is outside the active call's output directory.");
+      }
       pending.images.push({ path: message.path, mimeType: message.mimeType });
     } else if (message.type === "input_cleanup_failed") {
-      if (!pending.started) throw new Error("Python reported input cleanup before starting its call.");
+      if (!pending.started) {
+        throw new Error("Python reported input cleanup before starting its call.");
+      }
       pending.inputCleanupFailed = true;
       this.log({ phase: "input_cleanup_failed", callId: pending.callId, reason: message.errorType });
     } else {
-      if (!pending.started) throw new Error("Python completed a call before starting it.");
+      if (!pending.started) {
+        throw new Error("Python completed a call before starting it.");
+      }
       pending.finish(message.outcome);
     }
   }
@@ -558,27 +608,39 @@ export class PythonSession {
 
   private interrupt(worker: WorkerProcess, reason: "interrupted" | "timed_out"): void {
     const pending = worker.pending;
-    if (!pending || pending.stopReason) return;
+    if (!pending || pending.stopReason) {
+      return;
+    }
     pending.stopReason = reason;
     worker.terminals.cancel();
     this.log({ phase: "interrupt", callId: pending.callId, pid: worker.info?.pid, reason });
-    if (pending.started) this.sendInterrupt(worker);
+    if (pending.started) {
+      this.sendInterrupt(worker);
+    }
     pending.forceTimer = setTimeout(() => this.terminate(worker), INTERRUPT_GRACE_MS);
   }
 
   private sendInterrupt(worker: WorkerProcess): void {
-    if (worker.info) this.signalGroup(worker.info.pid, "SIGINT");
+    if (worker.info) {
+      this.signalGroup(worker.info.pid, "SIGINT");
+    }
   }
 
   private terminate(worker: WorkerProcess): void {
-    if (worker.ended || worker.stopping) return;
+    if (worker.ended || worker.stopping) {
+      return;
+    }
     worker.stopping = true;
     this.log({ phase: "terminate", pid: worker.info?.pid, callId: worker.pending?.callId });
     // SDK-owned browsers lead separate groups so interrupting a cell leaves them alive.
     this.terminateOwnedProcessGroups(worker);
     // Killing the worker group first also stops subprocesses blocked in a native call.
-    if (worker.info) this.signalGroup(worker.info.pid, "SIGKILL");
-    if (worker.launcher.pid) this.signalGroup(worker.launcher.pid, "SIGKILL");
+    if (worker.info) {
+      this.signalGroup(worker.info.pid, "SIGKILL");
+    }
+    if (worker.launcher.pid) {
+      this.signalGroup(worker.launcher.pid, "SIGKILL");
+    }
   }
 
   /** Kill each owned group once from a snapshot, then forget it so a recycled pid cannot be signalled again. */
@@ -598,15 +660,21 @@ export class PythonSession {
   }
 
   private processEnded(worker: WorkerProcess): void {
-    if (worker.ended) return;
+    if (worker.ended) {
+      return;
+    }
     worker.ended = true;
     worker.terminals.close();
     // A SIGKILLed worker never runs Python cleanup; terminate its separate browser groups here.
     this.terminateOwnedProcessGroups(worker);
     if (worker.info) {
       this.signalGroup(worker.info.pid, "SIGKILL");
-      if (!this.disposed) this.onStateLost();
-      if (!this.disposed) this.mcp.reset("Python worker 已退出");
+      if (!this.disposed) {
+        this.onStateLost();
+      }
+      if (!this.disposed) {
+        this.mcp.reset("Python worker 已退出");
+      }
     }
     worker.rejectReady(new Error(`Python did not become ready. Diagnostics: ${worker.logPath}`));
     worker.pending?.finish("process_exited");
@@ -632,12 +700,17 @@ export class PythonSession {
 }
 
 function parseMessage(line: string): WorkerMessage {
-  if (Buffer.byteLength(line) > 64 * 1024) throw new Error("Python control frame exceeded 64 KiB.");
+  if (Buffer.byteLength(line) > 64 * 1024) {
+    throw new Error("Python control frame exceeded 64 KiB.");
+  }
   const value: unknown = JSON.parse(line);
-  if (!value || typeof value !== "object") throw new Error("Invalid Python control message.");
+  if (!value || typeof value !== "object") {
+    throw new Error("Invalid Python control message.");
+  }
   const message = value as Record<string, unknown>;
-  if (message.type === "ready" && Number.isSafeInteger(message.pid) && (message.pid as number) > 0)
+  if (message.type === "ready" && Number.isSafeInteger(message.pid) && (message.pid as number) > 0) {
     return message as unknown as WorkerMessage;
+  }
   if (
     typeof message.callId === "string" &&
     (message.type === "started" ||
@@ -690,7 +763,9 @@ async function readOutput(path: string): Promise<{ text: string; truncated: bool
     const { bytesRead } = await file.read(buffer, 0, length, size - length);
     let start = 0;
     if (size > length) {
-      while (start < bytesRead && (buffer[start]! & 0xc0) === 0x80) start++;
+      while (start < bytesRead && (buffer[start]! & 0xc0) === 0x80) {
+        start++;
+      }
     }
     const preview = truncateTail(buffer.subarray(start, bytesRead).toString("utf8"), {
       maxBytes: DEFAULT_MAX_BYTES,

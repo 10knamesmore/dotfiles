@@ -15,9 +15,13 @@ import { registrations, request } from "./transport.js";
 export function launchOptions(kind: Identity["kind"], sessionId: string, spec: SubagentSpec, parent: ParentContext) {
   const { ctx, thinkingLevel } = parent;
   const current = identityOf(ctx.sessionManager);
-  if (current?.kind === "subagent") throw new Error("Subagent 不能创建其他会话");
+  if (current?.kind === "subagent") {
+    throw new Error("Subagent 不能创建其他会话");
+  }
   const cwd = realpathSync(resolve(ctx.cwd, spec.cwd ?? "."));
-  if (!statSync(cwd).isDirectory()) throw new Error(`无效的工作目录：${cwd}`);
+  if (!statSync(cwd).isDirectory()) {
+    throw new Error(`无效的工作目录：${cwd}`);
+  }
   const { model, thinking } = resolveModel(spec, ctx, thinkingLevel);
   const label = childLabel(spec);
   const identity: Identity = {
@@ -41,7 +45,9 @@ export async function connectSession(parent: ParentContext, id: string, signal?:
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
-    if ((await registrations()).some((r) => r.sessionId === id)) return route(from, id);
+    if ((await registrations()).some((r) => r.sessionId === id)) {
+      return route(from, id);
+    }
     await delay(100, undefined, { signal });
   }
   throw new Error(`Pi ${id} 未在 60 秒内上线，请检查扩展加载和项目信任提示`);

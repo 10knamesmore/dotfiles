@@ -23,7 +23,9 @@ export function registerDraftStash(pi: ExtensionAPI, current: () => Annotations 
   pi.registerCommand("stash", {
     description: "Restore the latest draft (Ctrl+S to stash)",
     handler: async (args, ctx) => {
-      if (ctx.mode !== "tui") return;
+      if (ctx.mode !== "tui") {
+        return;
+      }
       if (args !== "") {
         ctx.ui.notify("Usage: /stash", "warning");
         return;
@@ -36,7 +38,9 @@ export function registerDraftStash(pi: ExtensionAPI, current: () => Annotations 
     const onExtensionShortcut = editor.onExtensionShortcut;
     editor.onExtensionShortcut = (data) => {
       const state = current();
-      if (!state || !matchesKey(data, "ctrl+s")) return onExtensionShortcut?.(data) ?? false;
+      if (!state || !matchesKey(data, "ctrl+s")) {
+        return onExtensionShortcut?.(data) ?? false;
+      }
       const draft = ui.getEditorText();
       if (draft === "" && !state.notes.length) {
         restoreDraft(ui);

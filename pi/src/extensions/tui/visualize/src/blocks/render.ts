@@ -42,7 +42,9 @@ import { COPIED_LABEL } from "@dotfiles/pi-ui/action-feedback";
 const MAX_ROWS = LIMITS.rows;
 
 function capRows(block: Block, warnings: string[]): Block {
-  if (block.rows.length <= MAX_ROWS) return block;
+  if (block.rows.length <= MAX_ROWS) {
+    return block;
+  }
   warnings.push(
     `${block.rows.length - MAX_ROWS} more rows are not drawn: a widget is limited to ${MAX_ROWS} rows. Show less`,
   );
@@ -74,13 +76,17 @@ export function renderTree(
   let base = capRows(renderEl(root, w, "0", ctx), warnings);
   // every Choice of the widget, also on tabs nobody opened, shares one bar under the widget (after the row cap, so it is never cut)
   const choices = collectChoices(root, ctx.levels);
-  if (choices.length) base = vstack([base, answerBar(choices, state, widgetTitle(root), w)], 1, Math.max(base.w, w));
+  if (choices.length) {
+    base = vstack([base, answerBar(choices, state, widgetTitle(root), w)], 1, Math.max(base.w, w));
+  }
   const block = decorateNotes(base, state, w, sendNotes);
   return { block, warnings };
 }
 
 export function renderEl(el: El, width: number, path: string, ctx: Ctx, zoom?: number): Block {
-  if (el.instance !== undefined) path = String(el.instance);
+  if (el.instance !== undefined) {
+    path = String(el.instance);
+  }
   try {
     const block = renderInner(el, width, path, ctx, zoom);
     addWholeItem(el, block, path, ctx);

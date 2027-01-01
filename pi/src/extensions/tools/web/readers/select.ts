@@ -37,8 +37,12 @@ export async function readWebDocument(rawUrl: string, signal?: AbortSignal): Pro
     }
     return document;
   } catch (error) {
-    if (signal?.aborted) throw asWebError(error, signal);
-    if (deadline.aborted) throw new WebError("timeout", "Reading the URL timed out.");
+    if (signal?.aborted) {
+      throw asWebError(error, signal);
+    }
+    if (deadline.aborted) {
+      throw new WebError("timeout", "Reading the URL timed out.");
+    }
     throw asWebError(error, signal);
   }
 }

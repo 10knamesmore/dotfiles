@@ -18,7 +18,9 @@ export function registerDesignStatus(
     connected?.ctx.ui.setStatus(STATUS_KEY, `${selected ? "❯" : "●"} Design: ${connected.name} ↵`);
   };
   const clearSelection = () => {
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
     selected = false;
     publish();
   };
@@ -26,7 +28,9 @@ export function registerDesignStatus(
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (requested) => {
     (requested as PromptEditorApi).useFooterNavigation(STATUS_KEY, {
       selectNext() {
-        if (!connected) return false;
+        if (!connected) {
+          return false;
+        }
         selected = true;
         publish();
         return true;
@@ -34,7 +38,9 @@ export function registerDesignStatus(
       selectPrevious: clearSelection,
       hasSelection: () => selected,
       openSelection() {
-        if (!selected || !connected) return false;
+        if (!selected || !connected) {
+          return false;
+        }
         clearSelection();
         void open(connected.ctx);
         return true;
@@ -45,14 +51,18 @@ export function registerDesignStatus(
 
   return (ctx, project) => {
     if (!project) {
-      if (!connected) return;
+      if (!connected) {
+        return;
+      }
       connected = undefined;
       selected = false;
       ctx.ui.setStatus(STATUS_KEY, undefined);
       return;
     }
     const name = truncateToWidth(sanitizeFooterText(project.name), 32, "…");
-    if (connected?.name === name) return;
+    if (connected?.name === name) {
+      return;
+    }
     connected = { ctx, name };
     publish();
   };
@@ -100,7 +110,9 @@ export function selectDesign(
         list.onSelect = (item) => done(item.value);
         list.onCancel = () => done(undefined);
         const index = items.findIndex((item) => item.value === selected);
-        if (index >= 0) list.setSelectedIndex(index);
+        if (index >= 0) {
+          list.setSelectedIndex(index);
+        }
         return list;
       };
       let rows = 1;
@@ -157,13 +169,17 @@ export function selectDesign(
           } else {
             const previous = search.getValue();
             search.handleInput(data);
-            if (previous !== search.getValue()) list = createList(rows);
+            if (previous !== search.getValue()) {
+              list = createList(rows);
+            }
           }
           tui.requestRender();
         },
         handleMouse(event) {
           const y = event.y - listTop;
-          if (y < 0 || y >= listHeight) return;
+          if (y < 0 || y >= listHeight) {
+            return;
+          }
           return list.handleMouse({ ...event, y, height: listHeight });
         },
       };

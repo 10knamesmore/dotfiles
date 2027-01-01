@@ -30,7 +30,9 @@ export function referenceText({ source, title, parts }: Reference): string {
       const end = line && part.endLine && part.endLine > line ? `–L${part.endLine}` : "";
       lines.push(resolve(cwd, path) + (line ? `#L${line}${end}` : ""));
     }
-    if (part.text !== undefined) lines.push(part.text);
+    if (part.text !== undefined) {
+      lines.push(part.text);
+    }
   }
   return lines.join("\n");
 }
@@ -61,18 +63,25 @@ export class ActionScope {
   bind(action: Action, requestRender?: () => void): ActionBinding {
     const host = requestRender ? { ...this.host, requestRender } : this.host;
     const binding = new ActionBinding(host, structuredClone(action), () => this.bindings.delete(binding));
-    if (this.disposed) binding.dispose();
-    else this.bindings.add(binding);
+    if (this.disposed) {
+      binding.dispose();
+    } else {
+      this.bindings.add(binding);
+    }
     return binding;
   }
 
   async viewImages(images: readonly ViewerImage[], initial: number) {
-    if (this.disposed || this.viewer || !images[initial]) return;
+    if (this.disposed || this.viewer || !images[initial]) {
+      return;
+    }
     const viewer = (this.viewer = new AbortController());
     try {
       await this.host.viewImages(images, initial, viewer.signal);
     } catch {
-      if (!this.disposed) this.host.error("Could not open image");
+      if (!this.disposed) {
+        this.host.error("Could not open image");
+      }
     } finally {
       this.viewer = undefined;
     }
@@ -87,7 +96,9 @@ export class ActionScope {
         release();
       },
     };
-    if (!this.disposed) this.bindings.add(entry);
+    if (!this.disposed) {
+      this.bindings.add(entry);
+    }
     return () => {
       entry.rendered = true;
     };
@@ -95,17 +106,25 @@ export class ActionScope {
 
   /** Pi rebuilds tool headers and results independently and has no unmount hook for either. */
   beginFrame(): void {
-    for (const binding of this.bindings) binding.rendered = false;
+    for (const binding of this.bindings) {
+      binding.rendered = false;
+    }
   }
 
   endFrame(): void {
-    for (const binding of this.bindings) if (!binding.rendered) binding.dispose();
+    for (const binding of this.bindings) {
+      if (!binding.rendered) {
+        binding.dispose();
+      }
+    }
   }
 
   dispose(): void {
     this.disposed = true;
     this.viewer?.abort();
-    for (const binding of this.bindings) binding.dispose();
+    for (const binding of this.bindings) {
+      binding.dispose();
+    }
   }
 }
 
@@ -128,14 +147,20 @@ export class TargetBindings {
   ) {}
 
   update<T extends { id: string }>(targets: readonly T[], actions?: TargetActions<T>) {
-    if (!actions || this.scope !== actions.scope || this.version !== actions.version) this.clear();
-    if (!actions) return;
+    if (!actions || this.scope !== actions.scope || this.version !== actions.version) {
+      this.clear();
+    }
+    if (!actions) {
+      return;
+    }
     this.scope = actions.scope;
     this.version = actions.version;
     const retained = new Set<string>();
     for (const target of targets) {
       const action = actions.resolve(target);
-      if (!action) continue;
+      if (!action) {
+        continue;
+      }
       const { id } = target;
       retained.add(id);
       let entry = this.entries.get(id);
@@ -147,7 +172,9 @@ export class TargetBindings {
       entry.url = entry.binding.link(this.canActivate);
     }
     for (const [id, entry] of this.entries) {
-      if (retained.has(id)) continue;
+      if (retained.has(id)) {
+        continue;
+      }
       entry.binding.dispose();
       this.entries.delete(id);
     }
@@ -158,7 +185,9 @@ export class TargetBindings {
   }
 
   clear(): void {
-    for (const { binding } of this.entries.values()) binding.dispose();
+    for (const { binding } of this.entries.values()) {
+      binding.dispose();
+    }
     this.entries.clear();
     this.scope = undefined;
   }
@@ -188,29 +217,38 @@ export class EditorActions implements ToolActions {
     let scope = this.tools.get(id);
     if (!scope) {
       scope = new ActionScope(id, this.host);
-      if (this.disposed) scope.dispose();
-      else this.tools.set(id, scope);
+      if (this.disposed) {
+        scope.dispose();
+      } else {
+        this.tools.set(id, scope);
+      }
     }
     return scope;
   }
 
   beginFrame(mounted: ReadonlySet<string>): void {
     for (const [id, scope] of this.tools) {
-      if (mounted.has(id)) scope.beginFrame();
-      else {
+      if (mounted.has(id)) {
+        scope.beginFrame();
+      } else {
         scope.dispose();
         this.tools.delete(id);
       }
     }
-    if (this.tools.size)
+    if (this.tools.size) {
       queueMicrotask(() => {
-        for (const scope of this.tools.values()) scope.endFrame();
+        for (const scope of this.tools.values()) {
+          scope.endFrame();
+        }
       });
+    }
   }
 
   dispose(): void {
     this.disposed = true;
-    for (const scope of this.tools.values()) scope.dispose();
+    for (const scope of this.tools.values()) {
+      scope.dispose();
+    }
     this.tools.clear();
   }
 }
@@ -243,7 +281,9 @@ export class ActionBinding {
   }
 
   link(canActivate?: () => boolean): string | undefined {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.rendered = true;
     const tui = this.host.pointer.tui;
     if (this.mode !== tui?.mode) {
@@ -271,7 +311,9 @@ export class ActionBinding {
     }
     this.links ??= new LinkScope(tui);
     this.url = this.links.url("activate", () => {
-      if (this.disposed || canActivate?.() === false) return;
+      if (this.disposed || canActivate?.() === false) {
+        return;
+      }
       if (this.action.kind === "attach" && this.url && !this.preview?.visible && inScrollback(tui, this.url, 0)) {
         const title = this.host.theme.fg("mdLink", "[Attach to draft]");
         const text = referenceText(this.action.reference)
@@ -299,12 +341,18 @@ export class ActionBinding {
 
   private readonly leave = () => {
     this.hovered = false;
-    if (!this.disposed) this.host.requestRender();
+    if (!this.disposed) {
+      this.host.requestRender();
+    }
   };
 
   mouse(event: TuiMouseEvent, selectable: boolean, rect?: { x: number; w: number }) {
-    if (this.disposed || event.type === "wheel") return;
-    if (this.action.kind === "open" && !this.fileUrl) return;
+    if (this.disposed || event.type === "wheel") {
+      return;
+    }
+    if (this.action.kind === "open" && !this.fileUrl) {
+      return;
+    }
     const cursor = cursorAction(event);
     if (cursor) {
       const activate = () => void this.activate();
@@ -320,12 +368,20 @@ export class ActionBinding {
       }
       return { handled: true, render: false };
     }
-    if (event.button !== "left") return;
-    if (event.type === "press") this.pressed = true;
-    if (event.type === "drag") this.pressed = false;
+    if (event.button !== "left") {
+      return;
+    }
+    if (event.type === "press") {
+      this.pressed = true;
+    }
+    if (event.type === "drag") {
+      this.pressed = false;
+    }
     // Pi synthesizes click after an unhandled press only when no selection drag occurred.
     if (event.type === "click") {
-      if (this.pressed) void this.activate();
+      if (this.pressed) {
+        void this.activate();
+      }
       this.pressed = false;
       return { handled: true };
     }
@@ -335,7 +391,9 @@ export class ActionBinding {
   private async activate(): Promise<void> {
     const { host, action } = this;
     const tui = host.pointer.tui;
-    if (!tui || this.disposed) return;
+    if (!tui || this.disposed) {
+      return;
+    }
     const report = beginAction(tui);
     const attempt = (this.attempt = {});
     const mode = tui.mode;
@@ -353,7 +411,9 @@ export class ActionBinding {
           host.requestRender();
         }, ACTIVATION_DURATION_MS).unref();
       }
-    } else show("pending");
+    } else {
+      show("pending");
+    }
     let ok = false;
     try {
       switch (action.kind) {
@@ -375,13 +435,20 @@ export class ActionBinding {
     } catch {
       ok = false;
     }
-    if (this.disposed || this.attempt !== attempt || tui.mode !== mode) return;
-    if (report) {
-      if (ok) report("success", action.kind === "copy" ? "Copied" : "Attached");
-      else report("error", failed[action.kind]);
+    if (this.disposed || this.attempt !== attempt || tui.mode !== mode) {
       return;
     }
-    if (!ok) host.error(failed[action.kind]);
+    if (report) {
+      if (ok) {
+        report("success", action.kind === "copy" ? "Copied" : "Attached");
+      } else {
+        report("error", failed[action.kind]);
+      }
+      return;
+    }
+    if (!ok) {
+      host.error(failed[action.kind]);
+    }
     show(ok ? "success" : "error");
     this.timer = setTimeout(() => {
       this.feedback = undefined;
@@ -390,7 +457,9 @@ export class ActionBinding {
   }
 
   dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.host.pointer.leave(this.leave);
     clearTimeout(this.timer);

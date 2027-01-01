@@ -81,7 +81,9 @@ interface PendingRequest {
 
 export function spawnChildRpc(command: readonly string[], options: { cwd: string; env?: NodeJS.ProcessEnv }): ChildRpc {
   const [binary, ...args] = command;
-  if (!binary) throw new Error("Child RPC spawn requires a non-empty command");
+  if (!binary) {
+    throw new Error("Child RPC spawn requires a non-empty command");
+  }
   const child = spawn(binary, args, {
     cwd: options.cwd,
     env: options.env ?? process.env,
@@ -117,7 +119,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
 
   function killProcessGroup(signal: NodeJS.Signals): void {
     try {
-      if (child.pid === undefined) throw new Error("child pid unavailable");
+      if (child.pid === undefined) {
+        throw new Error("child pid unavailable");
+      }
       process.kill(-child.pid, signal);
     } catch {
       try {
@@ -133,19 +137,27 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
   });
 
   child.stdout.on("data", (chunk: Buffer) => {
-    if (channelFailure !== undefined) return; // Frames after a terminal fault are untrustworthy.
+    if (channelFailure !== undefined) {
+      return;
+    } // Frames after a terminal fault are untrustworthy.
     drainStdoutLines(stdoutDecoder.write(chunk));
   });
 
   function drainStdoutLines(decoded = "", endOfStream = false): void {
-    if (channelFailure !== undefined) return;
+    if (channelFailure !== undefined) {
+      return;
+    }
     let offset = 0;
     while (offset < decoded.length) {
       if (discardedFrameChars !== undefined) {
         const newline = decoded.indexOf("\n", offset);
         const end = newline === -1 ? decoded.length : newline;
-        if (discardFrameCharacters(end - offset)) return;
-        if (newline === -1) break;
+        if (discardFrameCharacters(end - offset)) {
+          return;
+        }
+        if (newline === -1) {
+          break;
+        }
         reportDiscardedFrame();
         offset = newline + 1;
         continue;
@@ -168,15 +180,21 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
         }
         discardedFrameChars = 0;
         discardedFrameType = frameType;
-        if (discardFrameCharacters(characters)) return;
-        if (newline === -1) break;
+        if (discardFrameCharacters(characters)) {
+          return;
+        }
+        if (newline === -1) {
+          break;
+        }
         reportDiscardedFrame();
         offset = newline + 1;
         continue;
       }
 
       stdoutBuffer += decoded.slice(offset, end);
-      if (newline === -1) break;
+      if (newline === -1) {
+        break;
+      }
       const line = stdoutBuffer.trim();
       stdoutBuffer = "";
       if (line.length > 0) {
@@ -186,20 +204,30 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
         } catch {
           message = undefined; // Non-protocol stdout noise must not kill the channel.
         }
-        if (message) handleMessage(message);
-        if (channelFailure !== undefined) return;
+        if (message) {
+          handleMessage(message);
+        }
+        if (channelFailure !== undefined) {
+          return;
+        }
       }
       offset = newline + 1;
     }
 
-    if (endOfStream && discardedFrameChars !== undefined) reportDiscardedFrame();
+    if (endOfStream && discardedFrameChars !== undefined) {
+      reportDiscardedFrame();
+    }
   }
 
   function discardFrameCharacters(characters: number): boolean {
-    if (discardedFrameChars === undefined) return false;
+    if (discardedFrameChars === undefined) {
+      return false;
+    }
     discardedFrameChars += characters;
     totalDiscardedFrameChars += characters;
-    if (totalDiscardedFrameChars <= MAX_DISCARDED_FRAME_CHARS) return false;
+    if (totalDiscardedFrameChars <= MAX_DISCARDED_FRAME_CHARS) {
+      return false;
+    }
     const observedTotal = totalDiscardedFrameChars;
     reportDiscardedFrame();
     const failure = new RpcFrameTooLargeError(
@@ -210,7 +238,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
   }
 
   function reportDiscardedFrame(): void {
-    if (discardedFrameChars === undefined || discardedFrameType === undefined) return;
+    if (discardedFrameChars === undefined || discardedFrameType === undefined) {
+      return;
+    }
     reportDiagnostic(
       `[subagent-workflow] discarded oversized child RPC event frame of type ${JSON.stringify(discardedFrameType)} (${discardedFrameChars} characters; transport cap ${RPC_MAX_FRAME_CHARS})`,
     );
@@ -226,10 +256,14 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
   }
 
   function handleMessage(message: Record<string, unknown>): void {
-    if (channelFailure !== undefined) return;
+    if (channelFailure !== undefined) {
+      return;
+    }
     if (message.type === "response" && typeof message.id === "string") {
       const request = pending.get(message.id);
-      if (!request) return;
+      if (!request) {
+        return;
+      }
       if (message.command !== request.command || typeof message.success !== "boolean") {
         const failure = new RpcProtocolError(
           `Malformed correlated RPC response for ${String(request.command)}: expected matching command and boolean success`,
@@ -238,7 +272,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
         return;
       }
       pending.delete(message.id);
-      if (request.timer) clearTimeout(request.timer);
+      if (request.timer) {
+        clearTimeout(request.timer);
+      }
       if (message.success) {
         request.resolve(message.data);
       } else {
@@ -266,13 +302,17 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
    * event dispatch. Process exit notification remains owned by settleChannel.
    */
   function closeRequestPlane(failure: Error): void {
-    if (channelFailure !== undefined) return;
+    if (channelFailure !== undefined) {
+      return;
+    }
     channelFailure = failure;
     stdoutBuffer = "";
     discardedFrameChars = undefined;
     discardedFrameType = undefined;
     for (const request of pending.values()) {
-      if (request.timer) clearTimeout(request.timer);
+      if (request.timer) {
+        clearTimeout(request.timer);
+      }
       request.reject(failure);
     }
     pending.clear();
@@ -284,7 +324,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
       clearTimeout(settleGrace);
       settleGrace = undefined;
     }
-    if (channelDone) return;
+    if (channelDone) {
+      return;
+    }
     channelDone = true;
     exitInfo ??= result;
     const detail = reason ? `${reason}. ` : "";
@@ -313,7 +355,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
     closeRequestPlane(failure);
     stderr = (stderr + `\n${reason}`).slice(-STDERR_TAIL_MAX);
     const processGone = exitInfo !== undefined || child.exitCode !== null || child.signalCode !== null;
-    if (!processGone) killProcessGroup("SIGKILL");
+    if (!processGone) {
+      killProcessGroup("SIGKILL");
+    }
     if (child.pid === undefined) {
       settleChannel(result, reason); // Never spawned; no exit event will come.
       return;
@@ -348,7 +392,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
 
   return {
     request(command: Record<string, unknown>, requestOptions?: RpcRequestOptions): Promise<unknown> {
-      if (channelFailure !== undefined) return Promise.reject(channelFailure);
+      if (channelFailure !== undefined) {
+        return Promise.reject(channelFailure);
+      }
       const id = `req-${++requestId}`;
       return new Promise((resolve, reject) => {
         const entry: PendingRequest = {
@@ -358,14 +404,18 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
         };
         if (requestOptions?.timeoutMs !== undefined) {
           entry.timer = setTimeout(() => {
-            if (!pending.delete(id)) return;
+            if (!pending.delete(id)) {
+              return;
+            }
             reject(new Error(`Child RPC ${String(command.type)} timed out after ${requestOptions.timeoutMs}ms`));
           }, requestOptions.timeoutMs);
           entry.timer.unref?.();
         }
         pending.set(id, entry);
         child.stdin.write(`${JSON.stringify({ ...command, id })}\n`, (error) => {
-          if (!error) return;
+          if (!error) {
+            return;
+          }
           const failure = new RpcChannelClosedError(`Child RPC request write failed: ${errorMessage(error)}`, {
             cause: error,
           });
@@ -376,9 +426,13 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
       });
     },
     send(message: Record<string, unknown>): void {
-      if (channelFailure !== undefined) return;
+      if (channelFailure !== undefined) {
+        return;
+      }
       child.stdin.write(`${JSON.stringify(message)}\n`, (error) => {
-        if (!error) return;
+        if (!error) {
+          return;
+        }
         const failure = new RpcChannelClosedError(`Child RPC send write failed: ${errorMessage(error)}`, {
           cause: error,
         });
@@ -398,8 +452,9 @@ export function spawnChildRpc(command: readonly string[], options: { cwd: string
       return () => exitListeners.delete(listener);
     },
     kill(signal: NodeJS.Signals = "SIGKILL") {
-      if (!channelDone && child.exitCode === null && child.signalCode === null && child.pid !== undefined)
+      if (!channelDone && child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
         killProcessGroup(signal);
+      }
     },
     exited,
     stderrTail: () => stderr,

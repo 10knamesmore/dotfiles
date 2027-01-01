@@ -48,7 +48,9 @@ export class SourceContent implements Component {
       const revision = this.revision;
       this.requestedRevision = revision;
       this.layouts.request({ documentId: this.documentId, width, scrollTop, height }, this.document, (viewport) => {
-        if (revision !== this.revision || this.scroll.scrollTop !== scrollTop) return;
+        if (revision !== this.revision || this.scroll.scrollTop !== scrollTop) {
+          return;
+        }
         this.viewport = viewport;
         this.contentHeight = viewport.contentHeight;
         this.scroll.updateLayout(viewport.contentHeight, viewport.height, this.requestRender);
@@ -61,7 +63,9 @@ export class SourceContent implements Component {
         this.appearance.fill(index === 0 ? this.appearance.theme.fg("muted", "Preparing source…") : "", width),
       );
     }
-    if (this.decoratedWidth !== width) this.decoratedRows.clear();
+    if (this.decoratedWidth !== width) {
+      this.decoratedRows.clear();
+    }
     this.decoratedWidth = width;
     const nextDecoratedRows = new Map<number, string>();
     const lines = viewport.lines

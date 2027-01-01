@@ -67,7 +67,9 @@ async function editWorkflowDraft(draft: WorkflowDraft, ctx: ApprovalContext): Pr
       tui.stop();
       try {
         const [editor, ...editorArgs] = command.split(" ");
-        if (basename(editor!) === "nvim") editorArgs.push("-O");
+        if (basename(editor!) === "nvim") {
+          editorArgs.push("-O");
+        }
         await new Promise<void>((resolve, reject) => {
           const child = spawn(editor!, [...editorArgs, scriptPath, argsPath], {
             cwd: ctx.cwd,
@@ -75,8 +77,11 @@ async function editWorkflowDraft(draft: WorkflowDraft, ctx: ApprovalContext): Pr
           });
           child.once("error", reject);
           child.once("close", (code, signal) => {
-            if (code === 0) resolve();
-            else reject(new Error(`External editor exited with ${signal ? `signal ${signal}` : `code ${code}`}`));
+            if (code === 0) {
+              resolve();
+            } else {
+              reject(new Error(`External editor exited with ${signal ? `signal ${signal}` : `code ${code}`}`));
+            }
           });
         });
       } finally {
@@ -113,7 +118,9 @@ function parseWorkflowDraft(draft: WorkflowDraft, originalPlan: LaunchPlan, orig
 export function buildApprovalSummary(plan: LaunchPlan): string {
   const { meta } = plan.workflow;
   const lines = [`Launch workflow: ${meta.name}`];
-  if (meta.description) lines.push(sanitizeTerminalText(meta.description));
+  if (meta.description) {
+    lines.push(sanitizeTerminalText(meta.description));
+  }
   const phases = (meta.phases ?? []).map((phase) => sanitizeTerminalText(phase.title));
   lines.push(phases.length > 0 ? `Phases: ${phases.join(" -> ")}` : "Single phase");
   return lines.join("\n");
@@ -126,8 +133,12 @@ export async function approveLaunch(
   readEffectiveArgs: () => unknown,
 ): Promise<LaunchPlan> {
   // Headless (json/print) and rpc auto-approve; the dialog is TUI-only.
-  if (ctx.mode !== "tui") return plan;
-  if (policy === "auto") return plan;
+  if (ctx.mode !== "tui") {
+    return plan;
+  }
+  if (policy === "auto") {
+    return plan;
+  }
   if (policy !== "always-prompt") {
     throw new TypeError(`Invalid workflow approval policy: ${String(policy)}`);
   }
@@ -172,7 +183,9 @@ export async function approveLaunch(
         "Reason for rejecting workflow",
         "Explain the blocker or what should change before retrying",
       );
-      if (reason === undefined) continue;
+      if (reason === undefined) {
+        continue;
+      }
       const normalizedReason = sanitizeTerminalText(reason.trim());
       if (!normalizedReason) {
         ctx.ui.notify("A rejection reason is required.", "warning");

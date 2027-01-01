@@ -20,9 +20,13 @@ const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+"([^"]*)"
 /** The picture a line describes, or null when it is anything else. */
 export function imageLine(line: string): MdImage | null {
   const m = IMAGE_LINE.exec(line);
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   const src = (m[2] ?? m[3] ?? "").trim();
-  if (!src) return null;
+  if (!src) {
+    return null;
+  }
   return { alt: m[1].trim(), src, ...(m[4] ? { caption: m[4] } : {}) };
 }
 
@@ -38,12 +42,18 @@ export function markdownImages(text: unknown): (MdImage & { index: number })[] {
   for (let i = 0; i < lines.length; i++) {
     if (FENCE_OPEN.test(lines[i])) {
       i++;
-      while (i < lines.length && !FENCE_CLOSE.test(lines[i])) i++;
+      while (i < lines.length && !FENCE_CLOSE.test(lines[i])) {
+        i++;
+      }
       continue;
     }
-    if (/^\s*>/.test(lines[i])) continue;
+    if (/^\s*>/.test(lines[i])) {
+      continue;
+    }
     const im = imageLine(lines[i]);
-    if (im) out.push({ ...im, index: i });
+    if (im) {
+      out.push({ ...im, index: i });
+    }
   }
   return out;
 }

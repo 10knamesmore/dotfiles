@@ -14,7 +14,9 @@ export function registerModelTiersCommand(pi: ExtensionAPI): void {
   pi.registerCommand("model-tiers", {
     description: "查看或设置 max、high、mid 的全局模型绑定",
     handler: async (_args, ctx) => {
-      if (!ctx.hasUI) return;
+      if (!ctx.hasUI) {
+        return;
+      }
       const path = getPersonalConfigPath();
       for (;;) {
         let tiers: ModelTiers;
@@ -34,7 +36,9 @@ export function registerModelTiersCommand(pi: ExtensionAPI): void {
           tierOptions.map((option) => option.label),
         );
         const selectedTier = tierOptions.find((option) => option.label === tierChoice)?.tier;
-        if (!selectedTier) return;
+        if (!selectedTier) {
+          return;
+        }
 
         let models: ReturnType<typeof ctx.modelRegistry.getAvailable>;
         try {
@@ -59,12 +63,16 @@ export function registerModelTiersCommand(pi: ExtensionAPI): void {
           ...providerOptions.map((option) => option.label),
           clearBinding,
         ]);
-        if (providerChoice === undefined) return;
+        if (providerChoice === undefined) {
+          return;
+        }
 
         let reference: string | undefined;
         if (providerChoice !== clearBinding) {
           const provider = providerOptions.find((option) => option.label === providerChoice)?.provider;
-          if (provider === undefined) return;
+          if (provider === undefined) {
+            return;
+          }
           const modelOptions = models
             .filter((model) => model.provider === provider)
             .sort((left, right) => left.id.localeCompare(right.id))
@@ -74,14 +82,19 @@ export function registerModelTiersCommand(pi: ExtensionAPI): void {
             modelOptions.map((option) => option.label),
           );
           const selectedModel = modelOptions.find((option) => option.label === modelChoice)?.model;
-          if (!selectedModel) return;
+          if (!selectedModel) {
+            return;
+          }
           reference = `${selectedModel.provider}/${selectedModel.id}`;
         }
 
         try {
           updatePersonalConfig((config) => {
-            if (reference === undefined) delete config["model-tier"][selectedTier];
-            else config["model-tier"][selectedTier] = reference;
+            if (reference === undefined) {
+              delete config["model-tier"][selectedTier];
+            } else {
+              config["model-tier"][selectedTier] = reference;
+            }
           });
         } catch (error) {
           reportFailure(ctx, "write", path, error);

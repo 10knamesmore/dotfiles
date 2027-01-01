@@ -45,7 +45,9 @@ export class Motion {
 
   /** Exclusive terminal column after the grapheme, or zero on an empty row. */
   end(p: Point): number {
-    if (p instanceof MatchPoint) return p.after;
+    if (p instanceof MatchPoint) {
+      return p.after;
+    }
     const row = this.row(p.row);
     const line = this.text.screen(row);
     return line.cells[line.index({ row, col: p.col })]?.end ?? 0;
@@ -61,7 +63,9 @@ export class Motion {
     for (let n = Math.abs(delta); n > 0; n--) {
       const [first, last] = this.lineRange(row);
       const next = direction > 0 ? last + 1 : first - 1;
-      if (next < 0 || next >= this.lines.length) break;
+      if (next < 0 || next >= this.lines.length) {
+        break;
+      }
       row = next;
     }
     return delta < 0 ? this.lineRange(row)[0] : row;
@@ -70,7 +74,9 @@ export class Motion {
   /** Pass undefined for an uncounted motion; 1j and j differ on wrapped lines. */
   move(p: Point, key: string, count: number | undefined, desiredCol: number): Point {
     p = this.clamp(p);
-    if (!this.lines.length) return p;
+    if (!this.lines.length) {
+      return p;
+    }
     const n = count ?? 1;
     switch (key) {
       case "j":
@@ -128,14 +134,18 @@ export class Motion {
   }
 
   private findChar(p: Point, count: number, repeat: boolean, reverse: boolean): Point {
-    if (!this.find) return p;
+    if (!this.find) {
+      return p;
+    }
     const { char, till, direction } = this.find;
     const step = reverse ? -direction : direction;
     const line = this.text.line(p.row, "display");
     // A repeated t/T must get past the adjacent target that stopped the previous motion.
     const start = line.index(p) + step * (repeat && till ? 2 : 1);
     for (let i = start; line.cells[i]; i += step) {
-      if (line.cells[i]!.char === char && --count === 0) return line.point(till ? i - step : i);
+      if (line.cells[i]!.char === char && --count === 0) {
+        return line.point(till ? i - step : i);
+      }
     }
     return p;
   }
@@ -146,13 +156,21 @@ export class Motion {
     let i = line.index(p) + step;
     while (true) {
       for (; line.cells[i]; i += step) {
-        if (line.cells[i]!.kind === "space") continue;
-        if (line.boundary(key === "e" ? i + 1 : i) && --count === 0) return line.point(i);
+        if (line.cells[i]!.kind === "space") {
+          continue;
+        }
+        if (line.boundary(key === "e" ? i + 1 : i) && --count === 0) {
+          return line.point(i);
+        }
       }
       const next = step > 0 ? line.last + 1 : line.first - 1;
-      if (next < 0 || next >= this.lines.length) return line.point(step > 0 ? line.cells.length - 1 : 0);
+      if (next < 0 || next >= this.lines.length) {
+        return line.point(step > 0 ? line.cells.length - 1 : 0);
+      }
       line = this.text.line(next, "display");
-      if (!line.cells.length && key !== "e" && --count === 0) return line.point(0);
+      if (!line.cells.length && key !== "e" && --count === 0) {
+        return line.point(0);
+      }
       i = step > 0 ? 0 : line.cells.length - 1;
     }
   }
@@ -161,29 +179,42 @@ export class Motion {
     let line = this.text.line(p.row);
     let content = false;
     while (true) {
-      if (line.text.trim()) content = true;
-      else if (content) {
-        if (--count === 0) return line.point(0);
+      if (line.text.trim()) {
+        content = true;
+      } else if (content) {
+        if (--count === 0) {
+          return line.point(0);
+        }
         content = false;
       }
       const next = step > 0 ? line.last + 1 : line.first - 1;
-      if (next < 0 || next >= this.lines.length) return line.point(step > 0 ? line.cells.length - 1 : 0);
+      if (next < 0 || next >= this.lines.length) {
+        return line.point(step > 0 ? line.cells.length - 1 : 0);
+      }
       line = this.text.line(next);
     }
   }
 
   private percent(p: Point, count: number): Point {
-    if (count > 100) return p;
+    if (count > 100) {
+      return p;
+    }
     const starts: number[] = [];
-    for (let row = 0; row < this.lines.length; row = this.lineRange(row)[1] + 1) starts.push(row);
+    for (let row = 0; row < this.lines.length; row = this.lineRange(row)[1] + 1) {
+      starts.push(row);
+    }
     return firstNonblank(this.text.line(starts[Math.ceil((starts.length * count) / 100) - 1] ?? 0));
   }
 
   private matchPair(p: Point): Point {
     let line = this.text.line(p.row, "display");
     let i = line.index(p);
-    while (line.cells[i] && !pairs.includes(line.cells[i]!.char)) i++;
-    if (!line.cells[i]) return p;
+    while (line.cells[i] && !pairs.includes(line.cells[i]!.char)) {
+      i++;
+    }
+    if (!line.cells[i]) {
+      return p;
+    }
     const char = line.cells[i]!.char;
     const pair = pairs.indexOf(char);
     const step = pair % 2 === 0 ? 1 : -1;
@@ -193,11 +224,17 @@ export class Motion {
     while (true) {
       for (; line.cells[i]; i += step) {
         const current = line.cells[i]!.char;
-        if (current === char) depth++;
-        if (current === target && --depth === 0) return line.point(i);
+        if (current === char) {
+          depth++;
+        }
+        if (current === target && --depth === 0) {
+          return line.point(i);
+        }
       }
       const next = step > 0 ? line.last + 1 : line.first - 1;
-      if (next < 0 || next >= this.lines.length) return p;
+      if (next < 0 || next >= this.lines.length) {
+        return p;
+      }
       line = this.text.line(next, "display");
       i = step > 0 ? 0 : line.cells.length - 1;
     }
@@ -208,12 +245,20 @@ export class Motion {
     p = this.clamp(p);
     let line = this.text.line(p.row);
     const source = line.cells[line.index(p)]?.point;
-    if (source?.row !== p.row || source.col !== p.col) line = this.text.screen(p.row);
+    if (source?.row !== p.row || source.col !== p.col) {
+      line = this.text.screen(p.row);
+    }
     let first = line.index(p);
-    if (first < 0) return;
+    if (first < 0) {
+      return;
+    }
     let last = first;
-    while (!line.boundary(first)) first--;
-    while (!line.boundary(last + 1)) last++;
+    while (!line.boundary(first)) {
+      first--;
+    }
+    while (!line.boundary(last + 1)) {
+      last++;
+    }
     const end = line.cells[last]!;
     const text = line.text.slice(line.cells[first]!.offset, end.offset + end.char.length);
     return { start: line.point(first), end: end.point, text };
@@ -229,8 +274,12 @@ export class Motion {
 
   /** Literal matches in document order, with inclusive grapheme endpoints. */
   search(query: string, wholeWord = false): Range[] {
-    if (!query) return [];
-    if (this.lastSearch?.query === query && this.lastSearch.wholeWord === wholeWord) return this.lastSearch.matches;
+    if (!query) {
+      return [];
+    }
+    if (this.lastSearch?.query === query && this.lastSearch.wholeWord === wholeWord) {
+      return this.lastSearch.matches;
+    }
     const sensitive = /\p{Lu}/u.test(query);
     const needle = sensitive ? query : query.toLowerCase();
     const matches: Range[] = [];
@@ -242,16 +291,28 @@ export class Motion {
         if (!wholeWord) {
           const first = line.matchPoint(at, needle.length === 1 ? "both" : "start");
           const last = needle.length === 1 ? first : line.matchPoint(end - 1, "end");
-          if (first && last) matches.push({ start: first, end: last });
+          if (first && last) {
+            matches.push({ start: first, end: last });
+          }
           continue;
         }
         const { cells } = line;
-        while (cells[i] && cells[i]!.offset < at) i++;
-        if (cells[i]?.offset !== at) continue;
+        while (cells[i] && cells[i]!.offset < at) {
+          i++;
+        }
+        if (cells[i]?.offset !== at) {
+          continue;
+        }
         const first = i;
-        while (cells[i + 1] && cells[i + 1]!.offset < end) i++;
-        if (cells[i]!.offset + cells[i]!.char.length !== end) continue;
-        if (!line.boundary(first) || !line.boundary(i + 1)) continue;
+        while (cells[i + 1] && cells[i + 1]!.offset < end) {
+          i++;
+        }
+        if (cells[i]!.offset + cells[i]!.char.length !== end) {
+          continue;
+        }
+        if (!line.boundary(first) || !line.boundary(i + 1)) {
+          continue;
+        }
         matches.push({ start: line.point(first), end: line.point(i) });
       }
     }

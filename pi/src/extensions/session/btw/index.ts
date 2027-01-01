@@ -48,7 +48,9 @@ export default function registerBtw(pi: ExtensionAPI): void {
 
   async function ask(ctx: ExtensionContext, question: string): Promise<void> {
     const owner = thread;
-    if (owner.request || !question.trim()) return;
+    if (owner.request || !question.trim()) {
+      return;
+    }
     const controller = new AbortController();
     owner.request = controller;
     const history = owner.turns.filter((turn) => turn.outcome === "answered");
@@ -58,7 +60,9 @@ export default function registerBtw(pi: ExtensionAPI): void {
     try {
       turn.answer = await request(ctx, question, history, controller.signal, (text) => {
         turn.answer = text;
-        if (owner === thread) panel?.redraw?.();
+        if (owner === thread) {
+          panel?.redraw?.();
+        }
       });
       controller.signal.throwIfAborted();
       turn.outcome = "answered";
@@ -82,7 +86,9 @@ export default function registerBtw(pi: ExtensionAPI): void {
         ctx.ui.notify("/btw requires the interactive terminal.", "info");
         return;
       }
-      if (panel) return;
+      if (panel) {
+        return;
+      }
       const host = promptEditor;
       if (!host) {
         ctx.ui.notify("/btw requires the editor extension to render replies.", "error");
@@ -95,8 +101,11 @@ export default function registerBtw(pi: ExtensionAPI): void {
       updateFooter(ctx);
 
       const question = args.trim();
-      if (question && owner.request) owner.draft = [owner.draft, question].filter(Boolean).join("\n");
-      else if (question) void ask(ctx, question);
+      if (question && owner.request) {
+        owner.draft = [owner.draft, question].filter(Boolean).join("\n");
+      } else if (question) {
+        void ask(ctx, question);
+      }
 
       try {
         await openBottomPanel(

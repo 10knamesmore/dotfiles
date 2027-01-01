@@ -24,12 +24,16 @@ export function applyEdits(state: State, edits: Edit[]): State {
       case "style": {
         const previous = next.design.elements[edit.element] ?? {};
         const element = { ...previous };
-        if (edit.type === "text") element.text = edit.text;
-        else {
+        if (edit.type === "text") {
+          element.text = edit.text;
+        } else {
           element.style = { ...previous.style };
           for (const [key, value] of Object.entries(edit.style)) {
-            if (value === null) delete element.style[key];
-            else element.style[key] = value;
+            if (value === null) {
+              delete element.style[key];
+            } else {
+              element.style[key] = value;
+            }
           }
         }
         next = { ...next, design: { ...next.design, elements: { ...next.design.elements, [edit.element]: element } } };
@@ -37,7 +41,7 @@ export function applyEdits(state: State, edits: Edit[]): State {
       }
       case "parameter": {
         const parameter = next.design.parameters[edit.name];
-        if (parameter)
+        if (parameter) {
           next = {
             ...next,
             design: {
@@ -48,6 +52,7 @@ export function applyEdits(state: State, edits: Edit[]): State {
               },
             },
           };
+        }
         break;
       }
       case "artboard":
@@ -127,13 +132,19 @@ export class DesignConnection {
       error: this.error,
       failed: this.failed,
     };
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 
   async request<T>(path: string, body?: unknown, projectId?: string): Promise<T> {
     const headers = new Headers();
-    if (body !== undefined) headers.set("Content-Type", "application/json");
-    if (projectId !== undefined) headers.set("x-pi-design-project", projectId);
+    if (body !== undefined) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (projectId !== undefined) {
+      headers.set("x-pi-design-project", projectId);
+    }
     const response = await fetch(
       `${this.endpoint}${path}`,
       body === undefined
@@ -151,17 +162,20 @@ export class DesignConnection {
     } catch {
       throw new Error(`Service returned invalid JSON (${response.status})`);
     }
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error(
         data && typeof data === "object" && "error" in data
           ? String(data.error)
           : `Request failed (${response.status})`,
       );
+    }
     return data as T;
   }
 
   private receive(state: State, source: "response" | "event" = "response") {
-    if (this.canonical && state.revision < this.canonical.revision) return;
+    if (this.canonical && state.revision < this.canonical.revision) {
+      return;
+    }
     // Selection changes have no revision. An edit response can arrive after a newer selection event.
     this.canonical =
       source === "response" && this.canonical?.project && this.canonical.project.id === state.project?.id
@@ -218,7 +232,9 @@ export class DesignConnection {
 
   edit = (edits: Edit[], options: { snapshot?: boolean } = {}) => {
     const projectId = this.canonical?.project?.id;
-    if (!projectId || !edits.length) return;
+    if (!projectId || !edits.length) {
+      return;
+    }
     this.queue.push({ projectId, edits, snapshot: options.snapshot ?? true });
     this.publish();
     void this.flush();
@@ -227,14 +243,18 @@ export class DesignConnection {
   /** Finalize a continuous gesture after all of its saved intermediate values. */
   finishEdit = () => {
     const projectId = this.canonical?.project?.id;
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
     this.queue.push({ projectId, edits: [], snapshot: true });
     this.publish();
     void this.flush();
   };
 
   private async flush() {
-    if (!this.canonical || this.flushing || this.failed) return;
+    if (!this.canonical || this.flushing || this.failed) {
+      return;
+    }
     this.flushing = true;
     try {
       while (this.queue.length) {
@@ -257,14 +277,17 @@ export class DesignConnection {
     this.error = null;
     this.publish();
     void this.flush();
-    if (!this.canonical || !this.queue.length)
+    if (!this.canonical || !this.queue.length) {
       void this.request<State>("/api/state")
         .then((state) => this.receive(state))
         .catch((error) => this.report(error));
+    }
   };
 
   discard = () => {
-    if (this.flushing) return;
+    if (this.flushing) {
+      return;
+    }
     this.queue = [];
     this.failed = false;
     this.error = null;
@@ -272,7 +295,9 @@ export class DesignConnection {
   };
 
   async select(selection: Selection) {
-    if (!this.canonical?.project) return;
+    if (!this.canonical?.project) {
+      return;
+    }
     const projectId = this.canonical.project.id;
     this.canonical = { ...this.canonical, selection };
     this.publish();
@@ -285,7 +310,9 @@ export class DesignConnection {
 
   async history(direction: "undo" | "redo") {
     const projectId = this.canonical?.project?.id;
-    if (!projectId || this.queue.length) return;
+    if (!projectId || this.queue.length) {
+      return;
+    }
     try {
       this.receive(await this.request<State>(`/api/${direction}`, {}, projectId));
     } catch (error) {
@@ -295,7 +322,9 @@ export class DesignConnection {
 
   async restoreSnapshot(id: number) {
     const projectId = this.canonical?.project?.id;
-    if (!projectId || this.queue.length) return;
+    if (!projectId || this.queue.length) {
+      return;
+    }
     try {
       this.receive(await this.request<State>("/api/history", { id }, projectId));
     } catch (error) {

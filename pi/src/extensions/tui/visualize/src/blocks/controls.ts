@@ -59,8 +59,12 @@ function tickValue({ min, max, step }: Range, index: number) {
 }
 
 export function sliderValue(range: Range, fraction: number): number {
-  if (fraction <= 0) return range.min;
-  if (fraction >= 1) return range.max;
+  if (fraction <= 0) {
+    return range.min;
+  }
+  if (fraction >= 1) {
+    return range.max;
+  }
   const raw = range.min + fraction * (range.max - range.min);
   const tick = tickValue(range, Math.round((raw - range.min) / range.step));
   return range.max - raw < Math.abs(raw - tick) ? range.max : tick;

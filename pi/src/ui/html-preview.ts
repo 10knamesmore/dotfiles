@@ -30,10 +30,14 @@ function hidden(part: string) {
 }
 
 async function previewFile(root: string, parts: string[]) {
-  if (parts.some(hidden)) return;
+  if (parts.some(hidden)) {
+    return;
+  }
   const file = await realpath(join(root, ...parts));
   // A symlink can point outside the preview or into a hidden directory.
-  if (relative(root, file).split("/").some(hidden) || !(await stat(file)).isFile()) return;
+  if (relative(root, file).split("/").some(hidden) || !(await stat(file)).isFile()) {
+    return;
+  }
   return file;
 }
 
@@ -48,7 +52,9 @@ export class HtmlPreview {
       return;
     }
     void this.serve(request.url!, response).catch(() => {
-      if (!response.headersSent) response.writeHead(404).end("Not found");
+      if (!response.headersSent) {
+        response.writeHead(404).end("Not found");
+      }
     });
   });
 
@@ -65,12 +71,16 @@ export class HtmlPreview {
 
   private async open(file: string, id: string) {
     const root = await realpath(dirname(file));
-    if (!(await previewFile(root, [basename(file)]))) throw new Error(`无法预览 HTML：${file}`);
+    if (!(await previewFile(root, [basename(file)]))) {
+      throw new Error(`无法预览 HTML：${file}`);
+    }
     this.origin ??= await this.listen();
     this.roots.set(id, root);
     const url = `${this.origin}/${id}/${encodeURIComponent(basename(file))}`;
     const block = process.env.REX_BLOCK;
-    if (!block) return openBrowser(url);
+    if (!block) {
+      return openBrowser(url);
+    }
 
     // rex open can reuse a user's existing forward and does not return a tunnel ID.
     const target = new URL(url).host;
@@ -79,7 +89,9 @@ export class HtmlPreview {
       await openBrowser(url);
     } finally {
       for (const { block_id, session_id } of await previewForwards(block, target)) {
-        if (!before.has(block_id)) this.forwards.set(block_id, session_id);
+        if (!before.has(block_id)) {
+          this.forwards.set(block_id, session_id);
+        }
       }
     }
   }
@@ -88,7 +100,9 @@ export class HtmlPreview {
     this.server.listen(0, "127.0.0.1");
     await once(this.server, "listening");
     const address = this.server.address();
-    if (!address || typeof address === "string") throw new Error("HTML preview has no TCP address");
+    if (!address || typeof address === "string") {
+      throw new Error("HTML preview has no TCP address");
+    }
     return `http://localhost:${address.port}`;
   }
 
@@ -96,20 +110,26 @@ export class HtmlPreview {
     const [, id, ...parts] = decodeURIComponent(url.split("?", 1)[0]!).split("/");
     const root = id && this.roots.get(id);
     const file = root && (await previewFile(root, parts));
-    if (!file) return void response.writeHead(404).end();
+    if (!file) {
+      return void response.writeHead(404).end();
+    }
     const type = lookup(file) ?? "application/octet-stream";
     response.writeHead(200, {
       "Content-Type": type === "text/html" ? "text/html; charset=utf-8" : type,
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
     });
-    if (response.req.method === "HEAD") return void response.end();
+    if (response.req.method === "HEAD") {
+      return void response.end();
+    }
     await pipeline(createReadStream(file), response);
   }
 
   async close() {
     await this.pending;
-    if (!this.origin) return;
+    if (!this.origin) {
+      return;
+    }
     try {
       await Promise.all(
         Array.from(this.forwards, ([id, session]) => run("rex", ["forward", "close", "-s", session, id])),

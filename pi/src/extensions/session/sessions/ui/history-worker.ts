@@ -26,10 +26,14 @@ function title(block: Buffer, sessionId: string) {
   let start = block.indexOf(10) + 1;
   while (start) {
     const end = block.indexOf(10, start);
-    if (end < 0) break;
+    if (end < 0) {
+      break;
+    }
     const line = block.subarray(start, end);
     start = end + 1;
-    if (!line.includes('"user"') && !line.includes('"session_info"') && !line.includes('"pi-collaboration"')) continue;
+    if (!line.includes('"user"') && !line.includes('"session_info"') && !line.includes('"pi-collaboration"')) {
+      continue;
+    }
     const entry = parseLine(line);
     if (entry?.type === "custom" && entry.customType === "pi-collaboration") {
       const data = entry.data as Partial<Session> | undefined;
@@ -40,8 +44,12 @@ function title(block: Buffer, sessionId: string) {
         summary.parentSessionId = typeof data.parentSessionId === "string" ? data.parentSessionId : undefined;
       }
     }
-    if (entry?.type === "session_info" && typeof entry.name === "string") summary.name = entry.name;
-    if (entry?.type !== "message" || entry.message?.role !== "user") continue;
+    if (entry?.type === "session_info" && typeof entry.name === "string") {
+      summary.name = entry.name;
+    }
+    if (entry?.type !== "message" || entry.message?.role !== "user") {
+      continue;
+    }
     summary.question ||= visible(entry)?.body.trim().slice(0, 100);
   }
   return summary;
@@ -53,7 +61,9 @@ function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequ
   const files = new Set<string>();
   const dirs = new Set(directories.filter(Boolean).map((dir) => resolve(dir)));
   for (const peer of peers) {
-    if (!peer.file) continue;
+    if (!peer.file) {
+      continue;
+    }
     files.add(resolve(peer.file));
     dirs.add(dirname(resolve(peer.file)));
   }
@@ -69,8 +79,12 @@ function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequ
     }
     for (const entry of entries) {
       const file = join(dir, entry.name);
-      if (dir === standard && (entry.isDirectory() || entry.isSymbolicLink())) dirs.add(file);
-      if (!entry.isFile() || !entry.name.endsWith(".jsonl") || files.has(file)) continue;
+      if (dir === standard && (entry.isDirectory() || entry.isSymbolicLink())) {
+        dirs.add(file);
+      }
+      if (!entry.isFile() || !entry.name.endsWith(".jsonl") || files.has(file)) {
+        continue;
+      }
       files.add(file);
       try {
         const lastActivity = statSync(file).mtimeMs;
@@ -83,7 +97,9 @@ function list({ root, directories, peers, exclude, cached }: Extract<HistoryRequ
         const block = prefix(file, 64 * 1024);
         const end = block.indexOf(10);
         const header = parseLine(end < 0 ? block : block.subarray(0, end));
-        if (header?.type !== "session" || typeof header.cwd !== "string" || header.id === exclude) continue;
+        if (header?.type !== "session" || typeof header.cwd !== "string" || header.id === exclude) {
+          continue;
+        }
         const summary = title(block, header.id);
         let profile = "";
         if (summary.kind !== "subagent") {
@@ -120,7 +136,9 @@ function* lines(path: string) {
     for (;;) {
       const chunk = Buffer.allocUnsafe(256 * 1024);
       const size = readSync(fd, chunk);
-      if (!size) break;
+      if (!size) {
+        break;
+      }
       let start = 0;
       const data = chunk.subarray(0, size);
       for (let end = data.indexOf(10); end >= 0; end = data.indexOf(10, start)) {
@@ -131,9 +149,13 @@ function* lines(path: string) {
         parts.length = 0;
         start = end + 1;
       }
-      if (start < size) parts.push(data.subarray(start));
+      if (start < size) {
+        parts.push(data.subarray(start));
+      }
     }
-    if (parts.length) yield { line: Buffer.concat(parts), offset };
+    if (parts.length) {
+      yield { line: Buffer.concat(parts), offset };
+    }
   } finally {
     closeSync(fd);
   }
@@ -148,33 +170,51 @@ interface Node {
 }
 
 function branch(session: Session, query: string, type?: string): Message[] {
-  if (!session.file || session.peer?.leafId === null) return [];
+  if (!session.file || session.peer?.leafId === null) {
+    return [];
+  }
   const nodes = new Map<string, Node>();
   let last: string | undefined;
   for (const { line, offset } of lines(session.file)) {
     const entry = parseLine(line);
-    if (offset === 0 && (entry?.type !== "session" || entry.id !== session.sessionId))
+    if (offset === 0 && (entry?.type !== "session" || entry.id !== session.sessionId)) {
       throw new Error("会话文件已更换");
-    if (!entry || entry.type === "session") continue;
+    }
+    if (!entry || entry.type === "session") {
+      continue;
+    }
     last = entry.id;
     const node: Node = { parentId: entry.parentId };
     nodes.set(last, node);
-    if (entry.type === "session_info" && !session.peer)
+    if (entry.type === "session_info" && !session.peer) {
       session.name = typeof entry.name === "string" ? entry.name : undefined;
-    if (entry.type === "model_change") node.model = `${entry.provider}/${entry.modelId}`;
-    if (entry.type === "thinking_level_change") node.thinkingLevel = entry.thinkingLevel;
+    }
+    if (entry.type === "model_change") {
+      node.model = `${entry.provider}/${entry.modelId}`;
+    }
+    if (entry.type === "thinking_level_change") {
+      node.thinkingLevel = entry.thinkingLevel;
+    }
     if (entry.type === "message" && entry.message?.role === "assistant") {
       const { provider, model, thinkingLevel } = entry.message;
       node.model = `${provider}/${model}`;
       node.thinkingLevel = thinkingLevel;
     }
     const content = visible(entry);
-    if (!content?.body.trim()) continue;
+    if (!content?.body.trim()) {
+      continue;
+    }
     const { label, body } = content;
-    if (content.type === "user") node.question = body.slice(0, 100);
-    if (type && content.type !== type) continue;
+    if (content.type === "user") {
+      node.question = body.slice(0, 100);
+    }
+    if (type && content.type !== type) {
+      continue;
+    }
     const index = query ? body.toLowerCase().indexOf(query) : 0;
-    if (index < 0 && !`${entry.id}\n${label}`.toLowerCase().includes(query)) continue;
+    if (index < 0 && !`${entry.id}\n${label}`.toLowerCase().includes(query)) {
+      continue;
+    }
     const start = index > 0 ? index : !query && label === "pi-session-message" ? body.indexOf("\n") + 1 : 0;
     node.message = {
       id: entry.id,
@@ -193,12 +233,16 @@ function branch(session: Session, query: string, type?: string): Message[] {
   let question: string | undefined;
   while (id) {
     const node = nodes.get(id);
-    if (!node) break;
+    if (!node) {
+      break;
+    }
     nodes.delete(id);
     session.model ??= node.model;
     session.thinkingLevel ??= node.thinkingLevel;
     question = node.question ?? question;
-    if (node.message) messages.push(node.message);
+    if (node.message) {
+      messages.push(node.message);
+    }
     id = node.parentId;
   }
   session.question = question;
@@ -206,7 +250,9 @@ function branch(session: Session, query: string, type?: string): Message[] {
 }
 
 function run(job: HistoryRequest): Hit[] {
-  if (job.job === "list") return list(job);
+  if (job.job === "list") {
+    return list(job);
+  }
   const query = job.query.trim().toLowerCase();
   if (job.job === "branch") {
     const { session } = job;
@@ -234,9 +280,12 @@ function run(job: HistoryRequest): Hit[] {
         session.model,
         session.profile,
       ].some((s) => s?.toLowerCase().includes(query))
-    )
+    ) {
       sessions.push({ session });
-    for (const message of messages.slice(0, perSessionLimit)) hits.push({ session, message });
+    }
+    for (const message of messages.slice(0, perSessionLimit)) {
+      hits.push({ session, message });
+    }
   }
   return [...sessions, ...hits];
 }

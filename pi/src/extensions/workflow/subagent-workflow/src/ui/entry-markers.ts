@@ -65,7 +65,9 @@ export function renderRunCompleted(data: RunCompletedData, theme: ThemeLike, wid
 /** The workflow tool shows the launch receipt, and background deliveries show their own results. */
 export function registerEntryMarkers(pi: ExtensionAPI): void {
   pi.registerEntryRenderer<RunCompletedData>("subagent-workflow:run-completed", (entry, _options, theme: Theme) => {
-    if (!entry.data || entry.data.backgroundDelivery) return undefined;
+    if (!entry.data || entry.data.backgroundDelivery) {
+      return undefined;
+    }
     return linesComponent(
       (width) => renderRunCompleted(entry.data as RunCompletedData, theme, width),
       "run-completed marker",

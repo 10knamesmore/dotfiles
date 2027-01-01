@@ -24,8 +24,9 @@ function hint({ source, current, scope, selected }: Context<Reference>) {
     const action = selected ? "插入" : isPi(item) && item.hit.message ? "引用原文" : "插入 ID";
     return `Enter ${action} · ^O 上下文 · ^Y 仅 ID · Space 多选 · ${back} · ^D/U/F/B 预览`;
   }
-  if (source.id === "files" || source.id === "grep")
+  if (source.id === "files" || source.id === "grep") {
     return "Tab 移动 · Space 多选 · Alt+Space 空格 · Enter 插入 · ^R 刷新 · ^D/U/F/B 预览 · Esc 关闭";
+  }
   return "Tab 移动 · Space 多选 · Enter 插入 · Esc 取消 · ^D/U/F/B 预览";
 }
 
@@ -38,10 +39,14 @@ function references(
 ): PickerOptions<Reference> {
   const { cwd } = ctx;
   const providers: Provider[] = [];
-  if (currentPairing(pi)) providers.push(neovimProvider(pi, cwd, renderer));
+  if (currentPairing(pi)) {
+    providers.push(neovimProvider(pi, cwd, renderer));
+  }
   providers.push(gitProvider(cwd));
   const block = rexBlock(ctx);
-  if (block) providers.push(rexProvider(block));
+  if (block) {
+    providers.push(rexProvider(block));
+  }
   const sessions = new Sessions(pi, ctx);
   providers.push(sessions);
   const live = new LiveReferences(providers);
@@ -63,7 +68,9 @@ function references(
           },
         )
         .then(() => {
-          if (!signal.aborted) redraw();
+          if (!signal.aborted) {
+            redraw();
+          }
         });
     }
     return value;
@@ -73,7 +80,9 @@ function references(
     return {
       key: idsOnly ? "ctrl+y" : "enter",
       async run({ targets, selected }, signal, deselect) {
-        if (!targets.length || (idsOnly && !targets.some((ref) => isPi(ref.item)))) return undefined;
+        if (!targets.length || (idsOnly && !targets.some((ref) => isPi(ref.item)))) {
+          return undefined;
+        }
         const values: string[] = [];
         for (const ref of targets) {
           signal.throwIfAborted();
@@ -82,14 +91,20 @@ function references(
             try {
               values.push(await fileInsertion(cwd, file, signal));
             } catch (error) {
-              if (!selected) throw error;
+              if (!selected) {
+                throw error;
+              }
               // A deleted line can no longer be toggled from the results.
               deselect(ref);
               return `已取消失效的选择 · ${errorText(error)}`;
             }
-          } else values.push(idsOnly && isPi(item) ? item.ids : await insertion(item, signal));
+          } else {
+            values.push(idsOnly && isPi(item) ? item.ids : await insertion(item, signal));
+          }
         }
-        if (!signal.aborted) done(values.join("\n"));
+        if (!signal.aborted) {
+          done(values.join("\n"));
+        }
         return undefined;
       },
     };
@@ -107,10 +122,14 @@ function references(
     open: openSession,
     hint,
     prepare({ item }, signal) {
-      if (item && !isPi(item)) void insertion(item, signal);
+      if (item && !isPi(item)) {
+        void insertion(item, signal);
+      }
     },
     summary({ file, item }) {
-      if (file) return location(file);
+      if (file) {
+        return location(file);
+      }
       return isPi(item) ? item.summary : (text.get(item) ?? item.name);
     },
     preview({ file, item }, signal) {
@@ -140,7 +159,9 @@ export function pickReference(
     return picker;
   });
   queueMicrotask(() => {
-    while (openingKeys.length && picker && !picker.closed) picker.handleInput(openingKeys.shift()!);
+    while (openingKeys.length && picker && !picker.closed) {
+      picker.handleInput(openingKeys.shift()!);
+    }
   });
   return result;
 }

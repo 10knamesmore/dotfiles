@@ -12,9 +12,15 @@ function expressionFailure(error, line) {
 }
 
 function slotChildren(value, line) {
-  if (!value || typeof value !== "object" || React.isValidElement(value)) return value;
-  if (Array.isArray(value)) return value.map((child) => slotChildren(child, line));
-  if (value[Symbol.iterator]) return value;
+  if (!value || typeof value !== "object" || React.isValidElement(value)) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((child) => slotChildren(child, line));
+  }
+  if (value[Symbol.iterator]) {
+    return value;
+  }
   return expressionFailure(TypeError("Expected a React child, received an object"), line);
 }
 
@@ -22,7 +28,9 @@ const liveStores = new Map();
 const pendingReads = React.createContext(null);
 
 function liveStore(key, kind, path) {
-  if (liveStores.has(key)) return liveStores.get(key);
+  if (liveStores.has(key)) {
+    return liveStores.get(key);
+  }
   const listeners = new Set();
   let snapshot;
   function refresh() {
@@ -30,18 +38,26 @@ function liveStore(key, kind, path) {
       const raw = readLive(key);
       if (kind === "nvim") {
         snapshot = JSON.parse(raw);
-        if (snapshot?.selection) Object.freeze(snapshot.selection);
+        if (snapshot?.selection) {
+          Object.freeze(snapshot.selection);
+        }
         Object.freeze(snapshot);
-      } else if (kind === "log") snapshot = { ...JSON.parse(raw), error: null };
-      else snapshot = { value: kind === "json" ? JSON.parse(raw) : raw, error: null };
+      } else if (kind === "log") {
+        snapshot = { ...JSON.parse(raw), error: null };
+      } else {
+        snapshot = { value: kind === "json" ? JSON.parse(raw) : raw, error: null };
+      }
     } catch (error) {
-      if (kind === "nvim") snapshot = null;
-      else {
+      if (kind === "nvim") {
+        snapshot = null;
+      } else {
         const initial = kind === "log" ? { value: undefined, truncated: false } : { value: undefined };
         snapshot = { ...(snapshot ?? initial), error: `${path}: ${error.message}` };
       }
     }
-    for (const changed of listeners) changed();
+    for (const changed of listeners) {
+      changed();
+    }
   }
   const store = {
     refresh,
@@ -62,11 +78,15 @@ function useLive(kind, path, lines, follow = true) {
   const key = kind === "nvim" ? kind : JSON.stringify([kind, path, lines]);
   const last = React.useMemo(() => ({}), [key]);
   const store = follow || !("snapshot" in last) ? liveStore(key, kind, path) : undefined;
-  if (store) last.snapshot = store.getSnapshot();
+  if (store) {
+    last.snapshot = store.getSnapshot();
+  }
 
   // A component that throws before commit never subscribes. Leave its reads with the error boundary for retry.
   const pending = React.useContext(pendingReads);
-  if (follow) pending?.add(store);
+  if (follow) {
+    pending?.add(store);
+  }
   React.useLayoutEffect(() => {
     pending?.delete(store);
   });
@@ -114,7 +134,9 @@ class ComponentBoundary extends React.Component {
         ? React.createElement(FailedComponent, { boundary: this, message, line })
         : failure(message, line);
     }
-    if (hosts.has(children.type)) return children;
+    if (hosts.has(children.type)) {
+      return children;
+    }
     this.pending ??= new Set();
     this.pending.clear();
     return React.createElement(pendingReads.Provider, { value: this.pending }, children);
@@ -124,17 +146,29 @@ class ComponentBoundary extends React.Component {
 const explicitBoundary = React.createContext(false);
 const protectedTypes = new WeakMap();
 function protectedType(type) {
-  if (type == null || (typeof type !== "function" && typeof type !== "object")) return type;
-  if (protectedTypes.has(type)) return protectedTypes.get(type);
+  if (type == null || (typeof type !== "function" && typeof type !== "object")) {
+    return type;
+  }
+  if (protectedTypes.has(type)) {
+    return protectedTypes.get(type);
+  }
   const name = type.displayName || type.name || "Component";
   const handlesErrors = type.getDerivedStateFromError || type.prototype?.componentDidCatch;
   const wrapper = React.forwardRef(({ __line, ...props }, ref) => {
     const explicit = React.useContext(explicitBoundary);
-    if (ref !== null) props.ref = ref;
-    if (hosts.has(type)) props.__line = __line;
+    if (ref !== null) {
+      props.ref = ref;
+    }
+    if (hosts.has(type)) {
+      props.__line = __line;
+    }
     let child = React.createElement(type, props);
-    if (handlesErrors) child = React.createElement(explicitBoundary.Provider, { value: true }, child);
-    if (explicit) return child;
+    if (handlesErrors) {
+      child = React.createElement(explicitBoundary.Provider, { value: true }, child);
+    }
+    if (explicit) {
+      return child;
+    }
     const location = __line ? `JSX line ${__line}` : "";
     const origin = type === JsxExpression ? location || "JSX" : [name, location].filter(Boolean).join(" at ");
     return React.createElement(ComponentBoundary, { origin, line: __line }, child);
@@ -151,7 +185,9 @@ function component(spec) {
     const slots = [];
     for (const { name, t } of spec.params) {
       const value = props[name === spec.children ? "children" : name];
-      if (value == null) continue;
+      if (value == null) {
+        continue;
+      }
       if (t?.arr === "child" || t?.arr?.comp || name === spec.children) {
         slots.push(
           React.createElement("slot", { key: name, name, text: t === "string" }, slotChildren(value, props.__line)),
@@ -159,9 +195,13 @@ function component(spec) {
       } else if (t.callback === "canvasHeight" && typeof value === "number") {
         callbacks[name] = () => value;
       } else if (t.callback) {
-        if (typeof value !== "function") throw Error(`${spec.name}.${name} expects a function`);
+        if (typeof value !== "function") {
+          throw Error(`${spec.name}.${name} expects a function`);
+        }
         callbacks[name] = value;
-      } else values[name] = value;
+      } else {
+        values[name] = value;
+      }
     }
     return React.createElement(spec.name, { values, callbacks, line: props.__line }, slots);
   }
@@ -171,8 +211,9 @@ function component(spec) {
 
 function drawCanvas(width, heightForWidth, draw) {
   const height = heightForWidth(width);
-  if (!Number.isSafeInteger(height) || height < 1 || height > MAX_ROWS)
+  if (!Number.isSafeInteger(height) || height < 1 || height > MAX_ROWS) {
     throw Error(`height must be an integer from 1 to ${MAX_ROWS}`);
+  }
   const commands = [];
   const record =
     (name) =>
@@ -203,7 +244,9 @@ function drawCanvas(width, heightForWidth, draw) {
       }),
     }),
   );
-  if (result?.then) throw Error("draw must be synchronous");
+  if (result?.then) {
+    throw Error("draw must be synchronous");
+  }
   return JSON.stringify({ height, commands });
 }
 
@@ -211,7 +254,9 @@ function mountTerminal(App, cwd) {
   let instance = 0;
   function remove(parent, child) {
     const at = parent.children.indexOf(child);
-    if (at !== -1) parent.children.splice(at, 1);
+    if (at !== -1) {
+      parent.children.splice(at, 1);
+    }
   }
   function insert(parent, child, before) {
     remove(parent, child);
@@ -265,7 +310,9 @@ function mountTerminal(App, cwd) {
   const actions = new Map();
   let nextAction = 0;
   function snapshot(node, checkSerialization) {
-    if ("text" in node) return { type: "Text", line: 0, props: { text: node.text } };
+    if ("text" in node) {
+      return { type: "Text", line: 0, props: { text: node.text } };
+    }
     const { line = 0 } = node.props;
     const origin = `${node.type}${line ? ` at JSX line ${line}` : ""}`;
     const diagnostic = (error) => ({
@@ -275,9 +322,13 @@ function mountTerminal(App, cwd) {
       instance: node.instance,
     });
     try {
-      if (!node.props.values) throw Error(`Unknown terminal element <${node.type}>`);
+      if (!node.props.values) {
+        throw Error(`Unknown terminal element <${node.type}>`);
+      }
       const props = { ...node.props.values };
-      if (checkSerialization) JSON.stringify(props);
+      if (checkSerialization) {
+        JSON.stringify(props);
+      }
       for (const [name, callback] of Object.entries(node.props.callbacks ?? {})) {
         // Captured gestures can outlive a snapshot. Keep the ID tied to the mounted prop.
         node.actionIds ??= {};
@@ -288,10 +339,14 @@ function mountTerminal(App, cwd) {
       for (const slot of node.children) {
         if (slot.props.text) {
           const failed = slot.children.find((child) => child.type === ERROR_ELEMENT);
-          if (failed) return snapshot(failed, checkSerialization);
+          if (failed) {
+            return snapshot(failed, checkSerialization);
+          }
           props[slot.props.name] = slot.children
             .map((child) => {
-              if (!("text" in child)) throw Error(`${node.type} takes text children`);
+              if (!("text" in child)) {
+                throw Error(`${node.type} takes text children`);
+              }
               return child.text;
             })
             .join("");
@@ -301,7 +356,9 @@ function mountTerminal(App, cwd) {
           props[slot.props.name] = slot.children.map((child) =>
             "text" in child ? { type: "Span", props: { text: child.text }, line } : snapshot(child, checkSerialization),
           );
-        } else props[slot.props.name] = slot.children.map((child) => snapshot(child, checkSerialization));
+        } else {
+          props[slot.props.name] = slot.children.map((child) => snapshot(child, checkSerialization));
+        }
       }
       return {
         type: node.type,
@@ -318,15 +375,21 @@ function mountTerminal(App, cwd) {
   function render(width, action, args, changes) {
     let actionFailed = false;
     renderer.flushSync(() => {
-      for (const key of changes) liveStores.get(key)?.refresh();
+      for (const key of changes) {
+        liveStores.get(key)?.refresh();
+      }
       if (action === undefined) {
-        if (changes.length && width === lastWidth) return;
+        if (changes.length && width === lastWidth) {
+          return;
+        }
         lastWidth = width;
         renderer.updateContainer(React.createElement(protectedType(App), { width, cwd }), root, null);
         return;
       }
       const entry = actions.get(action);
-      if (!entry) return;
+      if (!entry) {
+        return;
+      }
       const { callback, node, origin } = entry;
       try {
         callback(...args);
@@ -336,8 +399,14 @@ function mountTerminal(App, cwd) {
         actionFailed = true;
       }
     });
-    while (scheduled.length) scheduled.shift()();
-    for (const [key, store] of liveStores) if (!store.active()) liveStores.delete(key);
+    while (scheduled.length) {
+      scheduled.shift()();
+    }
+    for (const [key, store] of liveStores) {
+      if (!store.active()) {
+        liveStores.delete(key);
+      }
+    }
     const subscriptions = [...liveStores.keys()];
     function serialize(checkSerialization) {
       actions.clear();

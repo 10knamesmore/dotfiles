@@ -24,7 +24,9 @@ export default function piDesign(): Plugin {
       ];
     },
     async handleHotUpdate(context) {
-      if (resolve(context.file) !== designFile) return;
+      if (resolve(context.file) !== designFile) {
+        return;
+      }
       const data: unknown = JSON.parse(await context.read());
       context.server.ws.send({ type: "custom", event: "pi-design:data", data });
       return [];

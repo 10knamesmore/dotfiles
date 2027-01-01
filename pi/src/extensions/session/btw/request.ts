@@ -32,7 +32,9 @@ export function registerBtwRequest(pi: ExtensionAPI) {
     onText: (text: string) => void,
   ) => {
     const canceled = () => new Error("Side question canceled.");
-    if (signal.aborted) throw canceled();
+    if (signal.aborted) {
+      throw canceled();
+    }
     const previousSideExchanges = history.slice(-20).map(({ question, answer, askedAt }) => ({
       askedAt: new Date(askedAt).toISOString(),
       question,
@@ -44,14 +46,18 @@ export function registerBtwRequest(pi: ExtensionAPI) {
       const stream = request(ctx, prompt, AbortSignal.any([signal, requestAbort.signal]));
       let displayed = "";
       const publish = (text: string) => {
-        if (text === displayed) return;
+        if (text === displayed) {
+          return;
+        }
         displayed = text;
         onText(text);
       };
       const blocks: string[] = [];
       const toolUse = () => new Error("The side question model attempted to call a tool.");
       for await (const event of stream) {
-        if (signal.aborted) throw canceled();
+        if (signal.aborted) {
+          throw canceled();
+        }
         switch (event.type) {
           case "toolcall_start":
           case "toolcall_delta":
@@ -69,19 +75,31 @@ export function registerBtwRequest(pi: ExtensionAPI) {
       }
 
       const result = await stream.result();
-      if (signal.aborted || result.stopReason === "aborted") throw canceled();
-      if (result.stopReason === "toolUse" || result.content.some((block) => block.type === "toolCall")) throw toolUse();
-      if (result.stopReason === "length") throw new Error("The side answer reached the model’s output limit.");
+      if (signal.aborted || result.stopReason === "aborted") {
+        throw canceled();
+      }
+      if (result.stopReason === "toolUse" || result.content.some((block) => block.type === "toolCall")) {
+        throw toolUse();
+      }
+      if (result.stopReason === "length") {
+        throw new Error("The side answer reached the model’s output limit.");
+      }
       if (result.stopReason !== "stop") {
         throw new Error(result.errorMessage || `The side answer did not complete (${result.stopReason}).`);
       }
       const answer = contentText(result.content);
-      if (!answer.trim()) throw new Error("The model returned no text for the side question.");
+      if (!answer.trim()) {
+        throw new Error("The model returned no text for the side question.");
+      }
       publish(answer);
-      if (signal.aborted) throw canceled();
+      if (signal.aborted) {
+        throw canceled();
+      }
       return answer;
     } catch (error) {
-      if (signal.aborted) throw canceled();
+      if (signal.aborted) {
+        throw canceled();
+      }
       throw error instanceof Error ? error : new Error(String(error));
     } finally {
       requestAbort.abort();

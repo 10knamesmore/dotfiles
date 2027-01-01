@@ -48,7 +48,9 @@ async function privateDirectory(path: string): Promise<void> {
 const recordPath = (id: string) => join(directory, `${id}.json`);
 
 export async function registration(id: string): Promise<Registration | undefined> {
-  if (!instancePattern.test(id)) return;
+  if (!instancePattern.test(id)) {
+    return;
+  }
   try {
     const r: Registration = JSON.parse(await readFile(recordPath(id), "utf8"));
     if (
@@ -58,8 +60,9 @@ export async function registration(id: string): Promise<Registration | undefined
       Number.isSafeInteger(r.pid) &&
       typeof r.sessionId === "string" &&
       typeof r.cwd === "string"
-    )
+    ) {
       return r;
+    }
   } catch {
     // The owner can be starting or shutting down while we scan.
   }
@@ -68,7 +71,9 @@ export async function registration(id: string): Promise<Registration | undefined
 
 export async function registrations(): Promise<Registration[]> {
   const files = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return [];
+    if (error.code === "ENOENT") {
+      return [];
+    }
     throw error;
   });
   const records = await Promise.all(files.filter((f) => f.endsWith(".json")).map((f) => registration(f.slice(0, -5))));
@@ -85,8 +90,9 @@ function readFrame(socket: Socket, limit: number): Promise<string> {
     socket.once("close", () => reject(new Error("Pi 会话连接已关闭")));
     const receive = (chunk: string) => {
       frame += chunk;
-      if (frame.length > limit) socket.destroy(new Error("Pi 会话数据过长"));
-      else if (frame.includes("\n")) {
+      if (frame.length > limit) {
+        socket.destroy(new Error("Pi 会话数据过长"));
+      } else if (frame.includes("\n")) {
         socket.off("data", receive);
         resolve(frame.slice(0, frame.indexOf("\n")));
       }
@@ -103,7 +109,9 @@ export async function request<T>(peer: Registration, payload: Request, signal?: 
     const { sessionId, instanceId } = peer;
     socket.write(`${JSON.stringify({ ...payload, sessionId, instanceId })}\n`);
     const result = JSON.parse(await response);
-    if (!result.ok) throw new Error(result.error);
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
     return result.data;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -136,7 +144,9 @@ export async function listen(
     socket: socketPath(instanceId),
     cwd,
   };
-  if (!runtime || self.socket.startsWith(`${fallback}/`)) await privateDirectory(fallback);
+  if (!runtime || self.socket.startsWith(`${fallback}/`)) {
+    await privateDirectory(fallback);
+  }
   await privateDirectory(directory);
   const clients = new Set<Socket>();
   const server = createServer(async (socket) => {
@@ -154,8 +164,12 @@ export async function listen(
     }
   });
   async function close() {
-    if (server.listening) server.close();
-    for (const client of clients) client.destroy();
+    if (server.listening) {
+      server.close();
+    }
+    for (const client of clients) {
+      client.destroy();
+    }
     await removeEndpoint(self);
   }
   try {

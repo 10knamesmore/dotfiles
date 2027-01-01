@@ -10,7 +10,9 @@ export function plainText(value: string): string {
 }
 
 export function toolActivityLabel(tools: readonly ActiveTool[]): string {
-  if (tools.length !== 1) return `TOOLS ${tools.length}`;
+  if (tools.length !== 1) {
+    return `TOOLS ${tools.length}`;
+  }
   const tool = tools[0]!;
   return tool.name === "sessions" && tool.action === "wait"
     ? "Waiting for subagent"
@@ -28,8 +30,12 @@ export function sanitizeFooterText(value: string): string {
 /** Keep the filename and as many complete parent directories as fit. */
 export function fitPath(path: string, width: number): string {
   const length = visibleWidth(path);
-  if (length <= width) return path;
-  if (width < 1) return "";
+  if (length <= width) {
+    return path;
+  }
+  if (width < 1) {
+    return "";
+  }
   const tail = sliceByColumn(path, length - width + 1, width - 1);
   const slash = tail.indexOf("/");
   return `…${slash < 0 ? tail : tail.slice(slash)}`;
@@ -38,7 +44,9 @@ export function fitPath(path: string, width: number): string {
 /** Replace a cwd inside the current home directory with a `~`-relative path. */
 export function formatFooterCwd(cwd: string, home: string | undefined): string {
   const cleanCwd = sanitizeFooterText(cwd);
-  if (!home) return cleanCwd;
+  if (!home) {
+    return cleanCwd;
+  }
 
   const resolvedCwd = resolve(cwd);
   const resolvedHome = resolve(home);
@@ -46,7 +54,9 @@ export function formatFooterCwd(cwd: string, home: string | undefined): string {
   const insideHome =
     relativeToHome === "" ||
     (relativeToHome !== ".." && !relativeToHome.startsWith(`..${sep}`) && !isAbsolute(relativeToHome));
-  if (!insideHome) return cleanCwd;
+  if (!insideHome) {
+    return cleanCwd;
+  }
   return relativeToHome === "" ? "~" : `~${sep}${sanitizeFooterText(relativeToHome)}`;
 }
 
@@ -55,16 +65,26 @@ export function formatFooterCwd(cwd: string, home: string | undefined): string {
  * the largest unit (k/M); the next smaller unit keeps one digit less.
  */
 export function formatTokens(count: number, fractionDigits: number = 1): string {
-  if (count < 1_000) return Math.round(count).toString();
-  if (count < 10_000) return `${(count / 1_000).toFixed(fractionDigits)}k`;
-  if (count < 1_000_000) return `${(count / 1_000).toFixed(fractionDigits - 1)}k`;
-  if (count < 10_000_000) return `${(count / 1_000_000).toFixed(fractionDigits)}M`;
+  if (count < 1_000) {
+    return Math.round(count).toString();
+  }
+  if (count < 10_000) {
+    return `${(count / 1_000).toFixed(fractionDigits)}k`;
+  }
+  if (count < 1_000_000) {
+    return `${(count / 1_000).toFixed(fractionDigits - 1)}k`;
+  }
+  if (count < 10_000_000) {
+    return `${(count / 1_000_000).toFixed(fractionDigits)}M`;
+  }
   return `${(count / 1_000_000).toFixed(fractionDigits - 1)}M`;
 }
 
 /** Format generated-token throughput for compact footer display. */
 export function formatTokensPerSecond(tokensPerSecond: number): string {
-  if (tokensPerSecond < 1_000) return tokensPerSecond.toFixed(1);
+  if (tokensPerSecond < 1_000) {
+    return tokensPerSecond.toFixed(1);
+  }
   return `${(tokensPerSecond / 1_000).toFixed(1)}k`;
 }
 
@@ -79,8 +99,12 @@ export function formatDuration(milliseconds: number): string {
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
-  if (hours > 0) return `${hours}h${minutes}m`;
-  if (minutes > 0) return `${minutes}m${seconds}s`;
+  if (hours > 0) {
+    return `${hours}h${minutes}m`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m${seconds}s`;
+  }
   return `${seconds}s`;
 }
 
@@ -91,13 +115,19 @@ export function fitByDropping(
   width: number,
   delimiter: string = " ",
 ): string {
-  if (width <= 0) return "";
+  if (width <= 0) {
+    return "";
+  }
   const visible = parts.map(() => true);
   const render = (): string => parts.filter((part, index) => visible[index] && part.length > 0).join(delimiter);
   let line = render();
   for (const index of dropOrder) {
-    if (visibleWidth(line) <= width) break;
-    if (index >= 0 && index < visible.length) visible[index] = false;
+    if (visibleWidth(line) <= width) {
+      break;
+    }
+    if (index >= 0 && index < visible.length) {
+      visible[index] = false;
+    }
     line = render();
   }
   return truncateToWidth(line, width, palette.overlay2("…"));

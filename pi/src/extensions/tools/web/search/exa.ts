@@ -36,14 +36,24 @@ export async function searchExa(request: SearchRequest, signal?: AbortSignal): P
   const content = Array.isArray(result.content)
     ? result.content.find((item) => isRecord(item) && item.type === "text")
     : undefined;
-  if (!isRecord(content) || typeof content.text !== "string") throw invalidResponse();
+  if (!isRecord(content) || typeof content.text !== "string") {
+    throw invalidResponse();
+  }
   const payload = parseJson(content.text);
-  if (!isRecord(payload) || !Array.isArray(payload.results)) throw invalidResponse();
+  if (!isRecord(payload) || !Array.isArray(payload.results)) {
+    throw invalidResponse();
+  }
   for (const item of payload.results) {
-    if (sources.length >= request.limit) break;
-    if (!isRecord(item)) continue;
+    if (sources.length >= request.limit) {
+      break;
+    }
+    if (!isRecord(item)) {
+      continue;
+    }
     const url = cleanUrl(item.url);
-    if (url === undefined || seen.has(url)) continue;
+    if (url === undefined || seen.has(url)) {
+      continue;
+    }
     seen.add(url);
     const highlights = Array.isArray(item.highlights) ? item.highlights.join("\n") : "";
     sources.push({
@@ -81,8 +91,12 @@ function searchArguments(request: SearchRequest): Record<string, unknown> {
     }
   }
   args.query = terms.join(" ");
-  if (includeDomains.length) args.includeDomains = includeDomains;
-  if (excludeDomains.length) args.excludeDomains = excludeDomains;
+  if (includeDomains.length) {
+    args.includeDomains = includeDomains;
+  }
+  if (excludeDomains.length) {
+    args.excludeDomains = excludeDomains;
+  }
   return args;
 }
 
@@ -96,15 +110,23 @@ function parseEnvelope(body: string): Record<string, unknown> {
       .map((line) => line.slice(5).trimStart())
       .join("\n")
       .trim();
-    if (data) candidates.push(parseJson(data));
+    if (data) {
+      candidates.push(parseJson(data));
+    }
   }
-  if (candidates.length === 0) candidates.push(parseJson(body));
+  if (candidates.length === 0) {
+    candidates.push(parseJson(body));
+  }
   for (const candidate of candidates) {
-    if (!isRecord(candidate)) continue;
+    if (!isRecord(candidate)) {
+      continue;
+    }
     if (isRecord(candidate.error)) {
       throw new WebError("invalid_response", "Exa MCP rejected the search request.");
     }
-    if (isRecord(candidate.result)) return candidate.result;
+    if (isRecord(candidate.result)) {
+      return candidate.result;
+    }
   }
   throw invalidResponse();
 }

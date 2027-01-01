@@ -18,16 +18,28 @@ function panelLayout(width: number, height: number) {
 
 export function initialTerminalSize() {
   const { columns, rows } = process.stdout;
-  if (!columns || !rows) return { cols: 80, rows: 24 };
+  if (!columns || !rows) {
+    return { cols: 80, rows: 24 };
+  }
   return panelLayout(columns, Math.floor((rows * PANEL_HEIGHT_PERCENT) / 100));
 }
 
 function processStatus({ exit }: BackgroundProcess): { glyph: string; text: string; color: ThemeColor } {
-  if (!exit) return { glyph: "●", text: "running", color: "success" };
-  if (exit.timedOut) return { glyph: "■", text: "timed out", color: "warning" };
-  if (exit.error) return { glyph: "✗", text: sanitizeFooterText(exit.error), color: "error" };
-  if (exit.signal !== null) return { glyph: "■", text: exit.signal, color: "warning" };
-  if (exit.code === 0) return { glyph: "✓", text: "exit 0", color: "success" };
+  if (!exit) {
+    return { glyph: "●", text: "running", color: "success" };
+  }
+  if (exit.timedOut) {
+    return { glyph: "■", text: "timed out", color: "warning" };
+  }
+  if (exit.error) {
+    return { glyph: "✗", text: sanitizeFooterText(exit.error), color: "error" };
+  }
+  if (exit.signal !== null) {
+    return { glyph: "■", text: exit.signal, color: "warning" };
+  }
+  if (exit.code === 0) {
+    return { glyph: "✓", text: "exit 0", color: "success" };
+  }
   return { glyph: "✗", text: `exit ${exit.code ?? "unknown"}`, color: "error" };
 }
 
@@ -36,9 +48,15 @@ function elapsed(task: BackgroundProcess): string {
 }
 
 function keyId(data: string): string | undefined {
-  if (matchesKey(data, "shift+g")) return "shift+g";
-  if (matchesKey(data, "shift+j")) return "shift+j";
-  if (matchesKey(data, "shift+k")) return "shift+k";
+  if (matchesKey(data, "shift+g")) {
+    return "shift+g";
+  }
+  if (matchesKey(data, "shift+j")) {
+    return "shift+j";
+  }
+  if (matchesKey(data, "shift+k")) {
+    return "shift+k";
+  }
   return (parseKey(data) ?? "").toLowerCase() || undefined;
 }
 
@@ -67,10 +85,14 @@ export async function openBackgroundBrowser(ctx: BrowserContext, session: Backgr
   const running = runningProcesses(session);
   const tasks = [...running, ...session.processes.filter((task) => task.exit)];
   if (tasks.length === 0) {
-    if (ctx.hasUI) ctx.ui.notify("No background bash commands in this session", "info");
+    if (ctx.hasUI) {
+      ctx.ui.notify("No background bash commands in this session", "info");
+    }
     return;
   }
-  if (ctx.mode !== "tui") return;
+  if (ctx.mode !== "tui") {
+    return;
+  }
 
   await openBottomPanel(
     ctx.ui,
@@ -97,14 +119,20 @@ export async function openBackgroundBrowser(ctx: BrowserContext, session: Backgr
       };
       const refresh = () => {
         clearInterval(clock);
-        if (!session.active || !focused || page === "picker") closeView();
+        if (!session.active || !focused || page === "picker") {
+          closeView();
+        }
         if (!session.active) {
           done();
           return;
         }
-        if (!focused) return;
+        if (!focused) {
+          return;
+        }
         const task = currentTask();
-        if (page === "output") view ??= task.terminal.attach(requestRender);
+        if (page === "output") {
+          view ??= task.terminal.attach(requestRender);
+        }
         requestRender();
         if (page === "picker" ? tasks.some((task) => !task.exit) : !task.exit) {
           clock = setInterval(requestRender, 1_000);
@@ -171,8 +199,12 @@ export async function openBackgroundBrowser(ctx: BrowserContext, session: Backgr
           refresh();
         },
         render(width, panelRows) {
-          if (!focused || !session.active) return cached?.lines ?? [];
-          if (cached?.width === width && cached.panelRows === panelRows) return cached.lines;
+          if (!focused || !session.active) {
+            return cached?.lines ?? [];
+          }
+          if (cached?.width === width && cached.panelRows === panelRows) {
+            return cached.lines;
+          }
           const { cols, rows, bodyRows } = panelLayout(width, panelRows);
           const lines = view ? renderOutput(view, cols, rows, bodyRows) : renderPicker(cols, bodyRows);
           cached = { width, panelRows, lines };
@@ -185,29 +217,48 @@ export async function openBackgroundBrowser(ctx: BrowserContext, session: Backgr
             stopArmed = false;
             requestRender();
           }
-          if (key === "q") return done();
+          if (key === "q") {
+            return done();
+          }
           if (key === "x") {
-            if (task.exit) return;
-            if (stopArmed) task.terminal.stop();
+            if (task.exit) {
+              return;
+            }
+            if (stopArmed) {
+              task.terminal.stop();
+            }
             stopArmed = !stopArmed;
           } else if (key === "escape" || key === "esc" || key === "h") {
-            if (page === "picker" || !returnToPicker) return done();
+            if (page === "picker" || !returnToPicker) {
+              return done();
+            }
             page = "picker";
             return refresh();
           } else if (page === "picker") {
-            if (key === "down" || key === "j") selectedIndex = Math.min(tasks.length - 1, selectedIndex + 1);
-            else if (key === "up" || key === "k") selectedIndex = Math.max(0, selectedIndex - 1);
-            else if (key === "enter" || key === "return" || key === "l") {
+            if (key === "down" || key === "j") {
+              selectedIndex = Math.min(tasks.length - 1, selectedIndex + 1);
+            } else if (key === "up" || key === "k") {
+              selectedIndex = Math.max(0, selectedIndex - 1);
+            } else if (key === "enter" || key === "return" || key === "l") {
               page = "output";
               return refresh();
-            } else return;
+            } else {
+              return;
+            }
           } else if (view) {
-            if (key === "up" || key === "k" || key === "ctrl+u") view.scrollBy(-1);
-            else if (key === "down" || key === "j" || key === "ctrl+d") view.scrollBy(1);
-            else if (key === "pageup" || key === "ctrl+b") view.scrollBy(-pageRows);
-            else if (key === "pagedown" || key === "ctrl+f") view.scrollBy(pageRows);
-            else if (key === "g") view.scrollToTop();
-            else if (key === "shift+g") view.scrollToBottom();
+            if (key === "up" || key === "k" || key === "ctrl+u") {
+              view.scrollBy(-1);
+            } else if (key === "down" || key === "j" || key === "ctrl+d") {
+              view.scrollBy(1);
+            } else if (key === "pageup" || key === "ctrl+b") {
+              view.scrollBy(-pageRows);
+            } else if (key === "pagedown" || key === "ctrl+f") {
+              view.scrollBy(pageRows);
+            } else if (key === "g") {
+              view.scrollToTop();
+            } else if (key === "shift+g") {
+              view.scrollToBottom();
+            }
             return;
           }
           requestRender();

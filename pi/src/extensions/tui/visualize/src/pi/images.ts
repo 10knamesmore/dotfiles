@@ -18,15 +18,22 @@ export interface LoadedImage {
 }
 
 function sniff(buf: Buffer): string | null {
-  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
-  if (buf.length >= 6 && buf.subarray(0, 4).toString("ascii") === "GIF8") return "image/gif";
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return "image/png";
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (buf.length >= 6 && buf.subarray(0, 4).toString("ascii") === "GIF8") {
+    return "image/gif";
+  }
   if (
     buf.length >= 12 &&
     buf.subarray(0, 4).toString("ascii") === "RIFF" &&
     buf.subarray(8, 12).toString("ascii") === "WEBP"
-  )
+  ) {
     return "image/webp";
+  }
   return null;
 }
 
@@ -43,13 +50,17 @@ export function imageCacheStats() {
 }
 function remember(path: string, stamp: string, value: LoadedImage | { error: string }) {
   const old = cache.get(path);
-  if (old) cacheBytes -= weigh(old.value);
+  if (old) {
+    cacheBytes -= weigh(old.value);
+  }
   cache.delete(path);
   cache.set(path, { stamp, value });
   cacheBytes += weigh(value);
   // oldest first; the newest picture is always kept, whatever its size
   for (const [k, v] of cache) {
-    if (cache.size <= 1 || (cache.size <= 32 && cacheBytes <= CACHE_BUDGET)) break;
+    if (cache.size <= 1 || (cache.size <= 32 && cacheBytes <= CACHE_BUDGET)) {
+      break;
+    }
     cache.delete(k);
     cacheBytes -= weigh(v.value);
   }
@@ -58,15 +69,20 @@ function remember(path: string, stamp: string, value: LoadedImage | { error: str
 /** Read a local file (absolute, ~/ or relative to the working directory) or a base64 data: URI. Never throws. */
 export function loadImage(src: string): LoadedImage | { error: string } {
   const s = String(src ?? "").trim();
-  if (!s) return { error: "src is empty" };
-  if (/^https?:\/\//i.test(s)) return { error: "remote URLs are not fetched; use a local file path or a data: URI" };
+  if (!s) {
+    return { error: "src is empty" };
+  }
+  if (/^https?:\/\//i.test(s)) {
+    return { error: "remote URLs are not fetched; use a local file path or a data: URI" };
+  }
   let stamp = "data";
   let buf: Buffer;
   let name = "image";
   if (s.startsWith("data:")) {
     const m = /^data:([^;,]*)(;[^,]*)?,(.*)$/s.exec(s);
-    if (!m || !/;base64/i.test(m[2] ?? ""))
+    if (!m || !/;base64/i.test(m[2] ?? "")) {
       return { error: "a data: URI must be base64, like data:image/png;base64,..." };
+    }
     try {
       buf = Buffer.from(m[3], "base64");
     } catch {
@@ -81,14 +97,19 @@ export function loadImage(src: string): LoadedImage | { error: string } {
     } catch {
       return { error: `file not found: ${path}` };
     }
-    if (!st.isFile()) return { error: `not a file: ${path}` };
-    if (st.size > MAX_IMAGE_BYTES)
+    if (!st.isFile()) {
+      return { error: `not a file: ${path}` };
+    }
+    if (st.size > MAX_IMAGE_BYTES) {
       return {
         error: `file is ${Math.round(st.size / 1024 / 1024)} MB; the limit is ${MAX_IMAGE_BYTES / 1024 / 1024} MB`,
       };
+    }
     stamp = `${st.mtimeMs}:${st.size}`;
     const hit = cache.get(path);
-    if (hit && hit.stamp === stamp) return hit.value;
+    if (hit && hit.stamp === stamp) {
+      return hit.value;
+    }
     try {
       buf = readFileSync(path);
     } catch (e) {
@@ -99,7 +120,9 @@ export function loadImage(src: string): LoadedImage | { error: string } {
     remember(path, stamp, value);
     return value;
   }
-  if (buf.length > MAX_IMAGE_BYTES) return { error: "the data: URI is too large" };
+  if (buf.length > MAX_IMAGE_BYTES) {
+    return { error: "the data: URI is too large" };
+  }
   return decode(buf, name);
 }
 
@@ -107,7 +130,9 @@ function decode(buf: Buffer, name: string): LoadedImage | { error: string } {
   const mime = sniff(buf);
   if (!mime) {
     const head = buf.subarray(0, 200).toString("utf8").trimStart();
-    if (/^<(\?xml|svg)/i.test(head)) return { error: "SVG cannot be drawn in a terminal; use png, jpg, gif or webp" };
+    if (/^<(\?xml|svg)/i.test(head)) {
+      return { error: "SVG cannot be drawn in a terminal; use png, jpg, gif or webp" };
+    }
     return { error: "not a png, jpg, gif or webp picture" };
   }
   const base64 = buf.toString("base64");
@@ -121,7 +146,9 @@ const placementSize = (p: Placement) => p.sequence.length + p.data.length;
 
 function hash(s: string): string {
   let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  }
   return (h >>> 0).toString(36) + s.length.toString(36);
 }
 
@@ -149,16 +176,22 @@ export function createImageService(): PiImageService {
     placement: (key) => placements.get(key),
     describe(src) {
       const img = loadImage(src);
-      if ("error" in img) return img.error;
+      if ("error" in img) {
+        return img.error;
+      }
       const fmt = img.mime.split("/")[1];
       return [img.name, img.dims ? `${img.dims.widthPx}×${img.dims.heightPx}` : "", fmt, kb(img.bytes)]
         .filter(Boolean)
         .join(" · ");
     },
     place(src, maxCols, maxRows) {
-      if (getCapabilities().images !== "kitty") return null;
+      if (getCapabilities().images !== "kitty") {
+        return null;
+      }
       const img = loadImage(src);
-      if ("error" in img) return null;
+      if ("error" in img) {
+        return null;
+      }
       const key = `${hash(src)}:${maxCols}x${maxRows}`;
       let p = placements.get(key);
       if (!p || p.data !== img.base64) {
@@ -177,7 +210,9 @@ export function createImageService(): PiImageService {
           if (tries < 8 && img.mime !== "image/png") {
             pending.set(key, tries + 1);
             const t = setTimeout(() => svc.onLate?.(), 350);
-            if (typeof (t as any).unref === "function") (t as any).unref();
+            if (typeof (t as any).unref === "function") {
+              (t as any).unref();
+            }
           }
           return null;
         }
@@ -189,7 +224,9 @@ export function createImageService(): PiImageService {
         placements.set(key, p);
         placedChars += placementSize(p);
         for (const [k, old] of placements) {
-          if (placements.size <= 1 || (placements.size <= 40 && placedChars <= CACHE_BUDGET)) break;
+          if (placements.size <= 1 || (placements.size <= 40 && placedChars <= CACHE_BUDGET)) {
+            break;
+          }
           placements.delete(k);
           placedChars -= placementSize(old);
         }

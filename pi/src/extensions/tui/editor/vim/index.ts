@@ -33,12 +33,16 @@ const graphemes = new Intl.Segmenter();
 function printable(data: string) {
   const text = decodePrintableKey(data);
   // Kitty can report Shift without a separate shifted codepoint.
-  if (text && /^[a-z]$/.test(text) && parseKey(data) === `shift+${text}`) return text.toUpperCase();
+  if (text && /^[a-z]$/.test(text) && parseKey(data) === `shift+${text}`) {
+    return text.toUpperCase();
+  }
   return text ?? (/^[^\p{Cc}]+$/u.test(data) ? data : undefined);
 }
 
 function runningBash(component: Component): boolean {
-  if (component instanceof BashExecutionComponent) return component["status"] === "running";
+  if (component instanceof BashExecutionComponent) {
+    return component["status"] === "running";
+  }
   return component instanceof Container && component.children.some(runningBash);
 }
 
@@ -106,8 +110,9 @@ export class Vim {
   }
 
   get matchBadge() {
-    if (this.showMatchCount && this.hasMatches && !this.search && !this.smooth.moving)
+    if (this.showMatchCount && this.hasMatches && !this.search && !this.smooth.moving) {
       return `[${this.match + 1}/${this.matches.length}]`;
+    }
     return;
   }
 
@@ -125,19 +130,27 @@ export class Vim {
   }
 
   get focusedButton() {
-    if (!this.blockCursor || this.smooth.moving || this.visual || !this.button) return undefined;
+    if (!this.blockCursor || this.smooth.moving || this.visual || !this.button) {
+      return undefined;
+    }
     const { x, y } = this.position;
     return this.inspected?.x === x && this.inspected.y === y ? this.button : undefined;
   }
 
   private inspectButton() {
-    if (!this.blockCursor || this.visual) return;
+    if (!this.blockCursor || this.visual) {
+      return;
+    }
     const { x, y } = this.position;
     const line = this.motion.lines[this.cursor.row] ?? "";
-    if (this.inspected?.x === x && this.inspected.y === y && this.inspected.line === line) return;
+    if (this.inspected?.x === x && this.inspected.y === y && this.inspected.line === line) {
+      return;
+    }
     this.inspected = { x, y, line };
     const button = this.interaction.buttonAt(x, y);
-    if (!button && !this.button) return;
+    if (!button && !this.button) {
+      return;
+    }
     this.button = button;
     this.tui.requestRender();
   }
@@ -147,7 +160,9 @@ export class Vim {
   }
 
   get paintedSelection() {
-    if (!this.visual || !this.smooth.moving) return this.selection;
+    if (!this.visual || !this.smooth.moving) {
+      return this.selection;
+    }
     const span = range(this.motion, this.visual.mode, this.visual.anchor, this.paintedCursor);
     // Only the visible part needs a source map on intermediate animation frames.
     span.first = Math.max(span.first, this.scroll.scrollTop);
@@ -156,7 +171,9 @@ export class Vim {
   }
 
   clearVisual() {
-    if (this.visual) this.normal();
+    if (this.visual) {
+      this.normal();
+    }
   }
 
   private positionStatus({ row, col }: Point): Pick<VimStatus, "row" | "col" | "progress"> {
@@ -169,7 +186,9 @@ export class Vim {
   }
 
   status(): VimStatus {
-    if (this.insert) return this.insertStatus;
+    if (this.insert) {
+      return this.insertStatus;
+    }
     const point = this.paintedCursor;
     return {
       mode: this.search ? "SEARCH" : (this.visual?.mode ?? "NORMAL"),
@@ -185,7 +204,9 @@ export class Vim {
   layout(frame: LayoutFrame) {
     const scroll = frame.primaryScrollView;
     const box = scroll && getScrollViewBox(frame, scroll);
-    if (!scroll || !box?.scrollContentLines || !box.children[0]) return;
+    if (!scroll || !box?.scrollContentLines || !box.children[0]) {
+      return;
+    }
     if (scroll !== this.scroll) {
       this.smooth?.cancel();
       this.scroll = scroll;
@@ -202,14 +223,23 @@ export class Vim {
     const lines = box.scrollContentLines;
     const shift = this.foldShift?.(lines.length - this.motion.lines.length);
     this.foldShift = undefined;
-    if (!this.motion) this.motion = new Motion(lines, this.document);
-    else if (lines !== this.motion.lines) this.motion.update(lines, this.document);
-    if (!this.preparing && !this.motion.searchReady && (this.search || this.ctx.isIdle())) this.prepareSearch();
+    if (!this.motion) {
+      this.motion = new Motion(lines, this.document);
+    } else if (lines !== this.motion.lines) {
+      this.motion.update(lines, this.document);
+    }
+    if (!this.preparing && !this.motion.searchReady && (this.search || this.ctx.isIdle())) {
+      this.prepareSearch();
+    }
     const max = this.smooth.max;
     const previousMax = this.lastMax;
-    if (!this.smooth.moving) this.lastMax = max;
+    if (!this.smooth.moving) {
+      this.lastMax = max;
+    }
     const atEnd = this.smooth.atEnd;
-    if (atEnd && !scroll.isFollowingEnd) scroll.scrollToEnd();
+    if (atEnd && !scroll.isFollowingEnd) {
+      scroll.scrollToEnd();
+    }
     if (this.insert) {
       const next = this.positionStatus(this.entryPoint());
       const prev = this.insertStatus;
@@ -219,7 +249,9 @@ export class Vim {
       }
       return;
     }
-    if (!this.editor.focused || !lines.length) return;
+    if (!this.editor.focused || !lines.length) {
+      return;
+    }
     // A scroll-only frame can change follow mode without moving the cursor.
     // Refresh the editor on the next frame while retaining the transcript cache.
     for (const component of frame.renderCache.keys()) {
@@ -228,10 +260,14 @@ export class Vim {
         break;
       }
     }
-    if (this.smooth.moving) return;
+    if (this.smooth.moving) {
+      return;
+    }
     const { row, col } = this.cursor;
     // Closing a long tool from its body can bring back a heading above the viewport.
-    if (shift !== undefined && row + shift < scroll.scrollTop) scroll.scrollTo(row + shift);
+    if (shift !== undefined && row + shift < scroll.scrollTop) {
+      scroll.scrollTo(row + shift);
+    }
     // Keep selection endpoints and search matches attached to their text as output grows.
     const pinned = shift === undefined && atEnd && (this.visual || this.search);
     const added = shift ?? (atEnd ? max - previousMax : 0);
@@ -247,7 +283,9 @@ export class Vim {
       this.hoverPending = false;
       // pi-tui publishes the new hit-test layout only after the frame has been written.
       queueMicrotask(() => {
-        if (!this.blockCursor || this.editor.vim !== this) return;
+        if (!this.blockCursor || this.editor.vim !== this) {
+          return;
+        }
         if (hover) {
           const { x, y } = this.position;
           this.interaction.hover(x, y);
@@ -262,9 +300,13 @@ export class Vim {
   private prepareSearch() {
     this.preparing = setImmediate(() => {
       this.preparing = undefined;
-      if (!this.search && !this.ctx.isIdle()) return;
+      if (!this.search && !this.ctx.isIdle()) {
+        return;
+      }
       this.motion.prepareSearch();
-      if (!this.motion.searchReady) this.prepareSearch();
+      if (!this.motion.searchReady) {
+        this.prepareSearch();
+      }
     });
   }
 
@@ -274,7 +316,9 @@ export class Vim {
 
   private clamp(point: Point) {
     const cell = this.motion.clamp(point);
-    if (this.visual?.mode !== "V-BLOCK" || point.col < this.motion.end(cell)) return cell;
+    if (this.visual?.mode !== "V-BLOCK" || point.col < this.motion.end(cell)) {
+      return cell;
+    }
     return { row: cell.row, col: Math.min(this.tui.terminal.columns - 1, point.col) };
   }
 
@@ -288,12 +332,16 @@ export class Vim {
   }
 
   private entryPoint(): Point {
-    if (this.restore && this.visibleRow(this.cursor.row) === this.cursor.row) return this.cursor;
+    if (this.restore && this.visibleRow(this.cursor.row) === this.cursor.row) {
+      return this.cursor;
+    }
     const { scrollTop } = this.scroll;
     const lines = this.motion.lines;
     let row = Math.max(0, this.visibleRow(lines.length - 1));
     const map = new SelectionLayout(this.document, lines, scrollTop, row);
-    while (row > scrollTop && !map.runs(row).some((run) => run.width)) row--;
+    while (row > scrollTop && !map.runs(row).some((run) => run.width)) {
+      row--;
+    }
     const point = this.motion.move({ row, col: 0 }, "^", undefined, 0);
     return point.row < scrollTop ? this.motion.clamp({ row, col: 0 }) : point;
   }
@@ -307,8 +355,9 @@ export class Vim {
   }
 
   follow() {
-    if (this.active) this.smooth.to(Infinity, this.cursor);
-    else {
+    if (this.active) {
+      this.smooth.to(Infinity, this.cursor);
+    } else {
       this.smooth?.cancel();
       this.scroll?.scrollToEnd();
     }
@@ -316,9 +365,13 @@ export class Vim {
   }
 
   mouse(anchor: Point, focus?: Point) {
-    if (!this.motion || this.search || !this.editor.focused) return;
+    if (!this.motion || this.search || !this.editor.focused) {
+      return;
+    }
     this.smooth.cancel();
-    if (this.insert && !focus) return;
+    if (this.insert && !focus) {
+      return;
+    }
     this.normal();
     this.hoverPending = false;
     this.cursor = this.motion.clamp(focus ?? anchor);
@@ -332,7 +385,9 @@ export class Vim {
   }
 
   private selectionSizeAt(point: Point) {
-    if (!this.visual) return undefined;
+    if (!this.visual) {
+      return undefined;
+    }
     const { mode, anchor } = this.visual;
     return selectionSize(mode, range(this.motion, mode, anchor, point), this.motion);
   }
@@ -344,9 +399,13 @@ export class Vim {
   private go(point: Point, keepColumn = false, adjust = true, scrollTop = this.smooth.top) {
     const from = this.smooth.cursor(this.cursor);
     const next = this.clamp(keepColumn ? { row: point.row, col: this.desired } : point);
-    if (compare(next, this.cursor)) this.showMatchCount = false;
+    if (compare(next, this.cursor)) {
+      this.showMatchCount = false;
+    }
     this.cursor = next;
-    if (!keepColumn) this.desired = this.cursor.col;
+    if (!keepColumn) {
+      this.desired = this.cursor.col;
+    }
     const { viewportHeight } = this.scroll;
     const margin = Math.min(4, Math.floor((viewportHeight - 1) / 2));
     const top = adjust
@@ -355,7 +414,9 @@ export class Vim {
     if (this.search) {
       this.smooth.cancel();
       this.scroll.scrollTo(top);
-    } else this.smooth.to(top, from);
+    } else {
+      this.smooth.to(top, from);
+    }
     this.hoverPending = true;
     this.updateSize();
   }
@@ -363,14 +424,18 @@ export class Vim {
   private toggleFolds(kind: "work" | "section") {
     this.smooth.finish();
     const relocate = Fold.toggleAll(this.document, kind);
-    if (!relocate) return;
+    if (!relocate) {
+      return;
+    }
     const { row, col } = this.cursor;
     const offset = row - this.scroll.scrollTop;
     const following = this.smooth.atEnd;
     this.matches = [];
     this.tui.renderNow();
     const target = relocate(row);
-    if (!following) this.scroll.scrollTo(target - offset);
+    if (!following) {
+      this.scroll.scrollTo(target - offset);
+    }
     this.cursor = this.clamp({ row: this.visibleRow(target), col });
     if (this.visual) {
       this.visual.anchor = this.clamp({ ...this.visual.anchor, row: relocate(this.visual.anchor.row) });
@@ -407,7 +472,9 @@ export class Vim {
   }
 
   scrollLines(delta: number, line = false) {
-    if (!this.motion || this.search) return false;
+    if (!this.motion || this.search) {
+      return false;
+    }
     const max = this.smooth.max;
     const top = Math.max(0, Math.min(max, this.smooth.top + delta));
     if (this.insert) {
@@ -424,12 +491,17 @@ export class Vim {
     this.matches = query ? this.motion.search(query, wholeWord) : [];
     const n = this.matches.length;
     this.match = -1;
-    if (!n) return;
+    if (!n) {
+      return;
+    }
     const index = this.matches.findIndex(({ start }) => compare(start, origin) >= (backward ? 0 : 1));
     const first = (index < 0 ? n : index) - Number(backward);
     this.match = (first + (backward ? -1 : 1) * ((count - 1) % n) + n) % n;
-    if (this.search) this.go(this.matches[this.match]!.start);
-    else this.jumpToMatch();
+    if (this.search) {
+      this.go(this.matches[this.match]!.start);
+    } else {
+      this.jumpToMatch();
+    }
   }
 
   private jumpToMatch(origin = this.cursor) {
@@ -439,24 +511,34 @@ export class Vim {
   }
 
   highlights(row: number) {
-    if (this.insert) return [];
+    if (this.insert) {
+      return [];
+    }
     const spans: (Columns & { current: boolean })[] = [];
     let low = 0;
     let high = this.matches.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (this.matches[mid]!.end.row < row) low = mid + 1;
-      else high = mid;
+      if (this.matches[mid]!.end.row < row) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
     for (let i = low; i < this.matches.length; i++) {
       const { start, end } = this.matches[i]!;
-      if (start.row > row) break;
+      if (start.row > row) {
+        break;
+      }
       const from = start.row === row ? start.col : 0;
       const to = end.row === row ? this.motion.end(end) : Infinity;
       const current = i === this.match;
       const previous = spans.at(-1);
-      if (previous && previous.end === from && !previous.current && !current) previous.end = to;
-      else spans.push({ start: from, end: to, current });
+      if (previous && previous.end === from && !previous.current && !current) {
+        previous.end = to;
+      } else {
+        spans.push({ start: from, end: to, current });
+      }
     }
     return spans;
   }
@@ -482,9 +564,13 @@ export class Vim {
     }
     if (matchesKey(data, "backspace")) {
       search.query = search.query.slice(0, Array.from(graphemes.segment(search.query)).at(-1)?.index ?? 0);
-    } else if (matchesKey(data, "ctrl+u")) search.query = "";
-    else if (text) search.query += text;
-    else return;
+    } else if (matchesKey(data, "ctrl+u")) {
+      search.query = "";
+    } else if (text) {
+      search.query += text;
+    } else {
+      return;
+    }
     this.find(search.query, search.prefix === "?", search.origin);
     if (!this.matches.length) {
       this.go(search.origin, false, false, top);
@@ -492,19 +578,27 @@ export class Vim {
   }
 
   handleInput(data: string): boolean {
-    if (!this.motion) return false;
+    if (!this.motion) {
+      return false;
+    }
     const escape = matchesKey(data, "escape");
     if (this.insert) {
-      if (!escape || this.editor.isShowingAutocomplete() || this.editor["isInPaste"]) return false;
+      if (!escape || this.editor.isShowingAutocomplete() || this.editor["isInPaste"]) {
+        return false;
+      }
       this.editor["cancelAutocomplete"]();
       this.enter();
       return true;
     }
-    if (escape && isKeyRepeat(data)) return true;
+    if (escape && isKeyRepeat(data)) {
+      return true;
+    }
     if (this.paste !== undefined || data.startsWith("\x1b[200~")) {
       this.paste = (this.paste ?? "") + data.replace(/^\x1b\[200~/, "");
       if (this.paste.endsWith("\x1b[201~")) {
-        if (this.search) this.searchInput("", this.paste.slice(0, -6).replace(/\p{Cc}/gu, " "));
+        if (this.search) {
+          this.searchInput("", this.paste.slice(0, -6).replace(/\p{Cc}/gu, " "));
+        }
         this.paste = undefined;
       }
       return true;
@@ -516,15 +610,22 @@ export class Vim {
     }
     if (escape) {
       this.smooth.finish();
-      if (this.pending) this.setPending("");
-      else if (this.visual) this.normal();
-      else if (!this.ctx.isIdle() || runningBash(this.document)) this.editor.onEscape?.();
-      else this.editor.actionHandlers.get("app.session.tree")?.();
+      if (this.pending) {
+        this.setPending("");
+      } else if (this.visual) {
+        this.normal();
+      } else if (!this.ctx.isIdle() || runningBash(this.document)) {
+        this.editor.onEscape?.();
+      } else {
+        this.editor.actionHandlers.get("app.session.tree")?.();
+      }
       this.matches = [];
       return true;
     }
     const key = text ?? parseKey(data);
-    if (!key) return true;
+    if (!key) {
+      return true;
+    }
     if (["ctrl+g", "ctrl+x", "ctrl+o", "ctrl+t", "ctrl+l", "ctrl+z"].includes(key)) {
       this.setPending("");
       this.smooth.finish();
@@ -535,10 +636,15 @@ export class Vim {
   }
 
   private setPending(keys: string, group?: KeyGroup) {
-    if (keys === this.pending) return;
+    if (keys === this.pending) {
+      return;
+    }
     this.pending = keys;
-    if (group) this.whichKey.show(keys, group);
-    else this.whichKey.hide();
+    if (group) {
+      this.whichKey.show(keys, group);
+    } else {
+      this.whichKey.hide();
+    }
   }
 
   private command(key: string): void | "submit" {
@@ -551,10 +657,16 @@ export class Vim {
     }
     const [, before, operator, after, keys] = /^([1-9]\d*)?(?:(y)([1-9]\d*)?)?(.*)$/u.exec(command)!;
     const motion = bindingFor(keys!, !!operator, !!this.visual);
-    if (typeof motion === "object" && "entries" in motion) return this.setPending(command, motion);
-    if (motion === "" || motion === "f" || motion === "t" || motion === "T") return this.setPending(command);
+    if (typeof motion === "object" && "entries" in motion) {
+      return this.setPending(command, motion);
+    }
+    if (motion === "" || motion === "f" || motion === "t" || motion === "T") {
+      return this.setPending(command);
+    }
     this.setPending("");
-    if (motion === undefined) return;
+    if (motion === undefined) {
+      return;
+    }
     const count =
       before || after
         ? Math.min(this.motion.lines.length * this.tui.terminal.columns + 1, Number(before || 1) * Number(after || 1))
@@ -562,19 +674,27 @@ export class Vim {
     const times = count ?? 1;
     if (typeof motion === "object") {
       const target = jumpTarget(this.document, this.motion.lines, this.cursor.row, motion, times);
-      if (target) this.jump(target);
+      if (target) {
+        this.jump(target);
+      }
       return;
     }
-    if (operator) return this.yank(motion, count);
+    if (operator) {
+      return this.yank(motion, count);
+    }
     switch (motion) {
       case "a":
       case "i":
       case "W":
-        if (motion === "W" && this.visual) return;
+        if (motion === "W" && this.visual) {
+          return;
+        }
         this.smooth.finish();
         this.normal();
         this.insert = true;
-        if (motion !== "W") this.editor.moveToDraftEdge(motion === "a" ? "end" : "start");
+        if (motion !== "W") {
+          this.editor.moveToDraftEdge(motion === "a" ? "end" : "start");
+        }
         this.restore = true;
         this.matches = [];
         this.interaction.leave();
@@ -584,8 +704,11 @@ export class Vim {
       case "ctrl+v": {
         this.smooth.finish();
         const mode = motion === "v" ? "VISUAL" : motion === "V" ? "V-LINE" : "V-BLOCK";
-        if (this.visual?.mode === mode) this.normal();
-        else this.visual = { mode, anchor: this.visual?.anchor ?? this.cursor };
+        if (this.visual?.mode === mode) {
+          this.normal();
+        } else {
+          this.visual = { mode, anchor: this.visual?.anchor ?? this.cursor };
+        }
         this.updateSize();
         return;
       }
@@ -621,7 +744,9 @@ export class Vim {
         const result = this.interaction.activate(x, y, motion === "enter" ? "Enter" : motion);
         this.foldShift = result.foldShift;
         this.hoverPending = true;
-        if (command === "enter" && !this.visual && !result.activated) return "submit";
+        if (command === "enter" && !this.visual && !result.activated) {
+          return "submit";
+        }
         return;
       }
       case "/":
@@ -647,7 +772,9 @@ export class Vim {
       }
       case "n":
       case "N":
-        if (this.previous) this.find(this.previous.query, motion === "N", this.cursor, times, this.previous.wholeWord);
+        if (this.previous) {
+          this.find(this.previous.query, motion === "N", this.cursor, times, this.previous.wholeWord);
+        }
         return;
       case "H":
       case "L":
@@ -670,11 +797,18 @@ export class Vim {
         return;
       }
     }
-    if (!isMotion(motion)) return;
+    if (!isMotion(motion)) {
+      return;
+    }
     const target = this.move(motion, count);
-    if (["gg", "G", "%", "{", "}"].includes(motion)) this.jump(target);
-    else this.go(target, /^(?:g?[jk]|[JK])$/.test(motion));
-    if (motion === "G" && !count) this.follow();
+    if (["gg", "G", "%", "{", "}"].includes(motion)) {
+      this.jump(target);
+    } else {
+      this.go(target, /^(?:g?[jk]|[JK])$/.test(motion));
+    }
+    if (motion === "G" && !count) {
+      this.follow();
+    }
   }
 
   private move(key: string, count?: number): Point {
@@ -686,17 +820,21 @@ export class Vim {
         return { row, col: Math.max(0, to) };
       }
     }
-    if (this.visual || this.smooth.moving || !/^[hlwbe]$/.test(key))
+    if (this.visual || this.smooth.moving || !/^[hlwbe]$/.test(key)) {
       return this.motion.move(this.cursor, key, count, this.desired);
+    }
     let point = this.cursor;
     for (let i = 0; i < (count ?? 1); i++) {
       const y = this.y + point.row - this.scroll.scrollTop;
-      if (y < this.y || y >= this.y + this.scroll.viewportHeight)
+      if (y < this.y || y >= this.y + this.scroll.viewportHeight) {
         return this.motion.move(point, key, (count ?? 1) - i, this.desired);
+      }
       const button = this.interaction.buttonAt(this.x + point.col, y);
       const col = button ? (key === "h" || key === "b" ? button.start : button.end - 1) - this.x : point.col;
       const next = this.motion.move({ row: point.row, col }, key, undefined, this.desired);
-      if (next.row === point.row && next.col === col) break;
+      if (next.row === point.row && next.col === col) {
+        break;
+      }
       point = next;
     }
     return point;
@@ -709,11 +847,15 @@ export class Vim {
   private yank(key: string, count?: number) {
     if (key === "iw" || key === "ic") {
       const object = this.object(key);
-      if (object) this.action("copy", range(this.motion, "VISUAL", object.start, object.end), this.position);
+      if (object) {
+        this.action("copy", range(this.motion, "VISUAL", object.start, object.end), this.position);
+      }
       return;
     }
     const line = key === "y" || ["j", "k", "gg", "G", "J", "K"].includes(key);
-    if (!line && !isMotion(key)) return;
+    if (!line && !isMotion(key)) {
+      return;
+    }
     const end =
       key === "y"
         ? count && count > 1

@@ -43,9 +43,13 @@ let serial = 0;
 // Pi resolves local paths against the session cwd but drops the line from the file URL.
 function sourceLink(resolve: NonNullable<MarkdownTheme["resolveLink"]>, href: string) {
   const suffix = /(?:#L([1-9]\d*)(?:[-–]L?\d+)?|:([1-9]\d*)(?::\d+)?)$/u.exec(href);
-  if (!suffix) return resolve(href);
+  if (!suffix) {
+    return resolve(href);
+  }
   const path = href.slice(0, suffix.index);
-  if (/^[\w+.-]+:/u.test(path)) return resolve(href);
+  if (/^[\w+.-]+:/u.test(path)) {
+    return resolve(href);
+  }
   const url = resolve(path.replaceAll("%20", " "));
   return url && `${url}#L${suffix[1] ?? suffix[2]}`;
 }
@@ -61,7 +65,9 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
   markdown.invalidate();
 
   function render(width: number) {
-    if (lines && native.cachedLines === lines && native.cachedWidth === width) return lines;
+    if (lines && native.cachedLines === lines && native.cachedWidth === width) {
+      return lines;
+    }
     const { renderBlock, renderToken, theme } = native;
     const updates = new Map<string, Block[]>();
     native.renderBlock = (block, token, next, outer, inner) => {
@@ -85,17 +91,20 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
             row.map((cell) => native.renderInlineTokens(cell.tokens, style)),
           );
           const output = [...layout(<Table rows={cells} centered={centered} header={native.theme.bold} />, available)];
-          if (after && after !== "space") output.push("");
+          if (after && after !== "space") {
+            output.push("");
+          }
           return output;
         }
         const styled = renderToken.call(native, child, available, after, style);
         if (child.type === "hr") {
-          if (styled[0])
+          if (styled[0]) {
             leaves.push({
               text: stripTerminalSequences(styled[0]),
               column: native.paddingX + inner - available,
               runs: [],
             });
+          }
           return styled;
         }
         if (child.type === "space" && available < inner) {
@@ -103,9 +112,13 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
           layout(<Text>{""}</Text>, available);
           return styled;
         }
-        if (child.type !== "text" && child.type !== "paragraph" && child.type !== "heading") return styled;
+        if (child.type !== "text" && child.type !== "paragraph" && child.type !== "heading") {
+          return styled;
+        }
         return styled.flatMap((line, i) => {
-          if (isImageLine(line) || (!line && available === inner)) return [line];
+          if (isImageLine(line) || (!line && available === inner)) {
+            return [line];
+          }
           if (!i && child.type === "heading" && (child as Tokens.Heading).depth >= 3) {
             const n = (child as Tokens.Heading).depth + 1;
             const prefix = sliceByColumn(line, 0, n, true);
@@ -127,15 +140,22 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
       for (const { text, column, runs } of leaves) {
         // Pi can insert blank lines between loose list items. Verify the complete leaf
         // at its layout column before associating a row with source offsets.
-        while (y < block.lines.length && !stripTerminalSequences(block.lines[y]!).trim() && text.trim()) y++;
-        if (y >= block.lines.length) break;
-        if (!text && visibleWidth(stripTerminalSequences(block.lines[y]!).trimEnd()) > column) continue;
+        while (y < block.lines.length && !stripTerminalSequences(block.lines[y]!).trim() && text.trim()) {
+          y++;
+        }
+        if (y >= block.lines.length) {
+          break;
+        }
+        if (!text && visibleWidth(stripTerminalSequences(block.lines[y]!).trimEnd()) > column) {
+          continue;
+        }
         const shown = stripTerminalSequences(sliceByColumn(block.lines[y]!, column, visibleWidth(text), true));
-        if (shown === text)
+        if (shown === text) {
           local.set(
             y,
             runs.map((run) => ({ ...run, column: run.column + column })),
           );
+        }
         y++;
       }
       const entries = updates.get(token.raw) ?? [];
@@ -144,14 +164,18 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
     };
     let display: readonly string[];
     const { resolveLink } = theme;
-    if (resolveLink) native.theme = { ...theme, resolveLink: (href) => sourceLink(resolveLink, href) };
+    if (resolveLink) {
+      native.theme = { ...theme, resolveLink: (href) => sourceLink(resolveLink, href) };
+    }
     try {
       display = markdown.render(width);
     } finally {
       native.theme = theme;
       Reflect.deleteProperty(native, "renderBlock");
     }
-    if (lines === display) return display;
+    if (lines === display) {
+      return display;
+    }
     lines = display;
     rows = new Map();
     headings.length = 0;
@@ -162,14 +186,20 @@ export function markdownLayout(markdown: Markdown, centered: boolean, id = `mark
       const next = tokens[index + 1]?.type;
       const block =
         updates.get(token.raw)?.find((b) => b.next === next) ?? cache.get(token.raw)?.find((b) => b.next === next);
-      if (!block) break;
+      if (!block) {
+        break;
+      }
       if (token.type === "heading") {
         let end = y + block.height;
-        if (end > y + 1 && !display[end - 1]!.trim()) end--;
+        if (end > y + 1 && !display[end - 1]!.trim()) {
+          end--;
+        }
         headings.push({ start: y, end, depth: (token as Tokens.Heading).depth });
       }
       const entries = used.get(token.raw) ?? [];
-      if (!entries.includes(block)) entries.push(block);
+      if (!entries.includes(block)) {
+        entries.push(block);
+      }
       used.set(token.raw, entries);
       // Two identical paragraphs can share Pi's block. Give each occurrence its own
       // logical lines, while retaining identity across all soft wraps of a line.

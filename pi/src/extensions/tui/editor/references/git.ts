@@ -11,8 +11,12 @@ import type { Candidate, Provider, Preview } from "./types.js";
 const diffOptions = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-relative"];
 
 function shellWord(value: string): string {
-  if (/^[\w./:@%+,-]+$/.test(value)) return value;
-  if (!/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value)) return `'${value.replaceAll("'", "'\\''")}'`;
+  if (/^[\w./:@%+,-]+$/.test(value)) {
+    return value;
+  }
+  if (!/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value)) {
+    return `'${value.replaceAll("'", "'\\''")}'`;
+  }
   const escaped = value.replace(/['\\\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, (c) =>
     Array.from(Buffer.from(c), (byte) => `\\x${byte.toString(16).padStart(2, "0")}`).join(""),
   );
@@ -51,9 +55,13 @@ function changes(cwd: string, root: string[], status: "Staged" | "Unstaged", out
     const path = file || entries[++i]!;
     const paths = [previous, path].filter(Boolean);
     const command = [...root];
-    if (paths.some((p) => /^:|[*?[\\]/.test(p))) command.push("--literal-pathspecs");
+    if (paths.some((p) => /^:|[*?[\\]/.test(p))) {
+      command.push("--literal-pathspecs");
+    }
     command.push("diff");
-    if (status === "Staged") command.push("--cached");
+    if (status === "Staged") {
+      command.push("--cached");
+    }
     const state = `${status} ${stats}`;
     const directory = previous ? `${label(previous)} → ${label(dirname(path))}` : label(dirname(path));
     const row = {
@@ -73,14 +81,20 @@ function changes(cwd: string, root: string[], status: "Staged" | "Unstaged", out
 async function filePreview(path: string, signal: AbortSignal): Promise<Preview> {
   signal.throwIfAborted();
   const stat = await lstat(path);
-  if (stat.isSymbolicLink()) return { text: `→ ${label(await readlink(path))}` };
-  if (!stat.isFile()) return { text: "无法预览此文件类型" };
+  if (stat.isSymbolicLink()) {
+    return { text: `→ ${label(await readlink(path))}` };
+  }
+  if (!stat.isFile()) {
+    return { text: "无法预览此文件类型" };
+  }
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const { buffer, bytesRead } = await file.read(Buffer.alloc(previewBytes));
     signal.throwIfAborted();
     const content = buffer.subarray(0, bytesRead);
-    if (content.includes(0)) return { text: "二进制文件" };
+    if (content.includes(0)) {
+      return { text: "二进制文件" };
+    }
     const text = plainText(content.toString()) + (stat.size > bytesRead ? "\n… 预览已截断" : "");
     return { text: text || "空文件", language: getLanguageFromPath(path) };
   } finally {
@@ -92,7 +106,9 @@ function untracked(cwd: string, up: string, output: string): Candidate[] {
   const rows: Candidate[] = [];
   const prefix = up ? `git -C ${shellWord(up)}` : "git";
   for (const path of output.split("\0")) {
-    if (!path || path.endsWith("/")) continue;
+    if (!path || path.endsWith("/")) {
+      continue;
+    }
     const directory = label(dirname(path));
     const command = `${prefix} diff --no-index -- /dev/null ${shellWord(path === "-" ? "./-" : path)}`;
     rows.push({
@@ -122,8 +138,12 @@ function commits(cwd: string, output: string) {
     const title = label(records[i + 4]!);
     i += 5;
     const start = i;
-    while (records[i]) i++;
-    if (i > start) records[start] = records[start]!.slice(1);
+    while (records[i]) {
+      i++;
+    }
+    if (i > start) {
+      records[start] = records[start]!.slice(1);
+    }
     const paths = records.slice(start, i).map(label);
     const row = {
       type: "commit",
@@ -141,9 +161,13 @@ function commits(cwd: string, output: string) {
 function branches(cwd: string, output: string) {
   const rows: Candidate[] = [];
   for (const line of output.split("\n")) {
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     const [ref, hash, date, subject, symbolic] = line.split("\0");
-    if (symbolic) continue;
+    if (symbolic) {
+      continue;
+    }
     const name = label(ref!.replace(/^refs\/(heads|remotes)\//, ""));
     const detail = `${hash} ${label(subject!)}`;
     const row = { type: "branch", id: ref!, name, detail, fields: [label(ref!)], columns: [detail, "", date!] };
@@ -155,7 +179,9 @@ function branches(cwd: string, output: string) {
 function stashes(cwd: string, output: string) {
   const rows: Candidate[] = [];
   for (const line of output.split("\n")) {
-    if (!line) continue;
+    if (!line) {
+      continue;
+    }
     const [name, date, subject] = line.split("\0");
     const detail = label(subject!);
     const row = { type: "stash", id: name!, name: name!, detail, columns: [detail, "", date!] };
@@ -170,16 +196,22 @@ export function gitProvider(cwd: string): Provider {
   let revision = 0;
   const watchers: FSWatcher[] = [];
   function close() {
-    for (const watcher of watchers.splice(0)) watcher.close();
+    for (const watcher of watchers.splice(0)) {
+      watcher.close();
+    }
     snapshot = undefined;
   }
 
   function observe(root: string, gitDir: string, commonDir: string) {
     // macOS offers a tree-wide stream. Node's recursive Linux watcher walks the entire working tree.
-    if (process.platform !== "darwin" || watchers.length) return;
+    if (process.platform !== "darwin" || watchers.length) {
+      return;
+    }
     try {
       for (const path of new Set([root, gitDir, commonDir])) {
-        if (path !== root && path.startsWith(root + "/")) continue;
+        if (path !== root && path.startsWith(root + "/")) {
+          continue;
+        }
         const watcher = watch(path, { recursive: true }, () => {
           revision++;
           snapshot = undefined;
@@ -216,7 +248,9 @@ export function gitProvider(cwd: string): Provider {
       return { source, type, detail: summary, columns: [summary, muted, muted] };
     },
     async load(signal) {
-      if (snapshot) return snapshot;
+      if (snapshot) {
+        return snapshot;
+      }
       const info = await run(
         "git",
         [
@@ -267,7 +301,9 @@ export function gitProvider(cwd: string): Provider {
         git("stash", "list", "--no-color", "--no-show-signature", "--format=%gd%x00%cs%x00%gs"),
       ]);
       signal.throwIfAborted();
-      if (log !== undefined && head) history = { head, rows: commits(cwd, log) };
+      if (log !== undefined && head) {
+        history = { head, rows: commits(cwd, log) };
+      }
       const rows = [
         ...changes(cwd, root, "Unstaged", unstaged),
         ...changes(cwd, root, "Staged", staged),
@@ -276,7 +312,9 @@ export function gitProvider(cwd: string): Provider {
         ...branches(cwd, refs),
         ...stashes(cwd, stash),
       ];
-      if (watchers.length && revision === start) snapshot = rows;
+      if (watchers.length && revision === start) {
+        snapshot = rows;
+      }
       return rows;
     },
   };

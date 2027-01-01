@@ -39,7 +39,9 @@ function items(children: Children): Component[] {
 
 export function Stack({ children }: { children: Children }): Selectable {
   const stack = new Container();
-  for (const child of items(children)) stack.addChild(child);
+  for (const child of items(children)) {
+    stack.addChild(child);
+  }
   // A compiled TSX extension may load its own pi-tui. Traverse the container where it
   // was created so an editor from a different module instance only needs Selectable.
   return {
@@ -112,7 +114,9 @@ export function Source({
     );
   const source = maxLines === undefined ? all : all.slice(0, maxLines);
   function highlight() {
-    if (!input && !language) return source.map((line) => theme.fg("toolOutput", line.expanded));
+    if (!input && !language) {
+      return source.map((line) => theme.fg("toolOutput", line.expanded));
+    }
     const code = all.map((line) => line.expanded).join("\n");
     return input ? highlightInput(code, input, theme, source.length) : highlightCode(code, language);
   }
@@ -133,7 +137,9 @@ export function Source({
       const urls = links?.map((binding) => binding.link());
       const hovered = links?.findIndex((binding) => binding.appearance === "active") ?? -1;
       const currentMode = scope?.host.pointer.tui?.mode;
-      if (cached?.width === width && hovered === active && mode === currentMode) return cached.lines;
+      if (cached?.width === width && hovered === active && mode === currentMode) {
+        return cached.lines;
+      }
       active = hovered;
       mode = currentMode;
       highlighted ??= highlight();
@@ -164,8 +170,12 @@ export function Source({
             : continuation;
         if (numbers && links) {
           hits.set(lines.length, index);
-          if (links[index]?.appearance === "active") prefix = theme.fg("accent", numbers.prefix(number - 1));
-          if (urls?.[index]) prefix = hyperlink(prefix, urls[index]!);
+          if (links[index]?.appearance === "active") {
+            prefix = theme.fg("accent", numbers.prefix(number - 1));
+          }
+          if (urls?.[index]) {
+            prefix = hyperlink(prefix, urls[index]!);
+          }
         }
         let offset = 0;
         for (const segment of wrapped) {
@@ -185,8 +195,9 @@ export function Source({
         return line === undefined ? undefined : links[line - 1]?.mouse(event, true);
       }
       const index = hits.get(event.y);
-      if (index !== undefined && gutter && event.x >= 0 && event.x < gutter.width - 2)
+      if (index !== undefined && gutter && event.x >= 0 && event.x < gutter.width - 2) {
         return links?.[index]?.mouse(event, true);
+      }
       return;
     },
     invalidate() {
@@ -225,7 +236,9 @@ export function Text({ children, selectable = true, prefix = "", suffix = "", ..
   return {
     selectionRows: () => cache?.rows ?? new Map(),
     render(width) {
-      if (cache?.width === width) return cache.lines;
+      if (cache?.width === width) {
+        return cache.lines;
+      }
       const output: string[] = [];
       const rows = new Map<number, SourceRow[]>();
       for (const { styled, line, layout, start } of lines) {
@@ -235,8 +248,9 @@ export function Text({ children, selectable = true, prefix = "", suffix = "", ..
           const lo = Math.max(start, run.offset);
           const hi = Math.min(start + line.expanded.length, run.end);
           let parts: SourceRow[] = [];
-          if (selectable && layout === line) parts = [run];
-          else if (selectable && run.line === layout && lo < hi) {
+          if (selectable && layout === line) {
+            parts = [run];
+          } else if (selectable && run.line === layout && lo < hi) {
             parts = [
               {
                 line,
@@ -370,8 +384,9 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
       const header = width < 2 ? border("─") : border(`╭${heading}${fill}`) + label + border("╮");
       const body = children.render(inner);
       const local = collectRows(children);
-      if (cached?.width === width && cached.body === body && cached.local === local && cached.display[0] === header)
+      if (cached?.width === width && cached.body === body && cached.local === local && cached.display[0] === header) {
         return cached.display;
+      }
       const display = [header];
       rows = new Map([[0, []]]);
       const left = border(inset === 2 ? "│ " : inset === 1 ? "│" : "");
@@ -391,11 +406,13 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
     },
     selectionRows: () => rows,
     handleMouse(event) {
-      if (event.y === 0 && button && event.x >= buttonX && event.x < buttonX + buttonWidth)
+      if (event.y === 0 && button && event.x >= buttonX && event.x < buttonX + buttonWidth) {
         return dispatchMouseEvent(button, { ...event, x: event.x - buttonX, width: buttonWidth, height: 1 });
-      if (event.y === 0 && title && typeof title !== "string" && event.x >= 3 && event.x < 3 + titleWidth)
+      }
+      if (event.y === 0 && title && typeof title !== "string" && event.x >= 3 && event.x < 3 + titleWidth) {
         return dispatchMouseEvent(title, { ...event, x: event.x - 3, width: titleWidth, height: 1 });
-      if (event.y > 0 && event.y < rows.size - 1 && event.x >= inset && event.x < inset + inner)
+      }
+      if (event.y > 0 && event.y < rows.size - 1 && event.x >= inset && event.x < inset + inner) {
         return dispatchMouseEvent(children, {
           ...event,
           x: event.x - inset,
@@ -403,12 +420,15 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
           width: inner,
           height: rows.size - 2,
         });
+      }
       return undefined;
     },
     invalidate() {
       cached = undefined;
       button?.invalidate();
-      if (typeof title !== "string") title?.invalidate();
+      if (typeof title !== "string") {
+        title?.invalidate();
+      }
       children.invalidate();
     },
   };
@@ -433,16 +453,22 @@ export function Row({ children, prefix = "" }: { children: Children; prefix?: st
       let x = 0;
       for (const child of parts) {
         const part = child.render(room);
-        if (!part.length) continue;
+        if (!part.length) {
+          continue;
+        }
         const w = part.reduce((max, line) => Math.max(max, visibleWidth(line)), 0);
-        if (part.length > 1 || x + w > room) x = 0;
+        if (part.length > 1 || x + w > room) {
+          x = 0;
+        }
         const y = lines.length - (x ? 1 : 0);
         positions.push({ child, x: inset + x, y, width: w, height: part.length });
         const local = collectRows(child);
         part.forEach((line, i) => {
           const dest = y + i;
           const runs = rows.get(dest) ?? [];
-          for (const run of local.get(i) ?? visibleRuns(line)) runs.push({ ...run, column: inset + x + run.column });
+          for (const run of local.get(i) ?? visibleRuns(line)) {
+            runs.push({ ...run, column: inset + x + run.column });
+          }
           rows.set(dest, runs);
           lines[dest] = (lines[dest] ?? (inset && !dest ? lead : " ".repeat(inset))) + line;
         });
@@ -452,13 +478,16 @@ export function Row({ children, prefix = "" }: { children: Children; prefix?: st
     },
     handleMouse(event) {
       for (const { child, x, y, width, height } of positions) {
-        if (event.x >= x && event.x < x + width && event.y >= y && event.y < y + height)
+        if (event.x >= x && event.x < x + width && event.y >= y && event.y < y + height) {
           return dispatchMouseEvent(child, { ...event, x: event.x - x, y: event.y - y, width, height });
+        }
       }
       return undefined;
     },
     invalidate() {
-      for (const child of content) child.invalidate();
+      for (const child of content) {
+        child.invalidate();
+      }
     },
   };
 }

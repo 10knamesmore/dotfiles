@@ -11,7 +11,9 @@ export type { DesignData, Parameter, ParameterValue } from "./types.js";
 export function DesignProvider({ data, children }: { data: DesignData; children: ReactNode }) {
   const [design, setData] = useState(data);
   useEffect(() => {
-    if (editorEnvironment) return;
+    if (editorEnvironment) {
+      return;
+    }
     setData(data);
     const update = (event: Event) => setData((event as CustomEvent<DesignData>).detail);
     window.addEventListener("pi-design:data", update);

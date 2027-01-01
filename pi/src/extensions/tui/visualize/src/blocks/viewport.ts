@@ -36,14 +36,20 @@ const fitZoom = (view: Rect, w: number, h: number) => Math.min(MAX_ZOOM, view.w 
 
 function manual(view: ViewportState) {
   view.fit = false;
-  if (view.follow) view.paused = true;
+  if (view.follow) {
+    view.paused = true;
+  }
 }
 
 export function dragViewport(state: WState, target: Target, dx: number, dy: number): boolean {
   const hit = target.viewport;
-  if (!hit?.origin) return false;
+  if (!hit?.origin) {
+    return false;
+  }
   const view = state.viewports.get(hit.key);
-  if (!view) return false;
+  if (!view) {
+    return false;
+  }
   manual(view);
   view.x = hit.origin.x - dx;
   view.y = hit.origin.y - dy;
@@ -54,13 +60,16 @@ export function dragViewport(state: WState, target: Target, dx: number, dy: numb
 export function zoomViewport(state: WState, target: Target, direction: 1 | -1, point?: Point): boolean {
   const hit = target.viewport;
   const view = hit && state.viewports.get(hit.key);
-  if (!view) return false;
+  if (!view) {
+    return false;
+  }
   manual(view);
   const zoom = clamp(view.zoom * ZOOM_STEP ** direction, Math.min(view.zoom, 0.05), MAX_ZOOM);
   const anchor =
     point && hit.y < view.h ? { x: hit.x + point.x + 0.5, y: hit.y + point.y + 0.5 } : { x: view.w / 2, y: view.h / 2 };
-  if (view.content) view.anchor = { ...anchor, target: point && target.kind !== "viewport" ? target.id : undefined };
-  else {
+  if (view.content) {
+    view.anchor = { ...anchor, target: point && target.kind !== "viewport" ? target.id : undefined };
+  } else {
     const ratio = zoom / view.zoom;
     view.x = (view.x + anchor.x) * ratio - anchor.x;
     view.y = (view.y + anchor.y) * ratio - anchor.y;
@@ -71,7 +80,9 @@ export function zoomViewport(state: WState, target: Target, direction: 1 | -1, p
 
 export function keyViewport(state: WState, target: Target, key: string): boolean {
   const view = target.viewport && state.viewports.get(target.viewport.key);
-  if (!view) return false;
+  if (!view) {
+    return false;
+  }
   switch (key) {
     case "+":
     case "-":
@@ -97,14 +108,21 @@ export function keyViewport(state: WState, target: Target, key: string): boolean
 
 export function activateViewport(state: WState, target: Target): boolean {
   const hit = target.viewport;
-  if (!hit?.action || hit.action === "focus") return false;
+  if (!hit?.action || hit.action === "focus") {
+    return false;
+  }
   const view = state.viewports.get(hit.key);
-  if (!view) return false;
-  if (hit.action === "resume") view.paused = false;
-  else if (typeof hit.action === "object") {
+  if (!view) {
+    return false;
+  }
+  if (hit.action === "resume") {
+    view.paused = false;
+  } else if (typeof hit.action === "object") {
     manual(view);
     view.locate = hit.action.frame;
-  } else return keyViewport(state, target, hit.action);
+  } else {
+    return keyViewport(state, target, hit.action);
+  }
   return true;
 }
 
@@ -128,8 +146,11 @@ function layoutScene(scene: El, view: ViewportState, ctx: Ctx, initialZoom?: num
     ctx.warnings.push(`Viewport: frame "${oneLine(requested)}" not found; showing the whole scene`);
     view.fit = true;
   }
-  if (view.fit) view.zoom = fitZoom(view, all.w, all.h);
-  else if (frame) view.zoom = initialZoom ?? fitZoom(view, frame.props.w, frame.props.h);
+  if (view.fit) {
+    view.zoom = fitZoom(view, all.w, all.h);
+  } else if (frame) {
+    view.zoom = initialZoom ?? fitZoom(view, frame.props.w, frame.props.h);
+  }
   const frames = projectScene(scene, view.zoom, ctx);
   const left = Math.round(all.x * view.zoom);
   const top = Math.round(all.y * view.zoom);
@@ -139,7 +160,9 @@ function layoutScene(scene: El, view: ViewportState, ctx: Ctx, initialZoom?: num
     Math.round((all.x + all.w) * view.zoom) - left,
     Math.round((all.y + all.h) * view.zoom) - top,
   );
-  if (view.fit || initialZoom !== undefined) center(view, bounds);
+  if (view.fit || initialZoom !== undefined) {
+    center(view, bounds);
+  }
   if (requested) {
     const match = frames.find((f) => f.el.props.id === requested);
     if (match) {
@@ -162,7 +185,9 @@ function layoutScene(scene: El, view: ViewportState, ctx: Ctx, initialZoom?: num
 
 function layoutContent(child: El, view: ViewportState, path: string, ctx: Ctx): Block {
   const render = () => ctx.render(child, clamp(Math.round(view.w * view.zoom), 1, MAX_LAYOUT_WIDTH), path, view.zoom);
-  if (view.fit) view.zoom = 1;
+  if (view.fit) {
+    view.zoom = 1;
+  }
   let block = render();
   if (view.fit && (child.type === "SequenceDiagram" || child.type === "Dag")) {
     const scale = fitZoom(view, block.w, block.rows.length);
@@ -172,8 +197,9 @@ function layoutContent(child: El, view: ViewportState, path: string, ctx: Ctx): 
     }
   }
   const content = { w: block.w, h: block.rows.length };
-  if (view.fit) view.x = view.y = 0;
-  else if (view.anchor && view.content) {
+  if (view.fit) {
+    view.x = view.y = 0;
+  } else if (view.anchor && view.content) {
     const { x, y, target } = view.anchor;
     view.x = ((view.x + x) * content.w) / Math.max(1, view.content.w) - x;
     view.y = ((view.y + y) * content.h) / Math.max(1, view.content.h) - y;
@@ -217,14 +243,20 @@ function toolbar(dest: Block, key: string, view: ViewportState, frames: Frame[],
       buttons.push([{ frame: id }, "Back", "↩", `Return to ${oneLine(title ?? id)}`]);
     }
   }
-  if (view.paused && view.follow) buttons.push(["resume", "Resume", "▶", `Resume following ${oneLine(view.follow)}`]);
+  if (view.paused && view.follow) {
+    buttons.push(["resume", "Resume", "▶", `Resume following ${oneLine(view.follow)}`]);
+  }
   const compact = buttons.reduce((sum, [, text]) => sum + textWidth(text) + 1, -1) > dest.w;
   const spaces = dest.w - buttons.reduce((sum, [, full, short]) => sum + textWidth(compact ? short : full), 0);
   const row = [];
   for (const [i, [action, full, short, label]] of buttons.entries()) {
     const cells = textCells(compact ? short : full, "action");
-    if (i > 0 && i <= spaces) row.push(...textCells(" "));
-    if (row.length + cells.length > dest.w) break;
+    if (i > 0 && i <= spaces) {
+      row.push(...textCells(" "));
+    }
+    if (row.length + cells.length > dest.w) {
+      break;
+    }
     const x = row.length;
     const y = dest.rows.length;
     dest.targets.push({
@@ -237,8 +269,12 @@ function toolbar(dest: Block, key: string, view: ViewportState, frames: Frame[],
     row.push(...cells);
   }
   const status = `${Math.round(view.zoom * 100)}%`;
-  if (row.length + 2 + status.length <= dest.w) row.push(...textCells(`  ${status}`, "text.muted"));
-  if (view.follow && !view.paused && row.length + 12 <= dest.w) row.push(...textCells(" · following", "text.muted"));
+  if (row.length + 2 + status.length <= dest.w) {
+    row.push(...textCells(`  ${status}`, "text.muted"));
+  }
+  if (view.follow && !view.paused && row.length + 12 <= dest.w) {
+    row.push(...textCells(" · following", "text.muted"));
+  }
   dest.rows.push(padRow(row, dest.w));
 }
 
@@ -283,7 +319,9 @@ export function viewport(el: El, width: number, key: string, ctx: Ctx): Block {
     placeBlock(dest, content, -Math.round(view.x), -Math.round(view.y), screen);
   }
   // Nested viewports own their gestures; ordinary children keep their original click and drag actions.
-  for (const t of dest.targets) t.viewport ??= { key, x: t.rect.x, y: t.rect.y };
+  for (const t of dest.targets) {
+    t.viewport ??= { key, x: t.rect.x, y: t.rect.y };
+  }
   dest.targets.push({
     kind: "viewport",
     id: `viewport:${key}`,

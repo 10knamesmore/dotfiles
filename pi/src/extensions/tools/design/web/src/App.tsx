@@ -59,29 +59,40 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
   const openComments = state?.workspace.comments.filter((item) => !item.resolved).length ?? 0;
 
   function startPreview() {
-    if (canPreview) setPreviewId((board ?? boards[0]).id);
+    if (canPreview) {
+      setPreviewId((board ?? boards[0]).id);
+    }
   }
   function chooseTab(next: Tab) {
     setTab(next);
-    if (next !== "comments") setMode("select");
+    if (next !== "comments") {
+      setMode("select");
+    }
   }
   function chooseMode(next: Mode) {
     setMode(next);
     if (next === "comment") {
       setTab("comments");
       panels.show("right", true);
-    } else if (tab === "comments") setTab("design");
+    } else if (tab === "comments") {
+      setTab("design");
+    }
   }
   function select(selection: Selection) {
     // An artboard intercepts pointerdown, so the browser can leave a field focused until it unmounts.
-    if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select"))
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select")) {
       document.activeElement.blur();
+    }
     setActiveComment(null);
-    if (selection.artboard) chooseTab("design");
+    if (selection.artboard) {
+      chooseTab("design");
+    }
     void connection.select(selection);
   }
   useEffect(() => {
-    if (!preview) setPreviewId(null);
+    if (!preview) {
+      setPreviewId(null);
+    }
   }, [preview]);
   useEffect(() => {
     void connection
@@ -98,12 +109,18 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
     void connection.request("/api/preferences", { theme: next }).catch((error) => connection.report(error));
   }
   const keyboard = useEffectEvent((event: KeyboardEvent) => {
-    if (preview || event.defaultPrevented || event.isComposing || !state?.project) return;
+    if (preview || event.defaultPrevented || event.isComposing || !state?.project) {
+      return;
+    }
     const target = event.target;
-    if (target instanceof HTMLElement && (target.matches("input,textarea,select") || target.isContentEditable)) return;
+    if (target instanceof HTMLElement && (target.matches("input,textarea,select") || target.isContentEditable)) {
+      return;
+    }
     const key = event.key.toLowerCase();
     if (event.metaKey || event.ctrlKey) {
-      if (key !== "z" && key !== "y") return;
+      if (key !== "z" && key !== "y") {
+        return;
+      }
       event.preventDefault();
       void connection.history(event.shiftKey || key === "y" ? "redo" : "undo");
     } else if (!event.altKey && !event.repeat) {
@@ -118,8 +135,12 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
         event.preventDefault();
         panels.toggleAll();
       } else if (key === "escape") {
-        if (!draft?.text) setDraft(null);
-        if (mode === "comment") chooseMode("select");
+        if (!draft?.text) {
+          setDraft(null);
+        }
+        if (mode === "comment") {
+          chooseMode("select");
+        }
       }
     }
   });

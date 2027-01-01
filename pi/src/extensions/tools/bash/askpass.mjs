@@ -18,30 +18,48 @@ let keyboard;
 let finished = false;
 
 function finish(submit = false) {
-  if (finished) return;
+  if (finished) {
+    return;
+  }
   finished = true;
   keyboard?.destroy();
   keys.destroy();
-  if (submit) writeSync(1, characters.join("") + "\n");
+  if (submit) {
+    writeSync(1, characters.join("") + "\n");
+  }
   characters.length = 0;
   channel.end(submit ? undefined : "cancel\n");
   process.exitCode = submit ? 0 : 1;
 }
 
 function insert(text) {
-  if (finished || /\p{Cc}/u.test(text)) return;
-  for (const char of text) characters.push(char);
+  if (finished || /\p{Cc}/u.test(text)) {
+    return;
+  }
+  for (const char of text) {
+    characters.push(char);
+  }
   channel.write(`${characters.length}\n`);
 }
 
 keys.on("paste", insert);
 keys.on("data", (key) => {
-  if (finished || isKeyRelease(key)) return;
-  if (matchesKey(key, Key.escape) || matchesKey(key, Key.ctrl("c"))) return finish();
-  if (matchesKey(key, Key.enter)) return finish(true);
-  if (matchesKey(key, Key.backspace)) characters.pop();
-  else if (matchesKey(key, Key.ctrl("u"))) characters.length = 0;
-  else return insert(decodeKittyPrintable(key) ?? key);
+  if (finished || isKeyRelease(key)) {
+    return;
+  }
+  if (matchesKey(key, Key.escape) || matchesKey(key, Key.ctrl("c"))) {
+    return finish();
+  }
+  if (matchesKey(key, Key.enter)) {
+    return finish(true);
+  }
+  if (matchesKey(key, Key.backspace)) {
+    characters.pop();
+  } else if (matchesKey(key, Key.ctrl("u"))) {
+    characters.length = 0;
+  } else {
+    return insert(decodeKittyPrintable(key) ?? key);
+  }
   channel.write(`${characters.length}\n`);
 });
 channel.on("error", () => finish());

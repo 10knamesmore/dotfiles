@@ -89,27 +89,34 @@ async function control(
   if (!handle) {
     for (const run of runner.sessionRuns()) {
       const child = runner.runDetail(run.runId).children.find((row) => row.id === sessionId);
-      if (child && !["pending", "running"].includes(child.status))
+      if (child && !["pending", "running"].includes(child.status)) {
         return JSON.stringify({ sessionId, status: child.status });
+      }
     }
     throw new Error("You can only wait for or stop a Subagent you started.");
   }
-  if (action !== "wait") await handle.abort();
-  else {
+  if (action !== "wait") {
+    await handle.abort();
+  } else {
     // Pi's pendingMessageCount covers text prompts only. Custom steering uses a separate queue.
     const pending = () =>
       ctx.hasPendingMessages() || hasMail() || hasQueuedDelivery(ctx.sessionManager.getSessionId()) || signal?.aborted;
     let timer: ReturnType<typeof setInterval> | undefined;
     try {
       const interrupted = new Promise<undefined>((resolve) => {
-        if (pending()) resolve(undefined);
-        else
+        if (pending()) {
+          resolve(undefined);
+        } else {
           timer = setInterval(() => {
-            if (pending()) resolve(undefined);
+            if (pending()) {
+              resolve(undefined);
+            }
           }, 100);
+        }
       });
-      if (!(await Promise.race([handle.result, interrupted])))
+      if (!(await Promise.race([handle.result, interrupted]))) {
         return JSON.stringify({ sessionId, status: "interrupted" });
+      }
     } finally {
       clearInterval(timer);
     }
@@ -135,14 +142,17 @@ export function registerSessionTools(
     async execute(_callId, args, signal, _update, ctx) {
       signal?.throwIfAborted();
       if (args.action !== "list") {
-        if (!args.sessionId || args.group !== undefined)
+        if (!args.sessionId || args.group !== undefined) {
           throw new Error("Specify your Subagent's sessionId and omit group.");
+        }
         return {
           content: text(await control(runner, args.action, args.sessionId, ctx, hasMail, signal)),
           details: undefined,
         };
       }
-      if (args.sessionId !== undefined) throw new Error("List accepts only the optional group filter.");
+      if (args.sessionId !== undefined) {
+        throw new Error("List accepts only the optional group filter.");
+      }
       const peers = (await listPeers(signal)).filter((peer) => args.group === undefined || args.group === peer.group);
       const details = { peers, capturedAt: Date.now(), selfPid: process.pid };
       const { content, truncated } = truncateHead(peers.map(describe).join("\n"));
@@ -178,9 +188,13 @@ export function registerSessionTools(
     parameters: spawnParameters,
     async execute(callId, { kind, ...input }, signal, _update, ctx) {
       signal?.throwIfAborted();
-      if (!input.prompt.trim()) throw new Error("Provide initial instructions.");
+      if (!input.prompt.trim()) {
+        throw new Error("Provide initial instructions.");
+      }
       if (input.group !== undefined) {
-        if (kind === "subagent") throw new Error("Subagents inherit your group. Omit group.");
+        if (kind === "subagent") {
+          throw new Error("Subagents inherit your group. Omit group.");
+        }
         groupPath(input.group);
       }
       if (input.label !== undefined && (!input.label.trim() || input.label !== sanitizeFooterText(input.label))) {
@@ -193,8 +207,9 @@ export function registerSessionTools(
       );
       const parent = { ctx, thinkingLevel: pi.getThinkingLevel() };
       let peer: Peer;
-      if (kind === "peer") peer = await launchPeer(spec, parent, signal);
-      else {
+      if (kind === "peer") {
+        peer = await launchPeer(spec, parent, signal);
+      } else {
         const handle = runner.spawnRun(spec, parent);
         const unbind = bindAbort(
           signal,

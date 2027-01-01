@@ -30,7 +30,9 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
     previousEditing.current = editing;
 
     useLayoutEffect(() => {
-      if (!editing || !node.current) return;
+      if (!editing || !node.current) {
+        return;
+      }
       originalText.current = node.current.textContent ?? "";
       node.current.focus();
       const selection = window.getSelection();
@@ -47,8 +49,11 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
         id,
         ref: (element: HTMLElement | null) => {
           node.current = element;
-          if (typeof forwardedRef === "function") forwardedRef(element);
-          else if (forwardedRef) forwardedRef.current = element;
+          if (typeof forwardedRef === "function") {
+            forwardedRef(element);
+          } else if (forwardedRef) {
+            forwardedRef.current = element;
+          }
         },
         style: { ...style, ...saved?.style },
         "data-design-id": id,
@@ -60,7 +65,9 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
             const target = event.currentTarget;
             const text = target.childElementCount ? target.innerText : target.textContent;
             runtime.setEditing(null);
-            if (text !== originalText.current) send({ type: "text", element: id, text });
+            if (text !== originalText.current) {
+              send({ type: "text", element: id, text });
+            }
           }
           onBlur?.(event);
         },
@@ -73,7 +80,9 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
           ) {
             event.preventDefault();
             event.stopPropagation();
-            if (event.key === "Escape") event.currentTarget.textContent = originalText.current;
+            if (event.key === "Escape") {
+              event.currentTarget.textContent = originalText.current;
+            }
             event.currentTarget.blur();
           }
           onKeyDown?.(event);

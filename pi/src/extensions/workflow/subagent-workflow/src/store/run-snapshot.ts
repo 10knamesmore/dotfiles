@@ -121,7 +121,9 @@ function readJsonFile(runDir: string, file: string, diagnostics: RunSnapshotDiag
 }
 
 function parseJsonFile(text: string | undefined, file: string, diagnostics: RunSnapshotDiagnostic[]): ParsedFile {
-  if (text === undefined) return { value: undefined, text };
+  if (text === undefined) {
+    return { value: undefined, text };
+  }
   try {
     return { value: freezeJson(JSON.parse(text)), text };
   } catch (error) {
@@ -148,17 +150,23 @@ function readOptionalText(
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" && !diagnoseMissing) return undefined;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" && !diagnoseMissing) {
+      return undefined;
+    }
     diagnostics.push({ file, problem: errorMessage(error) });
     return undefined;
   }
 }
 
 function parseEventLines(text: string | undefined, diagnostics: RunSnapshotDiagnostic[]): FrozenJson[] {
-  if (text === undefined) return [];
+  if (text === undefined) {
+    return [];
+  }
   const events: FrozenJson[] = [];
   for (const [index, line] of text.split("\n").entries()) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     try {
       events.push(freezeJson(JSON.parse(line)));
     } catch (error) {
@@ -179,19 +187,25 @@ function referencesUnrecordedChild(
   if (Array.isArray(children)) {
     for (const child of children) {
       const id = jsonObject(child)?.id;
-      if (typeof id === "string") recordedIds.add(id);
+      if (typeof id === "string") {
+        recordedIds.add(id);
+      }
     }
   }
 
   const statusChildren = jsonObject(jsonObject(status)?.children);
   if (statusChildren) {
     for (const id of Object.keys(statusChildren)) {
-      if (!recordedIds.has(id)) return true;
+      if (!recordedIds.has(id)) {
+        return true;
+      }
     }
   }
   for (const event of events) {
     const id = jsonObject(event)?.id;
-    if (typeof id === "string" && !recordedIds.has(id)) return true;
+    if (typeof id === "string" && !recordedIds.has(id)) {
+      return true;
+    }
   }
   return false;
 }
@@ -206,7 +220,9 @@ function freezeJson(value: unknown): FrozenJson {
     while (pending.length > 0) {
       const current = pending.pop()!;
       for (const item of Object.values(current)) {
-        if (item !== null && typeof item === "object") pending.push(item);
+        if (item !== null && typeof item === "object") {
+          pending.push(item);
+        }
       }
       Object.freeze(current);
     }

@@ -104,11 +104,15 @@ export function sessionSource(live: LiveReferences, sessions: Sessions): PickerS
       const run = async () => {
         let records: RecordMatch[] | undefined;
         await load;
-        if (text) await delay(210, undefined, { signal });
+        if (text) {
+          await delay(210, undefined, { signal });
+        }
         let first = true;
         while (!signal.aborted) {
           try {
-            if (!first) await live.poll("pi", signal);
+            if (!first) {
+              await live.poll("pi", signal);
+            }
             signal.throwIfAborted();
             const next = await sessions.rows(session, text, filter, signal);
             if (!isDeepStrictEqual(records, next)) {
@@ -116,7 +120,9 @@ export function sessionSource(live: LiveReferences, sessions: Sessions): PickerS
               results.update(records, { complete: true, notice }, session ? request.anchor() : request.current());
             }
           } catch (error) {
-            if (signal.aborted) return;
+            if (signal.aborted) {
+              return;
+            }
             results.update(records ?? [], { complete: true, notice, error: errorText(error) });
             records = undefined;
           }
@@ -127,7 +133,9 @@ export function sessionSource(live: LiveReferences, sessions: Sessions): PickerS
         }
       };
       void run().catch((error) => {
-        if (!signal.aborted) results.update([], { complete: true, error: errorText(error) });
+        if (!signal.aborted) {
+          results.update([], { complete: true, error: errorText(error) });
+        }
       });
       return results;
     },
@@ -135,6 +143,8 @@ export function sessionSource(live: LiveReferences, sessions: Sessions): PickerS
 }
 
 export function openSession(ref: Reference) {
-  if (isPi(ref.item)) return { source: "pi", focus: ref.item.hit.message ? ref : undefined };
+  if (isPi(ref.item)) {
+    return { source: "pi", focus: ref.item.hit.message ? ref : undefined };
+  }
   return undefined;
 }

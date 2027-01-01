@@ -90,7 +90,9 @@ export const githubReader: WebReader = {
   supports: (url) => parseGitHubUrl(url) !== undefined,
   async read(url, signal) {
     const target = parseGitHubUrl(url);
-    if (!target) throw new WebError("unsupported", "This URL is not supported by the GitHub reader.");
+    if (!target) {
+      throw new WebError("unsupported", "This URL is not supported by the GitHub reader.");
+    }
     const api = new GitHubApi(signal);
     switch (target.kind) {
       case "repository":
@@ -106,13 +108,21 @@ export const githubReader: WebReader = {
 };
 
 function parseGitHubUrl(url: URL): GitHubTarget | undefined {
-  if (url.hostname !== "github.com" || url.port) return undefined;
+  if (url.hostname !== "github.com" || url.port) {
+    return undefined;
+  }
   const match = /^\/([a-z0-9-]+\/[a-z0-9_.-]+)(?:\/(.*?))?\/?$/i.exec(url.pathname);
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const repository = match[1]!;
-  if (GITHUB_SITE_ROUTES.has(repository.split("/")[0]!.toLowerCase())) return undefined;
+  if (GITHUB_SITE_ROUTES.has(repository.split("/")[0]!.toLowerCase())) {
+    return undefined;
+  }
   const path = match[2] ?? "";
-  if (!path) return { kind: "repository", repository };
+  if (!path) {
+    return { kind: "repository", repository };
+  }
   const discussion = /^(issues|pull)\/([1-9]\d*)$/.exec(path);
   if (discussion) {
     return { kind: discussion[1] === "issues" ? "issue" : "pull", repository, number: discussion[2]! };
@@ -175,7 +185,9 @@ async function readDiscussion(api: GitHubApi, target: GitHubTarget & { kind: "is
 }
 
 function commentSection(heading: string, comments: Comment[]): string[] {
-  if (comments.length === 0) return [];
+  if (comments.length === 0) {
+    return [];
+  }
   return [
     `## ${heading}`,
     ...comments.map((comment) => {
@@ -261,7 +273,9 @@ async function resolveRepositoryPath(
     .filter((name) => referenceAndPath === name || referenceAndPath.startsWith(`${name}/`))
     .sort((a, b) => b.length - a.length);
   const match = candidates[0];
-  if (!match) throw new WebError("invalid_input", "No GitHub branch or tag matches this URL.");
+  if (!match) {
+    throw new WebError("invalid_input", "No GitHub branch or tag matches this URL.");
+  }
   return { ref: match, path: referenceAndPath.slice(match.length + 1) };
 }
 

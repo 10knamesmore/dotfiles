@@ -86,20 +86,27 @@ export function collectRows(component: Component, x = 0, first = 0, last = Infin
     if (provider.selectionRows) {
       const local = provider.selectionRows(Math.max(0, first - y), last - y);
       const add = (row: number, runs: readonly SourceRow[]) => {
-        if (y + row >= first && y + row <= last)
+        if (y + row >= first && y + row <= last) {
           rows.set(y + row, x ? runs.map((run) => ({ ...run, column: x + run.column })) : runs);
+        }
       };
       if (last - first < local.size) {
         for (let row = Math.max(0, first - y); row <= last - y; row++) {
           const runs = local.get(row);
-          if (runs) add(row, runs);
+          if (runs) {
+            add(row, runs);
+          }
         }
       } else {
-        for (const [row, runs] of local) add(row, runs);
+        for (const [row, runs] of local) {
+          add(row, runs);
+        }
       }
       return;
     }
-    if (component instanceof MouseRegion) return visit(component["child"], x, y);
+    if (component instanceof MouseRegion) {
+      return visit(component["child"], x, y);
+    }
     let layout: ChildLines | undefined;
     if (component instanceof Box) {
       layout = component["childLines"];
@@ -111,14 +118,19 @@ export function collectRows(component: Component, x = 0, first = 0, last = Infin
     if (layout) {
       for (const [i, child] of layout.children.entries()) {
         const height = childHeight(layout, i);
-        if (y > last) break;
-        if (height && y + height > first) visit(child, x, y);
+        if (y > last) {
+          break;
+        }
+        if (height && y + height > first) {
+          visit(child, x, y);
+        }
         y += height;
       }
     }
   };
-  if (!x && !first && last === Infinity && "selectionRows" in component)
+  if (!x && !first && last === Infinity && "selectionRows" in component) {
     return (component as Selectable).selectionRows();
+  }
   visit(component, x, 0);
   return rows;
 }
@@ -126,7 +138,9 @@ export function collectRows(component: Component, x = 0, first = 0, last = Infin
 export function visibleRuns(line: string): SourceRow[] {
   const plain = stripTerminalSequences(line);
   const text = plain.trim();
-  if (!text) return [];
+  if (!text) {
+    return [];
+  }
   const column = visibleWidth(plain.slice(0, plain.length - plain.trimStart().length));
   return [sourceRow(sourceLine(text), 0, text, column)];
 }
@@ -137,7 +151,9 @@ export function sourceRow(line: SourceLine, offset: number, segment: string, col
   const content = cells.trimEnd();
   // Only whitespace lost at a wrap may separate two pieces of the same line.
   if (!line.expanded.startsWith(content, offset)) {
-    while (line.expanded[offset] === " ") offset++;
+    while (line.expanded[offset] === " ") {
+      offset++;
+    }
   }
   if (!line.expanded.startsWith(content, offset)) {
     line = sourceLine(content);
@@ -150,14 +166,20 @@ export function sourceRow(line: SourceLine, offset: number, segment: string, col
 
 /** Restore fully selected tabs; a selection ending inside a tab keeps just the selected spaces. */
 export function sourceSlice(line: SourceLine, start: number, end: number): string {
-  if (start === 0 && end === line.expanded.length) return line.text;
-  if (line.text === line.expanded) return line.text.slice(start, end);
+  if (start === 0 && end === line.expanded.length) {
+    return line.text;
+  }
+  if (line.text === line.expanded) {
+    return line.text.slice(start, end);
+  }
   let result = "";
   let offset = 0;
   for (const part of line.text.split(/(\t)/)) {
     const expanded = part === "\t" ? expandedTab : part;
     const next = offset + expanded.length;
-    if (offset >= end) break;
+    if (offset >= end) {
+      break;
+    }
     if (next > start) {
       result += start <= offset && next <= end ? part : expanded.slice(Math.max(0, start - offset), end - offset);
     }

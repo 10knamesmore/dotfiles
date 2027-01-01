@@ -53,15 +53,20 @@ export class DesignService {
         }, 20_000);
         const finish = (error?: Error, url?: string): void => {
           clearTimeout(timer);
-          if (error) reject(error);
-          else resolve(url!);
+          if (error) {
+            reject(error);
+          } else {
+            resolve(url!);
+          }
         };
         child.once("error", (error) => finish(error));
         child.once("exit", (code) => finish(new Error(`Design service exited (${code}). See ${logPath}`)));
         lines.on("line", (line) => {
           try {
             const ready = JSON.parse(line) as { url?: string };
-            if (ready.url) finish(undefined, ready.url);
+            if (ready.url) {
+              finish(undefined, ready.url);
+            }
           } catch {
             log.write(`${line}\n`);
           }
@@ -77,15 +82,21 @@ export class DesignService {
 
   private async request<T>(path: string, body?: unknown, projectId?: string): Promise<T> {
     const headers = new Headers();
-    if (body !== undefined) headers.set("Content-Type", "application/json");
-    if (projectId !== undefined) headers.set("x-pi-design-project", projectId);
+    if (body !== undefined) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (projectId !== undefined) {
+      headers.set("x-pi-design-project", projectId);
+    }
     const response = await fetch(`${this.url}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok) throw new Error(`Design: ${await response.text()}`);
+    if (!response.ok) {
+      throw new Error(`Design: ${await response.text()}`);
+    }
     return (await response.json()) as T;
   }
 

@@ -17,7 +17,9 @@ export function modelTierGuidance(
   const available = new Set(registry.getAvailable().map((model) => `${model.provider}/${model.id}`));
   return selectionGuidance((tier) => {
     const model = tiers[tier];
-    if (model === undefined) return `${tier}(not configured)`;
+    if (model === undefined) {
+      return `${tier}(not configured)`;
+    }
     return `${tier}(${model}${available.has(model) ? "" : ", unavailable"})`;
   });
 }
@@ -25,7 +27,9 @@ export function modelTierGuidance(
 /** Inject current tier mappings only into sessions that can delegate tasks. */
 export function registerModelTierGuidance(pi: ExtensionAPI): void {
   pi.on("before_agent_start", (event, ctx) => {
-    if (!pi.getActiveTools().some((name) => name === "session_spawn" || name === "workflow")) return;
+    if (!pi.getActiveTools().some((name) => name === "session_spawn" || name === "workflow")) {
+      return;
+    }
     let guidance: string;
     try {
       guidance = modelTierGuidance(readPersonalConfig()["model-tier"], ctx.modelRegistry);

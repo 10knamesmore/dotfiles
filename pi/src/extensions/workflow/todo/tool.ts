@@ -44,12 +44,16 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
     executionMode: "sequential",
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      if (signal?.aborted) throw new Error("Todo operation was cancelled.");
+      if (signal?.aborted) {
+        throw new Error("Todo operation was cancelled.");
+      }
       const operation = params.op as TodoOperation;
       const readOnly = operation === "view";
       const before = store.snapshot();
       try {
-        if (!readOnly) store.install(applyTodoMutation(before, params));
+        if (!readOnly) {
+          store.install(applyTodoMutation(before, params));
+        }
       } catch (error) {
         throw new Error(`Todo operation rejected: ${errorMessage(error)}`, {
           cause: error,
@@ -61,7 +65,9 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
       const changed: string[] = [];
       for (const task of phases.flatMap((phase) => phase.tasks)) {
         const old = previous.get(task.content);
-        if (!old || task.status !== old.status || task.reason !== old.reason) changed.push(task.content);
+        if (!old || task.status !== old.status || task.reason !== old.reason) {
+          changed.push(task.content);
+        }
         previous.delete(task.content);
       }
       const uiWarning = presentation.refresh(ctx, phases);
@@ -71,7 +77,9 @@ export function registerTodoTool(pi: ExtensionAPI, store: TodoSessionStore, pres
         phases,
         changed: operation === "init" ? [] : [...changed, ...previous.keys()],
       };
-      if (uiWarning !== undefined) details.uiWarning = uiWarning;
+      if (uiWarning !== undefined) {
+        details.uiWarning = uiWarning;
+      }
       const summary = formatTodoSummary(phases, readOnly);
       return {
         content: [

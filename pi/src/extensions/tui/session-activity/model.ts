@@ -13,25 +13,33 @@ export class ModelResponseTracker {
   private timeToFirstTokenMilliseconds?: number;
 
   public startRequest(): void {
-    if (!this.compacting) this.timeToFirstTokenMilliseconds = undefined;
+    if (!this.compacting) {
+      this.timeToFirstTokenMilliseconds = undefined;
+    }
     this.request = { startedAt: performance.now(), phase: "waiting" };
   }
 
   /** Empty block-start events do not count as the first generated content. */
   public record(event: AssistantMessageEvent): void {
-    if (this.compacting || !this.request) return;
+    if (this.compacting || !this.request) {
+      return;
+    }
     let phase: ModelRequest["phase"];
     switch (event.type) {
       case "thinking_delta":
       case "text_delta":
       case "toolcall_delta":
-        if (!event.delta) return;
+        if (!event.delta) {
+          return;
+        }
         phase = event.type === "thinking_delta" ? "thinking" : "writing";
         break;
       case "toolcall_start": {
         // Some providers emit the complete tool name before any argument delta.
         const content = event.partial.content[event.contentIndex];
-        if (content?.type !== "toolCall" || !content.name) return;
+        if (content?.type !== "toolCall" || !content.name) {
+          return;
+        }
         phase = "writing";
         break;
       }

@@ -30,10 +30,16 @@ export class ArrayResults<T extends { key: string }, R extends Ref> implements R
 
   private emit() {
     const records = this.records;
-    if (!records || !this.size || this.query.signal.aborted) return;
+    if (!records || !this.size || this.query.signal.aborted) {
+      return;
+    }
     const index = this.focus ? records.findIndex((r) => r.key === this.focus!.key) : -1;
-    if (index >= 0 || this.status.complete) this.focus = undefined;
-    if (index >= 0) this.start = index - Math.floor(this.size / 2);
+    if (index >= 0 || this.status.complete) {
+      this.focus = undefined;
+    }
+    if (index >= 0) {
+      this.start = index - Math.floor(this.size / 2);
+    }
     const start = Math.max(0, Math.min(this.start, records.length - this.size));
     this.publish({
       ...this.status,
@@ -95,8 +101,12 @@ export class ResultWindow<R extends Ref> {
     const { signal } = (this.request = new AbortController());
     const anchor = () => (this.moved ? this.current : undefined);
     this.results = source.query({ ...options, signal, anchor, current: () => this.current }, (page) => {
-      if (signal.aborted) return;
-      if (page.focus !== undefined || page.complete) this.restoring = undefined;
+      if (signal.aborted) {
+        return;
+      }
+      if (page.focus !== undefined || page.complete) {
+        this.restoring = undefined;
+      }
       const previous = anchor();
       const index = previous ? page.rows.findIndex((r) => r.ref.key === previous.key) : -1;
       const requested = this.reading;
@@ -118,18 +128,24 @@ export class ResultWindow<R extends Ref> {
   }
 
   private read(focus?: R) {
-    if (!this.results) return;
+    if (!this.results) {
+      return;
+    }
     this.reading = true;
     const size = this.height * 3;
     this.results.read(Math.max(0, this.cursor - Math.floor(size / 2)), size, focus);
   }
 
   resize(height: number) {
-    if (this.height === height) return;
+    if (this.height === height) {
+      return;
+    }
     this.height = height;
-    if (this.page.rows.length < height && (this.page.count > this.page.rows.length || this.pending))
+    if (this.page.rows.length < height && (this.page.count > this.page.rows.length || this.pending)) {
       this.read(this.restoring ?? this.current);
-    else this.prefetch();
+    } else {
+      this.prefetch();
+    }
   }
 
   select(index: number) {
@@ -141,9 +157,15 @@ export class ResultWindow<R extends Ref> {
 
   private prefetch() {
     const { start, count, rows } = this.page;
-    if (!count) return;
-    if (!this.current) return this.read();
-    if (this.reading) return;
+    if (!count) {
+      return;
+    }
+    if (!this.current) {
+      return this.read();
+    }
+    if (this.reading) {
+      return;
+    }
     const margin = Math.ceil(this.height / 2);
     if (
       (start > 0 && this.top - start < margin) ||

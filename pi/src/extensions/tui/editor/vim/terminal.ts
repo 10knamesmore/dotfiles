@@ -27,7 +27,9 @@ type Search = {
 
 function printable(data: string) {
   const text = decodePrintableKey(data);
-  if (text && /^[a-z]$/.test(text) && parseKey(data) === `shift+${text}`) return text.toUpperCase();
+  if (text && /^[a-z]$/.test(text) && parseKey(data) === `shift+${text}`) {
+    return text.toUpperCase();
+  }
   return text ?? (/^[^\p{Cc}]+$/u.test(data) ? data : undefined);
 }
 
@@ -41,9 +43,13 @@ function highlightMatches(line: string, row: number, left: number, results: Resu
     const end = matches[index]!.start.col + width - left;
     const bold = index === results.index;
     index++;
-    if (end <= 0) continue;
+    if (end <= 0) {
+      continue;
+    }
     // Copy each untouched interval from the original row so it inherits the terminal's SGR.
-    if (x > start) output += sliceByColumn(line, start, x - start, true) + "\x1b[0m";
+    if (x > start) {
+      output += sliceByColumn(line, start, x - start, true) + "\x1b[0m";
+    }
     const text = stripTerminalSequences(sliceByColumn(line, x, end - x, true));
     output += theme.style(text, { fg: "searchMatchText", bg: "searchMatchBg", bold });
     start = end;
@@ -115,7 +121,9 @@ export class TerminalReader {
   }
 
   render(width: number, height: number, theme: Theme): string[] {
-    if (height <= 0) return [];
+    if (height <= 0) {
+      return [];
+    }
     this.height = height;
     const { row, col } = this.cursor;
     const end = Math.max(col + 1, this.motion.end(this.cursor));
@@ -128,7 +136,9 @@ export class TerminalReader {
     return Array.from({ length: height }, (_, offset) => {
       const y = this.top + offset;
       const line = this.motion.lines[y];
-      if (line === undefined || width <= 0) return "";
+      if (line === undefined || width <= 0) {
+        return "";
+      }
       // A wide character cut by the left edge still occupies a column in the viewport.
       const cell = this.left && getGraphemeCellRange(line, this.left);
       const pad = cell && cell.start < this.left ? cell.end - this.left : 0;
@@ -139,7 +149,9 @@ export class TerminalReader {
       const paint = (from: number, to: number, style: (text: string) => string) => {
         const x = Math.max(0, from - this.left);
         const size = Math.min(width, to - this.left) - x;
-        if (size <= 0) return;
+        if (size <= 0) {
+          return;
+        }
         const text = stripTerminalSequences(sliceByColumn(display, x, size, true));
         display = compositeTuiLine(display, style(text + " ".repeat(size - visibleWidth(text))), x, size, width);
       };
@@ -147,13 +159,17 @@ export class TerminalReader {
         const bounds = selection.columns(line, y);
         paint(bounds.start, bounds.end, (text) => theme.bg("selectedBg", text));
       }
-      if (row === y) paint(col, end, (text) => theme.style(text, { inverse: true }));
+      if (row === y) {
+        paint(col, end, (text) => theme.style(text, { inverse: true }));
+      }
       return display.includes("\x1b") ? display + "\x1b[0m" : display;
     });
   }
 
   private go(point: Point, vertical = false) {
-    if (!vertical) this.desired = point.col;
+    if (!vertical) {
+      this.desired = point.col;
+    }
     this.cursor = point;
     if (vertical && this.visual?.mode === "V-BLOCK" && this.desired >= this.motion.end(point)) {
       this.cursor = { row: point.row, col: this.desired };
@@ -162,14 +178,18 @@ export class TerminalReader {
 
   /** Positive deltas move down through the snapshot. */
   scroll(delta: number): void {
-    if (this.search) return;
+    if (this.search) {
+      return;
+    }
     this.top = Math.max(0, Math.min(this.motion.lines.length - this.height, this.top + delta));
     this.go(this.motion.clamp({ row: this.cursor.row + delta, col: this.desired }), true);
   }
 
   private find(results: Results, backward: boolean, origin: Point) {
     const { matches } = results;
-    if (!matches.length) return;
+    if (!matches.length) {
+      return;
+    }
     const i = matches.findIndex(({ start }) => compare(start, origin) >= (backward ? 0 : 1));
     results.index = ((i < 0 ? matches.length : i) - Number(backward) + matches.length) % matches.length;
     this.go(matches[results.index]!.start);
@@ -180,8 +200,9 @@ export class TerminalReader {
     let { query } = search.preview;
     if (key === "enter") {
       const backward = prefix === "?";
-      if (query) this.previous = { ...search.preview, backward };
-      else if (this.previous) {
+      if (query) {
+        this.previous = { ...search.preview, backward };
+      } else if (this.previous) {
         this.previous.backward = backward;
         this.find(this.previous, backward, origin);
       }
@@ -189,38 +210,56 @@ export class TerminalReader {
       this.search = undefined;
       return;
     }
-    if (key === "escape" || key === "ctrl+c") this.search = undefined;
-    else if (key === "backspace") {
+    if (key === "escape" || key === "ctrl+c") {
+      this.search = undefined;
+    } else if (key === "backspace") {
       const segments = getGraphemeSegmenter().segment(query);
       query = query.slice(0, segments.containing(query.length - 1)?.index ?? 0);
-    } else if (key === "ctrl+u") query = "";
-    else if (text) query += text;
-    else return;
+    } else if (key === "ctrl+u") {
+      query = "";
+    } else if (text) {
+      query += text;
+    } else {
+      return;
+    }
     this.cursor = origin;
     this.desired = desired;
     this.top = top;
     this.left = left;
-    if (!this.search) return;
+    if (!this.search) {
+      return;
+    }
     search.preview = { query, matches: this.motion.search(query), index: -1 };
     this.find(search.preview, prefix === "?", origin);
   }
 
   handleInput(data: string): Action | undefined {
-    if (isKeyRelease(data)) return;
+    if (isKeyRelease(data)) {
+      return;
+    }
     const text = printable(data);
     const special = text ? undefined : parseKey(data);
-    if (special === "escape" && isKeyRepeat(data)) return;
+    if (special === "escape" && isKeyRepeat(data)) {
+      return;
+    }
     if (this.search) {
       this.searchInput(this.search, special, text);
       return;
     }
     const key = text ?? special;
-    if (!key) return;
+    if (!key) {
+      return;
+    }
     if (key === "escape") {
-      if (this.keys) this.keys = "";
-      else if (this.visual) this.visual = undefined;
-      else if (this.highlight) this.highlight = false;
-      else return "list";
+      if (this.keys) {
+        this.keys = "";
+      } else if (this.visual) {
+        this.visual = undefined;
+      } else if (this.highlight) {
+        this.highlight = false;
+      } else {
+        return "list";
+      }
       return;
     }
     const command = this.keys + key;
@@ -230,9 +269,15 @@ export class TerminalReader {
       this.visual = undefined;
       return command === "y" ? { copy: selected } : { quote: selected };
     }
-    if (command === "W" || (!this.visual && command === "q")) return "hide";
-    if (!this.visual && (command === "tab" || command === "left")) return "list";
-    if (["i", "a", "I", "A"].includes(command)) return "insert";
+    if (command === "W" || (!this.visual && command === "q")) {
+      return "hide";
+    }
+    if (!this.visual && (command === "tab" || command === "left")) {
+      return "list";
+    }
+    if (["i", "a", "I", "A"].includes(command)) {
+      return "insert";
+    }
     if (command === "/" || command === "?") {
       this.search = {
         prefix: command,
@@ -265,15 +310,25 @@ export class TerminalReader {
     const yank = command.startsWith("y");
     const motion = bindingFor(yank ? command.slice(1) : command, yank, false);
     if (typeof motion !== "string") {
-      if (motion && ["y", "yi", "g"].includes(command)) this.keys = command;
+      if (motion && ["y", "yi", "g"].includes(command)) {
+        this.keys = command;
+      }
       return;
     }
     if (yank) {
-      if (motion === "y") return { copy: this.extract(range(this.motion, "V-LINE", this.cursor, this.cursor)) };
-      if (this.cursor.col >= this.motion.end(this.cursor)) return;
+      if (motion === "y") {
+        return { copy: this.extract(range(this.motion, "V-LINE", this.cursor, this.cursor)) };
+      }
+      if (this.cursor.col >= this.motion.end(this.cursor)) {
+        return;
+      }
       const word = this.motion.word(this.cursor);
-      if (!word) return;
-      if (motion === "iw") return { copy: word.text };
+      if (!word) {
+        return;
+      }
+      if (motion === "iw") {
+        return { copy: word.text };
+      }
       if (motion === "w") {
         const next = this.motion.move(this.cursor, "w", undefined, this.desired);
         // At the last word of a row, w can land on the last grapheme or cross a newline.
@@ -283,7 +338,9 @@ export class TerminalReader {
       }
       return;
     }
-    if (!/^(?:[hjklwbe0$G]|g[gjk])$/.test(motion)) return;
+    if (!/^(?:[hjklwbe0$G]|g[gjk])$/.test(motion)) {
+      return;
+    }
     const { row, col } = this.cursor;
     if (motion === "h" && col >= this.motion.end(this.cursor) && col > 0) {
       this.go({ row, col: getGraphemeCellRange(this.motion.lines[row]!, col - 1)?.start ?? col - 1 });
@@ -291,8 +348,12 @@ export class TerminalReader {
       this.go({ row, col: Math.max(col + 1, this.motion.end(this.cursor)) });
     } else if (motion === "l" && col >= this.motion.end(this.cursor)) {
       return;
-    } else this.go(this.motion.move(this.cursor, motion, undefined, this.desired), /[jk]$/.test(motion));
-    if (motion === "G" && !this.visual) return "follow";
+    } else {
+      this.go(this.motion.move(this.cursor, motion, undefined, this.desired), /[jk]$/.test(motion));
+    }
+    if (motion === "G" && !this.visual) {
+      return "follow";
+    }
     return;
   }
 }

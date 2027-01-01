@@ -57,7 +57,9 @@ export class Buttons<T = never> {
     const { label, style = ACTION_STYLES.idle } = button;
     const target = { ...button, width: button.width ?? visibleWidth(label) };
     this.targets.push(target);
-    if (!same(target, this.hot)) return this.theme.style(label, style);
+    if (!same(target, this.hot)) {
+      return this.theme.style(label, style);
+    }
     const fg = style.fg === "error" || style.fg === "success" ? style.fg : "accent";
     return this.theme.style(
       label,
@@ -66,7 +68,9 @@ export class Buttons<T = never> {
   }
 
   private update(hot?: Target<T>, down?: Target<T>) {
-    if (same(hot, this.hot) && same(down, this.down)) return;
+    if (same(hot, this.hot) && same(down, this.down)) {
+      return;
+    }
     this.hot = hot;
     this.down = down;
     this.onHover?.(hot?.owner);
@@ -82,7 +86,9 @@ export class Buttons<T = never> {
 
   handle(event: ButtonEvent): boolean {
     const { x, y, type, button } = event;
-    if (type === "click" || type === "wheel") return false;
+    if (type === "click" || type === "wheel") {
+      return false;
+    }
     const hit = this.targets.find((t) => y === t.y && x >= t.x && x < t.x + t.width);
     if (this.down && (type === "drag" || type === "release")) {
       const inside = same(this.down, hit);
@@ -93,13 +99,18 @@ export class Buttons<T = never> {
         // Pi's synthesized click requires the exact press cell. Accept a release anywhere
         // on the same button, using the current frame's callback, once.
         this.pointer.leave(this.leave);
-        if (inside && hit && (button === "left" || button === "none"))
+        if (inside && hit && (button === "left" || button === "none")) {
           hit.activate({ x: event.screenX ?? x, y: event.screenY ?? y });
+        }
       }
       return true;
     }
-    if (!hit || (type !== "move" && type !== "press")) return false;
-    if (type === "press" && button !== "left") return true;
+    if (!hit || (type !== "move" && type !== "press")) {
+      return false;
+    }
+    if (type === "press" && button !== "left") {
+      return true;
+    }
     this.pointer.hover(this.leave, true);
     this.update(hit, type === "press" ? hit : undefined);
     return true;

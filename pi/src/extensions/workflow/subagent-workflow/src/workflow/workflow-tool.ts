@@ -217,8 +217,11 @@ export function normalizeWorkflowToolArgs(args: unknown): unknown {
 export function resolveScriptSource(params: WorkflowToolInput): { script: string } {
   const hasScript = params.script !== undefined;
   const hasPath = params.scriptPath !== undefined;
-  if (hasScript === hasPath)
+  if (hasScript === hasPath) {
     throw new Error("Provide exactly one of workflow script or scriptPath, including when using resumeWorkflowId");
-  if (hasPath) return { script: readAbsoluteScript(params.scriptPath!) };
+  }
+  if (hasPath) {
+    return { script: readAbsoluteScript(params.scriptPath!) };
+  }
   return { script: params.script! };
 }

@@ -1,13 +1,19 @@
 /** Remove fragments and tracking parameters so both providers use the same URL identity. */
 export function cleanUrl(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
+  if (typeof raw !== "string") {
+    return undefined;
+  }
   try {
     const url = new URL(raw);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return undefined;
+    }
     url.hash = "";
     url.searchParams.delete("accessToken");
     for (const key of [...url.searchParams.keys()]) {
-      if (key.startsWith("utm_")) url.searchParams.delete(key);
+      if (key.startsWith("utm_")) {
+        url.searchParams.delete(key);
+      }
     }
     return url.toString();
   } catch {
@@ -17,7 +23,9 @@ export function cleanUrl(raw: unknown): string | undefined {
 
 /** Only the publication day is useful for source selection. */
 export function displayDate(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string") {
+    return undefined;
+  }
   return /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value)?.[1];
 }
 

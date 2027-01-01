@@ -36,8 +36,12 @@ export function visibleContext(ctx: ExtensionContext) {
   return ctx.sessionManager.buildSessionProjection().entries.map(({ sourceEntry, messages }) => {
     const visible: unknown[] = [];
     for (const msg of messages) {
-      if (msg.role === "system" || (msg.role === "custom" && !msg.display)) continue;
-      if (msg.role === "bashExecution" && msg.excludeFromContext) continue;
+      if (msg.role === "system" || (msg.role === "custom" && !msg.display)) {
+        continue;
+      }
+      if (msg.role === "bashExecution" && msg.excludeFromContext) {
+        continue;
+      }
       if (msg.role === "assistant") {
         visible.push({
           ...msg,

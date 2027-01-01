@@ -34,11 +34,17 @@ export class CodeBlockPointer extends MousePointer {
 
 /** Pi clears scrollback if a diff starts above the previous viewport. */
 export function inScrollback(tui: TUI, anchor: string, row: number): boolean {
-  if (!(tui instanceof TuiMainScreen)) return false;
+  if (!(tui instanceof TuiMainScreen)) {
+    return false;
+  }
   const { previousLines, previousViewportTop } = tui.captureRenderState();
-  if (!previousViewportTop) return false;
+  if (!previousViewportTop) {
+    return false;
+  }
   const top = previousViewportTop + row;
-  if (previousLines.slice(top).some((line) => line.includes(anchor))) return false;
+  if (previousLines.slice(top).some((line) => line.includes(anchor))) {
+    return false;
+  }
   // A side conversation can clip the header within its own scrollable overlay.
   return previousLines.some((line, index) => index < top && line.includes(anchor));
 }
@@ -65,14 +71,18 @@ export class BlockPreview {
   }
 
   show(row?: number): void {
-    if (this.handle) return;
+    if (this.handle) {
+      return;
+    }
     this.height = this.tui.terminal.rows;
     if (this.tui instanceof TuiMainScreen) {
       // After a shrink Pi's main screen can have unused rows below its last line.
       const { previousLines, previousViewportTop } = this.tui.captureRenderState();
       this.height = previousLines.length - previousViewportTop;
     }
-    if (row !== undefined) this.offset = Math.max(0, row - Math.floor(this.height / 3));
+    if (row !== undefined) {
+      this.offset = Math.max(0, row - Math.floor(this.height / 3));
+    }
     showFeedbackInPreview(this.tui, this);
     this.handle = this.tui.showOverlay(this, { anchor: "bottom-center", width: "100%" });
   }
@@ -83,11 +93,17 @@ export class BlockPreview {
   }
 
   handleInput(data: string): void {
-    if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) this.close();
-    else if (matchesKey(data, "up")) this.scroll(-1);
-    else if (matchesKey(data, "down")) this.scroll(1);
-    else if (matchesKey(data, "pageUp")) this.scroll(-this.page);
-    else if (matchesKey(data, "pageDown")) this.scroll(this.page);
+    if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
+      this.close();
+    } else if (matchesKey(data, "up")) {
+      this.scroll(-1);
+    } else if (matchesKey(data, "down")) {
+      this.scroll(1);
+    } else if (matchesKey(data, "pageUp")) {
+      this.scroll(-this.page);
+    } else if (matchesKey(data, "pageDown")) {
+      this.scroll(this.page);
+    }
   }
 
   render(width: number): readonly string[] {
@@ -104,10 +120,16 @@ export class BlockPreview {
     const feedback = actionLabel(this.tui, this);
     let nav = action("[Esc close]", () => this.close());
     if (lines.length > this.page) {
-      if (this.offset) nav += " " + action("[↑]", () => this.scroll(-this.page));
-      if (this.offset + this.page < lines.length) nav += " " + action("[↓]", () => this.scroll(this.page));
+      if (this.offset) {
+        nav += " " + action("[↑]", () => this.scroll(-this.page));
+      }
+      if (this.offset + this.page < lines.length) {
+        nav += " " + action("[↓]", () => this.scroll(this.page));
+      }
       const range = ` ${this.offset + 1}–${this.offset + this.page} / ${lines.length}`;
-      if (!feedback || visibleWidth(nav + range) + 13 <= width) nav += range;
+      if (!feedback || visibleWidth(nav + range) + 13 <= width) {
+        nav += range;
+      }
     }
     this.links.retain(ids);
     const room = width - visibleWidth(nav) - 1;
@@ -121,7 +143,9 @@ export class BlockPreview {
   invalidate(): void {}
 
   private close(): void {
-    if (!this.handle) return;
+    if (!this.handle) {
+      return;
+    }
     closeFeedbackPreview(this.tui, this);
     this.handle.hide();
     this.handle = undefined;

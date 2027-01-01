@@ -36,7 +36,9 @@ class Times {
 
   sentAt(user: UserMessageComponent) {
     const id = user["messageId"];
-    if (!id) return this.liveUsers.get(user);
+    if (!id) {
+      return this.liveUsers.get(user);
+    }
     const entry = this.manager.getEntry(id);
     return entry?.type === "message" ? entry.message.timestamp : undefined;
   }
@@ -48,12 +50,16 @@ class Times {
   sync() {
     const { manager } = this;
     const leaf = manager.getLeafId();
-    if (this.leaf === leaf) return false;
+    if (this.leaf === leaf) {
+      return false;
+    }
     let id = leaf;
     const added = [];
     while (id && id !== this.leaf) {
       const entry = manager.getEntry(id);
-      if (!entry) break;
+      if (!entry) {
+        break;
+      }
       added.push(entry);
       id = entry.parentId;
     }
@@ -63,14 +69,20 @@ class Times {
     }
     this.leaf = leaf;
     for (const entry of added.reverse()) {
-      if (entry.type !== "message") continue;
+      if (entry.type !== "message") {
+        continue;
+      }
       const { message } = entry;
-      if (message.role === "user") this.prompt = Date.parse(entry.timestamp);
+      if (message.role === "user") {
+        this.prompt = Date.parse(entry.timestamp);
+      }
       if (message.role === "assistant") {
         this.replies.set(message, { start: this.prompt ?? message.timestamp, end: Date.parse(entry.timestamp) });
         this.prompt = undefined;
       }
-      if (message.role === "toolResult") this.tools.set(message.toolCallId, message.timestamp);
+      if (message.role === "toolResult") {
+        this.tools.set(message.toolCallId, message.timestamp);
+      }
     }
     return true;
   }
@@ -103,7 +115,9 @@ class Work {
   }
 
   through(end?: number) {
-    if (end && end >= this.span.start) this.span.end = Math.max(this.span.end ?? 0, end);
+    if (end && end >= this.span.start) {
+      this.span.end = Math.max(this.span.end ?? 0, end);
+    }
   }
 
   thinking(reply: AssistantMessageComponent, index: number, text: string, start: number, end?: number) {
@@ -114,7 +128,9 @@ class Work {
   }
 
   private flushThinking() {
-    if (!this.thoughts) return;
+    if (!this.thoughts) {
+      return;
+    }
     const { reply, index, paragraphs, start, end } = this.thoughts;
     this.thoughts = undefined;
     this.append(this.guide.thinking(reply, index, paragraphs.join("\n\n")), start, end);
@@ -126,7 +142,9 @@ class Work {
   }
 
   private flushList() {
-    if (!this.activity?.list.length) return;
+    if (!this.activity?.list.length) {
+      return;
+    }
     this.activity.body.push(this.guide.toolList(this.activity.list));
     this.activity.list = [];
   }
@@ -142,11 +160,15 @@ class Work {
       this.span.calls.push(item);
       span.calls.push(item);
     }
-    if (end && end >= start) span.end = Math.max(span.end ?? 0, end);
+    if (end && end >= start) {
+      span.end = Math.max(span.end ?? 0, end);
+    }
     this.through(end);
     if (isListTool(item)) {
       const first = this.activity.list[0];
-      if (first && first["toolName"] !== item["toolName"]) this.flushList();
+      if (first && first["toolName"] !== item["toolName"]) {
+        this.flushList();
+      }
       this.activity.list.push(item);
       return;
     }
@@ -157,7 +179,9 @@ class Work {
   progress(item: Component, end?: number) {
     this.flushThinking();
     this.flushList();
-    if (this.body.at(-1) === this.guide.gap) this.body.pop();
+    if (this.body.at(-1) === this.guide.gap) {
+      this.body.pop();
+    }
     this.activity = undefined;
     this.body.push(this.guide.header(item, "progress", end), this.guide.row(item, "progress"), this.guide.gap);
   }
@@ -177,7 +201,9 @@ class Work {
       return;
     }
     this.span.live = live;
-    if (this.activity) this.activity.span.live = live;
+    if (this.activity) {
+      this.activity.span.live = live;
+    }
     output.push(new Spacer(1), new Fold(this.guide, this.anchor, this.span, this.body, "work"));
   }
 }
@@ -188,16 +214,21 @@ function isEntry(child: Component): child is Component & { entry: { timestamp: s
 }
 
 function asynchronousTime(child: Component): number | undefined {
-  if (isEntry(child)) return Date.parse(child.entry.timestamp);
-  if (!(child instanceof CustomMessageComponent)) return;
+  if (isEntry(child)) {
+    return Date.parse(child.entry.timestamp);
+  }
+  if (!(child instanceof CustomMessageComponent)) {
+    return;
+  }
   const { customType, timestamp } = child["message"];
   if (
     customType === "pi-session-message" ||
     customType === "pi-session-error" ||
     customType === "subagent-workflow:delivery" ||
     customType === "bash-background:exit"
-  )
+  ) {
     return timestamp;
+  }
   return;
 }
 
@@ -223,23 +254,31 @@ function project(
   function finish(live = false) {
     work?.finish(output, live);
     work = undefined;
-    for (const item of pending) output.push(item);
+    for (const item of pending) {
+      output.push(item);
+    }
     pending.length = 0;
   }
   function resume(anchor: Component, start: number) {
     work ??= new Work(guide, anchor, start);
-    for (const item of pending) work.notice(item);
+    for (const item of pending) {
+      work.notice(item);
+    }
     pending.length = 0;
     return work;
   }
   function addTool(turn: Work, tool: ToolExecutionComponent, start: number) {
-    if (tool["toolName"] === "ask_user_questions" && tool["args"]?.async) questions++;
+    if (tool["toolName"] === "ask_user_questions" && tool["args"]?.async) {
+      questions++;
+    }
     turn.add(tool, start, times.tools.get(tool["toolCallId"]));
   }
   for (let i = boundary.input; i < chat.length; i++) {
     // Only an async question can cross a completed group. Keep earlier Fold and
     // Answer instances (and their cached layouts) while the last reply streams.
-    if (!work) boundary = { input: i, output: output.length, questions };
+    if (!work) {
+      boundary = { input: i, output: output.length, questions };
+    }
     const child = chat[i]!;
     if (child instanceof AssistantMessageComponent) {
       const message: Message | undefined = child["lastMessage"];
@@ -264,7 +303,9 @@ function project(
       if (!hasCalls) {
         while (answerStart) {
           const part = content[answerStart - 1]!;
-          if (part.type === "thinking" && part.thinking.trim()) break;
+          if (part.type === "thinking" && part.thinking.trim()) {
+            break;
+          }
           answerStart--;
         }
       }
@@ -272,19 +313,30 @@ function project(
       for (const [index, part] of content.entries()) {
         if (part.type === "toolCall") {
           const tool = tools.get(part.id);
-          if (tool) addTool(turn, tool, end ?? start);
+          if (tool) {
+            addTool(turn, tool, end ?? start);
+          }
           tools.delete(part.id);
         } else if (part.type === "thinking") {
           const text = part.thinking.trim();
-          if (text) turn.thinking(child, index, text, start, end);
+          if (text) {
+            turn.thinking(child, index, text, start, end);
+          }
         } else if (part.type === "text") {
           const body = info.bodies.get(index);
-          if (!body) continue;
-          if (index < answerStart) turn.progress(body, end);
-          else answer ??= body;
+          if (!body) {
+            continue;
+          }
+          if (index < answerStart) {
+            turn.progress(body, end);
+          } else {
+            answer ??= body;
+          }
         }
       }
-      for (const tool of tools.values()) addTool(turn, tool, end ?? start);
+      for (const tool of tools.values()) {
+        addTool(turn, tool, end ?? start);
+      }
       const stopped = stopReason === "length" || stopReason === "aborted" || stopReason === "error";
       if (answer || stopped) {
         // Stream the trailing prose outside a manually folded work. If a tool follows,
@@ -304,7 +356,9 @@ function project(
     }
     if (child instanceof UserMessageComponent) {
       const banner = child.children[0];
-      if (banner instanceof UserBanner) banner.sentAt ??= times.sentAt(child);
+      if (banner instanceof UserBanner) {
+        banner.sentAt ??= times.sentAt(child);
+      }
     }
     const time = asynchronousTime(child);
     if (time !== undefined) {
@@ -321,11 +375,17 @@ function project(
       // Async forms send a user message, sometimes after the original work has ended.
       questions--;
       const banner = child.children[0];
-      if (banner instanceof UserBanner) banner.title = "You · Ask";
+      if (banner instanceof UserBanner) {
+        banner.title = "You · Ask";
+      }
       if (work) {
-        for (const item of pending) work.notice(item);
+        for (const item of pending) {
+          work.notice(item);
+        }
         work.notice(child);
-      } else output.push(child);
+      } else {
+        output.push(child);
+      }
       pending.length = 0;
     } else if (
       child instanceof SkillInvocationMessageComponent ||
@@ -346,8 +406,11 @@ function project(
     ) {
       finish();
       output.push(child);
-    } else if (work) pending.push(child);
-    else output.push(child);
+    } else if (work) {
+      pending.push(child);
+    } else {
+      output.push(child);
+    }
   }
   finish(!idle);
   return boundary;
@@ -361,9 +424,13 @@ export function installTranscript(
   tools: ToolStates,
 ) {
   const document = tui.children[0];
-  if (!(document instanceof Container)) return;
+  if (!(document instanceof Container)) {
+    return;
+  }
   const chat = document.children.at(-1);
-  if (!(chat instanceof Container)) return;
+  if (!(chat instanceof Container)) {
+    return;
+  }
   // Pi updates the original chat directly. Leave render() inherited on both display
   // containers so Pi joins their lines only at the document (regular: TUI) root.
   const view = Object.assign(new Container(), { sourceChat: chat, invalidate: () => chat.invalidate() });
@@ -394,8 +461,9 @@ export function installTranscript(
       // Pi and tool disclosures use MouseRegion. A Thinking row also accepts clicks
       // outside its button. Nested links and actions retain their own dispatch targets.
       const { component } = result.target;
-      if (component instanceof MouseRegion || component instanceof ButtonRow || component instanceof GuidedRow)
+      if (component instanceof MouseRegion || component instanceof ButtonRow || component instanceof GuidedRow) {
         toggled = true;
+      }
     }
     return result;
   };
@@ -403,14 +471,16 @@ export function installTranscript(
   // The rows have their new height here, before ScrollView updates its follow position.
   function endFrame(columns: number) {
     const before = view["childLines"];
-    if (toggled && before?.width === columns)
+    if (toggled && before?.width === columns) {
       guide.expandAtStart(guide.headroom + rows["childLines"]!.height - before.height);
+    }
     toggled = false;
     controls.endFrame();
     // Delegated work can still be running after the parent becomes idle.
     const delay = tools.animating ? 100 : !idle && tui.mode === "fullscreen" ? 1000 : 0;
-    if (delay === interval) clock?.refresh();
-    else {
+    if (delay === interval) {
+      clock?.refresh();
+    } else {
       clearTimeout(clock);
       interval = delay;
       clock = delay ? setTimeout(() => tui.requestRender(), delay).unref() : undefined;
@@ -429,13 +499,17 @@ export function installTranscript(
         previous = current.slice();
         guide.headroom = 0;
       }
-      if (times.sync() || changed || ready !== idle) boundary = undefined;
+      if (times.sync() || changed || ready !== idle) {
+        boundary = undefined;
+      }
       idle = ready;
       if (!boundary || dirty) {
         boundary = project(current, replies, guide, times, idle, rows.children, boundary);
         dirty = false;
       }
-      if (width !== columns || tui.mode !== "fullscreen") guide.headroom = 0;
+      if (width !== columns || tui.mode !== "fullscreen") {
+        guide.headroom = 0;
+      }
       width = columns;
       headroom.setLines(guide.headroom);
     },
@@ -446,24 +520,33 @@ export function installTranscript(
     },
     userEnded() {
       const user = liveUser();
-      if (!user) return;
+      if (!user) {
+        return;
+      }
       times.liveUsers.set(user, userTimestamp);
       boundary = undefined;
       tui.requestRender();
     },
     userForAttachment() {
       const user = liveUser();
-      if (user) return user;
+      if (user) {
+        return user;
+      }
       // Pi creates no text cell for an image-only prompt.
       const cell = new UserMessageComponent("");
-      if (chat.children.length) chat.addChild(new Spacer(1));
+      if (chat.children.length) {
+        chat.addChild(new Spacer(1));
+      }
       chat.addChild(cell);
       times.liveUsers.set(cell, userTimestamp);
       return cell;
     },
     changed(reply?: AssistantMessageComponent) {
-      if (reply && boundary && previous.includes(reply, boundary.input)) dirty = true;
-      else boundary = undefined;
+      if (reply && boundary && previous.includes(reply, boundary.input)) {
+        dirty = true;
+      } else {
+        boundary = undefined;
+      }
     },
     invalidate() {
       guide.generation++;

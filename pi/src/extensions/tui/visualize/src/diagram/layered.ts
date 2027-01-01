@@ -48,7 +48,9 @@ export function breakCycles(n: number, edges: EdgeIn[]): boolean[] {
     (x, y) => (indeg[x] === 0 ? 0 : 1) - (indeg[y] === 0 ? 0 : 1) || x - y,
   );
   for (const s of starts) {
-    if (state[s]) continue;
+    if (state[s]) {
+      continue;
+    }
     const stack: Array<{ v: number; i: number }> = [{ v: s, i: 0 }];
     state[s] = 1;
     while (stack.length) {
@@ -59,7 +61,9 @@ export function breakCycles(n: number, edges: EdgeIn[]): boolean[] {
         if (state[w] === 0) {
           state[w] = 1;
           stack.push({ v: w, i: 0 });
-        } else if (state[w] === 1) rev[e] = true;
+        } else if (state[w] === 1) {
+          rev[e] = true;
+        }
       } else {
         state[top.v] = 2;
         stack.pop();
@@ -86,22 +90,32 @@ export function layerize(n: number, edgesIn: EdgeIn[]): Layered {
   const hasPred = indeg.map((d) => d > 0);
   const deg = indeg.slice();
   const queue: number[] = [];
-  for (let v = 0; v < n; v++) if (deg[v] === 0) queue.push(v);
+  for (let v = 0; v < n; v++) {
+    if (deg[v] === 0) {
+      queue.push(v);
+    }
+  }
   for (let qi = 0; qi < queue.length; qi++) {
     const v = queue[qi];
     for (const ei of outE[v]) {
       const w = edges[ei].b;
       layer[w] = Math.max(layer[w], layer[v] + 1);
-      if (--deg[w] === 0) queue.push(w);
+      if (--deg[w] === 0) {
+        queue.push(w);
+      }
     }
   }
   for (let v = 0; v < n; v++) {
-    if (!hasPred[v] && outE[v].length) layer[v] = Math.min(...outE[v].map((ei) => layer[edges[ei].b])) - 1;
+    if (!hasPred[v] && outE[v].length) {
+      layer[v] = Math.min(...outE[v].map((ei) => layer[edges[ei].b])) - 1;
+    }
   }
   // compress unused layer indexes
   const used = Array.from(new Set(layer)).sort((x, y) => x - y);
   const remap = new Map(used.map((l, i) => [l, i]));
-  for (let v = 0; v < n; v++) layer[v] = remap.get(layer[v])!;
+  for (let v = 0; v < n; v++) {
+    layer[v] = remap.get(layer[v])!;
+  }
   const nLayers = used.length;
 
   const itemLayer = layer.slice();
@@ -117,7 +131,9 @@ export function layerize(n: number, edgesIn: EdgeIn[]): Layered {
     }
     chain.push(e.b);
     chains.push(chain);
-    for (let k = 0; k + 1 < chain.length; k++) segs.push({ u: chain[k], v: chain[k + 1], e: ei });
+    for (let k = 0; k + 1 < chain.length; k++) {
+      segs.push({ u: chain[k], v: chain[k + 1], e: ei });
+    }
   }
   const N = itemLayer.length;
   const up: number[][] = Array.from({ length: N }, () => []);
@@ -132,14 +148,20 @@ export function layerize(n: number, edgesIn: EdgeIn[]): Layered {
   const seen = new Uint8Array(N);
   const byLayer = Array.from({ length: N }, (_, i) => i).sort((x, y) => itemLayer[x] - itemLayer[y] || x - y);
   for (const root of byLayer) {
-    if (seen[root]) continue;
+    if (seen[root]) {
+      continue;
+    }
     const stack = [root];
     while (stack.length) {
       const v = stack.pop()!;
-      if (seen[v]) continue;
+      if (seen[v]) {
+        continue;
+      }
       seen[v] = 1;
       order[itemLayer[v]].push(v);
-      for (let k = down[v].length - 1; k >= 0; k--) stack.push(down[v][k]);
+      for (let k = down[v].length - 1; k >= 0; k--) {
+        stack.push(down[v][k]);
+      }
     }
   }
 
@@ -150,13 +172,17 @@ export function layerize(n: number, edgesIn: EdgeIn[]): Layered {
 
 function positions(L: Layered): number[] {
   const pos = new Array<number>(L.itemLayer.length).fill(0);
-  for (const ord of L.order) ord.forEach((it, i) => (pos[it] = i));
+  for (const ord of L.order) {
+    ord.forEach((it, i) => (pos[it] = i));
+  }
   return pos;
 }
 
 function crossingsBetween(L: Layered, pos: number[], l: number, segsAt: Array<{ u: number; v: number }>): number {
   const m = segsAt.length;
-  if (m < 2) return 0;
+  if (m < 2) {
+    return 0;
+  }
   const arr = segsAt.map((s) => [pos[s.u], pos[s.v]] as const).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const size = L.order[l + 1].length + 2;
   const bit = new Int32Array(size + 1);
@@ -165,9 +191,13 @@ function crossingsBetween(L: Layered, pos: number[], l: number, segsAt: Array<{ 
   for (const [, pv] of arr) {
     // strictly greater earlier values
     let le = 0;
-    for (let i = pv + 1; i > 0; i -= i & -i) le += bit[i];
+    for (let i = pv + 1; i > 0; i -= i & -i) {
+      le += bit[i];
+    }
     inv += seen - le;
-    for (let i = pv + 1; i <= size; i += i & -i) bit[i]++;
+    for (let i = pv + 1; i <= size; i += i & -i) {
+      bit[i]++;
+    }
     seen++;
   }
   return inv;
@@ -175,18 +205,26 @@ function crossingsBetween(L: Layered, pos: number[], l: number, segsAt: Array<{ 
 
 function totalCrossings(L: Layered, pos: number[], segsByLayer: Array<Array<{ u: number; v: number }>>): number {
   let t = 0;
-  for (let l = 0; l + 1 < L.nLayers; l++) t += crossingsBetween(L, pos, l, segsByLayer[l]);
+  for (let l = 0; l + 1 < L.nLayers; l++) {
+    t += crossingsBetween(L, pos, l, segsByLayer[l]);
+  }
   return t;
 }
 
 function minimizeCrossings(L: Layered): void {
-  if (L.nLayers < 2) return;
+  if (L.nLayers < 2) {
+    return;
+  }
   const segsByLayer: Array<Array<{ u: number; v: number }>> = Array.from({ length: L.nLayers - 1 }, () => []);
-  for (const s of L.segs) segsByLayer[L.itemLayer[s.u]].push({ u: s.u, v: s.v });
+  for (const s of L.segs) {
+    segsByLayer[L.itemLayer[s.u]].push({ u: s.u, v: s.v });
+  }
   let pos = positions(L);
   let bestC = totalCrossings(L, pos, segsByLayer);
   let best = L.order.map((o) => o.slice());
-  if (bestC === 0) return;
+  if (bestC === 0) {
+    return;
+  }
   const reorder = (l: number, nb: number[][]) => {
     const ord = L.order[l];
     const key = new Map<number, number>();
@@ -199,8 +237,20 @@ function minimizeCrossings(L: Layered): void {
   };
   const pairCross = (a: number, b: number): number => {
     let c = 0;
-    for (const ua of L.up[a]) for (const ub of L.up[b]) if (pos[ua] > pos[ub]) c++;
-    for (const da of L.down[a]) for (const db of L.down[b]) if (pos[da] > pos[db]) c++;
+    for (const ua of L.up[a]) {
+      for (const ub of L.up[b]) {
+        if (pos[ua] > pos[ub]) {
+          c++;
+        }
+      }
+    }
+    for (const da of L.down[a]) {
+      for (const db of L.down[b]) {
+        if (pos[da] > pos[db]) {
+          c++;
+        }
+      }
+    }
     return c;
   };
   const transpose = () => {
@@ -220,13 +270,22 @@ function minimizeCrossings(L: Layered): void {
           }
         }
       }
-      if (!improved) break;
+      if (!improved) {
+        break;
+      }
     }
   };
   let stagnant = 0;
   for (let iter = 0; iter < 30 && stagnant < 6 && bestC > 0; iter++) {
-    if (iter % 2 === 0) for (let l = 1; l < L.nLayers; l++) reorder(l, L.up);
-    else for (let l = L.nLayers - 2; l >= 0; l--) reorder(l, L.down);
+    if (iter % 2 === 0) {
+      for (let l = 1; l < L.nLayers; l++) {
+        reorder(l, L.up);
+      }
+    } else {
+      for (let l = L.nLayers - 2; l >= 0; l--) {
+        reorder(l, L.down);
+      }
+    }
     transpose();
     pos = positions(L);
     const c = totalCrossings(L, pos, segsByLayer);
@@ -234,9 +293,13 @@ function minimizeCrossings(L: Layered): void {
       bestC = c;
       best = L.order.map((o) => o.slice());
       stagnant = 0;
-    } else stagnant++;
+    } else {
+      stagnant++;
+    }
   }
-  for (let l = 0; l < L.nLayers; l++) L.order[l] = best[l];
+  for (let l = 0; l < L.nLayers; l++) {
+    L.order[l] = best[l];
+  }
 }
 
 export function countCrossings(L: Layered): number {
@@ -244,7 +307,9 @@ export function countCrossings(L: Layered): number {
     { length: Math.max(0, L.nLayers - 1) },
     () => [],
   );
-  for (const s of L.segs) segsByLayer[L.itemLayer[s.u]].push({ u: s.u, v: s.v });
+  for (const s of L.segs) {
+    segsByLayer[L.itemLayer[s.u]].push({ u: s.u, v: s.v });
+  }
   return totalCrossings(L, positions(L), segsByLayer);
 }
 
@@ -259,7 +324,9 @@ function pav(t: number[], w: number[]): number[] {
     cnt.push(1);
     while (sum.length >= 2) {
       const k = sum.length - 1;
-      if (sum[k - 1] / wsum[k - 1] <= sum[k] / wsum[k]) break;
+      if (sum[k - 1] / wsum[k - 1] <= sum[k] / wsum[k]) {
+        break;
+      }
       sum[k - 1] += sum[k];
       wsum[k - 1] += wsum[k];
       cnt[k - 1] += cnt[k];
@@ -269,7 +336,11 @@ function pav(t: number[], w: number[]): number[] {
     }
   }
   const out: number[] = [];
-  for (let b = 0; b < sum.length; b++) for (let j = 0; j < cnt[b]; j++) out.push(sum[b] / wsum[b]);
+  for (let b = 0; b < sum.length; b++) {
+    for (let j = 0; j < cnt[b]; j++) {
+      out.push(sum[b] / wsum[b]);
+    }
+  }
   return out;
 }
 
@@ -290,7 +361,9 @@ export function assignCross(
   for (let l = 0; l < L.nLayers; l++) {
     let x = Math.floor((maxW - layerWidth[l]) / 2);
     L.order[l].forEach((it, i, ord) => {
-      if (i) x += gap(ord[i - 1], it);
+      if (i) {
+        x += gap(ord[i - 1], it);
+      }
       left[it] = x;
       x += cs[it];
     });
@@ -299,7 +372,9 @@ export function assignCross(
   const relayer = (l: number, useUp: boolean, useDown: boolean) => {
     const ord = L.order[l];
     const k = ord.length;
-    if (!k) return;
+    if (!k) {
+      return;
+    }
     const off: number[] = [];
     const t: number[] = [];
     const wt: number[] = [];
@@ -308,36 +383,50 @@ export function assignCross(
       off.push(i ? off[i - 1] + cs[ord[i - 1]] + gap(ord[i - 1], it) : 0);
       let sw = 0;
       let sc = 0;
-      if (useUp)
+      if (useUp) {
         for (const u of L.up[it]) {
           const w = weight(u, it);
           sw += w;
           sc += w * center(u);
         }
-      if (useDown)
+      }
+      if (useDown) {
         for (const d of L.down[it]) {
           const w = weight(it, d);
           sw += w;
           sc += w * center(d);
         }
+      }
       const desired = sw > 0 ? sc / sw - (cs[it] - 1) / 2 : left[it];
       t.push(desired - off[i]);
       wt.push(sw > 0 ? sw : 0.01);
     }
     const fit = pav(t, wt);
-    for (let i = 0; i < k; i++) left[ord[i]] = fit[i] + off[i];
+    for (let i = 0; i < k; i++) {
+      left[ord[i]] = fit[i] + off[i];
+    }
   };
   for (let r = 0; r < 5; r++) {
-    for (let l = 1; l < L.nLayers; l++) relayer(l, true, false);
-    for (let l = L.nLayers - 2; l >= 0; l--) relayer(l, false, true);
+    for (let l = 1; l < L.nLayers; l++) {
+      relayer(l, true, false);
+    }
+    for (let l = L.nLayers - 2; l >= 0; l--) {
+      relayer(l, false, true);
+    }
   }
-  for (let r = 0; r < 2; r++) for (let l = 0; l < L.nLayers; l++) relayer(l, true, true);
+  for (let r = 0; r < 2; r++) {
+    for (let l = 0; l < L.nLayers; l++) {
+      relayer(l, true, true);
+    }
+  }
   // integer positions with the separation enforced
   for (let l = 0; l < L.nLayers; l++) {
     const ord = L.order[l];
     for (let i = 0; i < ord.length; i++) {
       let v = Math.round(left[ord[i]]);
-      if (i) v = Math.max(v, left[ord[i - 1]] + cs[ord[i - 1]] + gap(ord[i - 1], ord[i]));
+      if (i) {
+        v = Math.max(v, left[ord[i - 1]] + cs[ord[i - 1]] + gap(ord[i - 1], ord[i]));
+      }
       left[ord[i]] = v;
     }
   }

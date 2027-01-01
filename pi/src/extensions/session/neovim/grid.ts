@@ -24,15 +24,31 @@ type Event =
 
 function style(hl: Highlight, fg: number, bg: number): string {
   const codes = [0];
-  if (hl.bold) codes.push(1);
-  if (hl.dim) codes.push(2);
-  if (hl.italic) codes.push(3);
-  if (hl.underline || hl.undercurl || hl.underdotted || hl.underdashed) codes.push(4);
-  if (hl.underdouble) codes.push(21);
-  if (hl.reverse) codes.push(7);
-  if (hl.strikethrough) codes.push(9);
+  if (hl.bold) {
+    codes.push(1);
+  }
+  if (hl.dim) {
+    codes.push(2);
+  }
+  if (hl.italic) {
+    codes.push(3);
+  }
+  if (hl.underline || hl.undercurl || hl.underdotted || hl.underdashed) {
+    codes.push(4);
+  }
+  if (hl.underdouble) {
+    codes.push(21);
+  }
+  if (hl.reverse) {
+    codes.push(7);
+  }
+  if (hl.strikethrough) {
+    codes.push(9);
+  }
   const rgb = (layer: number, color: number) => {
-    if (color >= 0) codes.push(layer, 2, color >> 16, (color >> 8) & 255, color & 255);
+    if (color >= 0) {
+      codes.push(layer, 2, color >> 16, (color >> 8) & 255, color & 255);
+    }
   };
   rgb(38, hl.foreground ?? fg);
   rgb(48, hl.background ?? bg);
@@ -56,9 +72,13 @@ export class Grid {
     for (const [name, ...batch] of events) {
       for (const args of batch) {
         if (name === "flush") {
-          if (this.dirty) flush();
+          if (this.dirty) {
+            flush();
+          }
           this.dirty = false;
-        } else this.apply([name, ...args] as Event);
+        } else {
+          this.apply([name, ...args] as Event);
+        }
       }
     }
   }
@@ -78,7 +98,9 @@ export class Grid {
         this.rows = Array.from({ length: event[3] }, () => []);
         break;
       case "grid_clear":
-        for (const row of this.rows) row.length = 0;
+        for (const row of this.rows) {
+          row.length = 0;
+        }
         break;
       case "grid_line": {
         const [, , y, start, cells] = event;
@@ -89,7 +111,9 @@ export class Grid {
           id = highlight ?? id;
           // Empty strings occupy the trailing cell of a wide character.
           const cell: Cell = [replaceControlCharacters(value), id];
-          for (let i = 0; i < repeat; i++) row[col++] = cell;
+          for (let i = 0; i < repeat; i++) {
+            row[col++] = cell;
+          }
         }
         break;
       }
@@ -98,9 +122,13 @@ export class Grid {
         const region = this.rows.slice(top, bottom).map((row) => row.slice(left, right));
         for (let y = top; y < bottom; y++) {
           const source = region[y - top + dy];
-          if (!source) continue;
+          if (!source) {
+            continue;
+          }
           const row = this.rows[y]!;
-          for (let col = left; col < right; col++) row[col] = source[col - left]!;
+          for (let col = left; col < right; col++) {
+            row[col] = source[col - left]!;
+          }
         }
         break;
       }
@@ -121,7 +149,9 @@ export class Grid {
         }
         const [text, id] = cell;
         if (id !== last) {
-          if (!this.styles.has(id)) this.styles.set(id, style(this.attrs.get(id) ?? {}, this.fg, this.bg));
+          if (!this.styles.has(id)) {
+            this.styles.set(id, style(this.attrs.get(id) ?? {}, this.fg, this.bg));
+          }
           line += this.styles.get(id);
           last = id;
         }

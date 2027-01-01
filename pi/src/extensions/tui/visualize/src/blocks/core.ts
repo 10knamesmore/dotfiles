@@ -75,8 +75,12 @@ export function stack(el: El, width: number, ctx: Ctx, path: string): Block {
       used += (cur.length ? gap : 0) + w;
       cur.push(i);
     });
-    if (cur.length) lines.push(cur);
-  } else lines.push(kids.map((_, i) => i));
+    if (cur.length) {
+      lines.push(cur);
+    }
+  } else {
+    lines.push(kids.map((_, i) => i));
+  }
   const rendered = lines.map((idxs) => {
     const n = idxs.length;
     const fixed = idxs.reduce((a, i) => a + (nat[i] ?? 0), 0);
@@ -92,8 +96,9 @@ export function stack(el: El, width: number, ctx: Ctx, path: string): Block {
     }
     widths = widths.map((w) => Math.max(1, w));
     const blocks = idxs.map((i, k) => ctx.render(kids[i], widths[k], `${path}.${i}`));
-    if (ctx.services.stackImages && blocks.filter((b) => b.targets.some((t) => t.image)).length > 1)
+    if (ctx.services.stackImages && blocks.filter((b) => b.targets.some((t) => t.image)).length > 1) {
       return vstack(blocks, ROW_GAP[gapTok] ?? 1, width);
+    }
     return hstack(blocks, gap);
   });
   const out = vstack(rendered, 0, width);
@@ -101,7 +106,9 @@ export function stack(el: El, width: number, ctx: Ctx, path: string): Block {
 }
 
 function textRole(el: El): string {
-  if (el.props.color) return `color.${el.props.color}`;
+  if (el.props.color) {
+    return `color.${el.props.color}`;
+  }
   return (
     { title: "text.title", heading: "text.heading", muted: "text.muted", code: "text.code" }[
       el.props.variant as string
@@ -119,7 +126,9 @@ function textRuns(el: El, path: string, targets: Target[]): Run[] {
   const role = textRole(el);
   return (el.spans ?? [el]).map((span, index) => {
     const t = String(span.props.text ?? "");
-    if (span.type !== "FileLink") return { t, role: span.props.color ? `color.${span.props.color}` : role };
+    if (span.type !== "FileLink") {
+      return { t, role: span.props.color ? `color.${span.props.color}` : role };
+    }
     const file = { path: span.props.path, line: span.props.line ?? undefined };
     return {
       t,
@@ -136,7 +145,9 @@ export function row(el: El, width: number, ctx: Ctx, path: string): Block {
   const targets: Target[] = [];
   for (const child of (el.props.children ?? []) as El[]) {
     const x = cells.length;
-    if (x >= width) break;
+    if (x >= width) {
+      break;
+    }
     if (child.type === "Button" || child.type === ERROR_ELEMENT) {
       const id = String(child.instance ?? `${path}.${x}`);
       const part =
@@ -148,11 +159,17 @@ export function row(el: El, width: number, ctx: Ctx, path: string): Block {
     } else {
       for (const run of textRuns(child, `${path}.${x}`, targets)) {
         const start = cells.length;
-        if (start >= width) break;
+        if (start >= width) {
+          break;
+        }
         const part = textCells(run.t, run.role);
         let w = Math.min(part.length, width - start);
-        if (part[w]?.ch === "") w--;
-        if (w > 0) run.onLayout?.({ x: start, y: 0, w, h: 1 });
+        if (part[w]?.ch === "") {
+          w--;
+        }
+        if (w > 0) {
+          run.onLayout?.({ x: start, y: 0, w, h: 1 });
+        }
         cells.push(...part);
       }
     }
@@ -192,7 +209,9 @@ export function metric(
     textCells(truncateText(String(p.label), w - 4), "metric.label"),
     textCells(truncateText(String(p.value), w - 4), "metric.value"),
   ];
-  if (p.delta) rows.push(textCells(truncateText(String(p.delta), w - 4), `metric.${p.tone ?? "neutral"}`));
+  if (p.delta) {
+    rows.push(textCells(truncateText(String(p.delta), w - 4), `metric.${p.tone ?? "neutral"}`));
+  }
   const block = boxed(fromRows(w - 4, rows), { role: "tile" });
   void path;
   return { block, anchors: new Map([[String(p.label), { rect: { x: 0, y: 0, w: block.w, h: block.rows.length } }]]) };
@@ -261,7 +280,7 @@ export function choice(el: El, width: number, ctx: Ctx, path: string): Block {
           : [...Array.from({ length: indent }, () => cell(" ")), ...l],
       ),
     );
-    if (!locked)
+    if (!locked) {
       targets.push({
         id: `choice:${path}:${index}`,
         kind: "choice",
@@ -269,6 +288,7 @@ export function choice(el: El, width: number, ctx: Ctx, path: string): Block {
         label,
         choice: { of: c, index },
       });
+    }
   };
   c.options.forEach((o, i) => row(!!ans?.picks.includes(i), o, i));
   if (c.other) {
@@ -278,9 +298,12 @@ export function choice(el: El, width: number, ctx: Ctx, path: string): Block {
       const room = Math.max(4, width - 4);
       const lines = wrapText(typed.replace(/\n/g, " ¶ "), room, "choice.other");
       const shown = lines.slice(0, 2);
-      if (lines.length > 2)
+      if (lines.length > 2) {
         shown[1] = textCells(truncateText(shown[1].map((x) => x.ch).join("") + "…", room), "choice.other");
-      for (const l of shown) rows.push([cell(" "), cell(" "), cell(" "), cell(" "), ...l]);
+      }
+      for (const l of shown) {
+        rows.push([cell(" "), cell(" "), cell(" "), cell(" "), ...l]);
+      }
     }
   }
   return fromRows(width, rows, targets);
@@ -291,7 +314,7 @@ export function choice(el: El, width: number, ctx: Ctx, path: string): Block {
  * target only when something is answered; Clear only when something is staged. After Send the bar only says so.
  */
 export function answerBar(choices: Choice[], state: WState, title: string, width: number): Block {
-  if (state.sent)
+  if (state.sent) {
     return fromRows(width, [
       state.sending
         ? textCells(
@@ -303,6 +326,7 @@ export function answerBar(choices: Choice[], state: WState, title: string, width
             "action.success",
           ),
     ]);
+  }
   const { answered, total } = progress(choices, state.answers);
   const staged = Object.values(state.answers).some((a) => a.picks.length > 0 || a.other);
   const count = textCells(`${answered} of ${total} answered`, "text.muted");
@@ -329,7 +353,7 @@ export function answerBar(choices: Choice[], state: WState, title: string, width
     clearAt = { x: 0, y: 2 };
   }
   const targets: Target[] = [];
-  if (answered > 0)
+  if (answered > 0) {
     targets.push({
       id: "send",
       kind: "send",
@@ -337,18 +361,25 @@ export function answerBar(choices: Choice[], state: WState, title: string, width
       label: "Send answers",
       bar: { choices, title },
     });
-  if (staged) targets.push({ id: "clear", kind: "clear", rect: { ...clearAt, w: clearW, h: 1 }, label: "Clear" });
+  }
+  if (staged) {
+    targets.push({ id: "clear", kind: "clear", rect: { ...clearAt, w: clearW, h: 1 }, label: "Clear" });
+  }
   return fromRows(width, rows, targets);
 }
 
 export function tabs(el: El, width: number, ctx: Ctx, path: string): Block {
   const items: El[] = el.props.items ?? [];
-  if (!items.length) return blank(width, 0);
+  if (!items.length) {
+    return blank(width, 0);
+  }
   const sel = Math.min(Math.max(0, ctx.state.tab[path] ?? 0), items.length - 1);
   let labels = items.map((it) => truncateText(String(it.props.label ?? ""), 22));
   const need = () => labels.reduce((a, l) => a + textWidth(l) + 4, 0);
   let cap = 22;
-  while (need() > width && cap > 4) labels = items.map((it) => truncateText(String(it.props.label ?? ""), --cap));
+  while (need() > width && cap > 4) {
+    labels = items.map((it) => truncateText(String(it.props.label ?? ""), --cap));
+  }
   const l0: ReturnType<typeof textCells> = [];
   const l1: typeof l0 = [];
   const l2: typeof l0 = [];
@@ -374,7 +405,9 @@ export function tabs(el: El, width: number, ctx: Ctx, path: string): Block {
       label: String(items[i].props.label ?? ""),
     });
   });
-  while (l2.length < width) l2.push(cell("─", "tab.rule"));
+  while (l2.length < width) {
+    l2.push(cell("─", "tab.rule"));
+  }
   const strip = fromRows(width, [l0, l1, l2], targets);
   ctx.tabs.push(String(items[sel].props.label ?? ""));
   let content: Block;
@@ -404,7 +437,9 @@ function disclosure(
     rows.map((r, i) => [cell(i === 0 ? (open ? "▾" : "▸") : " ", "faq.mark"), cell(" "), ...r]),
     [{ id, kind: "disclosure", rect: { x: 0, y: 0, w: width, h: rows.length }, label: title }],
   );
-  if (!open) return head;
+  if (!open) {
+    return head;
+  }
   const content = body(Math.max(1, width - 2));
   return vstack([head, hstack([blank(2, 0), content], 0)], 0, width);
 }
@@ -460,7 +495,9 @@ export function image(el: El, width: number, path: string, ctx: Ctx): { block: B
       textCells(`▒ ${alt}`, "image.alt"),
       textCells(truncateText(facts, Math.max(4, width - 6)), "text.muted"),
     ];
-    if (p.caption) lines.push(textCells(truncateText(String(p.caption), Math.max(4, width - 6)), "text.muted"));
+    if (p.caption) {
+      lines.push(textCells(truncateText(String(p.caption), Math.max(4, width - 6)), "text.muted"));
+    }
     block = boxed(fromRows(Math.max(8, Math.min(width - 4, Math.max(...lines.map((l) => l.length)) + 1)), lines), {
       role: "image.border",
       dashed: true,
@@ -510,34 +547,56 @@ const isDash = (c: { ch: string; role: string } | undefined) =>
 export function placeBadge(block: Block, a: Anchor, tone: string): boolean {
   const put = (x: number, y: number) => {
     const row = block.rows[y];
-    if (!row || x < 0 || x >= row.length) return false;
+    if (!row || x < 0 || x >= row.length) {
+      return false;
+    }
     row[x] = cell(BADGE, `note.${tone}`);
     return true;
   };
   if (a.badge) {
     const c = block.rows[a.badge[1]]?.[a.badge[0]];
-    if (a.badgeForce || isBlank(c) || isDash(c)) return put(a.badge[0], a.badge[1]);
+    if (a.badgeForce || isBlank(c) || isDash(c)) {
+      return put(a.badge[0], a.badge[1]);
+    }
   }
   const r = a.rect;
   const row = block.rows[r.y];
   const left = Math.max(0, r.x);
-  if (!row || r.x + r.w <= left || left >= row.length) return false;
+  if (!row || r.x + r.w <= left || left >= row.length) {
+    return false;
+  }
   let xe = Math.min(row.length, r.x + r.w) - 1;
-  while (xe >= left && isBlank(row[xe])) xe--;
-  if (xe < left) return put(left, r.y);
-  if (/[╮┐]/.test(row[xe].ch) && isDash(row[xe - 1])) return put(xe - 1, r.y);
-  if (xe + 1 < block.w && isBlank(row[xe + 1])) return put(xe + 1, r.y);
-  if (r.x - 1 >= 0 && isBlank(row[r.x - 1])) return put(r.x - 1, r.y);
+  while (xe >= left && isBlank(row[xe])) {
+    xe--;
+  }
+  if (xe < left) {
+    return put(left, r.y);
+  }
+  if (/[╮┐]/.test(row[xe].ch) && isDash(row[xe - 1])) {
+    return put(xe - 1, r.y);
+  }
+  if (xe + 1 < block.w && isBlank(row[xe + 1])) {
+    return put(xe + 1, r.y);
+  }
+  if (r.x - 1 >= 0 && isBlank(row[r.x - 1])) {
+    return put(r.x - 1, r.y);
+  }
   return false;
 }
 
 export function tipPanel(label: string, tip: Tip, width: number): Block {
   const iw = Math.max(8, width - 4);
   const parts: Block[] = [];
-  if (tip.hint) parts.push(fromRows(iw, wrapText(tip.hint, iw, "tip.hint")));
-  if (tip.detail) parts.push(markdownBlock(tip.detail, iw));
-  if (tip.code) parts.push(codeInner(tip.code, tip.language, iw));
-  if (tip.link)
+  if (tip.hint) {
+    parts.push(fromRows(iw, wrapText(tip.hint, iw, "tip.hint")));
+  }
+  if (tip.detail) {
+    parts.push(markdownBlock(tip.detail, iw));
+  }
+  if (tip.code) {
+    parts.push(codeInner(tip.code, tip.language, iw));
+  }
+  if (tip.link) {
     parts.push(
       fromRows(iw, [
         textCells(
@@ -546,16 +605,21 @@ export function tipPanel(label: string, tip: Tip, width: number): Block {
         ),
       ]),
     );
+  }
   const inner = vstack(parts.length ? parts : [fromRows(iw, [textCells(label, "tip.hint")])], 1, iw);
   return boxed(inner, { role: `tip.${tip.tone ?? "info"}`, title: label });
 }
 
 /** The parts of a component a note can point at: one item per anchor (a row, a node, a point, a slice ...). */
 export function registerItems(el: El, block: Block, anchors: Map<string, Anchor>, path: string, ctx: Ctx): void {
-  if (!NOTEABLE.has(el.type) || WHOLE_ONLY.has(el.type)) return;
+  if (!NOTEABLE.has(el.type) || WHOLE_ONLY.has(el.type)) {
+    return;
+  }
   for (const [key, a] of anchors) {
     const r = a.rect;
-    if (!key || r.w <= 0 || r.h <= 0 || r.x + r.w <= 0 || r.x >= block.w) continue;
+    if (!key || r.w <= 0 || r.h <= 0 || r.x + r.w <= 0 || r.x >= block.w) {
+      continue;
+    }
     const info = itemInfo(el, key, path, ctx.tabs, parentKeyOf(el.type, key));
     block.targets.push({
       id: itemId(path, key),
@@ -570,7 +634,9 @@ export function registerItems(el: El, block: Block, anchors: Map<string, Anchor>
 
 /** One item for the whole component, so there is always something to attach a note to. */
 export function addWholeItem(el: El, block: Block, path: string, ctx: Ctx): void {
-  if (!NOTEABLE.has(el.type) || !block.rows.length) return;
+  if (!NOTEABLE.has(el.type) || !block.rows.length) {
+    return;
+  }
   const info = itemInfo(el, "", path, ctx.tabs);
   block.targets.push({
     id: itemId(path, ""),
@@ -609,9 +675,12 @@ export function withTips(
     };
     const existing = a.targetId ? block.targets.find((x) => x.id === a.targetId) : undefined;
     const id = existing ? existing.id : `tip:${path}:${key}`;
-    if (existing) existing.tip = tip;
-    else block.targets.push({ id, kind: "tip", rect: a.rect, label: key, tip, ...(a.cells ? { cells: a.cells } : {}) });
-    if ((existing?.kind === "sort" || existing?.kind === "cell") && a.badge)
+    if (existing) {
+      existing.tip = tip;
+    } else {
+      block.targets.push({ id, kind: "tip", rect: a.rect, label: key, tip, ...(a.cells ? { cells: a.cells } : {}) });
+    }
+    if ((existing?.kind === "sort" || existing?.kind === "cell") && a.badge) {
       block.targets.push({
         id: `tip:${path}:${key}`,
         kind: existing.kind === "cell" ? "cell" : "tip",
@@ -620,13 +689,15 @@ export function withTips(
         tip,
         copy: existing.copy,
       });
+    }
     placeBadge(block, a, tip.tone ?? "info");
   }
   const selected = block.targets.find((t) => t.id === ctx.state.tip);
   const panelWidth = Math.min(Math.max(avail, 20), Math.max(block.w, 44));
   const parts: Block[] = [];
-  if (selected?.tip && (selected.tip.detail || selected.tip.code || selected.tip.link))
+  if (selected?.tip && (selected.tip.detail || selected.tip.code || selected.tip.link)) {
     parts.push(tipPanel(selected.label, selected.tip, panelWidth));
+  }
   if (selected?.kind === "cell") {
     const copyId = `copy:${selected.id}`;
     const value = codeBlock(

@@ -17,12 +17,16 @@ export default function contextInspector(pi: ExtensionAPI): void {
   pi.on("session_shutdown", clear);
 
   pi.on("context_with_system", (event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     current = captureContext(event, ctx.getSystemPrompt());
   });
 
   pi.on("before_provider_request", (event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     latestPayload = capturePayload(event.payload, ++payloadNumber);
   });
 

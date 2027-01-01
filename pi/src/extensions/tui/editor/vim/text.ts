@@ -8,10 +8,18 @@ import { SelectionLayout } from "../selection/layout.js";
 export type Point = { row: number; col: number };
 
 function wordClass(char: string) {
-  if (/^\s/u.test(char)) return "space";
-  if (/^\p{Script=Han}/u.test(char)) return "han";
-  if (/^[\p{L}\p{N}_]/u.test(char)) return "keyword";
-  if (/^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(char)) return "emoji";
+  if (/^\s/u.test(char)) {
+    return "space";
+  }
+  if (/^\p{Script=Han}/u.test(char)) {
+    return "han";
+  }
+  if (/^[\p{L}\p{N}_]/u.test(char)) {
+    return "keyword";
+  }
+  if (/^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(char)) {
+    return "emoji";
+  }
   return "punctuation";
 }
 
@@ -77,37 +85,52 @@ export class Line {
     this.simple = /^[\x20-\x7e\u2500-\u259f\u4e00-\u9fff]*$/.test(this.text);
     // Preserve UTF-16 offsets: lowercasing U+0130 would insert a combining dot.
     this.lowercase = this.text.toLowerCase();
-    if (this.lowercase.length !== this.text.length)
+    if (this.lowercase.length !== this.text.length) {
       this.lowercase = this.text
         .split("İ")
         .map((part) => part.toLowerCase())
         .join("İ");
+    }
     return this;
   }
 
   /** Search endpoints must land on complete, visible graphemes, outside gaps at soft wraps. */
   matchPoint(offset: number, edge: "start" | "end" | "both"): MatchPoint | undefined {
     const part = this.fragments.find((f) => f.end > offset);
-    if (!part || offset < part.start) return;
-    if (this.simple) return new MatchPoint(part, this.text, offset, 1);
+    if (!part || offset < part.start) {
+      return;
+    }
+    if (this.simple) {
+      return new MatchPoint(part, this.text, offset, 1);
+    }
     part.segments ??= getGraphemeSegmenter().segment(this.text.slice(part.start, part.end));
     const { index, segment } = part.segments.containing(offset - part.start)!;
     const start = part.start + index;
-    if (edge !== "end" && offset !== start) return;
-    if (edge !== "start" && offset !== start + segment.length - 1) return;
-    if (visibleWidth(segment)) return new MatchPoint(part, this.text, start, segment.length);
+    if (edge !== "end" && offset !== start) {
+      return;
+    }
+    if (edge !== "start" && offset !== start + segment.length - 1) {
+      return;
+    }
+    if (visibleWidth(segment)) {
+      return new MatchPoint(part, this.text, start, segment.length);
+    }
     return;
   }
 
   /** Searching a line with no matches needs only its plain text. */
   get cells(): Cell[] {
-    if (this.measured) return this.measured;
+    if (this.measured) {
+      return this.measured;
+    }
     const cells: Cell[] = [];
     for (const { row, column, start, end } of this.fragments) {
       let col = column;
       for (const { segment, index } of getGraphemeSegmenter().segment(this.text.slice(start, end))) {
         const width = visibleWidth(segment);
-        if (!width) continue;
+        if (!width) {
+          continue;
+        }
         cells.push({
           point: { row, col },
           end: col + width,
@@ -152,16 +175,22 @@ export class TextLines {
   ) {}
 
   update(lines: readonly string[], document: Component) {
-    if (document !== this.document || lines.length !== this.lines.length) return new TextLines(lines, document);
+    if (document !== this.document || lines.length !== this.lines.length) {
+      return new TextLines(lines, document);
+    }
     // Moving the cursor can change hover controls on two distant rows. Refresh
     // those logical lines; a reflow invalidates the row boundaries themselves.
     const next = new TextLines(lines, document, this.searchable);
     for (let i = 0; i < this.searchable.length; i++) {
       const line = this.searchable[i]!;
       for (let row = line.first; row <= line.last; row++) {
-        if (lines[row] === this.lines[row]) continue;
+        if (lines[row] === this.lines[row]) {
+          continue;
+        }
         const updated = next.line(row);
-        if (updated.first !== line.first || updated.last !== line.last) return new TextLines(lines, document);
+        if (updated.first !== line.first || updated.last !== line.last) {
+          return new TextLines(lines, document);
+        }
         this.searchable[i] = updated.prepareSearch();
         break;
       }
@@ -184,7 +213,9 @@ export class TextLines {
   }
 
   private runs(row: number) {
-    if (!this.document || !this.lines.length) return [];
+    if (!this.document || !this.lines.length) {
+      return [];
+    }
     if (!this.layout || row < this.layout.first || row > this.layout.last) {
       // Keep nearby motions local even while streaming invalidates the document each frame.
       this.layout = new SelectionLayout(
@@ -204,8 +235,9 @@ export class TextLines {
   searchLines(limit = Infinity) {
     let row = (this.searchable.at(-1)?.last ?? -1) + 1;
     const end = Math.min(this.lines.length, row + limit);
-    if (this.document && row < end)
+    if (this.document && row < end) {
       this.layout = new SelectionLayout(this.document, this.lines, Math.max(0, row - 1), end);
+    }
     while (row < end) {
       const line = this.line(row);
       this.searchable.push(line.prepareSearch());
@@ -216,26 +248,34 @@ export class TextLines {
 
   private single(row: number) {
     const runs = this.runs(row);
-    if (runs.length === 1 && !runs[0]!.cell) return runs[0];
+    if (runs.length === 1 && !runs[0]!.cell) {
+      return runs[0];
+    }
     return undefined;
   }
 
   range(row: number): [number, number] {
     const run = this.single(row);
-    if (!run) return [row, row];
+    if (!run) {
+      return [row, row];
+    }
     let first = row;
     let last = row;
     let edge = run;
     while (first > 0) {
       const prev = this.single(first - 1);
-      if (!prev || !wraps(prev, edge)) break;
+      if (!prev || !wraps(prev, edge)) {
+        break;
+      }
       first--;
       edge = prev;
     }
     edge = run;
     while (last + 1 < this.lines.length) {
       const next = this.single(last + 1);
-      if (!next || !wraps(edge, next)) break;
+      if (!next || !wraps(edge, next)) {
+        break;
+      }
       last++;
       edge = next;
     }
@@ -245,15 +285,20 @@ export class TextLines {
   /** Read a logical line either as displayed (including gutters) or as selectable source. */
   line(row: number, mode: "display" | "source" = "source") {
     const [first, last] = this.range(row);
-    if (first === last && (mode === "display" || !this.runs(row).length)) return this.screen(row);
+    if (first === last && (mode === "display" || !this.runs(row).length)) {
+      return this.screen(row);
+    }
     const line = new Line(first, last);
     let previous: SourceRow | undefined;
     for (let y = first; y <= last; y++) {
       for (const run of this.runs(y)) {
         const text = run.line.expanded;
         const gap = !previous ? "" : y === first ? "\t" : text.slice(previous.end, run.offset);
-        if (mode === "display") line.append(y, 0, this.plain(y), gap);
-        else line.append(y, run.column, text.slice(run.offset, run.end), gap);
+        if (mode === "display") {
+          line.append(y, 0, this.plain(y), gap);
+        } else {
+          line.append(y, run.column, text.slice(run.offset, run.end), gap);
+        }
         previous = run;
       }
     }

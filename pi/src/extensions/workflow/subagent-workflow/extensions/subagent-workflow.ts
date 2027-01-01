@@ -70,12 +70,18 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
     const runDir = runDirectory(sessionId, runId, runsRoot);
     try {
       const metadata = readRunMetadata(runDir);
-      if (metadata.generationPending) continue;
+      if (metadata.generationPending) {
+        continue;
+      }
       const record = jsonObject(metadata.record);
       const identity = parseRunDeliveryIdentity(record);
-      if (!identity || deliveryMarkerMatches(runDir, identity)) continue;
+      if (!identity || deliveryMarkerMatches(runDir, identity)) {
+        continue;
+      }
       const parent = jsonObject(record?.parent);
-      if (parent?.sessionId !== sessionId || runOwnerIsLive(runDir)) continue;
+      if (parent?.sessionId !== sessionId || runOwnerIsLive(runDir)) {
+        continue;
+      }
       const createdAt = typeof record?.createdAt === "string" ? Date.parse(record.createdAt) : NaN;
       candidates.push({
         runId,
@@ -93,10 +99,14 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
   for (const candidate of candidates) {
     let claim: ClaimedDeliveryTarget | "conflict" | undefined;
     try {
-      if (runOwnerIsLive(candidate.runDir)) continue;
+      if (runOwnerIsLive(candidate.runDir)) {
+        continue;
+      }
       const identity = catchUpIdentity(candidate);
       claim = claimRunDelivery(candidate.runDir, identity);
-      if (claim === "conflict" || !claim) continue;
+      if (claim === "conflict" || !claim) {
+        continue;
+      }
       const snapshot = readRunSnapshot(candidate.runDir);
       const record = jsonObject(snapshot.record);
       const parent = jsonObject(record?.parent);
@@ -107,10 +117,13 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
         !currentIdentity ||
         currentIdentity.generation !== identity.generation ||
         deliveryMarkerMatches(candidate.runDir, identity)
-      )
+      ) {
         continue;
+      }
       const evaluation = evaluateCatchUpRun(snapshot, candidate.runId);
-      if (!evaluation) continue;
+      if (!evaluation) {
+        continue;
+      }
       const { liveProjection, projection, ownerWasDead, status, interruptedChildIds } = evaluation;
       if (ownerWasDead) {
         try {
@@ -146,7 +159,9 @@ function claimCatchUpRuns(sessionId: string, runsRoot?: string): CatchUpRun[] {
     } catch (error) {
       reportDiagnostic(`[subagent-workflow] catch-up claim failed for ${candidate.runDir}: ${errorMessage(error)}`);
     } finally {
-      if (claim !== "conflict") claim?.ownership.release();
+      if (claim !== "conflict") {
+        claim?.ownership.release();
+      }
     }
   }
   return claimed;
@@ -167,7 +182,9 @@ export function formatCatchUpMessage(runs: readonly CatchUpRun[]): string {
       .map(safeDeliveryValue)
       .join(" | "),
   );
-  if (runs.length > shown.length) lines.push(`and ${runs.length - shown.length} more; see /agents`);
+  if (runs.length > shown.length) {
+    lines.push(`and ${runs.length - shown.length} more; see /agents`);
+  }
   return `Recovered background run deliveries:\n${lines.map((line) => `- ${line}`).join("\n")}`;
 }
 
@@ -220,7 +237,9 @@ function evaluateCatchUpRun(snapshot: RunSnapshot, runId: string) {
   const ownerWasDead = snapshotSaysLive(snapshot);
   const projection = ownerWasDead ? reconcileDeadOwnerProjection(liveProjection) : liveProjection;
   const status = projection.summary.corrupt ? undefined : terminalStatus(projection.summary.status);
-  if (!status) return undefined;
+  if (!status) {
+    return undefined;
+  }
   const interruptedChildIds = ownerWasDead ? projectionInterruptedChildIds(liveProjection, projection) : [];
   return { liveProjection, projection, ownerWasDead, status, interruptedChildIds };
 }
@@ -267,7 +286,9 @@ function projectionLastActivityAt(snapshot: RunSnapshot, projection: RunProjecti
     ...projection.detail.narrator.map((line) => line.timestamp),
     ...snapshot.events.flatMap((value) => {
       const event = jsonObject(value);
-      if (!event || event.type === "crash_reconciled") return [];
+      if (!event || event.type === "crash_reconciled") {
+        return [];
+      }
       const timestamp = typeof event.timestamp === "string" ? Date.parse(event.timestamp) : event.timestamp;
       return [timestamp];
     }),
@@ -281,10 +302,14 @@ function terminalStatus(value: unknown): TerminalStatus | undefined {
 
 function persistedRunLabel(record: Record<string, unknown> | undefined): string {
   const children = Array.isArray(record?.children) ? record.children : [];
-  if (record?.kind === "workflow") return "workflow";
+  if (record?.kind === "workflow") {
+    return "workflow";
+  }
   const child = jsonObject(children[0]);
   const resolvedLabel = jsonObject(child?.resolved)?.label;
-  if (typeof resolvedLabel === "string" && resolvedLabel.trim()) return resolvedLabel.trim();
+  if (typeof resolvedLabel === "string" && resolvedLabel.trim()) {
+    return resolvedLabel.trim();
+  }
   const spec = jsonObject(child?.spec);
   if (typeof spec?.prompt === "string") {
     return childLabel({ prompt: spec.prompt, ...(typeof spec.label === "string" ? { label: spec.label } : {}) });
@@ -309,13 +334,17 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
   pi.registerShortcut("shift+down", {
     description: "Open the agent navigator (/agents)",
     handler: async (ctx) => {
-      if (!ctx.hasUI) return;
+      if (!ctx.hasUI) {
+        return;
+      }
       await openNavigator(ctx);
     },
   });
   function openTask(target: NavigatorOpenTarget) {
     const ctx = editorContext;
-    if (!ctx) return false;
+    if (!ctx) {
+      return false;
+    }
     void openNavigator(ctx, target).catch((error: unknown) => {
       const message = `Could not open agent view: ${errorMessage(error)}`;
       ctx.ui.notify(message, "error");
@@ -336,24 +365,36 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
       clearSelection: () => widget.clearSelectedRun(),
     });
   }
-  if (editor) configureEditor(editor);
+  if (editor) {
+    configureEditor(editor);
+  }
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (value) => configureEditor(value as PromptEditorApi));
   let editorContext: ExtensionContext | undefined;
   // Both message_start and message_end run before Pi appends the custom entry.
   const acknowledgeSaved = (ctx: ExtensionContext) => {
     const id = ctx.sessionManager.getSessionId();
-    if (!hasQueuedDelivery(id)) return;
+    if (!hasQueuedDelivery(id)) {
+      return;
+    }
     for (const entry of ctx.sessionManager.getBranch().reverse()) {
-      if (entry.type !== "custom_message" || entry.customType !== DELIVERY_MESSAGE_TYPE) continue;
+      if (entry.type !== "custom_message" || entry.customType !== DELIVERY_MESSAGE_TYPE) {
+        continue;
+      }
       const details = entry.details as DeliveryMessageDetails | undefined;
-      if (details?.deliveryId) acknowledgeDeliveryMessage(id, details.deliveryId);
-      if (!hasQueuedDelivery(id)) break;
+      if (details?.deliveryId) {
+        acknowledgeDeliveryMessage(id, details.deliveryId);
+      }
+      if (!hasQueuedDelivery(id)) {
+        break;
+      }
     }
   };
   pi.on("before_provider_request", (_event, ctx) => acknowledgeSaved(ctx));
   pi.on("agent_settled", (event, ctx) => {
     acknowledgeSaved(ctx);
-    if (event.aborted) releasePendingDeliveries(ctx.sessionManager.getSessionId());
+    if (event.aborted) {
+      releasePendingDeliveries(ctx.sessionManager.getSessionId());
+    }
   });
   function startPeer(ctx: ExtensionContext): void {
     registerWorkflowTool(pi, { runner, approvalPolicy: settings.workflowApproval, observeRun });
@@ -366,7 +407,9 @@ export function registerDelegation(pi: ExtensionAPI, editor?: PromptEditorApi) {
       reportDiagnostic(`[subagent-workflow] startup catch-up failed: ${errorMessage(error)}`);
     }
     runner.restoreSession(sessionId, (script) => parseWorkflowScript(script).meta.name);
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     widget.attach(ctx);
     usageFooter.attach(ctx);
   }

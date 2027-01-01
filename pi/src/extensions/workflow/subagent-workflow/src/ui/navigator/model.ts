@@ -67,14 +67,18 @@ export class NavigatorState {
   }
 
   move(delta: number, count: number): void {
-    if (count <= 0) return;
+    if (count <= 0) {
+      return;
+    }
     const frame = this.top();
     frame.cursor = Math.max(0, Math.min(frame.cursor + delta, count - 1));
   }
 
   /** Move by one viewport without wrapping at the ends. */
   pageMove(delta: number, count: number, pageSize: number): void {
-    if (count <= 0) return;
+    if (count <= 0) {
+      return;
+    }
     const frame = this.top();
     frame.cursor = Math.max(0, Math.min(frame.cursor + delta * Math.max(1, pageSize), count - 1));
   }
@@ -86,11 +90,15 @@ export class NavigatorState {
 
   /** Keep the selected run stable when live rows are inserted or reordered. */
   reconcileRuns(runs: readonly RunSummary[]): void {
-    if (this.level !== "runs") return;
+    if (this.level !== "runs") {
+      return;
+    }
     const frame = this.top();
     if (this.selectedRunId) {
       const index = runs.findIndex((run) => run.runId === this.selectedRunId);
-      if (index >= 0) frame.cursor = index;
+      if (index >= 0) {
+        frame.cursor = index;
+      }
     }
     this.clampCursor(runs.length);
     this.selectedRunId = runs[frame.cursor]?.runId;
@@ -102,11 +110,15 @@ export class NavigatorState {
    * would silently point at a different agent between refresh renders.
    */
   reconcileChildren(children: readonly ChildRow[]): void {
-    if (this.level !== "run") return;
+    if (this.level !== "run") {
+      return;
+    }
     const frame = this.top();
     if (this.selectedChildId) {
       const index = children.findIndex((child) => child.id === this.selectedChildId);
-      if (index >= 0) frame.cursor = index;
+      if (index >= 0) {
+        frame.cursor = index;
+      }
     }
     this.clampCursor(children.length);
     this.selectedChildId = children[frame.cursor]?.id;
@@ -137,7 +149,9 @@ export class NavigatorState {
 
   /** The drilled run, or the stable current selection at the run-list level. */
   currentRunId(runs: readonly RunSummary[]): string | undefined {
-    if (this.runId) return this.runId;
+    if (this.runId) {
+      return this.runId;
+    }
     this.reconcileRuns(runs);
     return this.selectedRunId;
   }
@@ -168,7 +182,9 @@ export class NavigatorState {
       const runs = model.runs();
       this.reconcileRuns(runs);
       const run = runs[frame.cursor];
-      if (!run || (run.corrupt && run.label !== "quarantined - crashed mid-resume")) return undefined;
+      if (!run || (run.corrupt && run.label !== "quarantined - crashed mid-resume")) {
+        return undefined;
+      }
       this.runId = run.runId;
       this.scroll = undefined;
       this.stack.push({ level: "run", cursor: 0 });
@@ -180,7 +196,9 @@ export class NavigatorState {
       const children = orderedChildren(model.detail(this.runId), this.filter);
       this.reconcileChildren(children);
       const child = children[frame.cursor];
-      if (!child) return undefined;
+      if (!child) {
+        return undefined;
+      }
       this.childId = child.id;
       this.scroll = undefined;
       this.stack.push({ level: "agent", cursor: 0 });
@@ -191,7 +209,9 @@ export class NavigatorState {
 
   /** Pop one level. Returns false when already at the run list (caller closes the navigator). */
   back(): boolean {
-    if (this.stack.length <= 1) return false;
+    if (this.stack.length <= 1) {
+      return false;
+    }
     this.stack.pop();
     this.scroll = undefined;
     if (this.top().level === "runs") {

@@ -13,12 +13,18 @@ export function parseTable(language: "csv" | "tsv", source: string): TableView |
   try {
     records = parse(source, { delimiter: language === "csv" ? "," : "\t", bom: true, skip_empty_lines: true });
   } catch (error) {
-    if (!(error instanceof CsvError)) throw error;
+    if (!(error instanceof CsvError)) {
+      throw error;
+    }
     return { errors: [error.message] };
   }
   const [columns, ...rows] = records;
-  if (!columns) return { errors: [] };
+  if (!columns) {
+    return { errors: [] };
+  }
   const root = validateTree({ type: "Table", props: { columns, rows }, line: 0 });
-  if (root.type === ERROR_ELEMENT) return { errors: [root.props.message] };
+  if (root.type === ERROR_ELEMENT) {
+    return { errors: [root.props.message] };
+  }
   return { title: language.toUpperCase(), root };
 }

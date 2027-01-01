@@ -27,8 +27,12 @@ export class WebError extends Error {
 
 /** Classify transport failures without copying possibly sensitive fetch error messages. */
 export function asWebError(error: unknown, signal?: AbortSignal): WebError {
-  if (signal?.aborted) return new WebError("cancelled", "Request cancelled.");
-  if (error instanceof WebError) return error;
+  if (signal?.aborted) {
+    return new WebError("cancelled", "Request cancelled.");
+  }
+  if (error instanceof WebError) {
+    return error;
+  }
   if (error instanceof Error && error.name === "TimeoutError") {
     return new WebError("timeout", "Request timed out.");
   }

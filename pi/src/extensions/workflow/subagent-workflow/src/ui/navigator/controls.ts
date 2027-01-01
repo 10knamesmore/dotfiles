@@ -40,7 +40,9 @@ export function orderedChildren(detail: RunDetail, filter: FilterMode): ChildRow
   // executes: start-time ordering floated queued children (no startedAt)
   // above running ones and reshuffled rows as workers launched.
   const alphabetical = (a: ChildRow, b: ChildRow): number => a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
-  if (detail.kind !== "workflow") return [...filtered].sort(alphabetical);
+  if (detail.kind !== "workflow") {
+    return [...filtered].sort(alphabetical);
+  }
   const order = detail.phases.map((phase) => phase.title);
   const rank = (child: ChildRow): number => {
     const index = child.phase ? order.indexOf(child.phase) : -1;
@@ -66,7 +68,9 @@ export function runActionAvailability(
 export type ScrollAmount = { lines: number } | { pages: number };
 
 export function scrollDistance(amount: ScrollAmount, viewportRows: number): number {
-  if ("lines" in amount) return amount.lines;
+  if ("lines" in amount) {
+    return amount.lines;
+  }
   return Math.sign(amount.pages) * Math.max(1, Math.floor(viewportRows * Math.abs(amount.pages)));
 }
 
@@ -140,7 +144,9 @@ export function footerHint(state: FooterState, theme: ThemeLike): string {
   } else {
     parts.push("esc/h back", `f filter: ${state.filter ?? "all"}`);
   }
-  if (state.canStop) parts.push(state.stopArmed ? "x again to STOP" : "x stop");
+  if (state.canStop) {
+    parts.push(state.stopArmed ? "x again to STOP" : "x stop");
+  }
   parts.push("ctrl+u/d line", "ctrl+b/f ½ page");
   return theme.fg("dim", parts.join(" · "));
 }

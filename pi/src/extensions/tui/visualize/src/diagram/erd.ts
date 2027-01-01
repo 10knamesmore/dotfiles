@@ -70,7 +70,9 @@ export function normalizeErd(entitiesIn: unknown, relationsIn: unknown): NormErd
       const words = oneLine(String(f ?? ""))
         .split(" ")
         .filter(Boolean);
-      if (!words.length) continue;
+      if (!words.length) {
+        continue;
+      }
       fields.push({ name: words[0], type: words[1] ?? "", flags: words.slice(2).join(" ") });
     }
     ids.set(name, entities.length);
@@ -89,8 +91,11 @@ export function normalizeErd(entitiesIn: unknown, relationsIn: unknown): NormErd
     }
     let kind: RelKind = "1:N";
     if (r.kind != null && r.kind !== "") {
-      if ((KINDS as string[]).includes(String(r.kind))) kind = r.kind as RelKind;
-      else warnings.push(`unknown relation kind "${r.kind}" treated as 1:N`);
+      if ((KINDS as string[]).includes(String(r.kind))) {
+        kind = r.kind as RelKind;
+      } else {
+        warnings.push(`unknown relation kind "${r.kind}" treated as 1:N`);
+      }
     }
     const label = r.label ? oneLine(r.label) : undefined;
     if (a === b) {
@@ -99,7 +104,9 @@ export function normalizeErd(entitiesIn: unknown, relationsIn: unknown): NormErd
       continue;
     }
     const key = `${a}>${b}>${kind}>${label ?? ""}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     rels.push({ a, b, kind, label, inputIndex });
   }
@@ -128,10 +135,14 @@ function tableSpec(e: NormErd["entities"][number], fieldCap: number, selfRef: bo
     paint: (c: Canvas, r: Rect) => {
       paintBox(c, r, "box.erd", false);
       c.text(r.x + 2, r.y + 1, truncateText(title, r.w - 4), "erd.title");
-      if (!rows.length) return;
+      if (!rows.length) {
+        return;
+      }
       c.set(r.x, r.y + 2, "├", "box.erd");
       c.set(r.x + r.w - 1, r.y + 2, "┤", "box.erd");
-      for (let x = r.x + 1; x < r.x + r.w - 1; x++) c.set(x, r.y + 2, "─", "box.erd");
+      for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        c.set(x, r.y + 2, "─", "box.erd");
+      }
       rows.forEach((row, i) => {
         const y = r.y + 3 + i;
         const avail = r.w - 4;
@@ -142,8 +153,12 @@ function tableSpec(e: NormErd["entities"][number], fieldCap: number, selfRef: bo
           x += width + 2;
         };
         put(row.name, /\bPK\b/.test(row.flags) ? "erd.pk" : "erd.field", nw);
-        if (tw) put(row.type, "erd.type", tw);
-        if (fw) put(row.flags, /\bPK\b|\bFK\b/.test(row.flags) ? "erd.key" : "erd.flag", fw);
+        if (tw) {
+          put(row.type, "erd.type", tw);
+        }
+        if (fw) {
+          put(row.flags, /\bPK\b|\bFK\b/.test(row.flags) ? "erd.key" : "erd.flag", fw);
+        }
       });
     },
   };
@@ -186,13 +201,17 @@ function erdLayout(entitiesIn: unknown, relationsIn: unknown, opts: ErdOptions):
     const nodes = norm.entities.map((e, i) => tableSpec(e, cap, norm.selfRefs.has(i)));
     for (const d of dirs) {
       const r = layeredDiagram("erd", { nodes, edges, portSpacing: 4 }, d);
-      if (!best || r.width < best.width) best = r;
+      if (!best || r.width < best.width) {
+        best = r;
+      }
       if (r.width <= maxWidth) {
         chosen = r;
         break;
       }
     }
-    if (chosen) break;
+    if (chosen) {
+      break;
+    }
   }
   if (!chosen) {
     const nodes = norm.entities.map((e, i) => tableSpec(e, 30, norm.selfRefs.has(i)));
@@ -202,6 +221,8 @@ function erdLayout(entitiesIn: unknown, relationsIn: unknown, opts: ErdOptions):
   const res = chosen ?? best!;
   res.overflow = !chosen;
   res.warnings = [...norm.warnings];
-  if (res.degraded) res.warnings.push("some relations could not be routed cleanly");
+  if (res.degraded) {
+    res.warnings.push("some relations could not be routed cleanly");
+  }
   return res;
 }

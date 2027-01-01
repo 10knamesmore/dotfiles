@@ -7,11 +7,15 @@ import { fileTarget } from "./file-links.js";
 const DOUBLE_CLICK_INTERVAL_MS = 500;
 
 export function attachWebLinks(tui: TUI, host: ActionHost, cwd: string) {
-  if (tui.mode !== "fullscreen") return;
+  if (tui.mode !== "fullscreen") {
+    return;
+  }
   // Pi resolves OSC 8 targets after ruling out drags. Its private callback belongs to the renderer, not the proxy.
   const view = tui.valueOf() as Pick<TuiAltScreenOptions, "openUrl">;
   const original = view.openUrl;
-  if (!original) return;
+  if (!original) {
+    return;
+  }
 
   let last: { url: string; time: number } | undefined;
   const open = (url: string) => {
@@ -22,16 +26,24 @@ export function attachWebLinks(tui: TUI, host: ActionHost, cwd: string) {
       void host.open(file).catch((error: Error) => host.error(error.message));
       return;
     }
-    if (!process.env.REX_BLOCK || !/^https?:\/\//i.test(url)) return original.call(view, url);
+    if (!process.env.REX_BLOCK || !/^https?:\/\//i.test(url)) {
+      return original.call(view, url);
+    }
     const time = performance.now();
-    if (last?.url === url && time - last.time <= DOUBLE_CLICK_INTERVAL_MS) return;
+    if (last?.url === url && time - last.time <= DOUBLE_CLICK_INTERVAL_MS) {
+      return;
+    }
     last = { url, time };
     void openBrowser(url).catch((error: Error) => {
-      if (view.openUrl === open) host.error(error.message);
+      if (view.openUrl === open) {
+        host.error(error.message);
+      }
     });
   };
   view.openUrl = open;
   return () => {
-    if (view.openUrl === open) view.openUrl = original;
+    if (view.openUrl === open) {
+      view.openUrl = original;
+    }
   };
 }

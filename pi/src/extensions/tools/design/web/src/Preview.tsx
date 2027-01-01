@@ -37,11 +37,14 @@ export function Preview({ board, boards, endpoint, onSwitch, onExit }: Props) {
   }, [board.width, board.height]);
 
   function keyboard(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey)
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
       return;
+    }
     const target = event.target as HTMLElement | null;
     if (event.key === "Escape") {
-      if (target?.closest?.("dialog[open]") && target.ownerDocument !== document) return;
+      if (target?.closest?.("dialog[open]") && target.ownerDocument !== document) {
+        return;
+      }
       event.preventDefault();
       onExit();
     } else if (

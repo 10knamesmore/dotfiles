@@ -11,7 +11,9 @@ export function subagentRuntime(pi: ExtensionAPI, self: SubagentIdentity, delega
         : "This session was reopened without an automatic result channel.",
     ].join("\n"),
     receive(source, message, initial) {
-      if (initial && source.sessionId !== self.parentSessionId) throw new Error("委托人不匹配");
+      if (initial && source.sessionId !== self.parentSessionId) {
+        throw new Error("委托人不匹配");
+      }
       pi.sendMessage(
         {
           customType: "pi-session-message",

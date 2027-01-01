@@ -27,9 +27,13 @@ export function logPythonEvent(event: PythonEvent): void {
     try {
       bytes = statSync(path).size;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
     }
-    if (bytes >= 5 * 1024 * 1024) renameSync(path, `${path}.1`);
+    if (bytes >= 5 * 1024 * 1024) {
+      renameSync(path, `${path}.1`);
+    }
     appendFileSync(path, `${JSON.stringify({ time: new Date().toISOString(), ...event })}\n`, { mode: 0o600 });
   } catch {
     // Diagnostic storage must not break an otherwise usable Python environment.

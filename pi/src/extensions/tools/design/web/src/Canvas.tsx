@@ -80,8 +80,9 @@ function savedView(key: string): View | null {
       view &&
       [view.centerX, view.centerY, view.scale].every(Number.isFinite) &&
       view.scale === clampScale(view.scale)
-    )
+    ) {
       return view;
+    }
   } catch {
     // Storage can be unavailable in a private browsing session.
   }
@@ -104,7 +105,9 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
   const frame = useCallback(
     (target: FitTarget, animate = true) => {
       const element = viewport.current!;
-      if (!boardsRef.current.length || !element.clientWidth || !element.clientHeight) return;
+      if (!boardsRef.current.length || !element.clientWidth || !element.clientHeight) {
+        return;
+      }
       const { rect, maxScale } = target === "all" ? { rect: extent(boardsRef.current), maxScale: 1 } : target;
       const scale = clampScale(
         Math.min((element.clientWidth - 80) / rect.width, (element.clientHeight - 144) / rect.height, maxScale),
@@ -112,12 +115,16 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
       const next = { centerX: rect.x + rect.width / 2, centerY: rect.y + rect.height / 2 + 16 / scale, scale };
       fitted.current = target;
       cancelAnimationFrame(animation.current);
-      if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return update(next);
+      if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return update(next);
+      }
       const from = current.current;
       const start = performance.now();
       function step(time: number) {
         const progress = Math.min(1, Math.max(0, (time - start) / 180));
-        if (progress === 1) return update(next);
+        if (progress === 1) {
+          return update(next);
+        }
         const t = 1 - (1 - progress) ** 3;
         update({
           centerX: from.centerX + (next.centerX - from.centerX) * t,
@@ -134,7 +141,9 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
   const focus = useCallback(
     (id: string) => {
       const board = boardsRef.current.find((item) => item.id === id);
-      if (board) frame({ rect: board, maxScale: 1 });
+      if (board) {
+        frame({ rect: board, maxScale: 1 });
+      }
     },
     [frame],
   );
@@ -167,21 +176,33 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
   const hasBoards = boards.length > 0;
   const storageKey = `pi-design:viewport:${projectId}`;
   const persist = useCallback(() => {
-    if (!hasBoards || !projectId) return;
+    if (!hasBoards || !projectId) {
+      return;
+    }
     try {
-      if (fitted.current === "all") localStorage.removeItem(storageKey);
-      else localStorage.setItem(storageKey, JSON.stringify(current.current));
+      if (fitted.current === "all") {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(current.current));
+      }
     } catch {
       // Keep navigation available when browser storage is disabled or full.
     }
   }, [hasBoards, projectId, storageKey]);
   useLayoutEffect(() => {
-    if (!hasBoards) return;
+    if (!hasBoards) {
+      return;
+    }
     const saved = savedView(storageKey);
-    if (saved) move(saved);
-    else frame("all", false);
+    if (saved) {
+      move(saved);
+    } else {
+      frame("all", false);
+    }
     const observer = new ResizeObserver(() => {
-      if (fitted.current) frame(fitted.current, false);
+      if (fitted.current) {
+        frame(fitted.current, false);
+      }
     });
     observer.observe(viewport.current!);
     window.addEventListener("pagehide", persist);
@@ -219,21 +240,29 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
             ? element.clientHeight
             : 1;
       if (event.ctrlKey) {
-        if (!gestureScale) zoomAt(event, Math.exp(-Math.max(-0.25, Math.min(0.25, event.deltaY * unit * 0.01))));
-      } else scroll(event.deltaX * unit, event.deltaY * unit);
+        if (!gestureScale) {
+          zoomAt(event, Math.exp(-Math.max(-0.25, Math.min(0.25, event.deltaY * unit * 0.01))));
+        }
+      } else {
+        scroll(event.deltaX * unit, event.deltaY * unit);
+      }
     }
     function gesture(event: Event) {
       event.preventDefault();
       const pinch = event as MouseEvent & { scale: number };
-      if (pinch.type === "gestureend") gestureScale = 0;
-      else if (pinch.scale > 0) {
-        if (pinch.type === "gesturechange" && gestureScale) zoomAt(pinch, pinch.scale / gestureScale);
+      if (pinch.type === "gestureend") {
+        gestureScale = 0;
+      } else if (pinch.scale > 0) {
+        if (pinch.type === "gesturechange" && gestureScale) {
+          zoomAt(pinch, pinch.scale / gestureScale);
+        }
         gestureScale = pinch.scale;
       }
     }
     element.addEventListener("wheel", wheel, options);
-    for (const type of ["gesturestart", "gesturechange", "gestureend"])
+    for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
       element.addEventListener(type, gesture, options);
+    }
     return () => controller.abort();
   }, [suspended, scroll, zoom]);
 
@@ -277,7 +306,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
   }
   const shortcutMode = useEffectEvent(switchMode);
   useLayoutEffect(() => {
-    if (suspended) return;
+    if (suspended) {
+      return;
+    }
     function blur() {
       cancelDrag.current?.();
       setSpace(false);
@@ -285,14 +316,20 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     }
     function key(event: KeyboardEvent) {
       if (event.type === "keyup") {
-        if (event.code === "Space" || event.key === " ") setSpace(false);
+        if (event.code === "Space" || event.key === " ") {
+          setSpace(false);
+        }
         return;
       }
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isTextInput(event)) return;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isTextInput(event)) {
+        return;
+      }
       switch (event.key.toLowerCase()) {
         case " ":
           event.preventDefault();
-          if (!event.repeat) setSpace(true);
+          if (!event.repeat) {
+            setSpace(true);
+          }
           break;
         case "h":
           setHand(true);
@@ -304,7 +341,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
           shortcutMode("comment");
           break;
         case "1":
-          if (!event.repeat) fit();
+          if (!event.repeat) {
+            fit();
+          }
           break;
         case "escape":
           setHand(false);
@@ -323,7 +362,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     window.addEventListener(
       "pointerdown",
       (event) => {
-        if (!zoomControls.current?.contains(event.target as Node)) setZoomOpen(false);
+        if (!zoomControls.current?.contains(event.target as Node)) {
+          setZoomOpen(false);
+        }
       },
       { capture: true, signal },
     );
@@ -343,7 +384,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     const { signal } = controller;
     function cleanup() {
       controller.abort();
-      if (currentTarget.hasPointerCapture(pointerId)) currentTarget.releasePointerCapture(pointerId);
+      if (currentTarget.hasPointerCapture(pointerId)) {
+        currentTarget.releasePointerCapture(pointerId);
+      }
       cancelDrag.current = null;
       setPanning(false);
       setMoving(null);
@@ -353,7 +396,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     window.addEventListener(
       "pointerup",
       (pointer) => {
-        if (pointer.pointerId !== pointerId) return;
+        if (pointer.pointerId !== pointerId) {
+          return;
+        }
         cleanup();
         finish?.();
       },
@@ -363,7 +408,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     currentTarget.addEventListener("pointercancel", cleanup, { signal });
   }
   function pan(event: React.PointerEvent) {
-    if (event.button !== 0 && event.button !== 1) return;
+    if (event.button !== 0 && event.button !== 1) {
+      return;
+    }
     let x = event.clientX;
     let y = event.clientY;
     track(event, (pointer) => {
@@ -374,7 +421,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
     setPanning(true);
   }
   function manipulate(event: React.PointerEvent, board: Artboard, resize = false) {
-    if (event.button !== 0) return;
+    if (event.button !== 0) {
+      return;
+    }
     let next = board;
     const { clientX, clientY } = event;
     const { scale } = current.current;
@@ -394,19 +443,27 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
         setMoving(next);
       },
       () => {
-        if (next !== board) connection.edit([{ type: "artboard", artboard: next }]);
+        if (next !== board) {
+          connection.edit([{ type: "artboard", artboard: next }]);
+        }
       },
     );
   }
   function runtimeMessage(message: RuntimeMessage) {
-    if (message.type === "bounds") return onBounds(message.artboard, message.elements);
-    if (message.type === "text")
+    if (message.type === "bounds") {
+      return onBounds(message.artboard, message.elements);
+    }
+    if (message.type === "text") {
       return connection.edit([{ type: "text", element: message.element, text: message.text }]);
-    if (message.type === "resize")
+    }
+    if (message.type === "resize") {
       return connection.edit([
         { type: "style", element: message.element, style: { width: message.width, height: message.height } },
       ]);
-    if (message.type === "ready" || suspended) return;
+    }
+    if (message.type === "ready" || suspended) {
+      return;
+    }
     setZoomOpen(false);
     if (message.type === "selection") {
       onSelect({ artboard: message.artboard, element: message.element });
@@ -419,16 +476,22 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
   }
   function pinPosition(anchor: CommentAnchor) {
     const rect = bounds[anchor.artboard]?.find((item) => item.id === anchor.element)?.rect;
-    if (anchor.element && !rect) return null;
+    if (anchor.element && !rect) {
+      return null;
+    }
     return {
       left: (rect ? rect.x + rect.width : (anchor.x ?? 0)) * view.scale,
       top: (rect ? rect.y : (anchor.y ?? 0)) * view.scale,
     };
   }
   function fitSelection() {
-    if (!activeBoard) return;
+    if (!activeBoard) {
+      return;
+    }
     const rect = bounds[activeBoard.id]?.find((item) => item.id === state.selection.element)?.rect;
-    if (!rect || !rect.width || !rect.height) return focus(activeBoard.id);
+    if (!rect || !rect.width || !rect.height) {
+      return focus(activeBoard.id);
+    }
     frame({ rect: { ...rect, x: activeBoard.x + rect.x, y: activeBoard.y + rect.y }, maxScale });
   }
   const draftPosition = draft && pinPosition(draft);
@@ -446,9 +509,14 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
         backgroundSize: `${spacing}px ${spacing}px`,
       }}
       onPointerDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.button === 1 || handActive) pan(event);
-        else if (event.button === 0) onSelect({ artboard: null, element: null });
+        if (event.target !== event.currentTarget) {
+          return;
+        }
+        if (event.button === 1 || handActive) {
+          pan(event);
+        } else if (event.button === 0) {
+          onSelect({ artboard: null, element: null });
+        }
       }}
     >
       <div className="canvas-world" style={{ transform: `translate(${x}px, ${y}px)` }}>

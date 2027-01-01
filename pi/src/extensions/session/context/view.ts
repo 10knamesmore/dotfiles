@@ -54,7 +54,9 @@ function pageTable(width: number, showDetail = width >= 60, sizeWidth = 16) {
     { weight: nameWidth },
     { weight: sizeWidth, align: "right" },
   ];
-  if (showDetail) columns.splice(3, 0, { weight: textWidth - nameWidth });
+  if (showDetail) {
+    columns.splice(3, 0, { weight: textWidth - nameWidth });
+  }
   return { layout: tableLayout(width, columns), showDetail };
 }
 
@@ -62,7 +64,9 @@ function listLayoutRows(items: readonly { section: string }[]) {
   const itemRows: number[] = [];
   const rowItems: (number | null)[] = [];
   items.forEach((item, index) => {
-    if (index > 0 && items[index - 1]!.section !== item.section) rowItems.push(null);
+    if (index > 0 && items[index - 1]!.section !== item.section) {
+      rowItems.push(null);
+    }
     itemRows.push(rowItems.length);
     rowItems.push(index);
   });
@@ -72,7 +76,9 @@ function listLayoutRows(items: readonly { section: string }[]) {
 function sizeBarCell(bytes: number, maximum: number, width: number): string {
   const size = formatBytes(bytes);
   const columns = Math.min(8, width - 9);
-  if (columns < 1) return size;
+  if (columns < 1) {
+    return size;
+  }
   const eighths = bytes ? Math.max(1, Math.round((bytes / maximum) * columns * 8)) : 0;
   const bar = "█".repeat(Math.floor(eighths / 8)) + ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"][eighths % 8];
   return `${bar.padEnd(columns)} ${size.padStart(8)}`;
@@ -224,7 +230,9 @@ export async function inspectContext(
     const listScroll = new ScrollView(
       {
         render(width): string[] {
-          if (!filtered.length) return [theme.fg("muted", "No matching sections or messages.")];
+          if (!filtered.length) {
+            return [theme.fg("muted", "No matching sections or messages.")];
+          }
           if (listLayout?.width !== width) {
             listLayout = { width, ...pageTable(width) };
             listRows.clear();
@@ -234,7 +242,9 @@ export async function inspectContext(
           const visibleRows = rows.rowItems.slice(start, start + listScroll.viewportHeight);
           const nextRows = new Map<string, string>();
           const lines = visibleRows.map((item) => {
-            if (item === null) return theme.fg("border", layout.map((column) => "─".repeat(column.width)).join("─┼─"));
+            if (item === null) {
+              return theme.fg("border", layout.map((column) => "─".repeat(column.width)).join("─┼─"));
+            }
             const { page, index } = filtered[item]!;
             const selected = cursor === item;
             const style = selected ? "selected" : item % 2 === 0 ? "stripe" : "surface";
@@ -329,7 +339,9 @@ export async function inspectContext(
       },
       set focused(value: boolean) {
         focused = value;
-        if (filterEditor) filterEditor.input.focused = value;
+        if (filterEditor) {
+          filterEditor.input.focused = value;
+        }
       },
       render(width, panelRows) {
         const innerWidth = Math.max(1, width - 4);
@@ -394,12 +406,17 @@ export async function inspectContext(
         );
       },
       handleInput(data) {
-        if (openingEditor) return;
+        if (openingEditor) {
+          return;
+        }
         if (filterEditor) {
-          if (keybindings.matches(data, "tui.select.cancel")) finishFilter(false);
-          else {
+          if (keybindings.matches(data, "tui.select.cancel")) {
+            finishFilter(false);
+          } else {
             filterEditor.input.handleInput(data);
-            if (filterEditor && filterEditor.input.getValue() !== query) applyFilter(filterEditor.input.getValue());
+            if (filterEditor && filterEditor.input.getValue() !== query) {
+              applyFilter(filterEditor.input.getValue());
+            }
           }
           tui.requestRender();
           return;
@@ -408,7 +425,9 @@ export async function inspectContext(
         const index = pageStack.at(-1);
         if (keybindings.matches(data, "app.editor.external")) {
           const page = index === undefined ? undefined : pages[index]?.content;
-          if (page?.kind !== "source") return;
+          if (page?.kind !== "source") {
+            return;
+          }
           openingEditor = true;
           void viewSourceInEditor(page, tui, externalEditor)
             .catch((error: unknown) => {
@@ -427,51 +446,75 @@ export async function inspectContext(
         const scroll = activeScroll();
         switch (action.type) {
           case "move":
-            if (isList) moveCursor(cursor + action.rows);
-            else scroll.scrollBy(action.rows);
+            if (isList) {
+              moveCursor(cursor + action.rows);
+            } else {
+              scroll.scrollBy(action.rows);
+            }
             break;
           case "page":
             if (isList && filtered.length) {
               const target = rows.itemRows[cursor]! + action.direction * scroll.viewportHeight;
               const row = Math.max(0, Math.min(target, rows.rowItems.length - 1));
               moveCursor(rows.rowItems[row] ?? rows.rowItems[row + action.direction]!);
-            } else scroll.scrollBy(action.direction * scroll.viewportHeight);
+            } else {
+              scroll.scrollBy(action.direction * scroll.viewportHeight);
+            }
             break;
           case "scroll":
-            if (isList) followCursor = false;
+            if (isList) {
+              followCursor = false;
+            }
             scroll.scrollBy(action.lines);
             break;
           case "scrollPages":
-            if (isList) followCursor = false;
+            if (isList) {
+              followCursor = false;
+            }
             scroll.scrollBy(
               Math.sign(action.pages) * Math.max(1, Math.floor(scroll.viewportHeight * Math.abs(action.pages))),
             );
             break;
           case "first":
-            if (isList) moveCursor(0);
-            else scroll.scrollToStart();
+            if (isList) {
+              moveCursor(0);
+            } else {
+              scroll.scrollToStart();
+            }
             break;
           case "last":
-            if (isList) moveCursor(filtered.length - 1);
-            else scroll.scrollToEnd();
+            if (isList) {
+              moveCursor(filtered.length - 1);
+            } else {
+              scroll.scrollToEnd();
+            }
             break;
           case "open": {
             const selected = filtered[cursor];
-            if (isList && selected) pageStack.push(selected.index);
+            if (isList && selected) {
+              pageStack.push(selected.index);
+            }
             break;
           }
           case "back":
-            if (isList) return done();
+            if (isList) {
+              return done();
+            }
             pageStack.pop();
             break;
           case "close":
             return done();
           case "filter":
-            if (isList) beginFilter();
+            if (isList) {
+              beginFilter();
+            }
             break;
           case "help":
-            if (index === helpIndex) pageStack.pop();
-            else pageStack.push(helpIndex);
+            if (index === helpIndex) {
+              pageStack.pop();
+            } else {
+              pageStack.push(helpIndex);
+            }
             break;
           case "none":
             return;
@@ -484,8 +527,11 @@ export async function inspectContext(
         const themeChanged = sourceLayouts.updateTheme(theme);
         filterEditor?.input.invalidate();
         for (const detail of details.values()) {
-          if (detail.kind === "source" && !themeChanged) detail.content.invalidateAppearance();
-          else detail.content.invalidate();
+          if (detail.kind === "source" && !themeChanged) {
+            detail.content.invalidateAppearance();
+          } else {
+            detail.content.invalidate();
+          }
         }
       },
       dispose() {

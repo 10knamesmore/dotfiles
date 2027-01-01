@@ -57,7 +57,9 @@ export function unknownModelError(value: string, registry: ExtensionContext["mod
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  if (registry.find(provider, id)) return undefined;
+  if (registry.find(provider, id)) {
+    return undefined;
+  }
   const tokens = (name: string) =>
     name
       .toLowerCase()
@@ -86,8 +88,12 @@ function suggestQualified(bareId: string, registry: ExtensionContext["modelRegis
     .getAll()
     .filter((model) => model.id === bareId)
     .map((model) => `"${model.provider}/${model.id}"`);
-  if (matches.length === 1) return `, e.g. ${matches[0]}`;
-  if (matches.length > 1) return ` (matches: ${matches.join(", ")})`;
+  if (matches.length === 1) {
+    return `, e.g. ${matches[0]}`;
+  }
+  if (matches.length > 1) {
+    return ` (matches: ${matches.join(", ")})`;
+  }
   return "";
 }
 
@@ -106,12 +112,16 @@ export function resolveModel(
   // Only an OMITTED model inherits; an empty string is an authoring error and
   // must fail loudly like any other invalid reference.
   if (spec.model === undefined) {
-    if (!ctx.model) throw new Error("No model is active in the parent session, and the spec does not name one");
+    if (!ctx.model) {
+      throw new Error("No model is active in the parent session, and the spec does not name one");
+    }
     return { model: ctx.model, thinking: clampThinkingLevel(ctx.model, requested) };
   }
   const [provider, id] = parseModel(spec.model, ctx.modelRegistry);
   const model = ctx.modelRegistry.find(provider, id);
-  if (!model) throw new Error(unknownModelError(spec.model, ctx.modelRegistry));
+  if (!model) {
+    throw new Error(unknownModelError(spec.model, ctx.modelRegistry));
+  }
   return { model, thinking: clampThinkingLevel(model, requested) };
 }
 
@@ -142,7 +152,9 @@ export async function loadChildExtensionEnvironment(cwd: string): Promise<ChildE
     settingsManager,
     extensionsOverride: (base) => {
       for (const extension of base.extensions) {
-        for (const name of extension.tools.keys()) extensionTools.add(name);
+        for (const name of extension.tools.keys()) {
+          extensionTools.add(name);
+        }
       }
       return base;
     },

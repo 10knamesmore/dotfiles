@@ -67,17 +67,25 @@ export default function registerServiceTiers(pi: ExtensionAPI): void {
 
   pi.on("before_provider_request", (event, ctx) => {
     const mode = refreshStatus(ctx);
-    if (!mode || !ctx.model || !isObject(event.payload)) return;
+    if (!mode || !ctx.model || !isObject(event.payload)) {
+      return;
+    }
     const serviceTier = openAIServiceTier(mode);
     pi.appendEntry("openai-service-tier-request", { model: ctx.model.id, serviceTier });
     return { ...event.payload, service_tier: serviceTier };
   });
 
   pi.on("provider_stream_event", (event) => {
-    if (event.provider !== "openai" || event.api !== "openai-responses") return;
-    if (!isObject(event.data) || event.data.type !== "response.completed") return;
+    if (event.provider !== "openai" || event.api !== "openai-responses") {
+      return;
+    }
+    if (!isObject(event.data) || event.data.type !== "response.completed") {
+      return;
+    }
     const response = event.data.response;
-    if (!isObject(response) || typeof response.service_tier !== "string") return;
+    if (!isObject(response) || typeof response.service_tier !== "string") {
+      return;
+    }
     pi.appendEntry("openai-service-tier", { model: event.model, returnedTier: response.service_tier });
   });
 }

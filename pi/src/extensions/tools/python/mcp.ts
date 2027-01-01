@@ -83,7 +83,9 @@ export class McpDiscovery {
   }
 
   update(status: McpStatus): void {
-    if (!Object.hasOwn(this.servers, status.server)) return;
+    if (!Object.hasOwn(this.servers, status.server)) {
+      return;
+    }
     const previous = this.rows.get(status.server);
     this.rows.set(
       status.server,
@@ -101,7 +103,9 @@ export class McpDiscovery {
   }
 
   private render(): void {
-    if (!this.configured || this.ctx.mode !== "tui") return;
+    if (!this.configured || this.ctx.mode !== "tui") {
+      return;
+    }
     clearTimeout(this.hide);
     const rows = [...this.rows.values()];
     const ready = rows.filter((r) => r.phase === "ready");
@@ -127,6 +131,8 @@ export class McpDiscovery {
 
   close(): void {
     clearTimeout(this.hide);
-    if (this.configured && this.ctx.mode === "tui") this.ctx.ui.setWidget(WIDGET, undefined);
+    if (this.configured && this.ctx.mode === "tui") {
+      this.ctx.ui.setWidget(WIDGET, undefined);
+    }
   }
 }

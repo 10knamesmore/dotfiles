@@ -63,7 +63,9 @@ export async function launchWorkflow(
   approval: WorkflowApproval,
 ): Promise<LaunchedWorkflow> {
   const approvedPlan = await approveLaunch(input.plan, approval.ctx, approval.policy, () => {
-    if (input.plan.args !== undefined) return input.plan.args;
+    if (input.plan.args !== undefined) {
+      return input.plan.args;
+    }
     return input.resumeWorkflowId
       ? readWorkflowResumeArgs(parent.ctx.sessionManager.getSessionId(), input.resumeWorkflowId)
       : null;
@@ -117,7 +119,9 @@ export function deliverWorkflowInBackground(
   function snapshot(run: DeliveryRunResult): DeliveryRunResult {
     const durationMs = performance.now() - startedAt;
     const summary = runner.sessionRuns().find((row) => row.runId === run.runId);
-    if (!summary || summary.corrupt) return { ...run, durationMs };
+    if (!summary || summary.corrupt) {
+      return { ...run, durationMs };
+    }
     const { label, completed, total, usage } = summary;
     return { ...run, label, durationMs, usage, children: total ? { completed, total } : undefined };
   }
@@ -154,7 +158,9 @@ export function deliverWorkflowInBackground(
 function workflowRecovery(outcome: WorkflowRunResult | WorkflowRunError): string[] {
   const suggestResume =
     outcome instanceof WorkflowRunError ? outcome.reason === "failed" : outcome.failedChildren.length > 0;
-  if (!suggestResume) return [];
+  if (!suggestResume) {
+    return [];
+  }
   const workflowId = safeDeliveryValue(outcome.runId);
   const runDir = safeDeliveryValue(outcome.runDir);
   return [
@@ -174,10 +180,14 @@ function workflowDeliveryArtifacts(runDir: string, hasResult: boolean): NonNulla
 
 function workflowDeliveryActivity(runner: SubagentRunner, runId: string): DeliveryRunResult["activity"] {
   const fold = runner.runActivityFold(runId);
-  if (!fold) return undefined;
+  if (!fold) {
+    return undefined;
+  }
   const tools: Record<string, number> = {};
   for (const child of fold.children.values()) {
-    for (const [tool, count] of Object.entries(child.tools)) tools[tool] = (tools[tool] ?? 0) + count;
+    for (const [tool, count] of Object.entries(child.tools)) {
+      tools[tool] = (tools[tool] ?? 0) + count;
+    }
   }
   return { tools, complete: fold.complete };
 }
@@ -336,7 +346,9 @@ function validateLiteralModels(
       }),
     ),
   ];
-  if (problems.length === 0) return undefined;
+  if (problems.length === 0) {
+    return undefined;
+  }
   return `Workflow was not launched; fix the script's model values first. ${problems.join(" ")}`;
 }
 
@@ -349,7 +361,9 @@ export function groupFailedChildren(
     const error = child.error ?? "Unknown error";
     const group = groups.get(error) ?? { count: 0, error, labels: [] };
     group.count += 1;
-    if (group.labels.length < 3) group.labels.push(child.resolved.label);
+    if (group.labels.length < 3) {
+      group.labels.push(child.resolved.label);
+    }
     groups.set(error, group);
   }
   return [...groups.values()];
@@ -430,7 +444,9 @@ export function summarizeActivityFold(fold: RunActivityFold): ChildToolActivityS
     group.count += 1;
     // The id is the identity: labels are author-chosen and freely collide,
     // so an anomalous child must be nameable by its unique persisted id.
-    if (group.examples.length < TOOL_ACTIVITY_EXAMPLE_CAP) group.examples.push({ id, label });
+    if (group.examples.length < TOOL_ACTIVITY_EXAMPLE_CAP) {
+      group.examples.push({ id, label });
+    }
     groups.set(key, group);
   }
   const ordered = [...groups.values()].sort((left, right) => right.count - left.count);
@@ -474,7 +490,9 @@ export function formatToolActivity(
   const shown: typeof entries = [];
   for (const entry of entries) {
     const candidate = [header, ...shown.flatMap((item) => item.lines), ...entry.lines].join("\n");
-    if (candidate.length + 1 > limit) break;
+    if (candidate.length + 1 > limit) {
+      break;
+    }
     shown.push(entry);
   }
 
@@ -533,7 +551,9 @@ function workflowStatus(result: WorkflowRunResult): string {
 type ResumeChildStatus = "completed" | "failed";
 
 function terminalChildEvent(value: unknown): { id: string; status: ResumeChildStatus } | undefined {
-  if (!isRecord(value) || typeof value.id !== "string") return undefined;
+  if (!isRecord(value) || typeof value.id !== "string") {
+    return undefined;
+  }
   const status =
     value.type === "status"
       ? value.status
@@ -545,9 +565,13 @@ function terminalChildEvent(value: unknown): { id: string; status: ResumeChildSt
 
 function resumeChildLabels(record: unknown): Map<string, string> {
   const labels = new Map<string, string>();
-  if (!isRecord(record) || !Array.isArray(record.children)) return labels;
+  if (!isRecord(record) || !Array.isArray(record.children)) {
+    return labels;
+  }
   for (const value of record.children) {
-    if (!isRecord(value) || typeof value.id !== "string") continue;
+    if (!isRecord(value) || typeof value.id !== "string") {
+      continue;
+    }
     const resolved = isRecord(value.resolved) ? value.resolved : undefined;
     const spec = isRecord(value.spec) ? value.spec : undefined;
     const label =
@@ -558,7 +582,9 @@ function resumeChildLabels(record: unknown): Map<string, string> {
 }
 
 function formatResumeSummary(result: WorkflowRunResult): string[] {
-  if (result.generation === undefined || result.generation < 2) return [];
+  if (result.generation === undefined || result.generation < 2) {
+    return [];
+  }
   const prefix = [`Workflow resumed (generation ${result.generation})`, "Resume outcome:"];
   try {
     const snapshot = readRunSnapshot(result.runDir);
@@ -566,26 +592,36 @@ function formatResumeSummary(result: WorkflowRunResult): string[] {
     let currentEnd = snapshot.events.length;
     for (let index = 0; index < snapshot.events.length; index += 1) {
       const value = snapshot.events[index];
-      if (!isRecord(value) || value.type !== "workflow_started") continue;
+      if (!isRecord(value) || value.type !== "workflow_started") {
+        continue;
+      }
       if (currentStart >= 0) {
         currentEnd = index;
         break;
       }
-      if (value.generation === result.generation) currentStart = index;
+      if (value.generation === result.generation) {
+        currentStart = index;
+      }
     }
-    if (currentStart < 0) return [...prefix, `Unavailable; inspect ${safeDeliveryValue(result.runDir)}/events.jsonl`];
+    if (currentStart < 0) {
+      return [...prefix, `Unavailable; inspect ${safeDeliveryValue(result.runDir)}/events.jsonl`];
+    }
 
     const current = new Map<string, ResumeChildStatus>();
     for (const value of snapshot.events.slice(currentStart + 1, currentEnd)) {
       const terminal = terminalChildEvent(value);
-      if (terminal) current.set(terminal.id, terminal.status);
+      if (terminal) {
+        current.set(terminal.id, terminal.status);
+      }
     }
 
     const labels = resumeChildLabels(snapshot.record);
     const outcomes = [...current.entries()]
       .map(([id, status]) => ({ id, label: labels.get(id) ?? id, status }))
       .sort((left, right) => left.id.localeCompare(right.id));
-    if (outcomes.length === 0) return [...prefix, "No child reached a terminal status in this resume."];
+    if (outcomes.length === 0) {
+      return [...prefix, "No child reached a terminal status in this resume."];
+    }
     return [
       ...prefix,
       ...outcomes.map(

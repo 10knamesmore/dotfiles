@@ -24,7 +24,9 @@ export async function jumpToRexBlock(block: string, signal: AbortSignal) {
       await rex("client", "ls", ...(source ? ["-s", source] : []), "--json"),
     );
     const apps = clients.filter((item) => item.info?.kind === "app");
-    if (apps.length !== 1) throw new Error("无法确定当前 Rex 客户端，请设置 REX_CLIENT");
+    if (apps.length !== 1) {
+      throw new Error("无法确定当前 Rex 客户端，请设置 REX_CLIENT");
+    }
     client = apps[0]!.client_id;
   }
   await rex("block", "focus", "-s", block, block);

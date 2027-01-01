@@ -53,7 +53,9 @@ export class RpcChildSession implements ChildSession {
   }
 
   private emit(event: ChildSessionEvent) {
-    for (const listener of this.listeners) listener(event);
+    for (const listener of this.listeners) {
+      listener(event);
+    }
   }
 
   get action(): ChildAction | undefined {
@@ -62,32 +64,41 @@ export class RpcChildSession implements ChildSession {
   }
 
   private setPhase(phase?: Extract<ChildAction, string>): void {
-    if (this.phase === phase) return;
+    if (this.phase === phase) {
+      return;
+    }
     this.phase = phase;
     this.emit({ type: "action_change" });
   }
 
   private endTurn(): void {
-    if (!this.tools.size && !this.phase) return;
+    if (!this.tools.size && !this.phase) {
+      return;
+    }
     this.tools.clear();
     this.phase = undefined;
     this.emit({ type: "action_change" });
   }
 
   async prompt(message: string, accepted: (peer: Peer) => void): Promise<void> {
-    if (this.submitted) throw new Error("Subagent 已启动");
+    if (this.submitted) {
+      throw new Error("Subagent 已启动");
+    }
     this.submitted = true;
     const { target, sender } = this.endpoint;
     const peer = await request<Peer>(target, { op: "start", sender, message });
     accepted(peer);
     const timer = setTimeout(() => {
-      if (!this.started) this.fail(new Error("Subagent 已接收初始说明，但 Pi 未开始执行"));
+      if (!this.started) {
+        this.fail(new Error("Subagent 已接收初始说明，但 Pi 未开始执行"));
+      }
     }, 60_000);
     try {
       await this.completion;
       // RPC entry_appended omits ordinary assistant entries. Ask the same live instance for the final ID.
-      if (this.latestAssistant)
+      if (this.latestAssistant) {
         this.entryId = await request<string | undefined>(target, { op: "lastReply" }).catch(() => undefined);
+      }
     } finally {
       clearTimeout(timer);
     }
@@ -99,7 +110,9 @@ export class RpcChildSession implements ChildSession {
   }
 
   async abort(): Promise<void> {
-    if (this.disposal) return this.disposal;
+    if (this.disposal) {
+      return this.disposal;
+    }
     try {
       // Seal first: otherwise a new IPC message between clear_queue and abort can restart the agent.
       const { target, sender } = this.endpoint;
@@ -121,7 +134,9 @@ export class RpcChildSession implements ChildSession {
   }
 
   private observe(event: Record<string, unknown>): void {
-    if (this.disposal || !this.submitted) return;
+    if (this.disposal || !this.submitted) {
+      return;
+    }
     switch (event.type) {
       case "agent_start":
         this.started = true;
@@ -133,12 +148,15 @@ export class RpcChildSession implements ChildSession {
         this.endTurn();
         break;
       case "agent_settled":
-        if (!this.started) return;
+        if (!this.started) {
+          return;
+        }
         this.endTurn();
         this.currentAssistant = undefined;
         this.arguments.clear();
-        if (event.aborted && this.latestAssistant)
+        if (event.aborted && this.latestAssistant) {
           this.latestAssistant = { ...this.latestAssistant, stopReason: "aborted" };
+        }
         this.settle();
         this.emit({ type: "agent_settled" });
         break;
@@ -155,18 +173,25 @@ export class RpcChildSession implements ChildSession {
         }
         break;
       case "message_update":
-        if (isRecord(event.assistantMessageEvent)) this.applyDelta(event.assistantMessageEvent);
+        if (isRecord(event.assistantMessageEvent)) {
+          this.applyDelta(event.assistantMessageEvent);
+        }
         this.emit({ type: "message_update" });
         break;
       case "message_start":
       case "message_end":
       case "turn_end": {
-        if (!isRecord(event.message) || event.message.role !== "assistant") return;
+        if (!isRecord(event.message) || event.message.role !== "assistant") {
+          return;
+        }
         const message = event.message as unknown as AssistantMessage;
         this.arguments.clear();
         this.currentAssistant = message;
-        if (event.type === "turn_end") this.endTurn();
-        else this.setPhase();
+        if (event.type === "turn_end") {
+          this.endTurn();
+        } else {
+          this.setPhase();
+        }
         if (event.type === "message_end") {
           this.latestAssistant = message;
           const { input, output, cacheRead, cacheWrite, cost } = message.usage;
@@ -177,7 +202,9 @@ export class RpcChildSession implements ChildSession {
           this.usage.cost += cost.total;
           this.usage.turns++;
         }
-        if (event.type === "turn_end") this.refreshUsage();
+        if (event.type === "turn_end") {
+          this.refreshUsage();
+        }
         this.emit({ type: event.type, message });
         break;
       }
@@ -195,7 +222,9 @@ export class RpcChildSession implements ChildSession {
         this.setPhase("retrying");
         break;
       case "auto_retry_end":
-        if (this.phase === "retrying") this.setPhase();
+        if (this.phase === "retrying") {
+          this.setPhase();
+        }
         break;
     }
   }
@@ -206,7 +235,9 @@ export class RpcChildSession implements ChildSession {
       .request({ type: "get_session_stats" }, { timeoutMs: 5000 })
       .catch(() => undefined)
       .then((stats) => {
-        if (this.disposal || this.revision !== revision) return;
+        if (this.disposal || this.revision !== revision) {
+          return;
+        }
         const usage = isRecord(stats) ? stats.contextUsage : undefined;
         this.contextUsage =
           isRecord(usage) &&
@@ -229,8 +260,9 @@ export class RpcChildSession implements ChildSession {
       !Number.isSafeInteger(index) ||
       index < 0 ||
       index > current.content.length
-    )
+    ) {
       return;
+    }
     const previous = current.content[index];
     let block: AssistantMessage["content"][number];
     switch (update.type) {
@@ -241,34 +273,48 @@ export class RpcChildSession implements ChildSession {
         block = { type: "thinking", thinking: "" };
         break;
       case "text_delta":
-        if (previous?.type !== "text" || typeof update.delta !== "string") return;
+        if (previous?.type !== "text" || typeof update.delta !== "string") {
+          return;
+        }
         block = { type: "text", text: previous.text + update.delta };
         break;
       case "thinking_delta":
-        if (previous?.type !== "thinking" || typeof update.delta !== "string") return;
+        if (previous?.type !== "thinking" || typeof update.delta !== "string") {
+          return;
+        }
         block = { type: "thinking", thinking: previous.thinking + update.delta };
         break;
       case "text_end":
-        if (typeof update.content !== "string") return;
+        if (typeof update.content !== "string") {
+          return;
+        }
         block = { type: "text", text: update.content };
         break;
       case "thinking_end":
-        if (typeof update.content !== "string") return;
+        if (typeof update.content !== "string") {
+          return;
+        }
         block = { type: "thinking", thinking: update.content };
         break;
       case "toolcall_start":
-        if (typeof update.id !== "string" || typeof update.toolName !== "string") return;
+        if (typeof update.id !== "string" || typeof update.toolName !== "string") {
+          return;
+        }
         this.arguments.set(index, new ToolCallArgumentsStream());
         block = { type: "toolCall", id: update.id, name: update.toolName, arguments: {} };
         break;
       case "toolcall_delta": {
         const args = this.arguments.get(index);
-        if (!args || previous?.type !== "toolCall" || typeof update.delta !== "string") return;
+        if (!args || previous?.type !== "toolCall" || typeof update.delta !== "string") {
+          return;
+        }
         block = { ...previous, arguments: args.append(update.delta) };
         break;
       }
       case "toolcall_end":
-        if (!isRecord(update.toolCall)) return;
+        if (!isRecord(update.toolCall)) {
+          return;
+        }
         this.arguments.delete(index);
         block = update.toolCall as unknown as ToolCall;
         break;

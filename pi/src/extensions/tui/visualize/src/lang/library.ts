@@ -688,8 +688,9 @@ export function tipTargets(el: El): string[] {
       const ids = names(pr.participants, "id");
       const walk = (steps: El[] | undefined) => {
         for (const s of steps ?? []) {
-          if (s.type === "SeqMessage" && s.props.id) ids.push(String(s.props.id));
-          else if (s.type === "SeqGroup") {
+          if (s.type === "SeqMessage" && s.props.id) {
+            ids.push(String(s.props.id));
+          } else if (s.type === "SeqGroup") {
             walk(s.props.steps);
             walk(s.props.elseSteps);
           }

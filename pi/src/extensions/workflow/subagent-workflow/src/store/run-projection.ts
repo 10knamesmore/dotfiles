@@ -162,9 +162,13 @@ export function corruptRunDetail(runId: string, runDir: string, label = "unreada
 }
 
 export function snapshotSaysLive(snapshot: RunSnapshot): boolean {
-  if (snapshot.generationPending) return false;
+  if (snapshot.generationPending) {
+    return false;
+  }
   const run = snapshot.record as RunRecordFile | undefined;
-  if (!run || !Array.isArray(run.children)) return false;
+  if (!run || !Array.isArray(run.children)) {
+    return false;
+  }
   const ids = run.children.map((child) => child.id ?? "");
   return isLiveStatus(runStatusFor(snapshot.status as RunStatusFile | undefined, ids));
 }
@@ -176,9 +180,13 @@ export function projectRunSnapshot(
   options: SnapshotProjectionOptions = {},
 ): RunProjection {
   const { runDir } = snapshot;
-  if (snapshot.generationPending) return corruptProjection(runDir, runId, QUARANTINED_LABEL);
+  if (snapshot.generationPending) {
+    return corruptProjection(runDir, runId, QUARANTINED_LABEL);
+  }
   const run = snapshot.record as RunRecordFile | undefined;
-  if (!run || !Array.isArray(run.children)) return corruptProjection(runDir, runId);
+  if (!run || !Array.isArray(run.children)) {
+    return corruptProjection(runDir, runId);
+  }
 
   const eventState = scanEvents(snapshot.events);
   const built = buildSnapshotSummary(snapshot, runId, options, eventState.byChild);
@@ -303,8 +311,12 @@ function buildSnapshotSummary(
 }
 
 function usageForChild(usage: UsageSummary | undefined, events: ChildEventState | undefined): UsageSummary {
-  if (events?.terminalUsage !== undefined) return copyUsage(events.terminalUsage);
-  if (usage) return copyUsage(usage);
+  if (events?.terminalUsage !== undefined) {
+    return copyUsage(events.terminalUsage);
+  }
+  if (usage) {
+    return copyUsage(usage);
+  }
   return events?.usage !== undefined ? copyUsage(events.usage) : EMPTY_USAGE();
 }
 
@@ -315,9 +327,13 @@ function copyUsage(usage: UsageSummary): UsageSummary {
 /** Reconcile a disk-live projection after proving that no process owns the run. */
 export function reconcileDeadOwnerProjection(source: RunProjection): RunProjection {
   const projection = cloneRunProjection(source);
-  if (projection.summary.corrupt || !isLiveStatus(projection.summary.status)) return projection;
+  if (projection.summary.corrupt || !isLiveStatus(projection.summary.status)) {
+    return projection;
+  }
   for (const child of projection.detail.children) {
-    if (isLiveStatus(child.status)) child.status = projection.terminalStatuses.get(child.id) ?? "aborted";
+    if (isLiveStatus(child.status)) {
+      child.status = projection.terminalStatuses.get(child.id) ?? "aborted";
+    }
   }
   refreshProjection(projection);
   if (projection.summary.kind === "workflow" || projection.detail.children.length === 0) {
@@ -330,10 +346,14 @@ export function reconcileDeadOwnerProjection(source: RunProjection): RunProjecti
 
 /** Apply runner and workflow events to the session's retained task view. */
 export function foldRunProjection(projection: RunProjection, event: RunProjectionEvent): void {
-  if (projection.summary.corrupt) return;
+  if (projection.summary.corrupt) {
+    return;
+  }
   const timestamp = event.timestamp ?? Date.now();
   if (event.type === "child") {
-    if (projection.detail.children.some((child) => child.id === event.id)) return;
+    if (projection.detail.children.some((child) => child.id === event.id)) {
+      return;
+    }
     projection.detail.children.push({
       id: event.id,
       label: persistedChildLabel({ id: event.id, spec: event.spec }, event.id),
@@ -349,7 +369,9 @@ export function foldRunProjection(projection: RunProjection, event: RunProjectio
   }
   if (event.type === "resolved") {
     const child = projection.detail.children.find((item) => item.id === event.id);
-    if (!child) return;
+    if (!child) {
+      return;
+    }
     applyResolvedSpec(child, event.resolved, event.sessionFile);
     foldActivity(projection.activity, { type: "child", id: event.id, label: event.resolved.label });
     return;
@@ -366,8 +388,9 @@ export function foldRunProjection(projection: RunProjection, event: RunProjectio
     return;
   }
   if (event.type === "log" || event.type === "phase" || event.type === "workflow_resume_refused") {
-    if (event.type === "phase" && !projection.detail.phases.some((phase) => phase.title === event.title))
+    if (event.type === "phase" && !projection.detail.phases.some((phase) => phase.title === event.title)) {
       projection.detail.phases.push({ title: event.title });
+    }
     projection.priorGenerationNarration = foldNarration(
       projection.detail.narrator,
       projection.priorGenerationNarration,
@@ -383,20 +406,31 @@ export function foldRunProjection(projection: RunProjection, event: RunProjectio
   }
 
   const child = projection.detail.children.find((item) => item.id === event.id);
-  if (!child) return;
+  if (!child) {
+    return;
+  }
   foldChildEvent(child, event, timestamp);
-  if (isTerminalStatus(child.status)) projection.terminalStatuses.set(event.id, child.status);
-  if (event.type === "activity") foldActivity(projection.activity, event);
+  if (isTerminalStatus(child.status)) {
+    projection.terminalStatuses.set(event.id, child.status);
+  }
+  if (event.type === "activity") {
+    foldActivity(projection.activity, event);
+  }
   refreshProjection(projection);
 }
 
 /** Shared by live events and persisted JSONL replay. */
 function foldChildEvent(state: Partial<ChildRow>, event: Record<string, unknown>, timestamp: number): void {
   if (event.type === "status") {
-    if (event.status === "pending" || event.status === "running" || isTerminalStatus(event.status))
+    if (event.status === "pending" || event.status === "running" || isTerminalStatus(event.status)) {
       state.status = event.status;
-    if (event.status === "running" && state.startedAt === undefined) state.startedAt = timestamp;
-    if (isTerminalStatus(event.status)) state.endedAt = timestamp;
+    }
+    if (event.status === "running" && state.startedAt === undefined) {
+      state.startedAt = timestamp;
+    }
+    if (isTerminalStatus(event.status)) {
+      state.endedAt = timestamp;
+    }
   } else if (event.type === "activity" && typeof event.description === "string") {
     state.activity = event.description;
   } else if (event.type === "usage" && event.usage) {
@@ -404,9 +438,13 @@ function foldChildEvent(state: Partial<ChildRow>, event: Record<string, unknown>
   } else if (event.type === "result") {
     const result = event.result as Partial<SubagentResult> | undefined;
     state.endedAt = timestamp;
-    if (result?.usage) state.usage = copyUsage(result.usage);
+    if (result?.usage) {
+      state.usage = copyUsage(result.usage);
+    }
     const text = optionalString(result?.text);
-    if (text) state.resultLine = firstLine(text);
+    if (text) {
+      state.resultLine = firstLine(text);
+    }
     if (result && isTerminalStatus(result.status)) {
       state.status = result.status;
       state.result = {
@@ -416,7 +454,9 @@ function foldChildEvent(state: Partial<ChildRow>, event: Record<string, unknown>
     }
     state.error = optionalString(result?.error);
     state.sessionFile = optionalString(result?.sessionFile) ?? state.sessionFile;
-    if (result?.resolved) applyResolvedSpec(state, result.resolved, state.sessionFile);
+    if (result?.resolved) {
+      applyResolvedSpec(state, result.resolved, state.sessionFile);
+    }
   }
 }
 
@@ -433,7 +473,9 @@ function foldNarration(
   event: Record<string, unknown>,
   timestamp: number,
 ): NarratorLine[] {
-  if (event.type === "workflow_started") return narrator.splice(0);
+  if (event.type === "workflow_started") {
+    return narrator.splice(0);
+  }
   if (event.type === "workflow_resume_refused") {
     narrator.splice(0, narrator.length, ...previousGeneration);
     narrator.push({
@@ -483,7 +525,9 @@ function refreshProjection(projection: RunProjection): void {
 
 function refreshSummary(summary: RunSummary, children: readonly Pick<ChildRow, "status" | "usage">[]): void {
   const statuses = children.map((child) => child.status);
-  if (summary.kind === "subagent") summary.status = statuses.length === 0 ? "pending" : deriveRunStatus(statuses);
+  if (summary.kind === "subagent") {
+    summary.status = statuses.length === 0 ? "pending" : deriveRunStatus(statuses);
+  }
   const counts = countStatuses(statuses);
   summary.total = statuses.length;
   summary.done = counts.done;
@@ -499,8 +543,9 @@ function labelForRun(
   snapshot: RunSnapshot,
   options: SnapshotProjectionOptions,
 ): string {
-  if (kind === "workflow")
+  if (kind === "workflow") {
     return options.workflowLabel ?? workflowName(snapshot, options.describeWorkflow) ?? "workflow";
+  }
   const child = children[0];
   return child ? persistedChildLabel(child, "subagent") : "subagent";
 }
@@ -521,9 +566,13 @@ function workflowName(
   snapshot: RunSnapshot,
   describeWorkflow: SnapshotProjectionOptions["describeWorkflow"],
 ): string | undefined {
-  if (!describeWorkflow) return undefined;
+  if (!describeWorkflow) {
+    return undefined;
+  }
   try {
-    if (!snapshot.scriptPresent || snapshot.script === undefined) return undefined;
+    if (!snapshot.scriptPresent || snapshot.script === undefined) {
+      return undefined;
+    }
     return describeWorkflow(snapshot.script);
   } catch {
     return undefined;
@@ -553,13 +602,19 @@ function scanEvents(events: readonly FrozenJson[]): EventProjection {
     const type = event.type;
     priorGenerationNarration = foldNarration(narrator, priorGenerationNarration, event, timestamp);
     const id = typeof event.id === "string" ? event.id : undefined;
-    if (!id) continue;
+    if (!id) {
+      continue;
+    }
     const state = byChild.get(id) ?? {};
     foldChildEvent(state, event, timestamp);
-    if (isTerminalStatus(state.status)) state.terminalStatus = state.status;
+    if (isTerminalStatus(state.status)) {
+      state.terminalStatus = state.status;
+    }
     if (type === "result") {
       const result = event.result as Partial<SubagentResult> | undefined;
-      if (result?.usage) state.terminalUsage = state.usage;
+      if (result?.usage) {
+        state.terminalUsage = state.usage;
+      }
     }
     byChild.set(id, state);
   }

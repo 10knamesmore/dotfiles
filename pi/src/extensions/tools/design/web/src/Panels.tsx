@@ -21,7 +21,9 @@ export function usePanels() {
   function show(side: Side, open: boolean) {
     setHidden(false);
     setVisible((previous) => {
-      if (open && compact.matches) return { left: side === "left", right: side === "right" };
+      if (open && compact.matches) {
+        return { left: side === "left", right: side === "right" };
+      }
       return { ...previous, [side]: open };
     });
   }
@@ -29,7 +31,9 @@ export function usePanels() {
     if (!visible.left && !visible.right) {
       setVisible({ left: !compact.matches, right: true });
       setHidden(false);
-    } else setHidden((value) => !value);
+    } else {
+      setHidden((value) => !value);
+    }
   }
   return { left: !hidden && visible.left, right: !hidden && visible.right, show, toggleAll };
 }
@@ -60,18 +64,24 @@ export function Panel({ side, open, children }: { side: Side; open: boolean; chi
         className="panel-handle"
         onDoubleClick={() => resize(initial)}
         onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+            return;
+          }
           event.preventDefault();
           resize(width + (event.key === "ArrowLeft" ? -10 : 10) * direction);
         }}
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0) {
+            return;
+          }
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = { x: event.clientX, width: event.currentTarget.parentElement!.clientWidth };
         }}
         onPointerMove={(event) => {
-          if (drag.current) resize(drag.current.width + (event.clientX - drag.current.x) * direction);
+          if (drag.current) {
+            resize(drag.current.width + (event.clientX - drag.current.x) * direction);
+          }
         }}
         onLostPointerCapture={() => (drag.current = null)}
       />

@@ -36,9 +36,15 @@ type ContextUsageView = { tokens: number | null; contextWindow: number };
 /** Compact relative age: "12s", "5m", "3h", "2d". */
 function formatAge(ms: number): string {
   const seconds = Math.max(0, ms) / 1000;
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)}h`;
+  if (seconds < 60) {
+    return `${Math.round(seconds)}s`;
+  }
+  if (seconds < 3600) {
+    return `${Math.round(seconds / 60)}m`;
+  }
+  if (seconds < 86_400) {
+    return `${Math.round(seconds / 3600)}h`;
+  }
   return `${Math.round(seconds / 86_400)}d`;
 }
 
@@ -51,11 +57,17 @@ interface ScrollWindow {
 
 /** A window of up to `cap` rows that keeps `active` visible. */
 export function scrollWindow(total: number, active: number, cap: number): ScrollWindow {
-  if (total <= cap) return { start: 0, count: total, moreAbove: false, moreBelow: false };
+  if (total <= cap) {
+    return { start: 0, count: total, moreAbove: false, moreBelow: false };
+  }
   active = clamp(active, 0, total - 1);
   let start = clamp(active - Math.floor(cap / 2), 0, total - cap);
-  if (active < start) start = active;
-  if (active >= start + cap) start = active - cap + 1;
+  if (active < start) {
+    start = active;
+  }
+  if (active >= start + cap) {
+    start = active - cap + 1;
+  }
   return { start, count: cap, moreAbove: start > 0, moreBelow: start + cap < total };
 }
 
@@ -102,20 +114,25 @@ export function renderRunList(
   }
   const rowCap = Math.max(1, maxLines - lines.length - 2);
   const window = scrollWindow(rows.length, focusRow ?? cursor, rowCap);
-  if (window.moreAbove) lines.push(theme.fg("dim", "  ↑ more"));
+  if (window.moreAbove) {
+    lines.push(theme.fg("dim", "  ↑ more"));
+  }
   for (let i = 0; i < window.count; i += 1) {
     const index = window.start + i;
     const row = rows[index]!;
     lines.push(truncateToWidth(renderRunRow(row, index === cursor, theme, now), cap));
   }
-  if (window.moreBelow) lines.push(theme.fg("dim", "  ↓ more"));
+  if (window.moreBelow) {
+    lines.push(theme.fg("dim", "  ↓ more"));
+  }
   return lines;
 }
 
 function renderRunRow(row: RunSummary, selected: boolean, theme: ThemeLike, now: number): string {
   const mark = selector(selected);
-  if (row.corrupt)
+  if (row.corrupt) {
     return theme.fg("dim", `${mark}· ${sanitizeTerminalText(row.label)} ${sanitizeTerminalText(row.runId)}`);
+  }
   const unhealthyCompletion =
     row.kind === "workflow" && row.status === "completed" && (row.failed > 0 || row.aborted > 0);
   const glyph = unhealthyCompletion ? theme.fg("warning", "⚠") : statusGlyph(row.status, theme, now, false);
@@ -176,7 +193,9 @@ export function pageRunDetail(
   let bestDistance = Number.POSITIVE_INFINITY;
   for (let index = 0; index < layout.length; index += 1) {
     const row = layout[index]!;
-    if (row.kind !== "child") continue;
+    if (row.kind !== "child") {
+      continue;
+    }
     const distance = Math.abs(index - targetRow);
     if (distance < bestDistance || (distance === bestDistance && delta >= 0 === index > targetRow)) {
       best = row.childIndex;
@@ -235,9 +254,15 @@ export function renderRunDetail(
   const activeRow =
     focusRow === undefined ? (cursorRow < 0 ? 0 : cursorRow) : clamp(focusRow, 0, Math.max(0, body.length - 1));
   const window = scrollWindow(body.length, activeRow, rowCap);
-  if (window.moreAbove) lines.push(theme.fg("dim", "  ↑ more"));
-  for (let i = 0; i < window.count; i += 1) lines.push(body[window.start + i]!.text);
-  if (window.moreBelow) lines.push(theme.fg("dim", "  ↓ more"));
+  if (window.moreAbove) {
+    lines.push(theme.fg("dim", "  ↑ more"));
+  }
+  for (let i = 0; i < window.count; i += 1) {
+    lines.push(body[window.start + i]!.text);
+  }
+  if (window.moreBelow) {
+    lines.push(theme.fg("dim", "  ↓ more"));
+  }
   return lines;
 }
 
@@ -318,28 +343,37 @@ function buildWorkflowLayout(detail: RunDetail, order: ChildRow[]): WorkflowLayo
   for (const child of order) {
     const key = child.phase && phaseTitles.includes(child.phase) ? child.phase : noPhase;
     const group = groups.get(key);
-    if (group) group.push(child);
-    else groups.set(key, [child]);
+    if (group) {
+      group.push(child);
+    } else {
+      groups.set(key, [child]);
+    }
   }
   // A workflow's declared phases are its execution skeleton. Keep every phase
   // visible even before its first child is admitted, rather than deriving the
   // outline from children that happen to exist at this instant.
   const visibleTitles = [...phaseTitles];
-  if (groups.has(noPhase)) visibleTitles.push(noPhase);
+  if (groups.has(noPhase)) {
+    visibleTitles.push(noPhase);
+  }
   const startedPhases = new Set(
     detail.children
       .map((child) => child.phase)
       .filter((phase): phase is string => phase !== undefined && phaseTitles.includes(phase)),
   );
   for (const line of detail.narrator) {
-    if (line.kind === "phase" && phaseTitles.includes(line.text)) startedPhases.add(line.text);
+    if (line.kind === "phase" && phaseTitles.includes(line.text)) {
+      startedPhases.add(line.text);
+    }
   }
 
   // Append order, not wall-clock timestamps, defines phase attribution. Several
   // synchronous events commonly share one ISO millisecond.
   const firstPhaseIndex = detail.narrator.findIndex((line) => line.kind === "phase");
   for (const line of detail.narrator.slice(0, firstPhaseIndex < 0 ? detail.narrator.length : firstPhaseIndex)) {
-    if (line.kind === "log") rows.push({ kind: "log", text: line.text, indent: 2 });
+    if (line.kind === "log") {
+      rows.push({ kind: "log", text: line.text, indent: 2 });
+    }
   }
   for (const title of visibleTitles) {
     rows.push({
@@ -347,7 +381,9 @@ function buildWorkflowLayout(detail: RunDetail, order: ChildRow[]): WorkflowLayo
       text: title,
       hasAgents: title === noPhase ? groups.has(title) : startedPhases.has(title),
     });
-    for (const line of narratorFor(detail, title)) rows.push({ kind: "log", text: line, indent: 4 });
+    for (const line of narratorFor(detail, title)) {
+      rows.push({ kind: "log", text: line, indent: 4 });
+    }
     for (const child of groups.get(title) ?? []) {
       const index = indexOf.get(child) ?? -1;
       rows.push({ kind: "child", child, childIndex: index });
@@ -361,8 +397,11 @@ function narratorFor(detail: RunDetail, title: string): string[] {
   const logs: string[] = [];
   let current: string | undefined;
   for (const line of detail.narrator) {
-    if (line.kind === "phase") current = line.text;
-    else if (current === title) logs.push(line.text);
+    if (line.kind === "phase") {
+      current = line.text;
+    } else if (current === title) {
+      logs.push(line.text);
+    }
   }
   return logs;
 }
@@ -379,7 +418,7 @@ function renderChildRow(
   const styledLabel = selected ? theme.fg("accent", theme.bold(label)) : label;
   const cells = [`${selector(selected)}${glyph} ${styledLabel}`];
   // modelEffort already fits MODEL_MAX; truncateToWidth pads it to a fixed column.
-  if (child.model)
+  if (child.model) {
     cells.push(
       theme.fg(
         "dim",
@@ -391,11 +430,16 @@ function renderChildRow(
         ),
       ),
     );
-  if (contextUsage) cells.push(theme.fg("dim", padStart(formatContextUsage(contextUsage), CONTEXT_WIDTH)));
+  }
+  if (contextUsage) {
+    cells.push(theme.fg("dim", padStart(formatContextUsage(contextUsage), CONTEXT_WIDTH)));
+  }
   // Elapsed and token usage are right-aligned in fixed columns so the
   // trailing activity/result text starts at the same column on every row.
   const elapsed = child.startedAt !== undefined ? formatDuration((child.endedAt ?? now) - child.startedAt) : "";
-  if (elapsed) cells.push(theme.fg("dim", padStart(elapsed, ELAPSED_WIDTH)));
+  if (elapsed) {
+    cells.push(theme.fg("dim", padStart(elapsed, ELAPSED_WIDTH)));
+  }
   cells.push(theme.fg("dim", padStart(formatTokenUsage(child.usage), USAGE_WIDTH)));
   const trailing = child.error
     ? theme.fg("error", sanitizeTerminalText(child.error))

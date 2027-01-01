@@ -51,13 +51,19 @@ export function selectionSize(mode: VisualMode, span: Span, motion: Motion) {
   const rows = last - first + 1;
   if (mode === "V-LINE") {
     let count = 0;
-    for (let row = first; row <= last; row = motion.lineRange(row)[1] + 1) count++;
+    for (let row = first; row <= last; row = motion.lineRange(row)[1] + 1) {
+      count++;
+    }
     return `${count} ${count === 1 ? "line" : "lines"}`;
   }
   const line = motion.lines[first] ?? "";
   const { start, end } = columns(line, first);
-  if (mode === "V-BLOCK") return `${rows}×${end - start}`;
-  if (rows > 1) return `${rows} rows`;
+  if (mode === "V-BLOCK") {
+    return `${rows}×${end - start}`;
+  }
+  if (rows > 1) {
+    return `${rows} rows`;
+  }
   const count = Array.from(
     graphemes.segment(stripTerminalSequences(sliceByColumn(line, start, end - start, true))),
   ).length;
@@ -71,17 +77,25 @@ export function codeRange(document: Component, motion: Motion, point: Point) {
   const map = new SelectionLayout(document, motion.lines);
   const source = (row: number) => map.runs(row, false).find((run) => run.line.origin.sourceLine)?.line.origin.sourceId;
   const id = (row: number) => {
-    if (map.runs(row, false).length) return source(row);
+    if (map.runs(row, false).length) {
+      return source(row);
+    }
     // An omission marker between two ranges belongs to the same code block.
     const before = source(row - 1);
     return before && before === source(row + 1) ? before : undefined;
   };
   const current = id(point.row);
-  if (!current) return;
+  if (!current) {
+    return;
+  }
   let first = point.row;
   let last = first;
-  while (first > 0 && id(first - 1) === current) first--;
-  while (last + 1 < motion.lines.length && id(last + 1) === current) last++;
+  while (first > 0 && id(first - 1) === current) {
+    first--;
+  }
+  while (last + 1 < motion.lines.length && id(last + 1) === current) {
+    last++;
+  }
   const from = map.runs(first, false)[0]!;
   const to = map.runs(last, false).at(-1)!;
   return {

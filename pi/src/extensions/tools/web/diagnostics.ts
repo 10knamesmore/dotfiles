@@ -26,9 +26,13 @@ export function logWebEvent(event: WebEvent): void {
     try {
       bytes = statSync(path).size;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
     }
-    if (bytes >= 5 * 1024 * 1024) renameSync(path, `${path}.1`);
+    if (bytes >= 5 * 1024 * 1024) {
+      renameSync(path, `${path}.1`);
+    }
     appendFileSync(path, `${JSON.stringify({ time: new Date().toISOString(), ...event })}\n`, { mode: 0o600 });
   } catch {
     // A diagnostic write failure must not interrupt a tool call or corrupt the TUI.

@@ -61,15 +61,21 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   const pendingTools = trackToolCalls(pi);
   pi.on("message_start", ({ message }) => {
     if (message.role === "user") {
-      if (!replies?.vim?.active) replies?.vim?.follow();
+      if (!replies?.vim?.active) {
+        replies?.vim?.follow();
+      }
       replies?.transcript?.userStarted(message.timestamp);
     }
   });
   pi.on("message_end", ({ message }) => {
-    if (message.role === "user") replies?.transcript?.userEnded();
+    if (message.role === "user") {
+      replies?.transcript?.userEnded();
+    }
   });
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     systemPromptOptions.sections.code_fences = [
       "To quote local file in a Pi reply, specify the language and leave the code block empty. Pi reads the current file and displays its path and line numbers.",
       '```ts file="src/my file.ts" lines=10-20,35,40-48',
@@ -90,7 +96,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   }
 
   onSessionActivity(pi, (next) => {
-    if (currentContext?.mode !== "tui") return;
+    if (currentContext?.mode !== "tui") {
+      return;
+    }
     activity = next;
     refreshActivity();
   });
@@ -101,11 +109,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   });
 
   pi.events.on(REQUEST_TOOL_ACTIONS, (request) => {
-    if (sessionActions && typeof request === "function") request(sessionActions);
+    if (sessionActions && typeof request === "function") {
+      request(sessionActions);
+    }
   });
 
   pi.on("session_start", async (event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     currentContext = ctx;
     const annotations = openDraft(ctx.sessionManager.getSessionId());
     const messages = new UserMessages();
@@ -148,8 +160,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
           sessionActions !== actions ||
           !installedFactory ||
           ctx.ui.getEditorComponent() !== installedFactory
-        )
+        ) {
           return false;
+        }
         editor.insertTextAtCursor(text);
         requestRender?.();
         return true;
@@ -217,7 +230,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       shouldTriggerFileCompletion: base.shouldTriggerFileCompletion?.bind(base),
       getSuggestions(lines, line, col, options) {
         const prefix = lines[line]!.slice(0, col);
-        if (/@(?:"[^"]*|[^\s，。！？；：、]*)$/u.test(prefix)) return Promise.resolve(null);
+        if (/@(?:"[^"]*|[^\s，。！？；：、]*)$/u.test(prefix)) {
+          return Promise.resolve(null);
+        }
         return base.getSuggestions(lines, line, col, options);
       },
     }));
@@ -234,14 +249,18 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
       }
     }
     stopNeovimInsert = pi.events.on(NEOVIM_INSERT, (text) => {
-      if (typeof text === "string" && text) editor.pasteContext(text);
+      if (typeof text === "string" && text) {
+        editor.pasteContext(text);
+      }
     });
     const warn = (error: Error) => ctx.ui.notify(`Terminal links: ${error.message}`, "warning");
     const links = await createTerminalLinks(ctx.cwd, warn).catch(warn);
     terminalLinks = links || undefined;
     const transform = links && createFileLinkTransform(links.file, () => currentContext?.cwd ?? ctx.cwd);
     ctx.ui.setWidget("reply-bodies", (tui) => {
-      if (links) links.attach(tui);
+      if (links) {
+        links.attach(tui);
+      }
       removeFileLinks?.();
       removeFileLinks = transform ? transformTerminalOutput(tui.terminal, transform) : undefined;
       const tools = new ToolStates(ctx.ui.theme, tui, pendingTools);
@@ -266,7 +285,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     currentContext = ctx;
   });
   pi.on("session_shutdown", async (event, ctx) => {
-    if (draft && event.reason === "reload") saveDraft(ctx.sessionManager.getSessionId(), draft);
+    if (draft && event.reason === "reload") {
+      saveDraft(ctx.sessionManager.getSessionId(), draft);
+    }
     draft = undefined;
     clearInterval(animation);
     animation = undefined;
@@ -277,7 +298,9 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
     replies = undefined;
     sessionActions?.dispose();
     sessionActions = undefined;
-    if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) ctx.ui.setEditorComponent(undefined);
+    if (installedFactory && ctx.ui.getEditorComponent() === installedFactory) {
+      ctx.ui.setEditorComponent(undefined);
+    }
     installedFactory = undefined;
     stopNeovimInsert?.();
     stopNeovimInsert = undefined;

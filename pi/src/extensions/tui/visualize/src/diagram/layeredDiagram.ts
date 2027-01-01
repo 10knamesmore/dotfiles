@@ -139,7 +139,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   const center = (i: number) => cross[i] + (csArr[i] - 1) / 2;
   // band thickness and channel gaps along the flow axis
   const T = new Array<number>(L.nLayers).fill(1);
-  for (let i = 0; i < N; i++) T[L.itemLayer[i]] = Math.max(T[L.itemLayer[i]], fs(i));
+  for (let i = 0; i < N; i++) {
+    T[L.itemLayer[i]] = Math.max(T[L.itemLayer[i]], fs(i));
+  }
   // tracks a channel needs: the largest number of horizontal spans that overlap at one position
   const nonStraight = new Array<number>(Math.max(0, L.nLayers - 1)).fill(0);
   {
@@ -147,7 +149,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
     for (const s of L.segs) {
       const a = center(s.u);
       const b = center(s.v);
-      if (Math.abs(a - b) > 1) spans[L.itemLayer[s.u]].push([Math.min(a, b), Math.max(a, b)]);
+      if (Math.abs(a - b) > 1) {
+        spans[L.itemLayer[s.u]].push([Math.min(a, b), Math.max(a, b)]);
+      }
     }
     spans.forEach((sp, l) => {
       const ev: Array<[number, number]> = [];
@@ -168,18 +172,23 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   const labelNeed = new Array<number>(Math.max(0, L.nLayers - 1)).fill(0);
   for (const [ei, e] of L.edges.entries()) {
     const lab = spec.edges[e.src].label;
-    if (lab)
+    if (lab) {
       labelNeed[L.itemLayer[L.chains[ei][0]]] = Math.max(labelNeed[L.itemLayer[L.chains[ei][0]]], textWidth(lab));
+    }
   }
   const gapFlow = (l: number) => {
     const ns = nonStraight[l];
     let g = Math.max(2, Math.round((TB ? 2 : 5) * zoom)) + ns + spacing * 2;
-    if (labelNeed[l]) g = Math.max(g, TB ? 3 : labelNeed[l] + 4);
+    if (labelNeed[l]) {
+      g = Math.max(g, TB ? 3 : labelNeed[l] + 4);
+    }
     return g;
   };
   const F = new Array<number>(L.nLayers).fill(0);
   F[0] = MARGIN;
-  for (let l = 0; l + 1 < L.nLayers; l++) F[l + 1] = F[l] + T[l] + gapFlow(l);
+  for (let l = 0; l + 1 < L.nLayers; l++) {
+    F[l + 1] = F[l] + T[l] + gapFlow(l);
+  }
   const rect: Rect[] = [];
   let W = 0;
   let H = 0;
@@ -195,7 +204,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   }
   W += MARGIN;
   H += MARGIN;
-  if (zoom > 1 && W * H > 1_000_000) throw Error("Dag is too large at this zoom. Zoom out to show the diagram.");
+  if (zoom > 1 && W * H > 1_000_000) {
+    throw Error("Dag is too large at this zoom. Zoom out to show the diagram.");
+  }
   const router = new Router(W, H);
   for (let v = 0; v < n; v++) {
     router.addSolid(rect[v], v);
@@ -245,8 +256,11 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
             { x: F[l], y: r.y, dir: 1 },
             { x: F[l] + T[l] - 1, y: r.y, dir: 1 },
           ];
-      for (const p of pts)
-        if (!wps.length || wps[wps.length - 1].x !== p.x || wps[wps.length - 1].y !== p.y) wps.push(p);
+      for (const p of pts) {
+        if (!wps.length || wps[wps.length - 1].x !== p.x || wps[wps.length - 1].y !== p.y) {
+          wps.push(p);
+        }
+      }
     }
     const req: RouteReq = {
       id: ei,
@@ -260,7 +274,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
     };
     const r = router.route(req, false);
     if (!r.ok) {
-      if (!relax) return { failed: failed + 1 };
+      if (!relax) {
+        return { failed: failed + 1 };
+      }
       failed++;
       const o = spec.edges[e.src];
       omitted.push({ from: spec.nodes[o.a].id, to: spec.nodes[o.b].id, label: o.label });
@@ -272,7 +288,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
 
   // raster
   const canvas = new Canvas(W, H);
-  for (let v = 0; v < n; v++) spec.nodes[v].paint(canvas, rect[v]);
+  for (let v = 0; v < n; v++) {
+    spec.nodes[v].paint(canvas, rect[v]);
+  }
   const wires: WireSpec[] = [];
   for (const [ei, r] of routed) {
     const e = L.edges[ei];
@@ -295,21 +313,26 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
   let minY = H;
   let maxX = -1;
   let maxY = -1;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (canvas.getCh(x, y) !== " " || canvas.getRole(x, y) !== "") {
         minX = Math.min(minX, x);
         maxX = Math.max(maxX, x);
         minY = Math.min(minY, y);
         maxY = Math.max(maxY, y);
       }
+    }
+  }
   if (maxX < 0) {
     minX = minY = 0;
     maxX = maxY = 0;
   }
   const out = new Canvas(maxX - minX + 1, maxY - minY + 1);
-  for (let y = 0; y < out.h; y++)
-    for (let x = 0; x < out.w; x++) out.set(x, y, canvas.getCh(x + minX, y + minY), canvas.getRole(x + minX, y + minY));
+  for (let y = 0; y < out.h; y++) {
+    for (let x = 0; x < out.w; x++) {
+      out.set(x, y, canvas.getCh(x + minX, y + minY), canvas.getRole(x + minX, y + minY));
+    }
+  }
   const nodes: PlacedNode[] = spec.nodes.map((s, i) => ({
     id: s.id,
     index: i,
@@ -333,7 +356,9 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
       labelCells: (labelCells.get(ei) ?? []).map(([x, y]) => [x - minX, y - minY] as [number, number]),
     });
   }
-  for (const o of omitted) footnotes.push(`${o.from} -> ${o.to}${o.label ? ` (${o.label})` : ""} (not drawn)`);
+  for (const o of omitted) {
+    footnotes.push(`${o.from} -> ${o.to}${o.label ? ` (${o.label})` : ""} (not drawn)`);
+  }
   return { canvas: out, nodes, edges, failed, forced, footnotes, omitted };
 }
 
@@ -348,9 +373,13 @@ export function layeredDiagram(kind: string, spec: LayeredSpec, dir: "LR" | "TB"
   }
   if (!built) {
     const r = build(spec, dir, 4, true);
-    if ("canvas" in r) built = r;
+    if ("canvas" in r) {
+      built = r;
+    }
   }
-  if (!built) throw new Error("layeredDiagram: could not place diagram");
+  if (!built) {
+    throw new Error("layeredDiagram: could not place diagram");
+  }
   return {
     kind,
     direction: dir,

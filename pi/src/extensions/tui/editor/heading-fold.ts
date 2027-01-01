@@ -33,7 +33,9 @@ export class HeadingFold extends Container {
   override handleMouse(event: TuiMouseEvent) {
     // A nested section or a code block with its own fold gets first choice.
     const child = super.handleMouse(event);
-    if (child || !cursorAction(event)) return child;
+    if (child || !cursorAction(event)) {
+      return child;
+    }
     return dispatchMouseEvent(this.title, event);
   }
 }

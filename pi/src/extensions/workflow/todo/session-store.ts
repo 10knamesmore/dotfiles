@@ -12,7 +12,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function phasesFromContainer(value: unknown): TodoPhase[] | undefined {
-  if (!isRecord(value) || value.version !== TODO_STATE_VERSION) return undefined;
+  if (!isRecord(value) || value.version !== TODO_STATE_VERSION) {
+    return undefined;
+  }
   return parseTodoPhases(value.phases);
 }
 
@@ -50,11 +52,15 @@ export class TodoSessionStore {
     let invalidSnapshots = 0;
     for (let index = branch.length - 1; index >= 0; index -= 1) {
       const entry = branch[index];
-      if (entry === undefined) continue;
+      if (entry === undefined) {
+        continue;
+      }
       let restored: TodoPhase[] | undefined;
       if (entry.type === "custom" && entry.customType === TODO_STATE_ENTRY_TYPE) {
         restored = phasesFromContainer(entry.data);
-        if (restored === undefined) invalidSnapshots += 1;
+        if (restored === undefined) {
+          invalidSnapshots += 1;
+        }
       } else if (
         entry.type === "message" &&
         entry.message.role === "toolResult" &&
@@ -62,7 +68,9 @@ export class TodoSessionStore {
         !entry.message.isError
       ) {
         restored = phasesFromContainer(entry.message.details);
-        if (restored === undefined) invalidSnapshots += 1;
+        if (restored === undefined) {
+          invalidSnapshots += 1;
+        }
       }
       if (restored !== undefined) {
         this.phases = restored;

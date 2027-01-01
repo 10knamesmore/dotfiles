@@ -17,14 +17,18 @@ async function loadPlugins() {
   }
   const errors: string[] = [];
   for (const entry of config.codexPlugins) {
-    if (entry.enabled === false) continue;
+    if (entry.enabled === false) {
+      continue;
+    }
     try {
       const plugin = await readPlugin(await pluginRoot(entry), errors);
       for (const [alias, server] of Object.entries(plugin.servers)) {
         const existing = configuredServers.get(alias);
         if (existing?.source.kind === "personal") {
           existing.source.overrides.push(plugin.name);
-          if (existing.config.enabled === false) delete plugin.servers[alias];
+          if (existing.config.enabled === false) {
+            delete plugin.servers[alias];
+          }
         } else if (existing) {
           delete plugin.servers[alias];
           errors.push(`${plugin.name}: MCP server alias already in use: ${alias}`);
@@ -55,7 +59,9 @@ export function getPluginResources(pi: ExtensionAPI) {
   if (!resources) {
     resources = loadPlugins();
     pi.events.on(channel, (receive) => {
-      if (typeof receive === "function") receive(resources);
+      if (typeof receive === "function") {
+        receive(resources);
+      }
     });
   }
   return resources;

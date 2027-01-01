@@ -42,7 +42,9 @@ function jsonEntry(label: string, value: unknown): ContextEntry {
 }
 
 function expandHome(path: string): string {
-  if (path === "~") return homedir();
+  if (path === "~") {
+    return homedir();
+  }
   return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 }
 
@@ -50,7 +52,9 @@ const home = resolve(homedir());
 const homePrefix = join(home, "/");
 
 function displayPath(path: string): string {
-  if (path === home) return "~/";
+  if (path === home) {
+    return "~/";
+  }
   return path.startsWith(homePrefix) ? `~/${path.slice(homePrefix.length)}` : path;
 }
 
@@ -59,15 +63,21 @@ export function prepareContext(snapshot: ContextSnapshot): ContextInspection {
   const promptSections: ContextEntry[] = [];
   if (system) {
     const instructions = contentText(system.content);
-    if (instructions) promptSections.push(contextEntry("Base and appended instructions", instructions));
+    if (instructions) {
+      promptSections.push(contextEntry("Base and appended instructions", instructions));
+    }
     for (const [name, text] of Object.entries(system.sections ?? {})) {
-      if (text !== null) promptSections.push(contextEntry(name, text));
+      if (text !== null) {
+        promptSections.push(contextEntry(name, text));
+      }
     }
   }
 
   const toolPaths = new Map<string, string>();
   for (const message of snapshot.messages) {
-    if (message.role !== "assistant") continue;
+    if (message.role !== "assistant") {
+      continue;
+    }
     for (const block of message.content) {
       if (block.type === "toolCall" && typeof block.arguments.path === "string") {
         toolPaths.set(block.id, displayPath(expandHome(block.arguments.path)));
@@ -119,7 +129,11 @@ export function prepareContext(snapshot: ContextSnapshot): ContextInspection {
 const sizeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 export function formatBytes(bytes: number): string {
-  if (bytes >= 1_000_000) return `${sizeFormat.format(bytes / 1_000_000)} MB`;
-  if (bytes >= 1_000) return `${sizeFormat.format(bytes / 1_000)} KB`;
+  if (bytes >= 1_000_000) {
+    return `${sizeFormat.format(bytes / 1_000_000)} MB`;
+  }
+  if (bytes >= 1_000) {
+    return `${sizeFormat.format(bytes / 1_000)} KB`;
+  }
   return `${bytes} B`;
 }

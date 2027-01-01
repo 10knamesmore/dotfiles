@@ -13,7 +13,9 @@ export function quotedLines(text: string, width: number, expanded: boolean, them
   const wrapped = wrapTextWithAnsi(sanitizeTerminalText(text, undefined, true), Math.max(1, width - 2));
   const shown = expanded ? wrapped : wrapped.slice(0, COLLAPSED_QUOTE_LINES);
   const lines = shown.map((line) => truncateToWidth(`${theme.fg("dim", "│")} ${line}`, width));
-  if (shown.length < wrapped.length) lines.push(truncateToWidth(theme.fg("dim", "│ …"), width));
+  if (shown.length < wrapped.length) {
+    lines.push(truncateToWidth(theme.fg("dim", "│ …"), width));
+  }
   return lines;
 }
 

@@ -31,6 +31,8 @@ export function sanitizeSingleLine(value: string): string {
 /** Bound text by Unicode code points without cutting a surrogate pair. */
 function truncate(value: string, maxCharacters: number): string {
   const characters = [...value];
-  if (characters.length <= maxCharacters) return value;
+  if (characters.length <= maxCharacters) {
+    return value;
+  }
   return `${characters.slice(0, maxCharacters - 1).join("")}…`;
 }

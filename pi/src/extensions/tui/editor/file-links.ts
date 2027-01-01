@@ -10,14 +10,20 @@ function parseFile(href: string, cwd: string): { path: string; line?: string } |
     if (href.startsWith("file:")) {
       const url = new URL(href);
       const line = lineFragment.exec(url.hash)?.[1];
-      if (url.search || (url.hash && !line)) return;
+      if (url.search || (url.hash && !line)) {
+        return;
+      }
       return { path: fileURLToPath(url), line };
     }
 
     const line = lineFragment.exec(href);
     const target = line ? href.slice(0, line.index) : href;
-    if (!target || /[?#]/u.test(target) || target.startsWith("//") || /^[\w+.-]+:/u.test(target)) return;
-    if (!line && !/^(?:\/|~\/|\.\.?\/)/u.test(target)) return;
+    if (!target || /[?#]/u.test(target) || target.startsWith("//") || /^[\w+.-]+:/u.test(target)) {
+      return;
+    }
+    if (!line && !/^(?:\/|~\/|\.\.?\/)/u.test(target)) {
+      return;
+    }
     const path = decodeURIComponent(target);
     return { path: path.startsWith("~/") ? resolve(homedir(), path.slice(2)) : resolve(cwd, path), line: line?.[1] };
   } catch {
@@ -27,9 +33,13 @@ function parseFile(href: string, cwd: string): { path: string; line?: string } |
 
 export function fileTarget(href: string, cwd: string) {
   const target = parseFile(href, cwd);
-  if (!target || target.path.includes("\0")) return;
+  if (!target || target.path.includes("\0")) {
+    return;
+  }
   const line = target.line ? Number(target.line) : undefined;
-  if (line && line > 0xffff_ffff) return;
+  if (line && line > 0xffff_ffff) {
+    return;
+  }
   return { cwd, path: target.path, line };
 }
 

@@ -31,7 +31,9 @@ async function read(path: string, target: FileTarget, context: boolean, signal: 
       const text = clipped
         ? prefix.toString().replace(/\uFFFD$/u, "") + "…"
         : prefix.toString("utf8", 0, length).replace(/\r$/, "");
-      if (target.line === number && (clipped || text !== target.expected)) throw stale();
+      if (target.line === number && (clipped || text !== target.expected)) {
+        throw stale();
+      }
       lines.push(text);
       size += Buffer.byteLength(text);
       while (size > limit && first < line) {
@@ -46,27 +48,39 @@ async function read(path: string, target: FileTarget, context: boolean, signal: 
   signal.throwIfAborted();
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    if (!(await file.stat()).isFile()) throw new Error("无法引用非普通文件");
+    if (!(await file.stat()).isFile()) {
+      throw new Error("无法引用非普通文件");
+    }
     while (number <= end && (number <= line || size < limit)) {
       signal.throwIfAborted();
       const { bytesRead } = await file.read(block, 0, block.length, null);
       if (!bytesRead) {
-        if (length) finishLine();
+        if (length) {
+          finishLine();
+        }
         break;
       }
       const bytes = block.subarray(0, bytesRead);
-      if (bytes.includes(0)) throw new Error("二进制文件无法预览");
+      if (bytes.includes(0)) {
+        throw new Error("二进制文件无法预览");
+      }
       let start = 0;
       while (start < bytesRead && number <= end && (number <= line || size < limit)) {
         const newline = bytes.indexOf(10, start);
         const stop = newline < 0 ? bytesRead : newline;
-        if (number >= first && length < prefix.length) bytes.copy(prefix, length, start, stop);
+        if (number >= first && length < prefix.length) {
+          bytes.copy(prefix, length, start, stop);
+        }
         length += stop - start;
-        if (newline >= 0) finishLine();
+        if (newline >= 0) {
+          finishLine();
+        }
         start = stop + 1;
       }
     }
-    if (target.line !== undefined && number <= line) throw stale();
+    if (target.line !== undefined && number <= line) {
+      throw stale();
+    }
     return { lines, highlight: target.line === undefined ? undefined : line - first + 1 };
   } finally {
     await file.close();
@@ -82,15 +96,20 @@ export async function previewFile(
   const path = resolve(cwd, target.path);
   const { lines, highlight } = await read(path, target, true, signal);
   const title = location(target);
-  if (!lines.length) return { title, text: "空文件" };
+  if (!lines.length) {
+    return { title, text: "空文件" };
+  }
   return renderer.preview({ lines, path, filetype: "", first: highlight, last: highlight }, title, signal);
 }
 
 export async function fileInsertion(cwd: string, target: FileTarget, signal: AbortSignal) {
   signal.throwIfAborted();
   const path = resolve(cwd, target.path);
-  if (target.line !== undefined) await read(path, target, false, signal);
-  else if (!(await stat(path)).isFile()) throw new Error("无法引用非普通文件");
+  if (target.line !== undefined) {
+    await read(path, target, false, signal);
+  } else if (!(await stat(path)).isFile()) {
+    throw new Error("无法引用非普通文件");
+  }
   signal.throwIfAborted();
   return location(target);
 }

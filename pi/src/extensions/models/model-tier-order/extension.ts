@@ -19,7 +19,9 @@ export default function modelTierOrder(pi: ExtensionAPI): void {
   let restoreSelector: (() => void) | undefined;
 
   pi.on("session_start", (_event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     restoreSelector?.();
 
     const prototype = ModelSelectorComponent.prototype as unknown as ModelSelectorInternals;

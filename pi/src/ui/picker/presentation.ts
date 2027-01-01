@@ -38,7 +38,9 @@ export function tabBar<R extends Ref>(
   const targets: { start: number; end: number; action: number | "type" }[] = [];
   let strip = "";
   function addTab(source: number, label: string) {
-    if (strip) strip += " ";
+    if (strip) {
+      strip += " ";
+    }
     const start = visibleWidth(strip);
     strip += source === active ? paint(label, activeTab) : c.overlay2(label);
     targets.push({ start, end: start + visibleWidth(label), action: source });
@@ -58,8 +60,9 @@ export function tabBar<R extends Ref>(
   let text = strip;
   if (room >= 0) {
     text += fit(c.overlay2(detail), room) + "  " + status;
-    if (sources[active]!.filters)
+    if (sources[active]!.filters) {
       targets.push({ start: statusStart, end: statusStart + visibleWidth(filter), action: "type" });
+    }
   } else {
     text = fit(`${strip}  ${type ?? count}`, width);
   }
@@ -73,9 +76,13 @@ export function marked(text: string, positions: number[], width: number): string
   let next = 0;
   for (const { segment } of graphemes.segment(text)) {
     if (offset++ === positions[next]) {
-      if (next++ === 0) first = visibleWidth(out);
+      if (next++ === 0) {
+        first = visibleWidth(out);
+      }
       out += paint(segment, matchHighlight);
-    } else out += segment;
+    } else {
+      out += segment;
+    }
   }
   if (first > width / 2 && visibleWidth(text) > width) {
     const start = Math.min(first - Math.floor(width / 4), visibleWidth(text) - width + 1);
@@ -97,7 +104,9 @@ export function table<R extends Ref>(width: number, tab: Source<R>, filtered: bo
   const fixed = [...(source ? [6] : []), ...(type ? [10] : [])];
   const space = Math.max(1, width - 2 - fixed.reduce((a, b) => a + b + 3, 0));
   const extra = (headers ?? ["详情"]).slice(0, Math.max(0, Math.floor((space - 10) / 13)));
-  if (searching && extra.length && !tab.title) extra[extra.length - 1] = "命中 / 详情";
+  if (searching && extra.length && !tab.title) {
+    extra[extra.length - 1] = "命中 / 详情";
+  }
   const colWidth = Math.floor(space / (extra.length + 1));
   const widths = [...fixed, space - colWidth * extra.length, ...extra.map(() => colWidth - 3)];
   function line(cells: Cell[], active = false, selected = false, hit?: Row<R>["match"]) {
@@ -118,7 +127,9 @@ export function table<R extends Ref>(width: number, tab: Source<R>, filtered: bo
     row(item: Row<R>, active: boolean, selected: boolean) {
       const { highlight: colors, match } = item;
       const cells: Cell[] = [];
-      if (source) cells.push({ text: item.source ?? "", highlight: colors?.source });
+      if (source) {
+        cells.push({ text: item.source ?? "", highlight: colors?.source });
+      }
       if (type) {
         const highlight = source ? colors?.type : { ...colors?.source, ...colors?.type };
         cells.push({ text: item.type ?? "", highlight });
@@ -182,7 +193,9 @@ export class PreviewPane {
   constructor(private readonly redraw: () => void) {}
 
   update(content: Preview | RenderedPreview) {
-    if (isDeepStrictEqual(this.content, content)) return;
+    if (isDeepStrictEqual(this.content, content)) {
+      return;
+    }
     this.content = content;
     this.lines = undefined;
     this.width = 0;
@@ -195,27 +208,38 @@ export class PreviewPane {
   }
 
   scroll(delta: number) {
-    if (!this.lines) return;
+    if (!this.lines) {
+      return;
+    }
     this.top = Math.max(0, Math.min(this.lines.length - this.height, this.top + delta));
-    if (delta && this.lines.length > this.height) this.scrolled = true;
-    if (this.paused && this.top + this.height === this.lines.length) this.scrolled = false;
+    if (delta && this.lines.length > this.height) {
+      this.scrolled = true;
+    }
+    if (this.paused && this.top + this.height === this.lines.length) {
+      this.scrolled = false;
+    }
   }
 
   private layout(width: number, content: Preview | RenderedPreview) {
     if ("draw" in content) {
       content.draw(Math.max(1, width - 2), this.height, ({ lines, first, last }) => {
-        if (this.content !== content) return;
+        if (this.content !== content) {
+          return;
+        }
         this.lines = lines.map(
           (line, i) => (first && i + 1 >= first && i + 1 <= (last ?? first) ? c.lavender("▌ ") : "  ") + line,
         );
-        if (!this.scrolled) this.top = (first ?? 1) - 1 - Math.floor(this.height / 3);
+        if (!this.scrolled) {
+          this.top = (first ?? 1) - 1 - Math.floor(this.height / 3);
+        }
         this.redraw();
       });
       return;
     }
     const { text, format, language, bottom, anchor } = content;
-    if (format === "vt") this.lines = screenLines(text, width);
-    else {
+    if (format === "vt") {
+      this.lines = screenLines(text, width);
+    } else {
       const cleanText = stripTerminalSequences(text)
         .replace(/\r/g, "")
         .split("\n")
@@ -225,7 +249,9 @@ export class PreviewPane {
         for (let i = anchor.skipLines ?? 0; i < cleanText.length; i++) {
           const line = cleanText[i]!;
           const start = line.toLowerCase().indexOf(query);
-          if (start < 0) continue;
+          if (start < 0) {
+            continue;
+          }
           const end = start + anchor.query.length;
           cleanText[i] = line.slice(0, start) + paint(line.slice(start, end), matchHighlight) + line.slice(end);
           break;
@@ -234,19 +260,27 @@ export class PreviewPane {
       const lines = language ? highlightCode(cleanText.join("\n"), language) : cleanText;
       this.lines = lines.flatMap((line) => wrapTextWithAnsi(line, width));
     }
-    if (this.scrolled) return;
+    if (this.scrolled) {
+      return;
+    }
     this.top = bottom ? this.lines.length : 0;
-    if (anchor?.query) this.top = this.lines.findIndex((line) => line.includes("\x1b")) - Math.floor(this.height / 3);
+    if (anchor?.query) {
+      this.top = this.lines.findIndex((line) => line.includes("\x1b")) - Math.floor(this.height / 3);
+    }
   }
 
   render(width: number, height: number): string[] | undefined {
-    if (!this.content) return undefined;
+    if (!this.content) {
+      return undefined;
+    }
     this.height = Math.max(0, height - 1);
     if (width !== this.width) {
       this.width = width;
       this.layout(width, this.content);
     }
-    if (!this.lines) return undefined;
+    if (!this.lines) {
+      return undefined;
+    }
     this.scroll(0);
     const title = clean(this.content.title || "Preview");
     const count = this.lines.length > this.height ? `${this.top + 1}/${this.lines.length} ` : "";

@@ -49,8 +49,11 @@ export function normalizeDag(nodesIn: unknown, edgesIn: unknown): Norm {
     }
     let status: DagStatus | null = null;
     if (r.status != null && r.status !== "") {
-      if ((DAG_STATUSES as readonly string[]).includes(String(r.status))) status = r.status as DagStatus;
-      else warnings.push(`unknown status "${r.status}" on "${id}" ignored`);
+      if ((DAG_STATUSES as readonly string[]).includes(String(r.status))) {
+        status = r.status as DagStatus;
+      } else {
+        warnings.push(`unknown status "${r.status}" on "${id}" ignored`);
+      }
     }
     ids.set(id, nodes.length);
     nodes.push({ id, label: oneLine(r.label ?? id) || id, status });
@@ -75,7 +78,9 @@ export function normalizeDag(nodesIn: unknown, edgesIn: unknown): Norm {
       continue;
     }
     const key = `${a}>${b}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     edges.push({ a, b, inputIndex });
   }
@@ -166,14 +171,20 @@ function dagLayout(nodesIn: unknown, edgesIn: unknown, opts: DagOptions): Diagra
   for (const cap of [maxLabel, ...CAPS.filter((c) => c < maxLabel)]) {
     for (const d of dirs) {
       const r = attempt(norm, d, cap, zoom);
-      if (!best || r.width < best.width) best = r;
+      if (!best || r.width < best.width) {
+        best = r;
+      }
       if (r.width <= maxWidth) {
         chosen = r;
         break;
       }
     }
-    if (chosen) break;
-    if (longest <= cap) break; // shrinking more changes nothing
+    if (chosen) {
+      break;
+    }
+    if (longest <= cap) {
+      break;
+    } // shrinking more changes nothing
   }
   if (!chosen) {
     // nothing fits even with short labels: the view will pan anyway, so keep the labels readable
@@ -184,7 +195,9 @@ function dagLayout(nodesIn: unknown, edgesIn: unknown, opts: DagOptions): Diagra
   const res = chosen ?? best!;
   res.overflow = !chosen;
   res.warnings = [...norm.warnings];
-  if (res.degraded) res.warnings.push("some edges could not be routed cleanly");
+  if (res.degraded) {
+    res.warnings.push("some edges could not be routed cleanly");
+  }
   res.statuses = DAG_STATUSES.filter((s) => norm.nodes.some((n) => n.status === s));
   res.legend = res.statuses.map((s) => ({
     glyph: STATUS_ICON[s],

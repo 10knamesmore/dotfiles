@@ -55,12 +55,16 @@ interface PrefixStringResult extends PrefixScanResult {
 
 function skipPrefixWhitespace(input: string, start: number): number {
   let index = start;
-  while (index < input.length && /\s/u.test(input[index]!)) index += 1;
+  while (index < input.length && /\s/u.test(input[index]!)) {
+    index += 1;
+  }
   return index;
 }
 
 function scanPrefixString(input: string, start: number): PrefixStringResult {
-  if (input[start] !== '"') return { status: "invalid", next: start };
+  if (input[start] !== '"') {
+    return { status: "invalid", next: start };
+  }
   let escaped = false;
   for (let index = start + 1; index < input.length; index += 1) {
     const character = input[index]!;
@@ -72,7 +76,9 @@ function scanPrefixString(input: string, start: number): PrefixStringResult {
       escaped = true;
       continue;
     }
-    if (character !== '"') continue;
+    if (character !== '"') {
+      continue;
+    }
     try {
       return { status: "complete", next: index + 1, value: JSON.parse(input.slice(start, index + 1)) as string };
     } catch {
@@ -90,52 +96,86 @@ function oversizedMessageEntry(prefix: string): OversizedPrefixClassification {
   let toolName: string | undefined;
 
   const scanValue = (start: number, depth: number, context: "top" | "message" | "other"): PrefixScanResult => {
-    if (depth > 24) return { status: "invalid", next: start };
+    if (depth > 24) {
+      return { status: "invalid", next: start };
+    }
     let index = skipPrefixWhitespace(prefix, start);
-    if (index >= prefix.length) return { status: "incomplete", next: index };
+    if (index >= prefix.length) {
+      return { status: "incomplete", next: index };
+    }
     if (prefix[index] === '"') {
       const string = scanPrefixString(prefix, index);
       return { status: string.status, next: string.next };
     }
-    if (prefix[index] === "{") return scanObject(index, depth + 1, context);
+    if (prefix[index] === "{") {
+      return scanObject(index, depth + 1, context);
+    }
     if (prefix[index] === "[") {
       index = skipPrefixWhitespace(prefix, index + 1);
-      if (index >= prefix.length) return { status: "incomplete", next: index };
-      if (prefix[index] === "]") return { status: "complete", next: index + 1 };
+      if (index >= prefix.length) {
+        return { status: "incomplete", next: index };
+      }
+      if (prefix[index] === "]") {
+        return { status: "complete", next: index + 1 };
+      }
       while (true) {
         const value = scanValue(index, depth + 1, "other");
-        if (value.status !== "complete") return value;
+        if (value.status !== "complete") {
+          return value;
+        }
         index = skipPrefixWhitespace(prefix, value.next);
-        if (index >= prefix.length) return { status: "incomplete", next: index };
-        if (prefix[index] === "]") return { status: "complete", next: index + 1 };
-        if (prefix[index] !== ",") return { status: "invalid", next: index };
+        if (index >= prefix.length) {
+          return { status: "incomplete", next: index };
+        }
+        if (prefix[index] === "]") {
+          return { status: "complete", next: index + 1 };
+        }
+        if (prefix[index] !== ",") {
+          return { status: "invalid", next: index };
+        }
         index = skipPrefixWhitespace(prefix, index + 1);
       }
     }
 
     const remainder = prefix.slice(index);
     const token = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/u.exec(remainder)?.[0];
-    if (!token) return { status: "invalid", next: index };
+    if (!token) {
+      return { status: "invalid", next: index };
+    }
     const next = index + token.length;
-    if (next === prefix.length) return { status: "incomplete", next };
+    if (next === prefix.length) {
+      return { status: "incomplete", next };
+    }
     return /[\s,}\]]/u.test(prefix[next]!) ? { status: "complete", next } : { status: "invalid", next };
   };
 
   const scanObject = (start: number, depth: number, context: "top" | "message" | "other"): PrefixScanResult => {
     let index = skipPrefixWhitespace(prefix, start + 1);
-    if (index >= prefix.length) return { status: "incomplete", next: index };
-    if (prefix[index] === "}") return { status: "complete", next: index + 1 };
+    if (index >= prefix.length) {
+      return { status: "incomplete", next: index };
+    }
+    if (prefix[index] === "}") {
+      return { status: "complete", next: index + 1 };
+    }
     while (true) {
       const key = scanPrefixString(prefix, index);
-      if (key.status !== "complete" || key.value === undefined) return { status: key.status, next: key.next };
+      if (key.status !== "complete" || key.value === undefined) {
+        return { status: key.status, next: key.next };
+      }
       index = skipPrefixWhitespace(prefix, key.next);
-      if (index >= prefix.length) return { status: "incomplete", next: index };
-      if (prefix[index] !== ":") return { status: "invalid", next: index };
+      if (index >= prefix.length) {
+        return { status: "incomplete", next: index };
+      }
+      if (prefix[index] !== ":") {
+        return { status: "invalid", next: index };
+      }
       index = skipPrefixWhitespace(prefix, index + 1);
 
       const captureString = (assign: (value: string) => void): PrefixScanResult => {
         const value = scanPrefixString(prefix, index);
-        if (value.status === "complete" && value.value !== undefined) assign(value.value);
+        if (value.status === "complete" && value.value !== undefined) {
+          assign(value.value);
+        }
         return { status: value.status, next: value.next };
       };
 
@@ -149,30 +189,50 @@ function oversizedMessageEntry(prefix: string): OversizedPrefixClassification {
         value = scanObject(index, depth + 1, "message");
       } else if (context === "message" && key.value === "role" && prefix[index] === '"') {
         value = captureString((captured) => {
-          if (captured === "user" || captured === "assistant" || captured === "toolResult") role = captured;
+          if (captured === "user" || captured === "assistant" || captured === "toolResult") {
+            role = captured;
+          }
         });
       } else if (context === "message" && key.value === "toolName" && prefix[index] === '"') {
         value = captureString((captured) => {
-          if (captured.length <= 120) toolName = captured;
+          if (captured.length <= 120) {
+            toolName = captured;
+          }
         });
       } else {
         value = scanValue(index, depth + 1, "other");
       }
-      if (value.status !== "complete") return value;
+      if (value.status !== "complete") {
+        return value;
+      }
       index = skipPrefixWhitespace(prefix, value.next);
-      if (index >= prefix.length) return { status: "incomplete", next: index };
-      if (prefix[index] === "}") return { status: "complete", next: index + 1 };
-      if (prefix[index] !== ",") return { status: "invalid", next: index };
+      if (index >= prefix.length) {
+        return { status: "incomplete", next: index };
+      }
+      if (prefix[index] === "}") {
+        return { status: "complete", next: index + 1 };
+      }
+      if (prefix[index] !== ",") {
+        return { status: "invalid", next: index };
+      }
       index = skipPrefixWhitespace(prefix, index + 1);
-      if (index >= prefix.length) return { status: "incomplete", next: index };
+      if (index >= prefix.length) {
+        return { status: "incomplete", next: index };
+      }
     }
   };
 
   const start = skipPrefixWhitespace(prefix, 0);
-  if (prefix[start] !== "{") return undefined;
+  if (prefix[start] !== "{") {
+    return undefined;
+  }
   const result = scanObject(start, 0, "top");
-  if (topLevelType !== undefined && topLevelType !== "message") return "non-message";
-  if (result.status === "invalid" || topLevelType !== "message" || !messageObjectSeen) return undefined;
+  if (topLevelType !== undefined && topLevelType !== "message") {
+    return "non-message";
+  }
+  if (result.status === "invalid" || topLevelType !== "message" || !messageObjectSeen) {
+    return undefined;
+  }
   return {
     type: "oversized_message",
     ...(role ? { role } : {}),
@@ -217,11 +277,15 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
     };
     const appendRecordPart = (buffer: Buffer, start: number, end: number): void => {
       if (trimTerminatingCr && end > start) {
-        if (buffer[end - 1] === 0x0d) end -= 1;
+        if (buffer[end - 1] === 0x0d) {
+          end -= 1;
+        }
         trimTerminatingCr = false;
       }
       const length = end - start;
-      if (length === 0) return;
+      if (length === 0) {
+        return;
+      }
       const prefixPart = buffer.subarray(start, Math.min(end, start + SESSION_ENTRY_PREFIX_BYTES));
       recordPrefix =
         prefixPart.length >= SESSION_ENTRY_PREFIX_BYTES
@@ -230,7 +294,9 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
               [prefixPart, recordPrefix.subarray(0, SESSION_ENTRY_PREFIX_BYTES - prefixPart.length)],
               Math.min(SESSION_ENTRY_PREFIX_BYTES, prefixPart.length + recordPrefix.length),
             );
-      if (recordOversized) return;
+      if (recordOversized) {
+        return;
+      }
       if (recordBytes + length > SESSION_ENTRY_MAX_BYTES) {
         recordParts = [];
         recordBytes = SESSION_ENTRY_MAX_BYTES + 1;
@@ -241,7 +307,9 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
       recordBytes += length;
     };
     const finishRecord = (): void => {
-      if (recordMayBePartial) return;
+      if (recordMayBePartial) {
+        return;
+      }
       inspectedRecords += 1;
       if (inspectedRecords > SESSION_RECORD_MAX_COUNT) {
         stopped = true;
@@ -254,20 +322,26 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
         // prove their type or role.
         const prefix = recordPrefix.toString("utf8");
         const classification = oversizedMessageEntry(prefix);
-        if (classification === "non-message") return;
+        if (classification === "non-message") {
+          return;
+        }
         const omission =
           classification ??
           (prefix.trimStart().startsWith("{") ? ({ type: "oversized_message", unproven: true } as const) : undefined);
         if (omission) {
           newestEntries.push(omission);
           messageEntries += 1;
-          if (messageEntries >= SESSION_ENTRY_MAX_COUNT) stopped = true;
+          if (messageEntries >= SESSION_ENTRY_MAX_COUNT) {
+            stopped = true;
+          }
         } else {
           invalidLines += 1;
         }
         return;
       }
-      if (recordBytes === 0) return;
+      if (recordBytes === 0) {
+        return;
+      }
       if (materializedBytes + recordBytes > SESSION_MATERIALIZED_MAX_BYTES) {
         stopped = true;
         readerLimitOmission = true;
@@ -278,7 +352,9 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
         recordParts.length === 1
           ? recordParts[0]!.toString("utf8")
           : Buffer.concat(recordParts.reverse(), recordBytes).toString("utf8");
-      if (!line.trim()) return;
+      if (!line.trim()) {
+        return;
+      }
       try {
         const entry: unknown = JSON.parse(line);
         if (isRecord(entry) && entry.type === "message") {
@@ -286,13 +362,17 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
           if (isRecord(message) && typeof message.role === "string") {
             newestEntries.push(entry as PersistedTranscriptEntry);
             messageEntries += 1;
-            if (messageEntries >= SESSION_ENTRY_MAX_COUNT) stopped = true;
+            if (messageEntries >= SESSION_ENTRY_MAX_COUNT) {
+              stopped = true;
+            }
           } else {
             invalidLines += 1;
           }
         } else if (isRecord(entry) && entry.type === "custom_message" && entry.customType === "pi-session-message") {
           newestEntries.push(entry as PersistedTranscriptEntry);
-          if (++messageEntries >= SESSION_ENTRY_MAX_COUNT) stopped = true;
+          if (++messageEntries >= SESSION_ENTRY_MAX_COUNT) {
+            stopped = true;
+          }
         } else if (!isRecord(entry) || typeof entry.type !== "string") {
           invalidLines += 1;
         }
@@ -314,29 +394,41 @@ export function readSessionMessages(path: string): TranscriptMessage[] {
       let bytesRead = 0;
       while (bytesRead < buffer.length) {
         const count = readSync(fd, buffer, bytesRead, buffer.length - bytesRead, start + bytesRead);
-        if (count === 0) throw new Error("session file ended during read");
+        if (count === 0) {
+          throw new Error("session file ended during read");
+        }
         bytesRead += count;
         scannedBytes += count;
       }
-      if (cursor === size) recordMayBePartial = size > 0 && buffer[buffer.length - 1] !== 0x0a;
+      if (cursor === size) {
+        recordMayBePartial = size > 0 && buffer[buffer.length - 1] !== 0x0a;
+      }
 
       let segmentEnd = buffer.length;
       for (let index = buffer.length - 1; index >= 0; index -= 1) {
-        if (buffer[index] !== 0x0a) continue;
+        if (buffer[index] !== 0x0a) {
+          continue;
+        }
         appendRecordPart(buffer, index + 1, segmentEnd);
         finishRecord();
         resetRecord();
         trimTerminatingCr = true;
         segmentEnd = index;
         if (stopped) {
-          if (start > 0 || index > 0) readerLimitOmission = true;
+          if (start > 0 || index > 0) {
+            readerLimitOmission = true;
+          }
           break;
         }
       }
-      if (!stopped) appendRecordPart(buffer, 0, segmentEnd);
+      if (!stopped) {
+        appendRecordPart(buffer, 0, segmentEnd);
+      }
       cursor = start;
     }
-    if (!stopped && cursor === 0) finishRecord();
+    if (!stopped && cursor === 0) {
+      finishRecord();
+    }
     if (!stopped && cursor > 0 && scannedBytes >= SESSION_SCAN_MAX_BYTES) {
       readerLimitOmission = true;
       largeRecordLimitOmission ||= recordOversized;
@@ -389,7 +481,9 @@ export function sessionEntriesToMessages(entries: PersistedTranscriptEntry[]): T
       messages.push({ role: "user", content: entry.content });
       continue;
     }
-    if (entry.type !== "message") continue;
+    if (entry.type !== "message") {
+      continue;
+    }
     const message = (entry as { message?: TranscriptMessage }).message;
     if (message && typeof message.role === "string") {
       messages.push(message);

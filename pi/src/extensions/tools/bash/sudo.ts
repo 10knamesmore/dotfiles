@@ -17,11 +17,17 @@ export function sudoBashOperations(
   return {
     exec(command, cwd, { onData, signal }) {
       const run = terminalAvailable.then(async () => {
-        if (signal?.aborted) throw new Error("aborted");
+        if (signal?.aborted) {
+          throw new Error("aborted");
+        }
         onApproval("pending");
         const approved = await approveRootCommand(ctx, command, cwd, signal);
-        if (signal?.aborted) throw new Error("aborted");
-        if (!approved) throw new SudoDenied("Denied. The command did not run.");
+        if (signal?.aborted) {
+          throw new Error("aborted");
+        }
+        if (!approved) {
+          throw new SudoDenied("Denied. The command did not run.");
+        }
         onApproval("approved");
 
         const deadline = AbortSignal.timeout(Math.ceil(timeoutMs));
@@ -31,8 +37,12 @@ export function sudoBashOperations(
             runSudo(command, cwd, askpass, onData, runSignal),
           );
         } finally {
-          if (signal?.aborted) throw new Error("aborted");
-          if (deadline.aborted) throw new Error(`timeout:${timeoutMs / 1000}`);
+          if (signal?.aborted) {
+            throw new Error("aborted");
+          }
+          if (deadline.aborted) {
+            throw new Error(`timeout:${timeoutMs / 1000}`);
+          }
         }
       });
       terminalAvailable = run.then(
@@ -66,7 +76,9 @@ async function runSudo(
   child.stdout.on("data", onData);
   child.stderr.on("data", onData);
   const stop = () => {
-    if (child.exitCode === null && child.signalCode === null && !child.kill("SIGTERM")) return;
+    if (child.exitCode === null && child.signalCode === null && !child.kill("SIGTERM")) {
+      return;
+    }
     child.stdout.destroy();
     child.stderr.destroy();
   };
@@ -74,9 +86,13 @@ async function runSudo(
   try {
     const exitCode = await new Promise<number>((resolve, reject) => {
       child.on("error", (error) => {
-        if (!child.pid) reject(error);
+        if (!child.pid) {
+          reject(error);
+        }
         // Failing to signal a running sudo process does not mean the command stopped.
-        else onData(Buffer.from(`\nCould not signal sudo: ${error.message}. Waiting for it to exit.\n`));
+        else {
+          onData(Buffer.from(`\nCould not signal sudo: ${error.message}. Waiting for it to exit.\n`));
+        }
       });
       child.once("close", (code, sig) => resolve(code ?? (sig ? 128 + constants.signals[sig] : 1)));
     });

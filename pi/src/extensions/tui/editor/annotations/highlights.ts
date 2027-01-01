@@ -61,7 +61,9 @@ export class Highlights {
   private locations(frame: LayoutFrame) {
     const scroll = frame.primaryScrollView;
     const box = scroll && getScrollViewBox(frame, scroll);
-    if (!box?.scrollContentLines) return;
+    if (!box?.scrollContentLines) {
+      return;
+    }
     if (!this.previous || this.dirty || this.previous.lines !== box.scrollContentLines) {
       this.previous = new Locations(box.children[0]!.component, box.scrollContentLines);
       this.dirty = false;
@@ -71,10 +73,13 @@ export class Highlights {
       for (const { owner, start, role } of this.previous.owners) {
         if (owner instanceof UserMessageComponent) {
           thread = this.annotations.draft.thread(owner);
-          for (const note of thread) this.historyEnd.set(note, start);
+          for (const note of thread) {
+            this.historyEnd.set(note, start);
+          }
         }
-        if (thread.length && (role === "Assistant" || owner instanceof UserMessageComponent))
+        if (thread.length && (role === "Assistant" || owner instanceof UserMessageComponent)) {
           this.linked.set(owner, thread);
+        }
       }
     }
     return this.previous;
@@ -105,10 +110,14 @@ export class Highlights {
       this.marks.delete(note);
       this.restored.delete(note);
     }
-    if (!target()) return;
+    if (!target()) {
+      return;
+    }
     return () => {
       const current = target();
-      if (!current) return;
+      if (!current) {
+        return;
+      }
       const { scroll, first } = current;
       scroll.scrollTo(first.row - Math.floor(scroll.viewportHeight / 3), { disableFollow: true });
       clearTimeout(this.timer);
@@ -129,8 +138,12 @@ export class Highlights {
   };
 
   mouse(event: ButtonEvent) {
-    if (this.badges.handle(event)) return true;
-    if (event.type !== "move") return false;
+    if (this.badges.handle(event)) {
+      return true;
+    }
+    if (event.type !== "move") {
+      return false;
+    }
     const hit = this.hits.find((h) => h.row === event.y && h.start <= event.x && h.end > event.x);
     if (hit) {
       this.pointer.hover(this.leave, false);
@@ -151,13 +164,19 @@ export class Highlights {
     const { draft } = this.annotations;
     const scroll = frame.primaryScrollView;
     const box = scroll && getScrollViewBox(frame, scroll);
-    if (!scroll || !box?.scrollContentLines) return screen;
+    if (!scroll || !box?.scrollContentLines) {
+      return screen;
+    }
     const top = box.rect.y - scroll.scrollTop;
     const bottom = box.clip.y + box.clip.height;
     const notes = this.shown && !this.shownInDraft ? [...draft.notes, this.shown] : draft.notes;
-    if (!notes.length && !screen.some((line) => line.includes("[#"))) return screen;
+    if (!notes.length && !screen.some((line) => line.includes("[#"))) {
+      return screen;
+    }
     const locations = this.locations(frame);
-    if (!locations) return screen;
+    if (!locations) {
+      return screen;
+    }
     const output = screen.slice();
     const free = (row: number, x: number, n: number) =>
       visible(row, x, x + n).some((r) => r.start === x && r.end === x + n);
@@ -185,17 +204,23 @@ export class Highlights {
       const fill = backgroundAnsi(bg, getTerminalColorMode());
       for (const range of this.ranges(locations, note)) {
         const row = top + range.row;
-        if (row < box.clip.y || row >= bottom || isImageLine(output[row]!)) continue;
+        if (row < box.clip.y || row >= bottom || isImageLine(output[row]!)) {
+          continue;
+        }
         const x = box.rect.x + range.start,
           end = box.rect.x + range.end;
         for (const segment of visible(row, x, end)) {
           const n = segment.end - segment.start;
           const text = sliceByColumn(screen[row]!, segment.start, n, true);
-          if (visibleWidth(text) !== n) continue;
+          if (visibleWidth(text) !== n) {
+            continue;
+          }
           // Read and user messages carry their own background inside the sliced ANSI text.
           paint(row, segment.start, fill + text.replace(/\x1b\[[\d;:]*m/g, `$&${fill}`) + "\x1b[49m", n);
           this.hits.push({ ...segment, row, note });
-          if (numbered || selecting) continue;
+          if (numbered || selecting) {
+            continue;
+          }
           const label = numberLabel(note.id);
           const size = visibleWidth(label);
           const left = box.clip.x,
@@ -213,7 +238,9 @@ export class Highlights {
               free(row, col, size) &&
               !this.hits.some((hit) => hit.row === row && hit.start < col + size && hit.end > col),
           );
-          if (slot === undefined) continue;
+          if (slot === undefined) {
+            continue;
+          }
           badge(
             note,
             label,
@@ -227,17 +254,25 @@ export class Highlights {
     }
     for (const region of locations.owners) {
       const notes = this.linked.get(region.owner);
-      if (!notes) continue;
+      if (!notes) {
+        continue;
+      }
       for (let y = Math.max(box.clip.y, top + region.start); y < Math.min(bottom, top + region.end); y++) {
         const raw = locations.lines[y - top] ?? "";
-        if (!raw.includes("[#") || isImageLine(raw)) continue;
+        if (!raw.includes("[#") || isImageLine(raw)) {
+          continue;
+        }
         const text = stripTerminalSequences(raw);
         for (const match of text.matchAll(/\[#([1-9]\d*)\]/g)) {
           const note = notes.find((n) => n.id === Number(match[1]));
-          if (!note) continue;
+          if (!note) {
+            continue;
+          }
           const x = box.rect.x + visibleWidth(text.slice(0, match.index)),
             n = match[0].length;
-          if (!free(y, x, n)) continue;
+          if (!free(y, x, n)) {
+            continue;
+          }
           badge(note, match[0], x, y, { fg: "mdLink", underline: true });
         }
       }
@@ -258,7 +293,9 @@ export class Highlights {
       const y = [over.row - 1, over.row + 1].find(
         (y) => y >= box.clip.y && y < bottom && free(y, x, width) && !isImageLine(output[y]!),
       );
-      if (y !== undefined) paint(y, x, this.theme.style(preview, { fg: "text", bg: "selectedBg", bold: true }), width);
+      if (y !== undefined) {
+        paint(y, x, this.theme.style(preview, { fg: "text", bg: "selectedBg", bold: true }), width);
+      }
     }
     return output;
   }

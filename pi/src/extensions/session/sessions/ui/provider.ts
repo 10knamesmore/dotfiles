@@ -28,7 +28,9 @@ import {
 } from "./transcript.js";
 
 function state({ peer }: Session) {
-  if (!peer) return "历史";
+  if (!peer) {
+    return "历史";
+  }
   const { work, questions } = peer.activity;
   const status = peer.lastError ? "✗ 执行失败" : work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind;
   return [
@@ -52,9 +54,15 @@ const messageTypes = {
 };
 
 function statusHighlight({ peer }: Session) {
-  if (!peer) return muted;
-  if (peer.lastError) return { fg: colors.red };
-  if (peer.activity.questions.total) return { fg: colors.yellow };
+  if (!peer) {
+    return muted;
+  }
+  if (peer.lastError) {
+    return { fg: colors.red };
+  }
+  if (peer.activity.questions.total) {
+    return { fg: colors.yellow };
+  }
   return { fg: peer.activity.work.kind === "ready" ? colors.green : colors.sky };
 }
 
@@ -82,7 +90,9 @@ async function original(session: Session, message: Message, signal: AbortSignal)
     signal.throwIfAborted();
     const entry = parseLine(buffer.subarray(0, bytesRead));
     const content = entry && entry.type !== "session" && entry.id === message.id && visible(entry);
-    if (!content) throw new Error("消息已更改，请刷新会话");
+    if (!content) {
+      throw new Error("消息已更改，请刷新会话");
+    }
     return plainText(content.body);
   } finally {
     await file.close();
@@ -137,7 +147,9 @@ export class PiCandidate implements Candidate {
 
   async preview(signal: AbortSignal): Promise<Preview> {
     const { session, message } = this.hit;
-    if (!message) return this.providerState.preview(session, signal, this.query);
+    if (!message) {
+      return this.providerState.preview(session, signal, this.query);
+    }
     const text =
       message.bytes > recordLimit
         ? `${message.snippet}\n… 单条记录超过 2 MiB，仅显示摘要`
@@ -158,9 +170,15 @@ export class PiCandidate implements Candidate {
 
   async insert(signal: AbortSignal) {
     const { session, message } = this.hit;
-    if (!message) return session.sessionId;
-    if (message.bytes > recordLimit) throw new Error("单条记录超过 2 MiB，请按 Ctrl+Y 插入 ID");
-    if (message.length > quoteLimit) throw new Error("原文超过 65,536 字符，请按 Ctrl+Y 插入 ID");
+    if (!message) {
+      return session.sessionId;
+    }
+    if (message.bytes > recordLimit) {
+      throw new Error("单条记录超过 2 MiB，请按 Ctrl+Y 插入 ID");
+    }
+    if (message.length > quoteLimit) {
+      throw new Error("原文超过 65,536 字符，请按 Ctrl+Y 插入 ID");
+    }
     const text = await original(session, message, signal);
     return `Pi ${this.ids} · ${clean(message.label)}\n> ${text.replaceAll("\n", "\n> ")}`;
   }
@@ -172,11 +190,15 @@ export function isPi(item?: Candidate): item is PiCandidate {
 
 const graphemes = new Intl.Segmenter();
 function literalMatch(item: PiCandidate, query: string): Row["match"] {
-  if (!query) return;
+  if (!query) {
+    return;
+  }
   const lower = query.toLowerCase();
   for (const field of [item.name, ...item.columns, ...item.fields]) {
     const index = field.toLowerCase().indexOf(lower);
-    if (index === -1) continue;
+    if (index === -1) {
+      continue;
+    }
     const start = [...graphemes.segment(field.slice(0, index))].length;
     const positions = Array.from(graphemes.segment(query), (_, n) => start + n);
     return { field, positions, score: 0, rank: 0 };
@@ -215,9 +237,13 @@ export class Sessions implements Provider {
   }
 
   highlight(item: Candidate): RowHighlight {
-    if (!isPi(item)) return {};
+    if (!isPi(item)) {
+      return {};
+    }
     const { session, message } = item.hit;
-    if (message) return { source: piSource, type: messageTypes[message.type], columns: [undefined, muted, muted] };
+    if (message) {
+      return { source: piSource, type: messageTypes[message.type], columns: [undefined, muted, muted] };
+    }
     const status = statusHighlight(session);
     return { source: piSource, detail: status, columns: [status, undefined, muted] };
   }
@@ -236,7 +262,9 @@ export class Sessions implements Provider {
     this.peers = request;
     const online = new Map<string, PiCandidate>();
     for (const peer of peers) {
-      if (peer.sessionId === this.exclude) continue;
+      if (peer.sessionId === this.exclude) {
+        continue;
+      }
       const old = this.online.get(peer.instanceId);
       const item =
         old && isDeepStrictEqual(old.hit.session.peer, peer)
@@ -264,7 +292,9 @@ export class Sessions implements Provider {
       }
       return hits;
     } finally {
-      if (this.idle !== worker) void worker.terminate();
+      if (this.idle !== worker) {
+        void worker.terminate();
+      }
     }
   }
 
@@ -276,7 +306,9 @@ export class Sessions implements Provider {
 
   private async list(signal: AbortSignal) {
     const request = this.peers;
-    if (this.catalog && this.listed === request) return this.catalog;
+    if (this.catalog && this.listed === request) {
+      return this.catalog;
+    }
     const peers = (await request?.catch(() => [])) ?? [];
     const items = await this.history(
       {
@@ -313,7 +345,9 @@ export class Sessions implements Provider {
     const titles: Hit[] = [];
     const messages: Hit[] = [];
     for (const group of hits.values()) {
-      for (const hit of group) (hit.message ? messages : titles).push(hit);
+      for (const hit of group) {
+        (hit.message ? messages : titles).push(hit);
+      }
     }
     // Apply the global limit after merging: another session may move ahead of a cached result.
     this.matches = { query, type, hits };
@@ -322,7 +356,9 @@ export class Sessions implements Provider {
 
   private async context(session: Session, signal: AbortSignal, query = "", type?: string) {
     const previous = this.branch;
-    if (previous?.session === session && previous.query === query && previous.type === type) return previous.hits;
+    if (previous?.session === session && previous.query === query && previous.type === type) {
+      return previous.hits;
+    }
     const hits = await this.history({ job: "branch", session, query, type }, signal);
     signal.throwIfAborted();
     this.branch = { session, query, type, hits };
@@ -356,7 +392,9 @@ export class Sessions implements Provider {
       const current =
         sessions.find((s) => s.sessionId === scope.sessionId && s.peer?.instanceId === scope.peer?.instanceId) ??
         sessions.find((s) => s.sessionId === scope.sessionId);
-      if (!current) return [];
+      if (!current) {
+        return [];
+      }
       hits = (await this.context(current, signal, query, type)).slice(1);
     } else {
       hits =

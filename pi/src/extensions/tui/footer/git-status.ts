@@ -149,7 +149,9 @@ async function readTrimmed(path: string): Promise<string | undefined> {
 
 async function readPositiveInteger(path: string): Promise<number | undefined> {
   const raw = await readTrimmed(path);
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
   const parsed = Number.parseInt(raw, 10);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
@@ -197,7 +199,9 @@ async function readOperationState(gitDirectory: string): Promise<OperationState>
 }
 
 function parseNonNegativeInteger(raw: string | undefined): number {
-  if (raw === undefined) return 0;
+  if (raw === undefined) {
+    return 0;
+  }
   const parsed = Number.parseInt(raw, 10);
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
@@ -226,10 +230,14 @@ function parsePorcelainStatus(output: string): PorcelainStatus {
     const record = records[index] ?? "";
     if (record.startsWith("# branch.oid ")) {
       const oid = record.slice("# branch.oid ".length);
-      if (oid !== "(initial)") status.headOid = oid;
+      if (oid !== "(initial)") {
+        status.headOid = oid;
+      }
     } else if (record.startsWith("# branch.head ")) {
       const head = record.slice("# branch.head ".length);
-      if (head !== "(detached)") status.branch = sanitizeFooterText(head);
+      if (head !== "(detached)") {
+        status.branch = sanitizeFooterText(head);
+      }
     } else if (record.startsWith("# branch.upstream ")) {
       status.upstream = sanitizeFooterText(record.slice("# branch.upstream ".length));
     } else if (record.startsWith("# branch.ab ")) {
@@ -249,7 +257,9 @@ function parsePorcelainStatus(output: string): PorcelainStatus {
       status.hasTrackedChanges = true;
       status.conflicted += 1;
       const path = unmergedPath(record);
-      if (path !== undefined) status.unmergedPaths.add(path);
+      if (path !== undefined) {
+        status.unmergedPaths.add(path);
+      }
     } else if (record.startsWith("? ")) {
       status.untracked += 1;
     }
@@ -268,18 +278,24 @@ function parseNumstat(output: string, unmergedPaths: ReadonlySet<string>): GitDi
   const records = output.split("\0");
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index] ?? "";
-    if (record === "") continue;
+    if (record === "") {
+      continue;
+    }
 
     const firstTab = record.indexOf("\t");
     const secondTab = record.indexOf("\t", firstTab + 1);
-    if (firstTab < 0 || secondTab < 0) continue;
+    if (firstTab < 0 || secondTab < 0) {
+      continue;
+    }
 
     const path = record.slice(secondTab + 1);
     if (path === "") {
       // Rename/copy: with -z, the old and new paths are the next two records.
       const newPath = records[index + 2] ?? "";
       index += 2;
-      if (unmergedPaths.has(newPath)) continue;
+      if (unmergedPaths.has(newPath)) {
+        continue;
+      }
     } else if (unmergedPaths.has(path)) {
       continue;
     }
@@ -362,7 +378,9 @@ export class GitStatusCache {
   /** Rebind the cache to a replacement Pi session cwd. */
   public setCwd(cwd: string): void {
     const nextCwd = resolve(cwd);
-    if (this.disposed || nextCwd === this.cwd) return;
+    if (this.disposed || nextCwd === this.cwd) {
+      return;
+    }
     this.cwd = nextCwd;
     this.generation += 1;
     this.refreshPending = false;
@@ -372,22 +390,30 @@ export class GitStatusCache {
 
   /** Close every resource owned by the cache. Safe to call more than once. */
   public dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.generation += 1;
     clearInterval(this.refreshTimer);
-    for (const process of this.processes) process.kill();
+    for (const process of this.processes) {
+      process.kill();
+    }
     this.processes.clear();
   }
 
   private installSnapshot(next: GitStatusSnapshot): void {
-    if (JSON.stringify(next) === JSON.stringify(this.snapshotValue)) return;
+    if (JSON.stringify(next) === JSON.stringify(this.snapshotValue)) {
+      return;
+    }
     this.snapshotValue = next;
     this.onChange();
   }
 
   private async refresh(): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     if (this.refreshInFlight) {
       this.refreshPending = true;
       return;
@@ -397,7 +423,9 @@ export class GitStatusCache {
     const cwd = this.cwd;
     try {
       const gitDirectory = await this.runGit(["-C", cwd, "rev-parse", "--absolute-git-dir"], cwd);
-      if (this.disposed || generation !== this.generation) return;
+      if (this.disposed || generation !== this.generation) {
+        return;
+      }
       if (gitDirectory === undefined) {
         this.installSnapshot(UNAVAILABLE);
         return;
@@ -416,7 +444,9 @@ export class GitStatusCache {
         ],
         cwd,
       );
-      if (this.disposed || generation !== this.generation) return;
+      if (this.disposed || generation !== this.generation) {
+        return;
+      }
       if (statusOutput === undefined) {
         this.installSnapshot(UNAVAILABLE);
         return;
@@ -429,7 +459,9 @@ export class GitStatusCache {
           this.runGit(["-C", cwd, "--no-optional-locks", "diff", "--numstat", "-z", "--cached"], cwd),
           this.runGit(["-C", cwd, "--no-optional-locks", "diff", "--numstat", "-z"], cwd),
         ]);
-        if (this.disposed || generation !== this.generation) return;
+        if (this.disposed || generation !== this.generation) {
+          return;
+        }
         if (stagedOutput === undefined || unstagedOutput === undefined) {
           this.installSnapshot(UNAVAILABLE);
           return;
@@ -438,7 +470,9 @@ export class GitStatusCache {
         unstaged = parseNumstat(unstagedOutput, status.unmergedPaths);
       }
       const operation = await readOperationState(gitDirectory);
-      if (this.disposed || generation !== this.generation) return;
+      if (this.disposed || generation !== this.generation) {
+        return;
+      }
       this.installSnapshot(buildSnapshot(status, staged, unstaged, operation));
     } catch {
       if (!this.disposed && generation === this.generation) {

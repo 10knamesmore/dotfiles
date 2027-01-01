@@ -86,7 +86,9 @@ export function registerWebTools(pi: ExtensionAPI): void {
       try {
         signal?.throwIfAborted();
         const query = params.query.trim();
-        if (!query) throw new WebError("invalid_input", "query must not be blank.");
+        if (!query) {
+          throw new WebError("invalid_input", "query must not be blank.");
+        }
         const sources = await searchBlended(
           {
             query,
@@ -146,7 +148,9 @@ export function registerWebTools(pi: ExtensionAPI): void {
         try {
           page = document === undefined ? await cache.read(params.responseId!) : await cache.save(document);
         } catch (error) {
-          if (error instanceof WebError) throw error;
+          if (error instanceof WebError) {
+            throw error;
+          }
           throw new WebError("storage", "Page cache could not be read or written.");
         }
         signal?.throwIfAborted();

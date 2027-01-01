@@ -16,12 +16,20 @@ export function inline(src: string, base = ""): Run[] {
       runs.push({ t: rest, role: base });
       break;
     }
-    if (m.index > 0) runs.push({ t: rest.slice(0, m.index), role: base });
-    if (m[2] !== undefined) runs.push({ t: m[2], role: "md.bold" });
-    else if (m[4] !== undefined) runs.push({ t: m[4], role: "md.italic" });
-    else if (m[5] !== undefined) runs.push({ t: m[5], role: "md.code" });
-    else if (m[6] !== undefined) runs.push({ t: m[6], role: "md.link" }, { t: ` (${m[7]})`, role: "md.url" });
-    else if (m[8] !== undefined) runs.push({ t: m[8], role: "md.strike" });
+    if (m.index > 0) {
+      runs.push({ t: rest.slice(0, m.index), role: base });
+    }
+    if (m[2] !== undefined) {
+      runs.push({ t: m[2], role: "md.bold" });
+    } else if (m[4] !== undefined) {
+      runs.push({ t: m[4], role: "md.italic" });
+    } else if (m[5] !== undefined) {
+      runs.push({ t: m[5], role: "md.code" });
+    } else if (m[6] !== undefined) {
+      runs.push({ t: m[6], role: "md.link" }, { t: ` (${m[7]})`, role: "md.url" });
+    } else if (m[8] !== undefined) {
+      runs.push({ t: m[8], role: "md.strike" });
+    }
     rest = rest.slice(m.index + m[0].length);
   }
   return runs;
@@ -56,7 +64,9 @@ export function markdownBlock(
   let pictures = 0;
   const para: string[] = [];
   const flush = () => {
-    if (!para.length) return;
+    if (!para.length) {
+      return;
+    }
     blocks.push(fromRows(width, wrapRuns(inline(para.join(" ")), width)));
     para.length = 0;
   };
@@ -67,7 +77,9 @@ export function markdownBlock(
       flush();
       const body: string[] = [];
       i++;
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++]);
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+        body.push(lines[i++]);
+      }
       i++;
       blocks.push(codeBlock(body.join("\n"), fence[1] || undefined, undefined, width, null, false));
       continue;
@@ -98,7 +110,9 @@ export function markdownBlock(
     if (/^\s*>/.test(ln)) {
       flush();
       const q: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      }
       const inner = markdownBlock(q.join("\n"), Math.max(4, width - 2));
       blocks.push(
         fromRows(
@@ -117,7 +131,9 @@ export function markdownBlock(
       const head = cells(ln);
       i += 2;
       const body: string[][] = [];
-      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) body.push(cells(lines[i++]));
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+        body.push(cells(lines[i++]));
+      }
       blocks.push(tableBlock(head, body, width).block);
       continue;
     }
@@ -127,7 +143,9 @@ export function markdownBlock(
       const items: Block[] = [];
       while (i < lines.length) {
         const m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
-        if (!m) break;
+        if (!m) {
+          break;
+        }
         const indent = Math.min(6, Math.floor(m[1].replace(/\t/g, "  ").length / 2) * 2);
         const bullet = /\d/.test(m[2]) ? m[2] : "•";
         const bw = textWidth(bullet) + 1;

@@ -61,8 +61,11 @@ export function lowerBound<T>(xs: readonly T[], before: (x: T) => boolean) {
     hi = xs.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (before(xs[mid])) lo = mid + 1;
-    else hi = mid;
+    if (before(xs[mid])) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   return lo;
 }
@@ -100,7 +103,9 @@ function prepare(input: Input) {
     byTrack.get(event.track)!.events.push(entry);
     byId.set(event.id, entry);
   }
-  for (const track of tracks) track.events.sort((a, b) => a.position - b.position);
+  for (const track of tracks) {
+    track.events.sort((a, b) => a.position - b.position);
+  }
   const ranges: TimelineRange[] = (input.ranges ?? []).map((r) => ({
     key: JSON.stringify([r.track, r.from, r.to, r.label]),
     label: oneLine(r.label),
@@ -110,7 +115,9 @@ function prepare(input: Input) {
   const links = (input.links ?? []).map((l) => ({ from: byId.get(l.from)!, to: byId.get(l.to)! }));
   const ordered = [...byId.values()].sort((a, b) => a.position - b.position);
   const format = (p: number) => {
-    if (input.axis === "sequence") return String(values[clamp(Math.round(p), 0, values.length - 1)]);
+    if (input.axis === "sequence") {
+      return String(values[clamp(Math.round(p), 0, values.length - 1)]);
+    }
     return new Date(p)
       .toISOString()
       .replace("T", " ")
@@ -148,9 +155,10 @@ export type Timeline = ReturnType<typeof prepare>;
 export function selectedEvents(model: Timeline, key?: string): (e: TimelineEvent) => boolean {
   const event = key?.startsWith("e:") ? model.byId.get(key.slice(2)) : undefined;
   const range = model.ranges.find((r) => r.key === key);
-  if (range)
+  if (range) {
     return (e) =>
       (!range.track || range.track === e.track) && range.span[0] <= e.position && e.position <= range.span[1];
+  }
   return (e) => event !== undefined && (event === e || (event.group !== undefined && e.group === event.group));
 }
 const models = new WeakMap<El, Timeline>();

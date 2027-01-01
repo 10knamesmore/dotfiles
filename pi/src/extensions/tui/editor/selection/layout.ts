@@ -19,9 +19,15 @@ export interface Columns {
 export type RowColumns = (line: string, row: number) => Columns;
 
 function sameRun(a: SourceRow, b: SourceRow) {
-  if (a.cell?.column !== b.cell?.column) return false;
-  if (a.column !== b.column || a.width !== b.width || a.offset !== b.offset || a.end !== b.end) return false;
-  if (a.line === b.line) return true;
+  if (a.cell?.column !== b.cell?.column) {
+    return false;
+  }
+  if (a.column !== b.column || a.width !== b.width || a.offset !== b.offset || a.end !== b.end) {
+    return false;
+  }
+  if (a.line === b.line) {
+    return true;
+  }
   const left = a.line.origin;
   const right = b.line.origin;
   return (
@@ -36,8 +42,12 @@ function sameRun(a: SourceRow, b: SourceRow) {
 }
 
 function offsetAt(line: string, run: SourceRow, column: number) {
-  if (column === run.column) return run.offset;
-  if (column === run.column + run.width) return run.end;
+  if (column === run.column) {
+    return run.offset;
+  }
+  if (column === run.column + run.width) {
+    return run.end;
+  }
   return run.offset + stripTerminalSequences(sliceByColumn(line, run.column, column - run.column, true)).length;
 }
 
@@ -59,14 +69,17 @@ export class SelectionLayout {
       const a = this.rows.get(row);
       const b = next.rows.get(row);
       if (a && b) {
-        if (a.length !== b.length || !a.every((run, i) => sameRun(run, b[i]!))) return true;
+        if (a.length !== b.length || !a.every((run, i) => sameRun(run, b[i]!))) {
+          return true;
+        }
       } else if (
         a ||
         b ||
         (this.lines[row] !== next.lines[row] &&
           stripTerminalSequences(this.lines[row] ?? "") !== stripTerminalSequences(next.lines[row] ?? ""))
-      )
+      ) {
         return true;
+      }
     }
     return false;
   }
@@ -79,14 +92,17 @@ export class SelectionLayout {
   ranges(row: number, columns: RowColumns, includeEmptyCells = false) {
     const line = this.lines[row];
     const ranges: (Columns & { run: SourceRow; row: number })[] = [];
-    if (!line || isImageLine(line)) return ranges;
+    if (!line || isImageLine(line)) {
+      return ranges;
+    }
     const bounds = columns(line, row);
     for (const run of this.runs(row)) {
       const start = Math.max(bounds.start, run.column);
       const end = Math.min(bounds.end, run.column + run.width);
       // A selected empty cell contributes a field separator but never a highlight.
-      if (start < end || (includeEmptyCells && run.cell && !run.line.text && start === end && end < bounds.end))
+      if (start < end || (includeEmptyCells && run.cell && !run.line.text && start === end && end < bounds.end)) {
         ranges.push({ start, end, run, row });
+      }
     }
     return ranges;
   }
@@ -98,9 +114,13 @@ export class SelectionLayout {
     if (group && fragments.every((f) => f.run.cell?.row === group)) {
       while (row < last) {
         const next = this.rows.get(row + 1);
-        if (!next?.length || !next.every((run) => run.cell?.row === group)) break;
+        if (!next?.length || !next.every((run) => run.cell?.row === group)) {
+          break;
+        }
         row++;
-        for (const range of this.ranges(row, columns, true)) fragments.push(range);
+        for (const range of this.ranges(row, columns, true)) {
+          fragments.push(range);
+        }
       }
       fragments.sort((a, b) => a.run.cell!.column - b.run.cell!.column);
     }
@@ -121,7 +141,9 @@ export class SelectionLayout {
     let previousEnd = 0;
     let previousCell: SourceRow["cell"];
     const flush = () => {
-      if (!pending) return;
+      if (!pending) {
+        return;
+      }
       const { line, start, end, before } = pending;
       const part = { ...line.origin, text: sourceSlice(line, start, end), start, end, before };
       parts.push(part);
@@ -133,17 +155,24 @@ export class SelectionLayout {
       const runs = this.rows.get(row);
       const { fragments, lastRow } = this.readingOrder(row, last, columns);
       if (!fragments.length) {
-        if (runs?.length === 0) continue;
+        if (runs?.length === 0) {
+          continue;
+        }
         const blank = runs?.length === 1 ? runs[0] : undefined;
         if (blank?.width === 0 && blank.line.contentEnd > 0) {
           // An indent trimmed by Pi belongs to the following text only when the drag crossed its start.
-          if (!blank.offset && columns(line, row).start <= blank.column) selectedIndent = blank.line;
+          if (!blank.offset && columns(line, row).start <= blank.column) {
+            selectedIndent = blank.line;
+          }
           continue;
         }
-        if (row <= first || row >= last) continue;
+        if (row <= first || row >= last) {
+          continue;
+        }
         flush();
-        if (!runs) paragraphBreak = parts.length > 0;
-        else if (blank?.line.contentEnd === 0) {
+        if (!runs) {
+          paragraphBreak = parts.length > 0;
+        } else if (blank?.line.contentEnd === 0) {
           parts.push({
             ...blank.line.origin,
             text: blank.line.text,
@@ -196,7 +225,9 @@ export class SelectionLayout {
       }
     }
     flush();
-    if (!parts.some((part) => part.text)) return;
+    if (!parts.some((part) => part.text)) {
+      return;
+    }
     return { text: parts.map((part) => part.before + part.text).join(""), parts };
   }
 }

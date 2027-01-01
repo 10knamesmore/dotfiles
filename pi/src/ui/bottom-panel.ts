@@ -33,7 +33,9 @@ export function openBottomPanel<T = void>(
           return panel.focused ?? false;
         },
         set focused(value: boolean) {
-          if (panel.focused !== undefined) panel.focused = value;
+          if (panel.focused !== undefined) {
+            panel.focused = value;
+          }
         },
         render(width) {
           const maxRows = Math.max(

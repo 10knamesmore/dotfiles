@@ -31,13 +31,17 @@ export async function withAskpass<T>(
       render: (width) =>
         wrapTextWithAnsi(`Running sudo · ${visibleCommand(cwd)}   ${theme.fg("dim", "Esc Cancel")}`, width),
       handleInput(key) {
-        if (matchesKey(key, Key.escape) || matchesKey(key, Key.ctrl("c"))) cancel();
+        if (matchesKey(key, Key.escape) || matchesKey(key, Key.ctrl("c"))) {
+          cancel();
+        }
       },
       invalidate() {},
       dispose: cancel,
     };
   });
-  if ("error" in outcome) throw outcome.error;
+  if ("error" in outcome) {
+    throw outcome.error;
+  }
   return outcome.value;
 }
 
@@ -110,14 +114,18 @@ async function passwordPrompt(
   try {
     await ctx.ui.custom<void>(
       (tui, theme, _keys, done) => {
-        if (!process.stdin.isRaw) throw new Error("Password input needs a terminal with echo disabled.");
+        if (!process.stdin.isRaw) {
+          throw new Error("Password input needs a terminal with echo disabled.");
+        }
         process.stdin.pause();
         paused = true;
         let count = 0;
         const messages = createInterface({ input: socket });
         messages.on("error", cancel);
         messages.on("line", (line) => {
-          if (line === "cancel") return cancel();
+          if (line === "cancel") {
+            return cancel();
+          }
           if (/^\d+$/.test(line)) {
             count = Number(line);
             tui.requestRender();
@@ -127,7 +135,9 @@ async function passwordPrompt(
         // Node's stdin pause stops the underlying tty read on the next tick.
         // Only then may askpass start reading from the same terminal.
         setImmediate(() => {
-          if (!signal.aborted && !socket.destroyed) socket.write(tui.terminal.kittyProtocolActive ? "K" : "L");
+          if (!signal.aborted && !socket.destroyed) {
+            socket.write(tui.terminal.kittyProtocolActive ? "K" : "L");
+          }
         });
         return {
           render(width) {
@@ -162,6 +172,8 @@ async function passwordPrompt(
     stopReader();
     await closed;
     signal.removeEventListener("abort", stopReader);
-    if (paused) process.stdin.resume();
+    if (paused) {
+      process.stdin.resume();
+    }
   }
 }

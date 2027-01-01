@@ -16,8 +16,9 @@ export class FilterMenu {
 
   rows() {
     const query = this.input.getValue();
-    if (!query)
+    if (!query) {
       return [{ label: "All", type: "", positions: [] }, ...this.options.map((o) => ({ ...o, positions: [] }))];
+    }
     return this.matcher
       .find(query)
       .sort((a, b) => b.score - a.score)
@@ -31,7 +32,9 @@ export class FilterMenu {
       const name = row.type ? marked(row.type, row.positions, width) : "全部类型";
       return `${i + top === this.cursor ? "→" : " "}  ${fit(row.label, 8)} ${name}`;
     });
-    if (!types.length) lines.push("  没有匹配的类型");
+    if (!types.length) {
+      lines.push("  没有匹配的类型");
+    }
     lines.push(c.overlay2("Enter 应用类型 · Esc 取消"));
     return lines.map((line) => truncateToWidth(line, width));
   }

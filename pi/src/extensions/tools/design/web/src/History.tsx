@@ -15,7 +15,9 @@ export function History({
   pending: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  if (!history) return null;
+  if (!history) {
+    return null;
+  }
   return (
     <section className="layers-history" aria-label="Design history">
       <button

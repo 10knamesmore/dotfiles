@@ -12,11 +12,15 @@ export function parseTiming(action: "after" | "at" | "every" | "cron", time: str
     case "after":
     case "every": {
       const match = /^([1-9]\d*)([smhd])$/.exec(time);
-      if (!match) throw new Error("时长需要正整数和单位 s、m、h 或 d，例如 10m。");
+      if (!match) {
+        throw new Error("时长需要正整数和单位 s、m、h 或 d，例如 10m。");
+      }
       const amount = Number(match[1]);
       const unit = match[2] as keyof typeof units;
       const at = now + amount * units[unit];
-      if (!Number.isFinite(new Date(at).getTime())) throw new Error("时长超出支持的日期范围。");
+      if (!Number.isFinite(new Date(at).getTime())) {
+        throw new Error("时长超出支持的日期范围。");
+      }
       return action === "after" ? { kind: "once", at } : { kind: "every", amount, unit, start: now };
     }
     case "at": {
@@ -31,7 +35,9 @@ export function parseTiming(action: "after" | "at" | "every" | "cron", time: str
       return { kind: "once", at };
     }
     case "cron":
-      if (time.split(/\s+/).length !== 5) throw new Error("请使用五段 cron 表达式，例如 0 9 * * 1-5。");
+      if (time.split(/\s+/).length !== 5) {
+        throw new Error("请使用五段 cron 表达式，例如 0 9 * * 1-5。");
+      }
       return { kind: "cron", expression: time };
   }
 }

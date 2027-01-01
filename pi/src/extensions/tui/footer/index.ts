@@ -46,8 +46,11 @@ export function registerFooter(pi: ExtensionAPI): void {
     }));
   });
   onSessionActivity(pi, ({ requestActive }) => {
-    if (requestActive) modelDuration.start();
-    else modelDuration.finish();
+    if (requestActive) {
+      modelDuration.start();
+    } else {
+      modelDuration.finish();
+    }
   });
   pi.on("session_start", (_event, ctx) => {
     context = ctx;
@@ -58,7 +61,9 @@ export function registerFooter(pi: ExtensionAPI): void {
     throughput.reset();
     lastTurnModelMilliseconds = 0;
     stopIdle();
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     ctx.ui.setFooter((tui, theme, footerData) => {
       const git = new GitStatusCache(ctx.sessionManager.getCwd() || ctx.cwd, () => tui.requestRender());
       component = new ClaudeFooterComponent({
@@ -101,7 +106,9 @@ export function registerFooter(pi: ExtensionAPI): void {
     metrics.finishRun();
     stopIdle();
     idleStartedAt = performance.now();
-    if (ctx.mode === "tui") idleTimer = setInterval(() => component?.requestRender(), 1_000);
+    if (ctx.mode === "tui") {
+      idleTimer = setInterval(() => component?.requestRender(), 1_000);
+    }
     updateContext(event, ctx);
   });
   pi.on("session_tree", updateContext);

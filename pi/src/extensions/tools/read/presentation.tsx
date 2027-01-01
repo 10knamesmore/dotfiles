@@ -39,7 +39,9 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
   const end = count && count > 1 ? `–${firstLine + count - 1}` : "";
   const suffix = !image && partial ? theme.fg("muted", `:${firstLine}${end}`) : "";
   const picture = images?.pictures[0];
-  if (picture) picture.name = basename(path);
+  if (picture) {
+    picture.name = basename(path);
+  }
   const diagnostic = isError || !!details?.truncation?.firstLineExceedsLimit;
   const short = file && !diagnostic ? compact(file, pathLabel) : undefined;
   const tag = short ? theme.style(`[${short.kind}]`, { fg: tagColors[short.kind], bold: true }) + " " : "";
@@ -47,8 +49,12 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
   const parts = label.split("/");
   const leaf = short?.kind === "skill" && basename(path) === "SKILL.md" ? "SKILL.md" : parts.pop()!;
   const directories = parts.map((part) => part + "/");
-  if (short?.kind === "skill") directories[0] = tag + directories[0];
-  if (short?.kind === "docs") directories.unshift(tag);
+  if (short?.kind === "skill") {
+    directories[0] = tag + directories[0];
+  }
+  if (short?.kind === "docs") {
+    directories.unshift(tag);
+  }
   const hasText = !!(range?.lineCount ?? text);
   return {
     path,
@@ -59,7 +65,9 @@ function readInfo(ctx: ReadContext, compact: ReturnType<typeof createCompactLabe
         const prefix = short?.kind === "resource" ? tag : "";
         return { prefix, label: directories.slice(depth).join("") + leaf + suffix };
       }
-      if (expanded) return { prefix: "", label: sanitizeFooterText(pathLabel) + suffix };
+      if (expanded) {
+        return { prefix: "", label: sanitizeFooterText(pathLabel) + suffix };
+      }
       return { prefix: tag, label: label + suffix };
     },
     text,

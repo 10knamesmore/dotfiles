@@ -27,12 +27,18 @@ type Reference = { path: string; modified: boolean } & (
 
 function position(row: DraftReference) {
   const { line, selection } = row;
-  if (!selection || !line) return { first: line ?? 1, last: line ?? 1, range: String(line ?? "") };
+  if (!selection || !line) {
+    return { first: line ?? 1, last: line ?? 1, range: String(line ?? "") };
+  }
   const first = Math.min(selection.anchor, line);
   const last = Math.max(selection.anchor, line);
-  if (selection.kind === "line") return { first, last, range: `${first}-${last}` };
+  if (selection.kind === "line") {
+    return { first, last, range: `${first}-${last}` };
+  }
   const { start_col: a, end_col: b } = selection;
-  if (selection.kind === "block") return { first, last, range: `${first}-${last}（屏幕列 ${a}-${b}，块选）` };
+  if (selection.kind === "block") {
+    return { first, last, range: `${first}-${last}（屏幕列 ${a}-${b}，块选）` };
+  }
   const backwards = selection.anchor > line || (selection.anchor === line && a > b);
   const [start, end] = backwards ? [b, a] : [a, b];
   return { first, last, range: `${first}:${start}-${last}:${end}（字符列）` };
@@ -51,19 +57,27 @@ type HoverPart = string | { value: string; language?: string; kind?: "markdown" 
 type Hover = HoverPart | HoverPart[] | false;
 
 function signature(hover: Hover, name: string): string | undefined {
-  if (!hover) return;
+  if (!hover) {
+    return;
+  }
   const identifier = name.split("(")[0]!.trim() || name;
   for (const part of Array.isArray(hover) ? hover : [hover]) {
     const value = (typeof part === "string" ? part : part.value).replaceAll("\r\n", "\n").trim();
     if (typeof part !== "string" && (part.language || part.kind === "plaintext")) {
       const declaration = value.split(/\n\s*\n/, 1)[0]!;
-      if (part.kind === "plaintext" && !/[(:=]/.test(declaration)) continue;
-      if (declaration.includes(identifier)) return declaration;
+      if (part.kind === "plaintext" && !/[(:=]/.test(declaration)) {
+        continue;
+      }
+      if (declaration.includes(identifier)) {
+        return declaration;
+      }
     } else {
       // Only consume leading code blocks. Examples later in the documentation can mention the same name.
       for (const block of value.matchAll(/```[^\n]*\n([\s\S]*?)^```\s*/gmy)) {
         const declaration = block[1]!.trim();
-        if (declaration.includes(identifier)) return declaration;
+        if (declaration.includes(identifier)) {
+          return declaration;
+        }
       }
     }
   }
@@ -78,20 +92,34 @@ interface SourceText {
 
 async function diskPreview(path: string, first: number, last: number, signal: AbortSignal): Promise<SourceText> {
   const info = await stat(path);
-  if (!info.isFile()) throw new Error("无法预览非普通文件");
-  if (info.size > 8 * 1024 * 1024) throw new Error("文件超过 8 MiB，无法预览");
+  if (!info.isFile()) {
+    throw new Error("无法预览非普通文件");
+  }
+  if (info.size > 8 * 1024 * 1024) {
+    throw new Error("文件超过 8 MiB，无法预览");
+  }
   signal.throwIfAborted();
   const file = await open(path);
   try {
     let number = 0;
     const lines: string[] = [];
     for await (const line of file.readLines({ signal, autoClose: false })) {
-      if (line.includes("\0")) throw new Error("无法预览二进制文件");
-      if (++number >= first) lines.push(line);
-      if (number === last) break;
+      if (line.includes("\0")) {
+        throw new Error("无法预览二进制文件");
+      }
+      if (++number >= first) {
+        lines.push(line);
+      }
+      if (number === last) {
+        break;
+      }
     }
-    if (Buffer.byteLength(lines.join("\n")) > 1024 * 1024) throw new Error("预览范围超过 1 MiB");
-    if (!number) lines.push("");
+    if (Buffer.byteLength(lines.join("\n")) > 1024 * 1024) {
+      throw new Error("预览范围超过 1 MiB");
+    }
+    if (!number) {
+      lines.push("");
+    }
     return { lines, first, filetype: "" };
   } finally {
     await file.close();
@@ -126,7 +154,9 @@ function candidate(editor: Editor, renderer: PreviewRenderer, cwd: string, row: 
       const buffer = await editor.reference<SourceText | false>("preview", signal, arg);
       const { lines, first: origin, filetype } = buffer || (await diskPreview(row.path, start, end, signal));
       const line = first - origin + 1;
-      if (line > lines.length) throw new Error(`文件已没有第 ${first} 行`);
+      if (line > lines.length) {
+        throw new Error(`文件已没有第 ${first} 行`);
+      }
       const title = [location, symbol?.name ?? annotation].filter(Boolean).join(" — ");
       return renderer.preview(
         {
@@ -142,8 +172,12 @@ function candidate(editor: Editor, renderer: PreviewRenderer, cwd: string, row: 
     },
     async insert(signal) {
       signal.throwIfAborted();
-      if (diagnostic) return `${location} — ${annotation}`;
-      if (!symbol) return location;
+      if (diagnostic) {
+        return `${location} — ${annotation}`;
+      }
+      if (!symbol) {
+        return location;
+      }
       const hover = await editor.reference<Hover>("hover", signal, symbol).catch(() => false as const);
       signal.throwIfAborted();
       const declaration = signature(hover, symbol.name);
@@ -157,7 +191,9 @@ export function neovimProvider(pi: ExtensionAPI, cwd: string, renderer: PreviewR
   async function references(operation: "list" | "symbols", signal: AbortSignal, query?: string) {
     signal.throwIfAborted();
     const editor = currentPairing(pi)?.editor;
-    if (!editor) return [];
+    if (!editor) {
+      return [];
+    }
     const rows = await editor.reference<Reference[]>(operation, signal, query);
     signal.throwIfAborted();
     return rows.map((row) => candidate(editor, renderer, cwd, row));

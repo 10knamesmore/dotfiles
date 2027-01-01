@@ -23,17 +23,19 @@ export function todoView(ctx: ToolViewContext<TodoParams, Snapshot>) {
   const title = op.charAt(0).toUpperCase() + op.slice(1);
   const header = { name: "Todo", nameStyle: nameTint(theme, "syntaxString"), subject: title };
   const fallback = resultText(result);
-  if (!phases)
+  if (!phases) {
     return {
       ...header,
       body: fallback ? <Text sourceId={id}>{sanitizeTodoDisplayText(fallback)}</Text> : undefined,
     };
+  }
   const tasks = phases.flatMap((phase) => phase.tasks);
   const progress = `${tasks.filter(isClosedTodo).length}/${tasks.length}`;
   const changed = new Set(details?.changed ?? [args.task, ...(args.items ?? [])]);
   const lines: Component[] = [];
-  if (expanded) lines.push(divider(theme, `Snapshot · ${progress}`));
-  else if (op === "rm") {
+  if (expanded) {
+    lines.push(divider(theme, `Snapshot · ${progress}`));
+  } else if (op === "rm") {
     const target = args.task ?? args.phase ?? "All tasks";
     lines.push(
       <Text sourceId={`${id}:removed`} prefix={theme.fg("dim", "− ")}>
@@ -54,7 +56,9 @@ export function todoView(ctx: ToolViewContext<TodoParams, Snapshot>) {
     }
     for (const task of phase.tasks) {
       line++;
-      if (!expanded && task.status !== "in_progress" && !changed.has(task.content)) continue;
+      if (!expanded && task.status !== "in_progress" && !changed.has(task.content)) {
+        continue;
+      }
       const prefix = theme.fg(colors[task.status], `${markers[task.status]} `);
       const reason = task.reason ? ` — ${task.reason}` : "";
       lines.push(
@@ -64,12 +68,13 @@ export function todoView(ctx: ToolViewContext<TodoParams, Snapshot>) {
       );
     }
   }
-  if (details?.uiWarning)
+  if (details?.uiWarning) {
     lines.push(
       <Text sourceId={id} sourceLine={line + 1}>
         {theme.fg("warning", sanitizeTodoDisplayLine(details.uiWarning))}
       </Text>,
     );
+  }
   const text = tasks.map((task) => task.content + (task.reason ? ` — ${task.reason}` : "")).join("\n");
   return {
     ...header,

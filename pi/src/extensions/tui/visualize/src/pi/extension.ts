@@ -41,7 +41,9 @@ export default function (pi: ExtensionAPI) {
     for (const language of ["visualize", "csv", "tsv"] as const) {
       register(language, (source, id, host, scope) => {
         const table = language === "visualize" ? undefined : parseTable(language, source);
-        if (table && "errors" in table) return table;
+        if (table && "errors" in table) {
+          return table;
+        }
         const destination = scope ?? { mode: "live" as const, requestRender: host.requestRender };
         return { component: new VisualizeWidget(id, cwd, host, destination, { source, table }) };
       });
@@ -52,30 +54,43 @@ export default function (pi: ExtensionAPI) {
   pi.on("resources_discover", () => (rendersReplyBlocks ? { skillPaths: [VISUALIZE_SKILL] } : undefined));
 
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
-    if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
+    if (ctx.mode !== "tui" || !rendersReplyBlocks) {
+      return;
+    }
     const guidance = [
       "Pi renders top-level `visualize` fenced blocks as interactive terminal UI. Define function App({ width, cwd }) returning JSX; Read the skill \`visualize\` for instructions",
     ];
     const skill = systemPromptOptions.skills.find(({ name }) => name === "visualize");
-    if (skill) guidance.push(`See \`${skill.filePath}\` for scenarios and links to individual component references.`);
+    if (skill) {
+      guidance.push(`See \`${skill.filePath}\` for scenarios and links to individual component references.`);
+    }
     systemPromptOptions.sections.visualize = guidance.join(" ");
   });
 
   let renderGallery: (() => void) | undefined;
   const gallery = new Map<string, VisualizeWidget>();
   const retireRemovedWidgets = (document: Container) => {
-    if (!gallery.size) return;
+    if (!gallery.size) {
+      return;
+    }
     const removed = new Set(gallery.values());
     const visit = (parent: Container) => {
       for (const child of parent.children) {
-        if (!removed.size) break;
-        if (child instanceof VisualizeWidget) removed.delete(child);
-        else if (child instanceof Container) visit(messageSource(child));
+        if (!removed.size) {
+          break;
+        }
+        if (child instanceof VisualizeWidget) {
+          removed.delete(child);
+        } else if (child instanceof Container) {
+          visit(messageSource(child));
+        }
       }
     };
     visit(document);
     for (const [id, widget] of gallery) {
-      if (!removed.has(widget)) continue;
+      if (!removed.has(widget)) {
+        continue;
+      }
       gallery.delete(id);
       widget.dispose();
     }
@@ -90,7 +105,9 @@ export default function (pi: ExtensionAPI) {
   const requestGalleryRender = () => renderGallery?.();
   pi.registerMessageRenderer<GalleryDetails>("visualize-widget", (message, options, theme) => {
     const details = message.details;
-    if (!details) return undefined;
+    if (!details) {
+      return undefined;
+    }
     let actions: ActionScope | undefined;
     const widget =
       gallery.get(details.id) ??
@@ -131,15 +148,21 @@ export default function (pi: ExtensionAPI) {
       "Render React TUI examples. Select by prefix (input, viewport, nvim, live, canvas, dag…). Follow-up buttons echo locally.",
     handler: async (args, ctx) => {
       const matches = samples.filter((s) => s.key.startsWith(args.trim()));
-      if (!matches.length) ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");
-      for (const s of matches) draw(s.source, s.title);
+      if (!matches.length) {
+        ctx.ui.notify(`No gallery example matches "${args.trim()}".`, "warning");
+      }
+      for (const s of matches) {
+        draw(s.source, s.title);
+      }
     },
   });
 
   // pi reports every user message it takes, whoever sent it: that is how a widget learns its answers were delivered
   pi.on("message_start", async (event: any) => {
     const m = event?.message;
-    if (m?.role !== "user") return;
+    if (m?.role !== "user") {
+      return;
+    }
     const words =
       typeof m.content === "string"
         ? m.content
@@ -153,7 +176,9 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     cwd = ctx.sessionManager.getCwd() || ctx.cwd;
     ctx.ui.setWidget(
       RENDER_HOST,
@@ -164,13 +189,17 @@ export default function (pi: ExtensionAPI) {
           render: () => {
             // Pi can rebuild a custom message without disposing the previous renderer.
             const document = tui.children[0];
-            if (document instanceof Container) retireRemovedWidgets(document);
+            if (document instanceof Container) {
+              retireRemovedWidgets(document);
+            }
             return [];
           },
           invalidate() {},
           dispose() {
             disposeTransport();
-            for (const widget of gallery.values()) widget.dispose();
+            for (const widget of gallery.values()) {
+              widget.dispose();
+            }
             gallery.clear();
             renderGallery = undefined;
           },
@@ -192,7 +221,9 @@ export default function (pi: ExtensionAPI) {
   });
   pi.on("session_shutdown", async (_event, ctx) => {
     rendersReplyBlocks = false;
-    if (renderGallery) ctx.ui.setWidget(RENDER_HOST, undefined);
+    if (renderGallery) {
+      ctx.ui.setWidget(RENDER_HOST, undefined);
+    }
     galleryPointer = new CodeBlockPointer();
     galleryActions = undefined;
     resetAll(); // a pi process lives for days across /new and resume: each session's widgets must not pile up

@@ -45,7 +45,9 @@ export type HistoryRequest =
 export function parseLine(line: Buffer): FileEntry | undefined {
   try {
     const entry: FileEntry = JSON.parse(line.toString("utf8"));
-    if (typeof entry?.id === "string" && typeof entry.type === "string") return entry;
+    if (typeof entry?.id === "string" && typeof entry.type === "string") {
+      return entry;
+    }
   } catch {
     // Another Pi may still be appending the last line.
   }
@@ -53,8 +55,12 @@ export function parseLine(line: Buffer): FileEntry | undefined {
 }
 
 function text(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
+  if (typeof content === "string") {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return "";
+  }
   return content
     .filter((b) => b?.type === "text" && b.display !== false && typeof b.text === "string")
     .map((b) => b.text)
@@ -63,16 +69,22 @@ function text(content: unknown): string {
 
 /** The transcript preserves original text across compaction and model-only context edits. */
 export function visible(entry: SessionEntry): { type: Message["type"]; label: string; body: string } | undefined {
-  if ("display" in entry && entry.display === false) return;
+  if ("display" in entry && entry.display === false) {
+    return;
+  }
   if (entry.type === "branch_summary" || entry.type === "compaction") {
     return { type: "summary", label: entry.type === "compaction" ? "压缩摘要" : "分支摘要", body: text(entry.summary) };
   }
   if (entry.type === "custom_message" && entry.display === true) {
     return { type: "custom", label: String(entry.customType), body: text(entry.content) };
   }
-  if (entry.type !== "message") return;
+  if (entry.type !== "message") {
+    return;
+  }
   const m = entry.message;
-  if (!m || typeof m !== "object" || ("display" in m && m.display === false)) return;
+  if (!m || typeof m !== "object" || ("display" in m && m.display === false)) {
+    return;
+  }
   switch (m?.role) {
     case "assistant":
     case "user":
@@ -80,10 +92,14 @@ export function visible(entry: SessionEntry): { type: Message["type"]; label: st
     case "toolResult":
       return { type: "tool", label: `${m.toolName}${m.isError ? " · error" : ""}`, body: text(m.content) };
     case "bashExecution":
-      if (!m.excludeFromContext) return { type: "tool", label: "bash", body: `$ ${m.command}\n${m.output}` };
+      if (!m.excludeFromContext) {
+        return { type: "tool", label: "bash", body: `$ ${m.command}\n${m.output}` };
+      }
       return;
     case "custom":
-      if (m.display === true) return { type: "custom", label: String(m.customType), body: text(m.content) };
+      if (m.display === true) {
+        return { type: "custom", label: String(m.customType), body: text(m.content) };
+      }
   }
   return;
 }

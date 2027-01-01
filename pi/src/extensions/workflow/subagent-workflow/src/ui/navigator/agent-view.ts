@@ -45,7 +45,9 @@ export class AgentView {
 
   set focused(value: boolean) {
     this.hasFocus = value;
-    if (this.composer) this.composer.focused = value;
+    if (this.composer) {
+      this.composer.focused = value;
+    }
   }
 
   dispose(): void {
@@ -71,24 +73,39 @@ export class AgentView {
     const confirmStop = this.stopArmed;
     this.stopArmed = false;
     const keys = this.deps.keybindings;
-    if (keys.matches(data, "app.tools.expand")) this.transcript.toggleTools();
-    else if (keys.matches(data, "app.thinking.toggle")) this.transcript.toggleThinking();
-    else if (keys.matches(data, "tui.altScreen.top")) this.scroll.scrollToStart();
-    else if (keys.matches(data, "tui.altScreen.bottom")) this.scroll.scrollToEnd();
-    else if (keys.matches(data, "tui.altScreen.pageUp")) this.scroll.scrollBy(-this.scroll.viewportHeight);
-    else if (keys.matches(data, "tui.altScreen.pageDown")) this.scroll.scrollBy(this.scroll.viewportHeight);
-    else if (keys.matches(data, "tui.select.confirm")) {
-      if (this.deps.live()) this.openComposer();
+    if (keys.matches(data, "app.tools.expand")) {
+      this.transcript.toggleTools();
+    } else if (keys.matches(data, "app.thinking.toggle")) {
+      this.transcript.toggleThinking();
+    } else if (keys.matches(data, "tui.altScreen.top")) {
+      this.scroll.scrollToStart();
+    } else if (keys.matches(data, "tui.altScreen.bottom")) {
+      this.scroll.scrollToEnd();
+    } else if (keys.matches(data, "tui.altScreen.pageUp")) {
+      this.scroll.scrollBy(-this.scroll.viewportHeight);
+    } else if (keys.matches(data, "tui.altScreen.pageDown")) {
+      this.scroll.scrollBy(this.scroll.viewportHeight);
+    } else if (keys.matches(data, "tui.select.confirm")) {
+      if (this.deps.live()) {
+        this.openComposer();
+      }
     } else if (keyId === "x") {
       if (this.deps.live()) {
-        if (confirmStop) this.deps.onStop();
-        else this.stopArmed = true;
+        if (confirmStop) {
+          this.deps.onStop();
+        } else {
+          this.stopArmed = true;
+        }
       }
     } else {
       const action = keyToAction(keyId, "agent");
-      if (action.type === "scroll") this.scroll.scrollBy(scrollDistance(action.amount, this.scroll.viewportHeight));
-      else if (action.type === "move") this.scroll.scrollBy(action.delta);
-      else return false;
+      if (action.type === "scroll") {
+        this.scroll.scrollBy(scrollDistance(action.amount, this.scroll.viewportHeight));
+      } else if (action.type === "move") {
+        this.scroll.scrollBy(action.delta);
+      } else {
+        return false;
+      }
     }
     this.requestRender();
     return true;
@@ -96,7 +113,9 @@ export class AgentView {
 
   handleMouse(event: TuiMouseEvent) {
     const y = event.y - 1;
-    if (y < 0 || y >= this.scroll.viewportHeight) return undefined;
+    if (y < 0 || y >= this.scroll.viewportHeight) {
+      return undefined;
+    }
     if (event.type === "wheel" && event.wheelDelta) {
       this.scroll.scrollBy(event.wheelDelta);
       return { handled: true };
@@ -111,8 +130,12 @@ export class AgentView {
       const text = value.trim();
       if (this.deps.live()) {
         this.composer = undefined;
-        if (text) this.deps.onSteer(text);
-      } else this.deps.onSteerUnavailable();
+        if (text) {
+          this.deps.onSteer(text);
+        }
+      } else {
+        this.deps.onSteerUnavailable();
+      }
     };
     input.onEscape = () => {
       this.composer = undefined;
@@ -139,11 +162,17 @@ export class AgentView {
 
     const hints = this.composer ? ["Steer", "esc cancel"] : ["esc back"];
     if (!this.composer) {
-      if (canSteer) hints.push("enter steer", this.stopArmed ? "x again to stop" : "x stop");
+      if (canSteer) {
+        hints.push("enter steer", this.stopArmed ? "x again to stop" : "x stop");
+      }
       const tools = keyText("app.tools.expand");
       const thinking = keyText("app.thinking.toggle");
-      if (tools) hints.push(`${tools} tools`);
-      if (thinking) hints.push(`${thinking} thinking`);
+      if (tools) {
+        hints.push(`${tools} tools`);
+      }
+      if (thinking) {
+        hints.push(`${thinking} thinking`);
+      }
     }
     return {
       lines: [

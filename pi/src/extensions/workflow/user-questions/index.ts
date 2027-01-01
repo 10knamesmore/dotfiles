@@ -5,7 +5,9 @@ import { registerUserQuestionsTool } from "./tool.js";
 /** Register the session-scoped tool that collects answers from the user. */
 export function registerUserQuestions(pi: ExtensionAPI): void {
   onPeerStart(pi, (ctx) => {
-    if (ctx.mode === "tui") registerUserQuestionsTool(pi);
+    if (ctx.mode === "tui") {
+      registerUserQuestionsTool(pi);
+    }
   });
 }
 

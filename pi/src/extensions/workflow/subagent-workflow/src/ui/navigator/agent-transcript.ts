@@ -20,8 +20,12 @@ import {
 type TranscriptResult = Pick<SubagentResult, "status" | "text">;
 
 function messageTextParts(content: unknown): string[] {
-  if (typeof content === "string") return [content];
-  if (!Array.isArray(content)) return [];
+  if (typeof content === "string") {
+    return [content];
+  }
+  if (!Array.isArray(content)) {
+    return [];
+  }
   return content.flatMap((part: unknown) =>
     isRecord(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [],
   );
@@ -34,12 +38,20 @@ function displayText(chunks: Iterable<string>): string {
 
 function displayArguments(args: unknown): ToolCall["arguments"] {
   const json = JSON.stringify(args);
-  if (!json) return {};
-  if (json.length > UNTRUSTED_FIELD_MAX) return { args: displayText([json]) };
+  if (!json) {
+    return {};
+  }
+  if (json.length > UNTRUSTED_FIELD_MAX) {
+    return { args: displayText([json]) };
+  }
   // Pi's generic renderer displays argument keys and top-level strings verbatim when expanded.
   const clean: JsonValue = JSON.parse(json, (_, value: unknown) => {
-    if (typeof value === "string") return sanitizeTerminalText(value, UNTRUSTED_FIELD_MAX, true);
-    if (!isRecord(value)) return value;
+    if (typeof value === "string") {
+      return sanitizeTerminalText(value, UNTRUSTED_FIELD_MAX, true);
+    }
+    if (!isRecord(value)) {
+      return value;
+    }
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [sanitizeTerminalText(key), item]));
   });
   return isRecord(clean) ? (clean as ToolCall["arguments"]) : { args: clean };
@@ -51,7 +63,9 @@ function displayAssistant(message: TranscriptMessage): AssistantMessage {
   const parts = typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
   if (Array.isArray(parts)) {
     for (const part of parts as unknown[]) {
-      if (!isRecord(part)) continue;
+      if (!isRecord(part)) {
+        continue;
+      }
       if (part.type === "toolCall" && typeof part.id === "string" && typeof part.name === "string") {
         content.push({
           type: "toolCall",
@@ -61,7 +75,9 @@ function displayAssistant(message: TranscriptMessage): AssistantMessage {
         });
       } else if (part.type === "text" || part.type === "thinking") {
         const raw = part.type === "text" ? part.text : part.thinking;
-        if (typeof raw !== "string") continue;
+        if (typeof raw !== "string") {
+          continue;
+        }
         const { text, elided } = sanitizer.sanitizeTail(raw, UNTRUSTED_FIELD_MAX, true);
         const value = elided ? `… earlier content not shown\n${text}` : text;
         content.push(part.type === "text" ? { type: "text", text: value } : { type: "thinking", thinking: value });
@@ -74,16 +90,25 @@ function displayAssistant(message: TranscriptMessage): AssistantMessage {
 }
 
 function sameResponse(a: TranscriptMessage, b: TranscriptMessage): boolean {
-  if (a.responseId && b.responseId) return a.responseId === b.responseId;
+  if (a.responseId && b.responseId) {
+    return a.responseId === b.responseId;
+  }
   return a.timestamp !== undefined && a.timestamp === b.timestamp;
 }
 
 function unpublishedAssistant(current: AssistantMessage | undefined, latest: TranscriptMessage | undefined) {
-  if (!current || !latest) return current;
-  if (current.responseId && latest.responseId) return current.responseId === latest.responseId ? undefined : current;
-  if (latest.timestamp === undefined || current.timestamp > latest.timestamp) return current;
-  if (current.timestamp === latest.timestamp && JSON.stringify(current.content) !== JSON.stringify(latest.content))
+  if (!current || !latest) {
     return current;
+  }
+  if (current.responseId && latest.responseId) {
+    return current.responseId === latest.responseId ? undefined : current;
+  }
+  if (latest.timestamp === undefined || current.timestamp > latest.timestamp) {
+    return current;
+  }
+  if (current.timestamp === latest.timestamp && JSON.stringify(current.content) !== JSON.stringify(latest.content)) {
+    return current;
+  }
   return undefined;
 }
 
@@ -130,7 +155,9 @@ export class AgentTranscript extends Container {
       this.lastAssistant = undefined;
       for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index]!;
-        if (message.role !== "assistant" || message.omitted) continue;
+        if (message.role !== "assistant" || message.omitted) {
+          continue;
+        }
         this.lastAssistant = message;
         break;
       }
@@ -141,22 +168,30 @@ export class AgentTranscript extends Container {
     if (streaming !== this.current) {
       this.stream.clear();
       if (streaming) {
-        if (!this.current || !sameResponse(this.current, streaming)) this.streamingComponent = this.assistant();
+        if (!this.current || !sameResponse(this.current, streaming)) {
+          this.streamingComponent = this.assistant();
+        }
         const component = this.streamingComponent!;
         const message = displayAssistant(streaming);
         component.updateContent(message, true);
         this.stream.addChild(component);
         for (const part of message.content) {
-          if (part.type === "toolCall") this.stream.addChild(this.tool(part.name, part.id, part.arguments));
+          if (part.type === "toolCall") {
+            this.stream.addChild(this.tool(part.name, part.id, part.arguments));
+          }
         }
-      } else this.streamingComponent = undefined;
+      } else {
+        this.streamingComponent = undefined;
+      }
       this.current = streaming;
     }
 
     const finalText =
       final?.text && final.text !== messageTextParts(this.lastAssistant?.content).join("\n") ? final.text : "";
     const resultKey = finalText;
-    if (resultKey === this.resultKey) return;
+    if (resultKey === this.resultKey) {
+      return;
+    }
     this.resultKey = resultKey;
     this.outcome.clear();
     if (finalText) {
@@ -168,14 +203,18 @@ export class AgentTranscript extends Container {
   toggleTools(): void {
     this.toolsExpanded = !this.toolsExpanded;
     for (const component of [...this.history.children, ...this.stream.children]) {
-      if (component instanceof ToolExecutionComponent) component.setExpanded(this.toolsExpanded);
+      if (component instanceof ToolExecutionComponent) {
+        component.setExpanded(this.toolsExpanded);
+      }
     }
   }
 
   toggleThinking(): void {
     this.hideThinking = !this.hideThinking;
     for (const component of [...this.history.children, ...this.stream.children]) {
-      if (component instanceof AssistantMessageComponent) component.setHideThinkingBlock(this.hideThinking);
+      if (component instanceof AssistantMessageComponent) {
+        component.setHideThinkingBlock(this.hideThinking);
+      }
     }
   }
 
@@ -188,14 +227,18 @@ export class AgentTranscript extends Container {
       } else if (message.role === "user") {
         const raw = messageTextParts(message.content).join("\n");
         const text = displayText([raw]);
-        if (text.trim()) this.history.addChild(new UserMessageComponent(text, this.markdownTheme, this.outputPad));
+        if (text.trim()) {
+          this.history.addChild(new UserMessageComponent(text, this.markdownTheme, this.outputPad));
+        }
       } else if (message.role === "assistant") {
         const assistant = displayAssistant(message);
         const component = this.assistant();
         component.updateContent(assistant);
         this.history.addChild(component);
         for (const part of assistant.content) {
-          if (part.type !== "toolCall") continue;
+          if (part.type !== "toolCall") {
+            continue;
+          }
           const tool = this.tool(part.name, part.id, part.arguments);
           this.history.addChild(tool);
           tools.set(part.id, tool);
@@ -218,7 +261,9 @@ export class AgentTranscript extends Container {
         const match = tools.get(id);
         const name = typeof message.toolName === "string" ? sanitizeTerminalText(message.toolName) : "tool";
         const tool = match ?? this.tool(name, id);
-        if (!match) this.history.addChild(tool);
+        if (!match) {
+          this.history.addChild(tool);
+        }
         tool.updateResult({
           content: [{ type: "text", text: displayText(messageTextParts(message.content)) }],
           isError: message.isError,
@@ -242,7 +287,9 @@ export class AgentTranscript extends Container {
       this.tui,
       this.cwd(),
     );
-    if (this.toolsExpanded) tool.setExpanded(true);
+    if (this.toolsExpanded) {
+      tool.setExpanded(true);
+    }
     return tool;
   }
 }

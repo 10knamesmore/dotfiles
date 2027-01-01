@@ -34,7 +34,9 @@ function boundedLines(lines: readonly string[] | undefined): string[] {
 function boundedSlice(value: string, length: number): string {
   let sliced = value.slice(0, Math.max(0, length));
   const last = sliced.charCodeAt(sliced.length - 1);
-  if (last >= 0xd800 && last <= 0xdbff) sliced = sliced.slice(0, -1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    sliced = sliced.slice(0, -1);
+  }
   return sliced;
 }
 
@@ -45,7 +47,9 @@ function boundedSlice(value: string, length: number): string {
  */
 export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget = DELIVERY_ENVELOPE_BUDGET): string {
   const limit = Number.isFinite(budget) ? Math.max(0, Math.floor(budget)) : DELIVERY_ENVELOPE_BUDGET;
-  if (limit === 0) return "";
+  if (limit === 0) {
+    return "";
+  }
 
   const header = boundedLines([
     'IMPORTANT: This result is for the main agent only; the user cannot see it. Make your user-facing reply self-contained: restate the relevant findings, conclusions, and caveats. Do not use dangling references such as "see the report given" or "as the subagent reported" without including the referenced content.',
@@ -69,10 +73,14 @@ export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget
     ...(previewSupplied ? ["Result preview:"] : []),
   ];
   const fixedBlock = fixed.join("\n");
-  if (!previewSupplied && fixedBlock.length <= limit) return fixedBlock;
+  if (!previewSupplied && fixedBlock.length <= limit) {
+    return fixedBlock;
+  }
 
   const full = `${fixedBlock}\n${sections.resultPreview ?? ""}`;
-  if (previewSupplied && full.length <= limit) return full;
+  if (previewSupplied && full.length <= limit) {
+    return full;
+  }
 
   const optional = [
     ...header.map((line) => ({ section: "header" as const, line })),
@@ -103,7 +111,9 @@ export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget
     if (used <= limit) {
       for (const entry of optional) {
         const cost = entry.line.length + (partCount > 0 ? 1 : 0);
-        if (used + cost > limit) break;
+        if (used + cost > limit) {
+          break;
+        }
         selected.push(entry);
         used += cost;
         partCount += 1;
@@ -115,7 +125,9 @@ export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget
     preview = includePreviewFrame ? boundedSlice(sections.resultPreview!, previewBudget) : "";
     const needsFixedMarker: boolean = selected.length < optional.length || used > limit;
     const needsTruncationMarker = previewSupplied && preview.length < sections.resultPreview!.length;
-    if (needsFixedMarker === includeFixedMarker && needsTruncationMarker === includeTruncationMarker) break;
+    if (needsFixedMarker === includeFixedMarker && needsTruncationMarker === includeTruncationMarker) {
+      break;
+    }
     includeFixedMarker ||= needsFixedMarker;
     includeTruncationMarker ||= needsTruncationMarker;
   }
@@ -132,7 +144,9 @@ export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget
       ...(includeTruncationMarker ? [truncationMarker] : []),
     ];
     const markerBlock = markers.join("\n");
-    if (markerBlock.length > limit) return boundedSlice(markerBlock, limit);
+    if (markerBlock.length > limit) {
+      return boundedSlice(markerBlock, limit);
+    }
 
     let used = markerBlock.length;
     let partCount = markers.length;
@@ -140,7 +154,9 @@ export function buildDeliveryEnvelope(sections: DeliveryEnvelopeSections, budget
       const admitted: string[] = [];
       for (const line of lines) {
         const cost = line.length + (partCount > 0 ? 1 : 0);
-        if (used + cost > limit) continue;
+        if (used + cost > limit) {
+          continue;
+        }
         admitted.push(line);
         used += cost;
         partCount += 1;

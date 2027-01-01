@@ -30,7 +30,9 @@ export function nvimLocationSource(pi: ExtensionAPI) {
     subscribe(changed: () => void) {
       listeners.add(changed);
       stop ??= pi.events.on(NEOVIM_LOCATION_CHANGED, () => {
-        for (const notify of listeners) notify();
+        for (const notify of listeners) {
+          notify();
+        }
       });
       return () => {
         listeners.delete(changed);

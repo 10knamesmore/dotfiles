@@ -30,10 +30,13 @@ export async function peerRuntime(
   await mkdir(join(getAgentDir(), "profiles"), { recursive: true, mode: 0o700 });
   let queuedMail = 0;
   pi.on("message_start", ({ message }) => {
-    if (message.role === "custom" && message.customType === "pi-session-message")
+    if (message.role === "custom" && message.customType === "pi-session-message") {
       queuedMail = Math.max(0, queuedMail - 1);
+    }
   });
-  if (ctx.mode === "tui" || ctx.mode === "rpc") registerSessionTools(pi, runner, self, launching, () => queuedMail > 0);
+  if (ctx.mode === "tui" || ctx.mode === "rpc") {
+    registerSessionTools(pi, runner, self, launching, () => queuedMail > 0);
+  }
 
   return {
     prompt: [
@@ -72,7 +75,7 @@ export async function peerRuntime(
     },
     settled(error) {
       queuedMail = 0;
-      if (error)
+      if (error) {
         pi.sendMessage(
           {
             customType: "pi-session-error",
@@ -82,6 +85,7 @@ export async function peerRuntime(
           },
           { triggerTurn: false },
         );
+      }
     },
   };
 }

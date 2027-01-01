@@ -8,24 +8,36 @@ export function textCells(s: string, role = ""): Cell[] {
   const out: Cell[] = [];
   for (const g of graphemes(s)) {
     const w = gWidth(g);
-    if (w === 0) continue;
+    if (w === 0) {
+      continue;
+    }
     out.push(cell(g, role));
-    if (w === 2) out.push(cell("", role));
+    if (w === 2) {
+      out.push(cell("", role));
+    }
   }
   return out;
 }
 
 export function padRow(row: Cell[], w: number): Cell[] {
-  if (row.length === w) return row;
-  if (row.length > w) return sliceCells(row, 0, w);
+  if (row.length === w) {
+    return row;
+  }
+  if (row.length > w) {
+    return sliceCells(row, 0, w);
+  }
   return row.concat(Array.from({ length: w - row.length }, () => EMPTY));
 }
 
 /** Preserve column positions when either edge runs through a double-width grapheme. */
 export function sliceCells(row: Cell[], start: number, end: number): Cell[] {
   const part = row.slice(start, end);
-  if (part[0]?.ch === "") part[0] = EMPTY;
-  if (part.length && row[end]?.ch === "") part[part.length - 1] = EMPTY;
+  if (part[0]?.ch === "") {
+    part[0] = EMPTY;
+  }
+  if (part.length && row[end]?.ch === "") {
+    part[part.length - 1] = EMPTY;
+  }
   return part;
 }
 
@@ -61,20 +73,26 @@ export function wrapRuns(runs: Run[], width: number): Cell[][] {
     const startCol = col;
     const parts = run.t.split("\n");
     parts.forEach((part, pi) => {
-      if (pi > 0) newline();
+      if (pi > 0) {
+        newline();
+      }
       // split into words and spaces
       for (const tok of part.match(/\s+|\S+/g) ?? []) {
         const isSpace = /^\s+$/.test(tok);
         const tw = textWidth(tok);
         if (isSpace) {
-          if (col === 0 || col + tw > width) continue; // no leading spaces, no trailing overflow
+          if (col === 0 || col + tw > width) {
+            continue;
+          } // no leading spaces, no trailing overflow
           cur().push(...textCells(tok, run.role));
           col += tw;
           continue;
         }
         if (col + tw > width && col > 0) {
           // trim one trailing space
-          while (cur().length && cur()[cur().length - 1].ch === " ") cur().pop();
+          while (cur().length && cur()[cur().length - 1].ch === " ") {
+            cur().pop();
+          }
           newline();
         }
         if (tw <= width) {
@@ -84,7 +102,9 @@ export function wrapRuns(runs: Run[], width: number): Cell[][] {
           // break a long word
           for (const g of graphemes(tok)) {
             const gw = gWidth(g);
-            if (col + gw > width) newline();
+            if (col + gw > width) {
+              newline();
+            }
             cur().push(...textCells(g, run.role));
             col += gw;
           }
@@ -95,13 +115,23 @@ export function wrapRuns(runs: Run[], width: number): Cell[][] {
       for (let y = startRow; y < lines.length; y++) {
         const x = y === startRow ? startCol : 0;
         let end = lines[y].length;
-        while (end > x && lines[y][end - 1].ch === " ") end--;
-        if (end > x) run.onLayout({ x, y, w: end - x, h: 1 });
+        while (end > x && lines[y][end - 1].ch === " ") {
+          end--;
+        }
+        if (end > x) {
+          run.onLayout({ x, y, w: end - x, h: 1 });
+        }
       }
     }
   }
-  while (lines.length > 1 && lines[lines.length - 1].length === 0) lines.pop();
-  for (const l of lines) while (l.length && l[l.length - 1].ch === " ") l.pop();
+  while (lines.length > 1 && lines[lines.length - 1].length === 0) {
+    lines.pop();
+  }
+  for (const l of lines) {
+    while (l.length && l[l.length - 1].ch === " ") {
+      l.pop();
+    }
+  }
   return lines;
 }
 
@@ -111,7 +141,9 @@ export function wrapCells(cells: Cell[], width: number): Cell[][] {
   const rows: Cell[][] = [];
   for (let start = 0; start < cells.length;) {
     let end = Math.min(start + Math.max(2, width), cells.length);
-    if (cells[end]?.ch === "") end--;
+    if (cells[end]?.ch === "") {
+      end--;
+    }
     rows.push(cells.slice(start, end));
     start = end;
   }
@@ -131,31 +163,44 @@ export function intersect(a: Rect, b: Rect): Rect | undefined {
   const y = Math.max(a.y, b.y);
   const w = Math.min(a.x + a.w, b.x + b.w) - x;
   const h = Math.min(a.y + a.h, b.y + b.h) - y;
-  if (w > 0 && h > 0) return { x, y, w, h };
+  if (w > 0 && h > 0) {
+    return { x, y, w, h };
+  }
   return;
 }
 
 function clipTarget(target: Target, clip: Rect): Target | undefined {
   const r = target.rect;
-  if (!target.cells && r.x >= clip.x && r.y >= clip.y && r.x + r.w <= clip.x + clip.w && r.y + r.h <= clip.y + clip.h)
+  if (!target.cells && r.x >= clip.x && r.y >= clip.y && r.x + r.w <= clip.x + clip.w && r.y + r.h <= clip.y + clip.h) {
     return target;
+  }
   const cells = target.cells?.filter(
     ([x, y]) => x >= clip.x && x < clip.x + clip.w && y >= clip.y && y < clip.y + clip.h,
   );
   const rect = intersect(r, clip);
   if (!rect) {
-    if (!cells?.length) return;
+    if (!cells?.length) {
+      return;
+    }
     // A pie wedge can remain visible after its legend scrolled away.
     return { ...target, cells, rect: { x: cells[0][0], y: cells[0][1], w: 0, h: 0 } };
   }
   const out = { ...target, rect };
-  if (cells) out.cells = cells;
+  if (cells) {
+    out.cells = cells;
+  }
   const dx = rect.x - r.x;
   const dy = rect.y - r.y;
-  if (target.canvas) out.canvas = { ...target.canvas, x: target.canvas.x + dx, y: target.canvas.y + dy };
-  if (target.viewport) out.viewport = { ...target.viewport, x: target.viewport.x + dx, y: target.viewport.y + dy };
+  if (target.canvas) {
+    out.canvas = { ...target.canvas, x: target.canvas.x + dx, y: target.canvas.y + dy };
+  }
+  if (target.viewport) {
+    out.viewport = { ...target.viewport, x: target.viewport.x + dx, y: target.viewport.y + dy };
+  }
   const slider = target.slider;
-  if (slider) out.slider = { ...slider, width: slider.width ?? r.w, offset: (slider.offset ?? 0) + dx };
+  if (slider) {
+    out.slider = { ...slider, width: slider.width ?? r.w, offset: (slider.offset ?? 0) + dx };
+  }
   return out;
 }
 
@@ -168,10 +213,14 @@ function stackedTargets(block: Block, x: number, y: number, width = block.w) {
 /** Place a block at (x, y). `clip` is in destination coordinates, inside the destination. */
 export function placeBlock(dest: Block, block: Block, x: number, y: number, clip: Rect) {
   const area = intersect(clip, { x, y, w: block.w, h: block.rows.length });
-  if (!area) return;
+  if (!area) {
+    return;
+  }
   for (let i = area.y; i < area.y + area.h; i++) {
     const row = sliceCells(block.rows[i - y], area.x - x, area.x - x + area.w);
-    for (let j = 0; j < row.length; j++) dest.rows[i][area.x + j] = row[j];
+    for (let j = 0; j < row.length; j++) {
+      dest.rows[i][area.x + j] = row[j];
+    }
   }
   for (const target of shiftTargets(block.targets, x, y)) {
     let bounds = area;
@@ -183,7 +232,9 @@ export function placeBlock(dest: Block, block: Block, x: number, y: number, clip
       bounds = { ...area, x: area.x + left, w: area.w - left - right };
     }
     const visible = clipTarget(target, bounds);
-    if (!visible) continue;
+    if (!visible) {
+      continue;
+    }
     const { rect, image } = visible;
     // Kitty placements draw their whole bitmap. Leave a label instead of painting over adjacent frames.
     if (image && (rect.w < image.cols || rect.h < image.rows)) {
@@ -200,10 +251,18 @@ export function vstack(blocks: Block[], gap: number, w?: number): Block {
   const rows: Cell[][] = [];
   const targets: Target[] = [];
   blocks.forEach((b, i) => {
-    if (!b.rows.length) return;
-    if (rows.length && gap > 0) for (let g = 0; g < gap; g++) rows.push(Array.from({ length: width }, () => EMPTY));
+    if (!b.rows.length) {
+      return;
+    }
+    if (rows.length && gap > 0) {
+      for (let g = 0; g < gap; g++) {
+        rows.push(Array.from({ length: width }, () => EMPTY));
+      }
+    }
     targets.push(...stackedTargets(b, 0, rows.length, width));
-    for (const r of b.rows) rows.push(padRow(r, width));
+    for (const r of b.rows) {
+      rows.push(padRow(r, width));
+    }
     void i;
   });
   return { w: width, rows, targets };
@@ -216,8 +275,16 @@ export function hstack(blocks: Block[], gap: number): Block {
   const targets: Target[] = [];
   let x = 0;
   blocks.forEach((b, i) => {
-    if (i) for (const r of rows) for (let g = 0; g < gap; g++) r.push(EMPTY);
-    for (let y = 0; y < h; y++) rows[y].push(...(b.rows[y] ?? Array.from({ length: b.w }, () => EMPTY)));
+    if (i) {
+      for (const r of rows) {
+        for (let g = 0; g < gap; g++) {
+          r.push(EMPTY);
+        }
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      rows[y].push(...(b.rows[y] ?? Array.from({ length: b.w }, () => EMPTY)));
+    }
     targets.push(...stackedTargets(b, x, 0));
     x += b.w + gap;
   });
@@ -243,20 +310,28 @@ export function boxed(inner: Block, opts: BoxOpts): Block {
   const hz = opts.dashed ? "╌" : "─";
   const vt = opts.dashed ? "╎" : "│";
   const top: Cell[] = [cell("╭", role)];
-  for (let i = 0; i < w - 2; i++) top.push(cell(hz, role));
+  for (let i = 0; i < w - 2; i++) {
+    top.push(cell(hz, role));
+  }
   top.push(cell("╮", role));
   if (opts.title) {
     const t = truncateText(opts.title, Math.max(1, w - 6 - (opts.tag ? textWidth(opts.tag) + 2 : 0)));
     const cells = textCells(` ${t} `, opts.titleRole ?? role);
-    for (let i = 0; i < cells.length && 2 + i < w - 1; i++) top[2 + i] = cells[i];
+    for (let i = 0; i < cells.length && 2 + i < w - 1; i++) {
+      top[2 + i] = cells[i];
+    }
   }
   if (opts.tag) {
     const cells = textCells(opts.tag, opts.tagRole ?? role);
     const start = w - 1 - cells.length;
-    for (let i = 0; i < cells.length; i++) if (start + i > 1) top[start + i] = cells[i];
+    for (let i = 0; i < cells.length; i++) {
+      if (start + i > 1) {
+        top[start + i] = cells[i];
+      }
+    }
   }
   const rows: Cell[][] = [top];
-  for (const r of inner.rows)
+  for (const r of inner.rows) {
     rows.push([
       cell(vt, role),
       ...Array.from({ length: padX }, () => EMPTY),
@@ -264,6 +339,7 @@ export function boxed(inner: Block, opts: BoxOpts): Block {
       ...Array.from({ length: padX }, () => EMPTY),
       cell(vt, role),
     ]);
+  }
   rows.push([cell("╰", role), ...Array.from({ length: w - 2 }, () => cell(hz, role)), cell("╯", role)]);
   return { w, rows, targets: shiftTargets(inner.targets, 1 + padX, 1) };
 }
@@ -277,6 +353,8 @@ export function textBlock(s: string, width: number, role = ""): Block {
 
 export function lineOf(parts: Array<[string, string]>, w: number): Cell[] {
   const out: Cell[] = [];
-  for (const [t, r] of parts) out.push(...textCells(t, r));
+  for (const [t, r] of parts) {
+    out.push(...textCells(t, r));
+  }
   return padRow(out, w);
 }

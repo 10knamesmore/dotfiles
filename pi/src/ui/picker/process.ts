@@ -17,8 +17,12 @@ export function run(file: string, args: string[], signal: AbortSignal, options: 
   const settings = { signal, cwd: options.cwd, timeout: 8000, maxBuffer };
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, settings, (error, stdout, stderr) => {
-      if (signal.aborted) return reject(signal.reason);
-      if (!error) return resolve(stdout);
+      if (signal.aborted) {
+        return reject(signal.reason);
+      }
+      if (!error) {
+        return resolve(stdout);
+      }
       const overflow = error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" && error.message.startsWith("stdout");
       if (options.truncate && overflow) {
         return resolve(`${stdout}\n… 预览已截断`);

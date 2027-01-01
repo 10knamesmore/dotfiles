@@ -92,7 +92,9 @@ export async function mount(source: string, cwd: string, { sourcePath, imageErro
     try {
       return vm.evalCode(code, "reply.js").consume((value) => value.toString());
     } catch (error) {
-      if (!(error instanceof JSException)) throw error;
+      if (!(error instanceof JSException)) {
+        throw error;
+      }
       const failure = new Error(error.message);
       failure.name = error.name;
       error.dispose();
@@ -101,15 +103,21 @@ export async function mount(source: string, cwd: string, { sourcePath, imageErro
   }
   try {
     vm.newFunction("measureText", (text) => {
-      if (!text?.isString) throw Error("measure expects a string");
+      if (!text?.isString) {
+        throw Error("measure expects a string");
+      }
       return vm.newNumber(textWidth(text.toString()));
     }).consume((fn) => vm.global.setProp("measureText", fn));
     vm.newFunction("readFile", (path) => {
-      if (!path?.isString) throw Error("expected a file path string");
+      if (!path?.isString) {
+        throw Error("expected a file path string");
+      }
       return vm.newString(readFile(path.toString()));
     }).consume((fn) => vm.global.setProp("readFile", fn));
     vm.newFunction("readLive", (key) => {
-      if (!key?.isString) throw Error("expected a data source key");
+      if (!key?.isString) {
+        throw Error("expected a data source key");
+      }
       return vm.newString(sources.read(key.toString()));
     }).consume((fn) => vm.global.setProp("readLive", fn));
     evaluate(`${bootstrap}\nconst renderReply = mountTerminal(((React) => { const exports = {}; ${outputText}

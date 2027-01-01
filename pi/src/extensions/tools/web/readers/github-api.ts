@@ -26,7 +26,9 @@ export class GitHubApi {
     } catch {
       throw new WebError("unsupported", "The GitHub file is not UTF-8 text.");
     }
-    if (text.includes("\0")) throw new WebError("unsupported", "Binary GitHub files are not supported.");
+    if (text.includes("\0")) {
+      throw new WebError("unsupported", "Binary GitHub files are not supported.");
+    }
     return text;
   }
 
@@ -42,7 +44,9 @@ export class GitHubApi {
     } catch (error) {
       this.signal.throwIfAborted();
       const { code, stderr } = error as { code?: string | number; stderr?: Buffer };
-      if (code === "ENOENT") throw new WebError("command", "GitHub reading requires gh to be installed in PATH.");
+      if (code === "ENOENT") {
+        throw new WebError("command", "GitHub reading requires gh to be installed in PATH.");
+      }
       if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
         throw new WebError("too_large", "GitHub CLI output exceeds 5 MiB.");
       }
@@ -55,7 +59,9 @@ export class GitHubApi {
           status,
         );
       }
-      if (code === 4) throw new WebError("authentication", "GitHub reading requires gh auth login.");
+      if (code === 4) {
+        throw new WebError("authentication", "GitHub reading requires gh auth login.");
+      }
       throw new WebError(
         "command",
         `gh api failed while reading ${endpoint}. Check gh auth status and repository access.`,

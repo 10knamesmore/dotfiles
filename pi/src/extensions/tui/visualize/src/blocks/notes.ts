@@ -132,7 +132,9 @@ function tableWords(el: El, key: string): { where: string; short: string } {
       short: `row ${m[1]}`,
     };
   }
-  if ((m = /^col:(.*)$/.exec(key))) return { where: `column ${b(m[1])}`, short: `column ${quiet(m[1], 20)}` };
+  if ((m = /^col:(.*)$/.exec(key))) {
+    return { where: `column ${b(m[1])}`, short: `column ${quiet(m[1], 20)}` };
+  }
   if ((m = /^cell:(\d+)\.(.*)$/.exec(key))) {
     const v = rows[Number(m[1]) - 1]?.[cols.indexOf(m[2])];
     return {
@@ -163,7 +165,9 @@ export function itemWords(el: El, key: string): { where: string; short: string }
         ? { where: `column ${b(key)}`, short: `column ${quiet(key, 30)}` }
         : { where: `table ${b(key)}`, short: `table ${quiet(key, 24)}` };
     case "InfraMap":
-      if ((m = /^zone:(.*)$/.exec(key))) return { where: `zone ${q(m[1])}`, short: `zone ${quiet(m[1], 24)}` };
+      if ((m = /^zone:(.*)$/.exec(key))) {
+        return { where: `zone ${q(m[1])}`, short: `zone ${quiet(m[1], 24)}` };
+      }
       if (key.includes(">")) {
         const [from, to] = key.split(">");
         return { where: `link ${b(from)} -> ${b(to)}`, short: `link ${quiet(key, 30)}` };
@@ -194,7 +198,9 @@ export function itemWords(el: El, key: string): { where: string; short: string }
     case "LineChart":
     case "AreaChart":
     case "RadarChart":
-      if ((m = /^series:(.*)$/.exec(key))) return { where: `series ${q(m[1])}`, short: `series ${quiet(m[1], 24)}` };
+      if ((m = /^series:(.*)$/.exec(key))) {
+        return { where: `series ${q(m[1])}`, short: `series ${quiet(m[1], 24)}` };
+      }
       return el.type === "RadarChart"
         ? { where: `axis ${q(key)}`, short: `axis ${quiet(key, 24)}` }
         : { where: `point ${q(key)}`, short: `point ${quiet(key, 24)}` };
@@ -223,9 +229,13 @@ export const itemId = (path: string, key: string) => `item:${path}:${key}`;
 export function parentKeyOf(type: string, key: string): string {
   if (type === "Table") {
     const m = /^cell:(\d+)\./.exec(key);
-    if (m) return `row:${m[1]}`;
+    if (m) {
+      return `row:${m[1]}`;
+    }
   }
-  if (type === "Erd" && key.includes(".")) return key.split(".")[0];
+  if (type === "Erd" && key.includes(".")) {
+    return key.split(".")[0];
+  }
   return "";
 }
 
@@ -235,14 +245,24 @@ export function parentKeyOf(type: string, key: string): string {
 export function widgetTitle(root: El | undefined): string {
   let found = "";
   const walk = (el: El | undefined) => {
-    if (!el || found) return;
-    if (el.type === "Text" && (el.props.variant === "title" || el.props.variant === "heading"))
+    if (!el || found) {
+      return;
+    }
+    if (el.type === "Text" && (el.props.variant === "title" || el.props.variant === "heading")) {
       found = String(el.props.text ?? "");
-    else if (typeof el.props.title === "string" && el.props.title) found = el.props.title;
-    if (found) return;
-    for (const v of Object.values(el.props ?? {}))
-      for (const x of Array.isArray(v) ? v : [v])
-        if (x && typeof x === "object" && "type" in (x as object) && "props" in (x as object)) walk(x as El);
+    } else if (typeof el.props.title === "string" && el.props.title) {
+      found = el.props.title;
+    }
+    if (found) {
+      return;
+    }
+    for (const v of Object.values(el.props ?? {})) {
+      for (const x of Array.isArray(v) ? v : [v]) {
+        if (x && typeof x === "object" && "type" in (x as object) && "props" in (x as object)) {
+          walk(x as El);
+        }
+      }
+    }
   };
   walk(root);
   return quiet(found, 60);
@@ -263,7 +283,9 @@ export function buildMessage(notes: Note[], title: string): string {
   ];
   notes.forEach((n, i) => {
     lines.push(`${i + 1}. ${describeNote(n)}`);
-    for (const l of n.text.split("\n")) lines.push(`   ${l}`);
+    for (const l of n.text.split("\n")) {
+      lines.push(`   ${l}`);
+    }
   });
   return lines.join("\n");
 }
@@ -283,39 +305,58 @@ export function placePin(block: Block, t: Target, n: number): boolean {
   const r = t.rect;
   const put = (x: number, y: number): boolean => {
     const row = block.rows[y];
-    if (!row || x < 0 || x + w > row.length) return false;
-    for (let i = 0; i < w; i++) row[x + i] = cell(digits[i], ROLE_PIN);
+    if (!row || x < 0 || x + w > row.length) {
+      return false;
+    }
+    for (let i = 0; i < w; i++) {
+      row[x + i] = cell(digits[i], ROLE_PIN);
+    }
     return true;
   };
   const row = block.rows[r.y];
-  if (!row) return false;
+  if (!row) {
+    return false;
+  }
   // the top border of a box
   if (r.h >= 2) {
     for (let x = r.x + 2; x + w < r.x + r.w - 1; x++) {
       let ok = true;
       for (let i = 0; i < w + 1; i++) {
         const c = row[x + i];
-        if (!c || !(c.ch === "─" || c.ch === "╌")) ok = false;
+        if (!c || !(c.ch === "─" || c.ch === "╌")) {
+          ok = false;
+        }
       }
-      if (ok) return put(x, r.y);
+      if (ok) {
+        return put(x, r.y);
+      }
     }
   }
   // before the element, then after the last character of its first row
-  if (r.x - w >= 0 && Array.from({ length: w }, (_, i) => row[r.x - w + i]).every(isBlank)) return put(r.x - w, r.y);
+  if (r.x - w >= 0 && Array.from({ length: w }, (_, i) => row[r.x - w + i]).every(isBlank)) {
+    return put(r.x - w, r.y);
+  }
   let xe = Math.min(block.w, r.x + r.w) - 1;
-  while (xe >= r.x && isBlank(row[xe])) xe--;
+  while (xe >= r.x && isBlank(row[xe])) {
+    xe--;
+  }
   const after = xe + 1 + (row[xe + 1]?.ch === "◆" ? 2 : 0);
-  if (after + w <= block.w && Array.from({ length: w }, (_, i) => row[after + i]).every(isBlank))
+  if (after + w <= block.w && Array.from({ length: w }, (_, i) => row[after + i]).every(isBlank)) {
     return put(after, r.y);
+  }
   return false;
 }
 
 /** Pins on the elements that have notes, then the tray under the widget: one entry per note and the two buttons. */
 export function decorateNotes(block: Block, state: WState, width: number, sendNotes: boolean): Block {
-  if (!state.notes.length) return block;
+  if (!state.notes.length) {
+    return block;
+  }
   state.notes.forEach((n, i) => {
     const t = block.targets.find((x) => x.id === n.itemId);
-    if (t) placePin(block, t, i + 1);
+    if (t) {
+      placePin(block, t, i + 1);
+    }
   });
   const iw = Math.max(20, width - 4);
   const rows: Cell[][] = [];

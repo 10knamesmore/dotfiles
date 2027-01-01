@@ -16,7 +16,9 @@ export function syncDirectoryDurably(path: string): void {
   } catch (error) {
     failure ??= error;
   }
-  if (failure !== undefined) throw failure;
+  if (failure !== undefined) {
+    throw failure;
+  }
 }
 
 interface StageAtomicFileOptions {
@@ -56,8 +58,12 @@ export function stageAtomicFile(path: string, content: string, options: StageAto
       offset += written;
     }
     // Final metadata must reach the still-open staging descriptor before its fsync.
-    if (options.chmod !== undefined) chmodSync(temporary, options.chmod);
-    if (options.fsync) fsyncSync(descriptor);
+    if (options.chmod !== undefined) {
+      chmodSync(temporary, options.chmod);
+    }
+    if (options.fsync) {
+      fsyncSync(descriptor);
+    }
   } catch (error) {
     failure = { error };
   }
@@ -71,7 +77,9 @@ export function stageAtomicFile(path: string, content: string, options: StageAto
   }
 
   if (failure) {
-    if (descriptor !== undefined) discardAtomicFile(temporary);
+    if (descriptor !== undefined) {
+      discardAtomicFile(temporary);
+    }
     throw failure.error;
   }
   return temporary;
@@ -104,5 +112,7 @@ export function replaceAtomicFile(path: string, content: string, options: Replac
     chmod: options.exactMode ? options.mode : undefined,
   });
   commitAtomicFile(temporary, path);
-  if (options.syncParentDirectory) syncDirectoryDurably(dirname(path));
+  if (options.syncParentDirectory) {
+    syncDirectoryDurably(dirname(path));
+  }
 }

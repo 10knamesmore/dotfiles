@@ -22,18 +22,28 @@ export function questionView(ctx: ToolViewContext<AskUserQuestionsParams, AskUse
   const lines: Component[] = [];
   const copy: string[] = [];
   for (const [index, q] of questions.entries()) {
-    if (typeof q?.question !== "string") continue;
+    if (typeof q?.question !== "string") {
+      continue;
+    }
     const key = `${id}:${index}`;
     const answer = answers.get(q.id);
     const selected = answer?.label ?? answer?.value;
     copy.push(q.question);
-    if (selected) copy.push(selected);
-    if (answer?.note) copy.push(answer.note);
-    if (!expanded && answers.size && !answer) continue;
+    if (selected) {
+      copy.push(selected);
+    }
+    if (answer?.note) {
+      copy.push(answer.note);
+    }
+    if (!expanded && answers.size && !answer) {
+      continue;
+    }
     lines.push(Text({ children: clean(q.question), prefix: theme.fg("dim", `${index + 1}. `), sourceId: key }));
     if (expanded && Array.isArray(q.options)) {
       for (const option of q.options) {
-        if (typeof option?.label !== "string") continue;
+        if (typeof option?.label !== "string") {
+          continue;
+        }
         const picked = answer?.source === "option" && answer.value === option.value;
         const text = option.label + (option.description ? ` — ${option.description}` : "");
         lines.push(
@@ -45,12 +55,16 @@ export function questionView(ctx: ToolViewContext<AskUserQuestionsParams, AskUse
         );
       }
     }
-    if (selected && (!expanded || answer?.source !== "option"))
+    if (selected && (!expanded || answer?.source !== "option")) {
       lines.push(Text({ sourceId: `${key}:answer`, children: clean(selected), prefix: theme.fg("success", "   ↳ ") }));
-    if (answer?.note)
+    }
+    if (answer?.note) {
       lines.push(Text({ sourceId: `${key}:note`, children: clean(answer.note), prefix: theme.fg("dim", "   Note: ") }));
+    }
   }
-  if (ctx.isError) lines.push(Text({ sourceId: id, children: theme.fg("error", clean(resultText(result))) }));
+  if (ctx.isError) {
+    lines.push(Text({ sourceId: id, children: theme.fg("error", clean(resultText(result))) }));
+  }
   return {
     name: "Ask",
     expandable: questions.some((q) => !!q?.options?.length) || (answers.size > 0 && answers.size < questions.length),

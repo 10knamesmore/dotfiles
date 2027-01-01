@@ -28,13 +28,17 @@ function terminalText(text: string): string {
 }
 
 function colorSgr(color: string | null, channel: 38 | 48): string {
-  if (!color) return "";
+  if (!color) {
+    return "";
+  }
   const rgb = Number.parseInt(color.slice(1), 16);
   return `\x1b[${channel};2;${(rgb >> 16) & 255};${(rgb >> 8) & 255};${rgb & 255}m`;
 }
 
 function rowRuns(line: string, spans: readonly StyleSpan[]): TextRun[] {
-  if (!spans.length) return [{ text: terminalText(line), sgr: "" }];
+  if (!spans.length) {
+    return [{ text: terminalText(line), sgr: "" }];
+  }
 
   // The CLI emits sorted, nonoverlapping UTF-8 byte ranges.
   const bytes = Buffer.from(line);
@@ -44,11 +48,15 @@ function rowRuns(line: string, spans: readonly StyleSpan[]): TextRun[] {
     runs.push({ text: terminalText(bytes.subarray(start, end).toString()), sgr });
   };
   for (const { start, end, fg, bg } of spans) {
-    if (offset < start) add(offset, start, "");
+    if (offset < start) {
+      add(offset, start, "");
+    }
     add(start, end, colorSgr(fg, 38) + colorSgr(bg, 48));
     offset = end;
   }
-  if (offset < bytes.length) add(offset, bytes.length, "");
+  if (offset < bytes.length) {
+    add(offset, bytes.length, "");
+  }
   return runs;
 }
 
@@ -79,7 +87,9 @@ function wrapLosslessly(runs: readonly TextRun[], width: number): string[] {
       } else {
         // A grapheme wider than the viewport remains readable as its code points.
         for (const codePoint of segment) {
-          for (const char of `\\u{${codePoint.codePointAt(0)!.toString(16)}}`) append(char, 1);
+          for (const char of `\\u{${codePoint.codePointAt(0)!.toString(16)}}`) {
+            append(char, 1);
+          }
         }
       }
     }
@@ -91,7 +101,9 @@ function wrapLosslessly(runs: readonly TextRun[], width: number): string[] {
 
 function renderRow(runs: readonly TextRun[], width: number): string[] {
   const line = runs.map(({ text, sgr }) => paint(text, sgr)).join("");
-  if (visibleWidth(line) <= width) return [line];
+  if (visibleWidth(line) <= width) {
+    return [line];
+  }
   if (width > 1) {
     const wrapped = wrapTextWithAnsi(line, width);
     // Pi's word wrap may drop layout spaces or return a grapheme wider than the viewport.
@@ -110,7 +122,9 @@ export function renderFrame(frame: Frame, width: number, color: boolean): string
   let next = 0;
   return frame.lines.flatMap((line, row) => {
     const first = next;
-    while (styles[next]?.row === row) next++;
+    while (styles[next]?.row === row) {
+      next++;
+    }
     return renderRow(rowRuns(line, styles.slice(first, next)), width);
   });
 }

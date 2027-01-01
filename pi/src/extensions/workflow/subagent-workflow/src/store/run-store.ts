@@ -66,7 +66,9 @@ export function persistReconciledProjection(
 ): void {
   const projectedStatus = isTerminalStatus(projection.summary.status) ? projection.summary.status : undefined;
   const status: unknown = structuredClone(snapshot.status);
-  if (!projectedStatus || !isRecord(status)) throw new Error("run status is not reconcilable");
+  if (!projectedStatus || !isRecord(status)) {
+    throw new Error("run status is not reconcilable");
+  }
   const persistedChildren = isRecord(status.children) ? status.children : {};
   status.children = Object.fromEntries(
     projection.detail.children.map((child) => {
@@ -87,7 +89,9 @@ export function persistReconciledProjection(
     return isRecord(value) && value.type === "crash_reconciled" && value.generation === generation;
   });
   if (!hasCrashEvent) {
-    if (snapshot.rawEvents === undefined) throw new Error("events.jsonl is not readable");
+    if (snapshot.rawEvents === undefined) {
+      throw new Error("events.jsonl is not readable");
+    }
     const separator = snapshot.rawEvents.length > 0 && !snapshot.rawEvents.endsWith("\n") ? "\n" : "";
     const event = {
       timestamp: new Date().toISOString(),
@@ -294,14 +298,19 @@ export class RunStore {
   }
 
   addChild(id: string, spec: SubagentSpec): void {
-    if (!isSafeChildId(id)) throw new TypeError("Child id must be a non-empty safe object key");
-    if (this.record.children.some((child) => child.id === id))
+    if (!isSafeChildId(id)) {
+      throw new TypeError("Child id must be a non-empty safe object key");
+    }
+    if (this.record.children.some((child) => child.id === id)) {
       throw new TypeError(`Child id ${JSON.stringify(id)} already exists in this run`);
+    }
     this.writeOwned(
       () => {
         this.record.children.push({ id, spec });
         this.status.children[id] = { status: "pending", usage: EMPTY_USAGE() };
-        if (this.record.kind === "subagent") this.status.status = "pending";
+        if (this.record.kind === "subagent") {
+          this.status.status = "pending";
+        }
         this.writeJson("run.json", this.record);
         this.writeJson("status.json", this.status);
         this.appendLifecycle("child_added", { id });
@@ -323,7 +332,9 @@ export class RunStore {
   ): void {
     this.writeOwned(
       () => {
-        if (this.record.kind !== "workflow") throw new Error(`Run ${this.runId} is not a workflow`);
+        if (this.record.kind !== "workflow") {
+          throw new Error(`Run ${this.runId} is not a workflow`);
+        }
 
         // Read and serialize every source before replacing any canonical file.
         const scriptPath = join(this.runDir, "script.js");
@@ -354,8 +365,11 @@ export class RunStore {
           },
         };
         const reconciledPhases = reconcileResumePhases(phases, this.record.phases, this.record.children);
-        if (reconciledPhases === undefined) delete nextRecord.phases;
-        else nextRecord.phases = reconciledPhases;
+        if (reconciledPhases === undefined) {
+          delete nextRecord.phases;
+        } else {
+          nextRecord.phases = reconciledPhases;
+        }
         // A resumed process cannot own children that belonged to the previous
         // process. Preserve their usage and history, but terminalize inherited
         // live states in the same generation commit that publishes "running".
@@ -382,12 +396,16 @@ export class RunStore {
         // record-only child as an inherited aborted attempt instead of letting
         // readers default it to pending forever.
         for (const child of this.record.children) {
-          if (Object.hasOwn(nextChildren, child.id)) continue;
+          if (Object.hasOwn(nextChildren, child.id)) {
+            continue;
+          }
           inheritedLiveChildren.push(child.id);
           nextChildren[child.id] = { status: "aborted", usage: EMPTY_USAGE() };
         }
         for (const [id, child] of Object.entries(nextChildren)) {
-          if (child.status !== "pending" && child.status !== "running") continue;
+          if (child.status !== "pending" && child.status !== "running") {
+            continue;
+          }
           inheritedLiveChildren.push(id);
           child.status = "aborted";
         }
@@ -418,9 +436,13 @@ export class RunStore {
           // completed generation.
           { path: statusPath, content: this.jsonText(nextStatus) },
         ];
-        if (originalScript !== script) changes.push({ path: scriptPath, content: script });
+        if (originalScript !== script) {
+          changes.push({ path: scriptPath, content: script });
+        }
         const nextRun = this.jsonText(nextRecord);
-        if (nextRun !== originalRun) changes.push({ path: runPath, content: nextRun });
+        if (nextRun !== originalRun) {
+          changes.push({ path: runPath, content: nextRun });
+        }
         if (inputs.args) {
           const path = join(this.runDir, "args.json");
           changes.push({ path, content: this.jsonText(inputs.args.value) });
@@ -434,7 +456,9 @@ export class RunStore {
         let archivePath: string | undefined;
         if (originalScript !== undefined && originalScript !== script) {
           let generation = 1;
-          while (existsSync(join(this.runDir, `script.resumed-${generation}.js`))) generation += 1;
+          while (existsSync(join(this.runDir, `script.resumed-${generation}.js`))) {
+            generation += 1;
+          }
           archivePath = join(this.runDir, `script.resumed-${generation}.js`);
         }
 
@@ -478,9 +502,13 @@ export class RunStore {
           this.status = nextStatus;
         } finally {
           for (const change of staged) {
-            if (change.temporary) discardAtomicFile(change.temporary);
+            if (change.temporary) {
+              discardAtomicFile(change.temporary);
+            }
           }
-          if (archiveTemporary) discardAtomicFile(archiveTemporary);
+          if (archiveTemporary) {
+            discardAtomicFile(archiveTemporary);
+          }
         }
       },
       { ownershipRequired: true },
@@ -540,8 +568,11 @@ export class RunStore {
   writeWorkflowResult(result: unknown): void {
     this.writeOwned(
       () => {
-        if (result === undefined) rmSync(join(this.runDir, "result.json"), { force: true });
-        else this.writeJson("result.json", result, { durable: true });
+        if (result === undefined) {
+          rmSync(join(this.runDir, "result.json"), { force: true });
+        } else {
+          this.writeJson("result.json", result, { durable: true });
+        }
       },
       { ownershipRequired: true },
     );
@@ -579,7 +610,9 @@ export class RunStore {
   resolveChild(id: string, resolved: ResolvedSpec, sessionFile?: string): void {
     this.writeOwned(() => {
       const child = this.record.children.find((item) => item.id === id);
-      if (!child) return;
+      if (!child) {
+        return;
+      }
       child.resolved = resolved;
       child.sessionFile = sessionFile;
       this.writeJson("run.json", this.record);
@@ -587,12 +620,16 @@ export class RunStore {
   }
 
   recordEvent(event: SubagentEvent, timestamp: number): void {
-    if (this.writesClosed) return;
+    if (this.writesClosed) {
+      return;
+    }
     const runWasTerminal =
       this.record.kind === "subagent" && this.status.status !== "running" && this.status.status !== "pending";
     // Result already carries final usage. Ignore delayed activity/usage/status
     // events after completion. A terminal subagent run never reopens.
-    if (runWasTerminal) return;
+    if (runWasTerminal) {
+      return;
+    }
     const eventStatus =
       event.type === "result" ? event.result.status : event.type === "status" ? event.status : undefined;
     const projectedStatuses = Object.entries(this.status.children).map(([id, child]) =>
@@ -627,10 +664,15 @@ export class RunStore {
 
   /** Acquire ownership once and hold it until this store reaches a release point. */
   private ensureOwnership(): void {
-    if (this.writesClosed) throw new RunStoreOwnershipError(`Run ${this.runId} is closed and can no longer be written`);
-    if (this.runOwnership) return;
-    if (this.ownershipAttempted)
+    if (this.writesClosed) {
       throw new RunStoreOwnershipError(`Run ${this.runId} is closed and can no longer be written`);
+    }
+    if (this.runOwnership) {
+      return;
+    }
+    if (this.ownershipAttempted) {
+      throw new RunStoreOwnershipError(`Run ${this.runId} is closed and can no longer be written`);
+    }
     this.ownershipAttempted = true;
     try {
       this.runOwnership = acquireRunOwnership(this.runDir);
@@ -660,8 +702,12 @@ export class RunStore {
 
   private applyEventState(event: SubagentEvent): void {
     const child = this.status.children[event.id];
-    if (child && event.type === "status") child.status = event.status;
-    if (child && event.type === "usage") child.usage = event.usage;
+    if (child && event.type === "status") {
+      child.status = event.status;
+    }
+    if (child && event.type === "usage") {
+      child.usage = event.usage;
+    }
     if (child && event.type === "result") {
       child.status = event.result.status;
       child.usage = event.result.usage;
@@ -679,13 +725,15 @@ export class RunStore {
    */
   private writeOwned(write: () => void, options: { ownershipRequired?: boolean } = {}): boolean {
     if (this.writesClosed) {
-      if (options.ownershipRequired)
+      if (options.ownershipRequired) {
         throw new RunStoreOwnershipError(`Run ${this.runId} is closed and can no longer be written`);
+      }
       return false;
     }
     if (!this.runOwnership) {
-      if (options.ownershipRequired)
+      if (options.ownershipRequired) {
         throw new RunStoreOwnershipError(`Run ${this.runId} is closed and can no longer be written`);
+      }
       return false;
     }
     try {
@@ -693,7 +741,9 @@ export class RunStore {
       return true;
     } catch (error) {
       this.degrade(error);
-      if (options.ownershipRequired) throw error;
+      if (options.ownershipRequired) {
+        throw error;
+      }
       return false;
     }
   }
@@ -749,8 +799,12 @@ export class RunStore {
         failure ??= { error };
       }
     }
-    if (failure) throw failure.error;
-    if (created) this.syncRunDirectory();
+    if (failure) {
+      throw failure.error;
+    }
+    if (created) {
+      this.syncRunDirectory();
+    }
   }
 
   private writeJson(name: string, value: unknown, options: { durable?: boolean } = {}): void {
@@ -770,7 +824,9 @@ export class RunStore {
 
   private jsonText(value: unknown): string {
     const json = JSON.stringify(value, null, 2);
-    if (json === undefined) throw new TypeError("Run metadata must be JSON-serializable");
+    if (json === undefined) {
+      throw new TypeError("Run metadata must be JSON-serializable");
+    }
     return `${json}\n`;
   }
 
@@ -791,13 +847,17 @@ export class RunStore {
     try {
       return readFileSync(path, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return undefined;
+      }
       throw error;
     }
   }
 
   private requiredSnapshotValue<T>(snapshot: RunSnapshot, name: string, value: FrozenJson | undefined): T {
-    if (value !== undefined) return value as unknown as T;
+    if (value !== undefined) {
+      return value as unknown as T;
+    }
     const reason =
       snapshot.diagnostics.find((diagnostic) => diagnostic.file === name && diagnostic.line === undefined)?.problem ??
       `ENOENT: no such file or directory, open '${join(this.runDir, name)}'`;
@@ -806,7 +866,9 @@ export class RunStore {
 
   private validateWorkflowPolicy(record: RunRecord): void {
     const policy = record.workflowPolicy as unknown;
-    if (policy === undefined && record.kind !== "workflow") return;
+    if (policy === undefined && record.kind !== "workflow") {
+      return;
+    }
     if (!isRecord(policy) || !("maxAgentsPerWorkflow" in policy)) {
       throw new Error(
         `Cannot resume run ${this.runId}: invalid run.json workflowPolicy; expected maxAgentsPerWorkflow`,
@@ -887,9 +949,13 @@ function jsonlSeparator(contents: string): string {
 }
 
 function jsonlFileSeparator(path: string): string {
-  if (!existsSync(path)) return "";
+  if (!existsSync(path)) {
+    return "";
+  }
   const size = statSync(path).size;
-  if (size === 0) return "";
+  if (size === 0) {
+    return "";
+  }
   let descriptor: number | undefined;
   try {
     descriptor = openSync(path, "r");
@@ -901,7 +967,9 @@ function jsonlFileSeparator(path: string): string {
     // still guarantees the new record cannot fuse with existing bytes.
     return "\n";
   } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
+    if (descriptor !== undefined) {
+      closeSync(descriptor);
+    }
   }
 }
 
@@ -914,7 +982,9 @@ function withAppendedEvent(snapshot: RunSnapshot, appended: { event: FrozenJson;
 }
 
 function cloneFrozenJson(value: FrozenJson): FrozenJson {
-  if (value === null || typeof value !== "object") return value;
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
   const root: object = Array.isArray(value) ? [] : {};
   const pending: Array<{ source: readonly FrozenJson[] | { readonly [key: string]: FrozenJson }; target: object }> = [
     { source: value, target: root },
@@ -925,7 +995,9 @@ function cloneFrozenJson(value: FrozenJson): FrozenJson {
       const cloned: FrozenJson | object =
         item !== null && typeof item === "object" ? (Array.isArray(item) ? [] : {}) : item;
       Object.defineProperty(target, key, { value: cloned, enumerable: true, writable: true, configurable: true });
-      if (item !== null && typeof item === "object") pending.push({ source: item, target: cloned as object });
+      if (item !== null && typeof item === "object") {
+        pending.push({ source: item, target: cloned as object });
+      }
     }
   }
   return root as FrozenJson;
@@ -938,14 +1010,22 @@ function reconcilePersistedChildState(children: RunStatus["children"], events: r
       .map(([id]) => id),
   );
   for (const value of events) {
-    if (!isRecord(value) || typeof value.id !== "string") continue;
+    if (!isRecord(value) || typeof value.id !== "string") {
+      continue;
+    }
     const child = children[value.id];
-    if (!child) continue;
+    if (!child) {
+      continue;
+    }
     const result = value.type === "result" && isRecord(value.result) ? value.result : undefined;
     const eventStatus = value.type === "status" ? value.status : result?.status;
-    if (promotable.has(value.id) && isTerminalStatus(eventStatus)) child.status = eventStatus;
+    if (promotable.has(value.id) && isTerminalStatus(eventStatus)) {
+      child.status = eventStatus;
+    }
     const usage = value.type === "usage" ? value.usage : result?.usage;
-    if (isUsageSummary(usage)) child.usage = maxUsage(child.usage, usage);
+    if (isUsageSummary(usage)) {
+      child.usage = maxUsage(child.usage, usage);
+    }
   }
 }
 
@@ -987,26 +1067,42 @@ function validatePersistedEvents(runId: string, events: readonly FrozenJson[]): 
     if (!isValidPersistedEvent(event)) {
       throw new TypeError(`Cannot resume run ${runId}: invalid events.jsonl event ${index + 1}`);
     }
-    if (!isRecord(event) || typeof event.id !== "string") continue;
+    if (!isRecord(event) || typeof event.id !== "string") {
+      continue;
+    }
     const result = event.type === "result" && isRecord(event.result) ? event.result : undefined;
     const status = event.type === "status" ? event.status : result?.status;
-    if (!isSubagentStatus(status)) continue;
+    if (!isSubagentStatus(status)) {
+      continue;
+    }
     const terminal = terminalByChild.get(event.id);
     if (terminal !== undefined && status !== terminal) {
       throw new TypeError(
         `Cannot resume run ${runId}: contradictory lifecycle for child ${JSON.stringify(event.id)} in events.jsonl event ${index + 1}`,
       );
     }
-    if (isTerminalStatus(status)) terminalByChild.set(event.id, status);
+    if (isTerminalStatus(status)) {
+      terminalByChild.set(event.id, status);
+    }
   }
 }
 
 function isValidPersistedEvent(event: FrozenJson): boolean {
-  if (!isRecord(event) || typeof event.type !== "string" || !isCanonicalTimestamp(event.timestamp)) return false;
-  if (event.type === "status") return isSafeChildId(event.id) && isSubagentStatus(event.status);
-  if (event.type === "activity") return isSafeChildId(event.id) && typeof event.description === "string";
-  if (event.type === "usage") return isSafeChildId(event.id) && isUsageSummary(event.usage);
-  if (event.type !== "result") return true;
+  if (!isRecord(event) || typeof event.type !== "string" || !isCanonicalTimestamp(event.timestamp)) {
+    return false;
+  }
+  if (event.type === "status") {
+    return isSafeChildId(event.id) && isSubagentStatus(event.status);
+  }
+  if (event.type === "activity") {
+    return isSafeChildId(event.id) && typeof event.description === "string";
+  }
+  if (event.type === "usage") {
+    return isSafeChildId(event.id) && isUsageSummary(event.usage);
+  }
+  if (event.type !== "result") {
+    return true;
+  }
   return (
     isSafeChildId(event.id) &&
     isRecord(event.result) &&
@@ -1017,16 +1113,26 @@ function isValidPersistedEvent(event: FrozenJson): boolean {
 }
 
 function isCanonicalTimestamp(value: unknown): value is string {
-  if (typeof value !== "string") return false;
+  if (typeof value !== "string") {
+    return false;
+  }
   const epoch = Date.parse(value);
   return Number.isFinite(epoch) && new Date(epoch).toISOString() === value;
 }
 
 export function deriveRunStatus(statuses: SubagentStatus[]): SubagentStatus {
-  if (statuses.some((status) => status === "running")) return "running";
-  if (statuses.some((status) => status === "pending")) return "pending";
-  if (statuses.some((status) => status === "failed")) return "failed";
-  if (statuses.some((status) => status === "aborted")) return "aborted";
+  if (statuses.some((status) => status === "running")) {
+    return "running";
+  }
+  if (statuses.some((status) => status === "pending")) {
+    return "pending";
+  }
+  if (statuses.some((status) => status === "failed")) {
+    return "failed";
+  }
+  if (statuses.some((status) => status === "aborted")) {
+    return "aborted";
+  }
   return "completed";
 }
 
@@ -1046,12 +1152,16 @@ function reconcileResumePhases(
   );
 
   for (const phase of previous ?? []) {
-    if (!referenced.has(phase.title) || seen.has(phase.title)) continue;
+    if (!referenced.has(phase.title) || seen.has(phase.title)) {
+      continue;
+    }
     phases.push({ ...phase });
     seen.add(phase.title);
   }
   for (const title of referenced) {
-    if (seen.has(title)) continue;
+    if (seen.has(title)) {
+      continue;
+    }
     phases.push({ title });
     seen.add(title);
   }

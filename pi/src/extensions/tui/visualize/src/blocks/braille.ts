@@ -28,7 +28,9 @@ export class Dots {
   set(x: number, y: number, owner: number): void {
     x = Math.round(x);
     y = Math.round(y);
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) {
+      return;
+    }
     const c = (y >> 2) * this.cols + (x >> 1);
     this.bits[c] |= dotBit(x, y);
     this.owner[c] = owner;
@@ -45,7 +47,9 @@ export class Dots {
     let err = dx + dy;
     for (let guard = 0; guard < 100000; guard++) {
       this.set(x0, y0, owner);
-      if (x0 === x1 && y0 === y1) break;
+      if (x0 === x1 && y0 === y1) {
+        break;
+      }
       const e2 = 2 * err;
       if (e2 >= dy) {
         err += dy;
@@ -72,7 +76,9 @@ export class Dots {
 }
 
 export function niceNum(x: number, round: boolean): number {
-  if (x <= 0) return 1;
+  if (x <= 0) {
+    return 1;
+  }
   const exp = Math.floor(Math.log10(x));
   const f = x / 10 ** exp;
   const nf = round ? (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) : f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
@@ -80,24 +86,38 @@ export function niceNum(x: number, round: boolean): number {
 }
 
 export function fmtNum(v: number): string {
-  if (!Number.isFinite(v)) return "?";
+  if (!Number.isFinite(v)) {
+    return "?";
+  }
   const a = Math.abs(v);
-  if (a >= 1e6) return `${+(v / 1e6).toFixed(1)}M`;
-  if (a >= 1e4) return `${+(v / 1e3).toFixed(1)}k`;
-  if (Number.isInteger(v)) return String(v);
+  if (a >= 1e6) {
+    return `${+(v / 1e6).toFixed(1)}M`;
+  }
+  if (a >= 1e4) {
+    return `${+(v / 1e3).toFixed(1)}k`;
+  }
+  if (Number.isInteger(v)) {
+    return String(v);
+  }
   return String(+v.toFixed(a < 1 ? 3 : a < 100 ? 2 : 1));
 }
 
 /** monotone cubic interpolation (no overshoot) evaluated at x */
 export function monotone(xs: number[], ys: number[]): (x: number) => number {
   const n = xs.length;
-  if (n === 1) return () => ys[0];
+  if (n === 1) {
+    return () => ys[0];
+  }
   const d: number[] = [];
   const m: number[] = new Array(n).fill(0);
-  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i] || 1));
+  for (let i = 0; i < n - 1; i++) {
+    d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i] || 1));
+  }
   m[0] = d[0];
   m[n - 1] = d[n - 2];
-  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 1; i < n - 1; i++) {
+    m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  }
   for (let i = 0; i < n - 1; i++) {
     if (d[i] === 0) {
       m[i] = 0;
@@ -115,7 +135,9 @@ export function monotone(xs: number[], ys: number[]): (x: number) => number {
   }
   return (x: number) => {
     let i = 0;
-    while (i < n - 2 && x > xs[i + 1]) i++;
+    while (i < n - 2 && x > xs[i + 1]) {
+      i++;
+    }
     const h = xs[i + 1] - xs[i] || 1;
     const t = Math.min(1, Math.max(0, (x - xs[i]) / h));
     const t2 = t * t;

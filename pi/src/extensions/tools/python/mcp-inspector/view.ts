@@ -67,7 +67,9 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
       );
     }
     function source(page: DetailPage) {
-      if (!page.document.json) return undefined;
+      if (!page.document.json) {
+        return undefined;
+      }
       if (!page.source) {
         const data: SourceDocument = { format: "json", body: JSON.stringify(page.document.json) };
         page.source = {
@@ -83,7 +85,9 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
       },
       set focused(value: boolean) {
         focused = value;
-        if (editor) editor.focused = value;
+        if (editor) {
+          editor.focused = value;
+        }
       },
       render(width, panelRows) {
         const page = stack.at(-1)!;
@@ -91,10 +95,14 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
         const title =
           page.kind === "list" ? page.menu.title : `${page.document.title} · ${page.raw ? "原始 JSON" : "解析"}`;
         const heading = [appearance.fill(theme.bold(singleLine(title)), inner, appearance.selected)];
-        if (page.kind === "list" && page.menu.summary)
+        if (page.kind === "list" && page.menu.summary) {
           heading.push(appearance.fill(singleLine(page.menu.summary), inner));
-        if (editor) heading.push(...editor.render(inner));
-        else if (page.kind === "list" && page.query) heading.push(appearance.fill(`/ ${page.query}`, inner));
+        }
+        if (editor) {
+          heading.push(...editor.render(inner));
+        } else if (page.kind === "list" && page.query) {
+          heading.push(appearance.fill(`/ ${page.query}`, inner));
+        }
         height = Math.max(1, panelRows - heading.length - 3);
         let lines: readonly string[];
         let hint: string;
@@ -116,13 +124,16 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
               selected ? appearance.selected : appearance.surface,
             )[0]!;
           });
-          if (!lines.length) lines = wrapTextWithAnsi(page.menu.entries.length ? "没有匹配项" : page.menu.empty, inner);
+          if (!lines.length) {
+            lines = wrapTextWithAnsi(page.menu.entries.length ? "没有匹配项" : page.menu.empty, inner);
+          }
           hint = editor
             ? "Enter 应用筛选 · Esc 取消"
             : `j/k 选择 · Enter 查看 · / 筛选 · ${stack.length === 1 ? "r 更新状态" : "Esc 返回"} · q 关闭`;
         } else {
-          if (page.raw) lines = source(page)!.view.renderViewport(inner, height);
-          else {
+          if (page.raw) {
+            lines = source(page)!.view.renderViewport(inner, height);
+          } else {
             page.report ??= new InspectorReport(page.document.sections(), appearance);
             const report = page.report.render(inner);
             reportHeight = report.length;
@@ -137,11 +148,16 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
         );
       },
       handleInput(data) {
-        if (external) return;
+        if (external) {
+          return;
+        }
         const page = stack.at(-1)!;
         if (editor) {
-          if (keys.matches(data, "tui.select.cancel")) editor = undefined;
-          else editor.handleInput(data);
+          if (keys.matches(data, "tui.select.cancel")) {
+            editor = undefined;
+          } else {
+            editor.handleInput(data);
+          }
         } else if (page.kind === "detail" && keys.matches(data, "app.editor.external") && page.document.json) {
           external = true;
           void viewSourceInEditor(source(page)!.data, tui, externalEditor, "mcp")
@@ -150,7 +166,9 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
               external = false;
             });
         } else if (matchesKey(data, "v")) {
-          if (page.kind === "detail" && page.document.json) page.raw = !page.raw;
+          if (page.kind === "detail" && page.document.json) {
+            page.raw = !page.raw;
+          }
         } else if (stack.length === 1 && page.kind === "list" && matchesKey(data, "r")) {
           const label = entries(page)[page.cursor]?.label;
           page.menu = snapshot();
@@ -162,16 +180,21 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
           );
         } else {
           const action = inspectorAction(data);
-          if (action.type === "close") return done();
+          if (action.type === "close") {
+            return done();
+          }
           if (action.type === "back") {
-            if (stack.length === 1) return done();
+            if (stack.length === 1) {
+              return done();
+            }
             stack.pop();
           } else if (action.type === "open" && page.kind === "list") {
             const selected = entries(page)[page.cursor];
             if (selected) {
               const previous = opened.get(selected);
-              if (previous) stack.push(previous);
-              else {
+              if (previous) {
+                stack.push(previous);
+              } else {
                 push(selected.open());
                 opened.set(selected, stack.at(-1)!);
               }
@@ -200,15 +223,23 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
                         : action.type === "last"
                           ? Infinity
                           : 0;
-            if (!distance) return;
-            if (page.kind === "list")
+            if (!distance) {
+              return;
+            }
+            if (page.kind === "list") {
               page.cursor = Math.max(0, Math.min(entries(page).length - 1, page.cursor + distance));
-            else if (page.raw) {
+            } else if (page.raw) {
               const scroll = source(page)!.view.scroll;
-              if (action.type === "first") scroll.scrollToStart();
-              else if (action.type === "last") scroll.scrollToEnd();
-              else scroll.scrollBy(distance);
-            } else page.top = Math.max(0, Math.min(reportHeight - height, page.top + distance));
+              if (action.type === "first") {
+                scroll.scrollToStart();
+              } else if (action.type === "last") {
+                scroll.scrollToEnd();
+              } else {
+                scroll.scrollBy(distance);
+              }
+            } else {
+              page.top = Math.max(0, Math.min(reportHeight - height, page.top + distance));
+            }
           }
         }
         tui.requestRender();
@@ -218,10 +249,15 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
         editor?.invalidate();
         const changed = layouts.updateTheme(theme);
         for (const page of stack) {
-          if (page.kind !== "detail") continue;
+          if (page.kind !== "detail") {
+            continue;
+          }
           page.report?.invalidate();
-          if (changed) page.source?.view.invalidate();
-          else page.source?.view.invalidateAppearance();
+          if (changed) {
+            page.source?.view.invalidate();
+          } else {
+            page.source?.view.invalidateAppearance();
+          }
         }
       },
       dispose() {

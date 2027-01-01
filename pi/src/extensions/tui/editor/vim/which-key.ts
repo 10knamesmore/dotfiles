@@ -37,7 +37,9 @@ export class WhichKey {
   }
 
   private open() {
-    if (!this.position()) return;
+    if (!this.position()) {
+      return;
+    }
     const panel = this;
     let row = 0;
     let col = 0;
@@ -46,12 +48,18 @@ export class WhichKey {
       nonCapturing: true,
       visible(columns, rows) {
         const cursor = panel.position();
-        if (!cursor || columns < width) return false;
+        if (!cursor || columns < width) {
+          return false;
+        }
         row = Math.min(rows, cursor.bottom) - panel.entries.length - 2;
-        if (row < 0) return false;
+        if (row < 0) {
+          return false;
+        }
         col = columns - width;
         if (cursor.y >= row && cursor.x + 1 >= col) {
-          if (cursor.x < width) return false;
+          if (cursor.x < width) {
+            return false;
+          }
           col = 0;
         }
         return true;

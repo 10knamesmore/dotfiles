@@ -35,13 +35,17 @@ export function projectSource(engine: ProjectEngine, mode: Mode): Source<Referen
         (page) => {
           const { start, count, complete, hits, focus, notice } = page;
           // On refresh the previous file may arrive in the last batch.
-          if (locating && focus === undefined && !complete) return;
+          if (locating && focus === undefined && !complete) {
+            return;
+          }
           locating = false;
           const rows = hits.map(row);
           const previous = current();
           if (previous) {
             const same = rows.find((item) => item.ref.key === previous.key);
-            if (same) same.ref = previous;
+            if (same) {
+              same.ref = previous;
+            }
           }
           publish({
             start,

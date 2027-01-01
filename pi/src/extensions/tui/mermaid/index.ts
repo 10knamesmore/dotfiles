@@ -57,7 +57,9 @@ function createMermaidBlock(
   return {
     update(update) {
       const { source, width, phase } = update;
-      if (disposed || (source === previous?.source && width === previous.width && phase === previous.phase)) return;
+      if (disposed || (source === previous?.source && width === previous.width && phase === previous.phase)) {
+        return;
+      }
 
       // Marked's closed source omits the newline before the closing delimiter.
       const continuesInput = source.startsWith(written) || (phase === "closed" && written === `${source}\n`);
@@ -68,17 +70,23 @@ function createMermaidBlock(
       if (restart) {
         stop();
         written = "";
-        if (!continuesInput) diagram = undefined;
+        if (!continuesInput) {
+          diagram = undefined;
+        }
         diagnostic = undefined;
         const next = startMermaidStream(
           codeBlockBodyWidth(width),
           (latest) => {
-            if (stream !== next) return;
+            if (stream !== next) {
+              return;
+            }
             diagram = latest;
             redraw();
           },
           (error) => {
-            if (stream !== next) return;
+            if (stream !== next) {
+              return;
+            }
             stream = undefined;
             running.delete(stop);
             if (error !== undefined) {
@@ -91,12 +99,17 @@ function createMermaidBlock(
         running.add(stop);
       }
 
-      if (!stream) return;
+      if (!stream) {
+        return;
+      }
       const end = phase === "closed" ? source.length : source.lastIndexOf("\n") + 1;
       const suffix = source.slice(written.length, end);
       written += suffix;
-      if (phase === "closed") stream.finish(suffix);
-      else if (suffix) stream.append(suffix);
+      if (phase === "closed") {
+        stream.finish(suffix);
+      } else if (suffix) {
+        stream.append(suffix);
+      }
     },
     render: (width) => frame.render(width),
     handleMouse: (event) => frame.handleMouse(event),
@@ -123,7 +136,9 @@ export default function (pi: ExtensionAPI) {
   });
   pi.on("resources_discover", () => (rendersReplyBlocks ? { skillPaths: [MERMAID_SKILL] } : undefined));
   pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
-    if (ctx.mode !== "tui" || !rendersReplyBlocks) return;
+    if (ctx.mode !== "tui" || !rendersReplyBlocks) {
+      return;
+    }
     let guidance =
       "To show a diagram in an assistant reply, write Mermaid source in a top-level fenced `mermaid` code block. Pi renders it inline as a terminal diagram. In YAML frontmatter, use `config.theme` to select a Mermaid theme and `config.themeVariables` to customize colors.";
     if (systemPromptOptions.skills.some(({ name }) => name === "mermaid-diagrams")) {
@@ -132,6 +147,8 @@ export default function (pi: ExtensionAPI) {
     systemPromptOptions.sections.mermaid = guidance;
   });
   pi.on("session_shutdown", () => {
-    for (const stop of running) stop();
+    for (const stop of running) {
+      stop();
+    }
   });
 }

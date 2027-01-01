@@ -5,7 +5,9 @@ import { HtmlPreview } from "./html-preview.ts";
 
 // OSC 8 links do not nest. A row may already contain Markdown links or independent buttons.
 export function linkGaps(line: string, url: string): string {
-  if (!line.includes("\x1b]8;")) return hyperlink(line, url);
+  if (!line.includes("\x1b]8;")) {
+    return hyperlink(line, url);
+  }
   return line
     .split(/(\x1b\]8;[^\x1b]*\x1b\\.*?\x1b\]8;;\x1b\\)/g)
     .map((part, i) => (!part || i % 2 ? part : hyperlink(part, url)))
@@ -18,7 +20,9 @@ type LinkedTerminal = TUI["terminal"] & { [receiverKey]?: Callbacks };
 
 /** One listener follows the editor session, including switches between renderers. */
 export async function createTerminalLinks(cwd: string, onError: (error: Error) => void) {
-  if (process.env.TERM_PROGRAM !== "rex" && !process.env.KITTY_WINDOW_ID) return;
+  if (process.env.TERM_PROGRAM !== "rex" && !process.env.KITTY_WINDOW_ID) {
+    return;
+  }
   const links = await createLinks({ cwd });
   const callbacks = await links.callbacks({ onError }).catch(onError);
   const preview = new HtmlPreview();
@@ -26,7 +30,9 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
   let attached: LinkedTerminal | undefined;
   return {
     file(path: string, options: { cwd: string; line?: number }) {
-      if (!/\.html?$/i.test(path) || !callbacks || callbacks.closed) return links.file(path, options);
+      if (!/\.html?$/i.test(path) || !callbacks || callbacks.closed) {
+        return links.file(path, options);
+      }
       const absolute = resolve(cwd, options.cwd, path);
       let url = htmlLinks.get(absolute);
       if (!url) {
@@ -36,15 +42,23 @@ export async function createTerminalLinks(cwd: string, onError: (error: Error) =
       return url;
     },
     attach(tui: TUI) {
-      if (!callbacks || callbacks.closed) return;
-      if (attached) delete attached[receiverKey];
+      if (!callbacks || callbacks.closed) {
+        return;
+      }
+      if (attached) {
+        delete attached[receiverKey];
+      }
       attached = tui.terminal;
       attached[receiverKey] = callbacks;
     },
     async close() {
-      if (attached && attached[receiverKey] === callbacks) delete attached[receiverKey];
+      if (attached && attached[receiverKey] === callbacks) {
+        delete attached[receiverKey];
+      }
       // The event consumer already reports an unexpected listener exit through onError.
-      if (callbacks && !callbacks.closed) await callbacks.close().catch(onError);
+      if (callbacks && !callbacks.closed) {
+        await callbacks.close().catch(onError);
+      }
       await preview.close().catch(onError);
     },
   };
@@ -65,7 +79,9 @@ export class LinkScope {
 
   url(id: string, activate: () => void): string | undefined {
     const receiver = (this.tui.terminal as LinkedTerminal)[receiverKey];
-    if (this.disposed || this.tui.mode !== "regular" || !receiver || receiver.closed) return;
+    if (this.disposed || this.tui.mode !== "regular" || !receiver || receiver.closed) {
+      return;
+    }
     const previous = this.bindings.get(id);
     if (previous?.receiver === receiver) {
       previous.activate = activate;
@@ -74,7 +90,9 @@ export class LinkScope {
     previous?.registration.dispose();
     const registration = receiver.register(() => {
       const binding = this.bindings.get(id);
-      if (this.tui.mode === "regular" && binding?.registration === registration) return binding.activate();
+      if (this.tui.mode === "regular" && binding?.registration === registration) {
+        return binding.activate();
+      }
     });
     this.bindings.set(id, { receiver, activate, registration });
     return registration.url;
@@ -82,7 +100,9 @@ export class LinkScope {
 
   retain(ids: ReadonlySet<string>): void {
     for (const [id, binding] of this.bindings) {
-      if (ids.has(id)) continue;
+      if (ids.has(id)) {
+        continue;
+      }
       binding.registration.dispose();
       this.bindings.delete(id);
     }

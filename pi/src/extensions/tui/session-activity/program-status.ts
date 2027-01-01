@@ -14,7 +14,9 @@ export class QuestionReporter {
   private detach?: () => void;
 
   public attach(terminal: Terminal): void {
-    if (this.terminal || !(terminal instanceof ProcessTerminal)) return;
+    if (this.terminal || !(terminal instanceof ProcessTerminal)) {
+      return;
+    }
     this.terminal = terminal;
 
     // stop() clears the whole tree. Pi replays the root here after negotiating
@@ -26,12 +28,16 @@ export class QuestionReporter {
     };
     terminal["writeProgramStatus"] = replayWithQuestions;
     this.detach = () => {
-      if (terminal["writeProgramStatus"] === replayWithQuestions) terminal["writeProgramStatus"] = replay;
+      if (terminal["writeProgramStatus"] === replayWithQuestions) {
+        terminal["writeProgramStatus"] = replay;
+      }
     };
   }
 
   public update(count: number): void {
-    if (this.count === count) return;
+    if (this.count === count) {
+      return;
+    }
     this.count = count;
     this.report();
     if (!count) {
@@ -42,6 +48,8 @@ export class QuestionReporter {
   }
 
   private report(): void {
-    if (this.terminal?.["programStatusSupported"]) this.terminal.write(questionRecord(this.count));
+    if (this.terminal?.["programStatusSupported"]) {
+      this.terminal.write(questionRecord(this.count));
+    }
   }
 }

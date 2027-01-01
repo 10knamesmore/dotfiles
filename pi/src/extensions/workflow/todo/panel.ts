@@ -68,7 +68,9 @@ function taskRows(task: TodoItem, width: number, theme: Theme): string[] {
     const text = strike ? theme.strikethrough(line) : line;
     return `${index === 0 ? paint(taskMarker(task.status)) : " "} ${paint(text)}`;
   });
-  if (!task.reason) return rows;
+  if (!task.reason) {
+    return rows;
+  }
 
   const reason = wrapTextWithAnsi(task.reason, Math.max(1, width - 4));
   reason.forEach((line, index) => {
@@ -126,11 +128,15 @@ export class TodoPanel {
     const url =
       this.options.tui.mode === "regular" && !completed
         ? this.links.url(action, () => {
-            if (this.options.tui.mode === "regular" && this.options.isCollapsed() === collapsed) this.activate();
+            if (this.options.tui.mode === "regular" && this.options.isCollapsed() === collapsed) {
+              this.activate();
+            }
           })
         : undefined;
     this.links.retain(new Set(url ? [action] : []));
-    if (!tasks.length) return [];
+    if (!tasks.length) {
+      return [];
+    }
     const bodyBudget = Math.max(1, Math.floor(this.options.tui.terminal.rows * PANEL_MAX_HEIGHT_RATIO) - 2);
     const bodyWidth = Math.max(1, width - 4);
     const body = completed
@@ -151,9 +157,15 @@ export class TodoPanel {
   }
 
   public handleMouse(event: TuiMouseEvent): { handled: boolean } | undefined {
-    if (event.button !== "left") return undefined;
-    if (event.type === "press") return { handled: true };
-    if (event.type !== "click") return undefined;
+    if (event.button !== "left") {
+      return undefined;
+    }
+    if (event.type === "press") {
+      return { handled: true };
+    }
+    if (event.type !== "click") {
+      return undefined;
+    }
     this.activate();
     return { handled: true };
   }
@@ -178,7 +190,9 @@ export class TodoPanel {
 
   private collapsedBody(phases: readonly TodoPhase[]): string[] {
     const active = activeTodoTask(phases);
-    if (active) return [headline(active, this.theme)];
+    if (active) {
+      return [headline(active, this.theme)];
+    }
     return [this.theme.fg("warning", "! no active task")];
   }
 
@@ -199,21 +213,33 @@ export class TodoPanel {
       const lines: string[] = [];
       for (const phase of phases) {
         const visible = phase.tasks.filter((task) => selected.has(task));
-        if (visible.length === 0) continue;
+        if (visible.length === 0) {
+          continue;
+        }
         lines.push(phaseLine(phase, this.theme));
-        for (const task of visible) lines.push(...rowsFor(task));
+        for (const task of visible) {
+          lines.push(...rowsFor(task));
+        }
       }
       const hidden = tasks.length - selected.size;
-      if (hidden > 0) lines.push(this.theme.fg("dim", `… ${hidden} more`));
-      if (lines.length <= budget) return lines;
+      if (hidden > 0) {
+        lines.push(this.theme.fg("dim", `… ${hidden} more`));
+      }
+      if (lines.length <= budget) {
+        return lines;
+      }
     }
 
     for (let limit = Math.min(tasks.length, budget); limit >= 1; limit -= 1) {
       const selected = selectTodoPreview(phases, limit);
       const lines = tasks.filter((task) => selected.has(task)).flatMap(rowsFor);
       const hidden = tasks.length - selected.size;
-      if (hidden > 0) lines.push(this.theme.fg("dim", `… ${hidden} more`));
-      if (lines.length <= budget) return lines;
+      if (hidden > 0) {
+        lines.push(this.theme.fg("dim", `… ${hidden} more`));
+      }
+      if (lines.length <= budget) {
+        return lines;
+      }
     }
 
     const selected = selectTodoPreview(phases, 1);
@@ -221,7 +247,9 @@ export class TodoPanel {
       .filter((task) => selected.has(task))
       .flatMap(rowsFor)
       .slice(0, budget);
-    if (rows.length > 0) rows[rows.length - 1] = `${rows[rows.length - 1]}${this.theme.fg("dim", " …")}`;
+    if (rows.length > 0) {
+      rows[rows.length - 1] = `${rows[rows.length - 1]}${this.theme.fg("dim", " …")}`;
+    }
     return rows;
   }
 }

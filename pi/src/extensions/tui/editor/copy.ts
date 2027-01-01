@@ -32,9 +32,13 @@ async function copyLastResponse(ctx: ExtensionContext, pointer: CodeBlockPointer
     return;
   }
   const choice = await selectCopyChoice(ctx, lastResponse);
-  if (choice === undefined) return;
+  if (choice === undefined) {
+    return;
+  }
   const report = beginAction(pointer.tui);
-  if (report) return copyWithFeedback(report, () => copyToClipboard(choice.text));
+  if (report) {
+    return copyWithFeedback(report, () => copyToClipboard(choice.text));
+  }
   try {
     await copyToClipboard(choice.text);
     ctx.ui.notify("Copied.", "info");
@@ -55,7 +59,9 @@ function selectCopyChoice(
       for (const block of replyCodeBlocks(text.trim())) {
         const target = { chunk, key: block.key, occurrence: block.occurrence };
         const content = highlight.copyRenderedBlock(target) ?? block.text;
-        if (!content) continue;
+        if (!content) {
+          continue;
+        }
         const language = stripTerminalSequences(block.language || "text").replace(/\s+/gu, " ");
         choices.push({
           label: stripTerminalSequences(content).replace(/\s+/gu, " ").trim(),
@@ -122,11 +128,14 @@ interface LastResponse {
 
 function findLastResponse(ctx: ExtensionContext): LastResponse | undefined {
   for (const entry of ctx.sessionManager.getBranch().reverse()) {
-    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    if (entry.type !== "message" || entry.message.role !== "assistant") {
+      continue;
+    }
     const chunks = entry.message.content.filter((content) => content.type === "text").map((content) => content.text);
     const text = chunks.join("");
-    if (text.trim())
+    if (text.trim()) {
       return { text, timestamp: entry.message.timestamp, chunks: chunks.filter((chunk) => chunk.trim()) };
+    }
   }
   return undefined;
 }

@@ -69,10 +69,13 @@ function withOutputInfo(
   result: AgentToolResult<BashToolDetails | undefined>,
 ): AgentToolResult<BashResultDetails | undefined> {
   const data = result.structuredContent;
-  if (!data || typeof data !== "object" || !("output" in data)) return result;
+  if (!data || typeof data !== "object" || !("output" in data)) {
+    return result;
+  }
   const details: BashResultDetails = { ...result.details, emptyOutput: data.output === "" };
-  if ("exit_code" in data && typeof data.exit_code === "number" && data.exit_code !== 0)
+  if ("exit_code" in data && typeof data.exit_code === "number" && data.exit_code !== 0) {
     details.exitCode = data.exit_code;
+  }
   return { ...result, details };
 }
 
@@ -144,7 +147,9 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
 
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       if ("sudo" in params && params.sudo === true) {
-        if (params.background) throw new Error("sudo requires a foreground Bash command. Omit background: true.");
+        if (params.background) {
+          throw new Error("sudo requires a foreground Bash command. Omit background: true.");
+        }
         if (ctx.mode !== "tui" || !process.stdin.isTTY || !process.stdout.isTTY) {
           throw new Error("sudo requires a local interactive Pi terminal. The command did not run.");
         }
@@ -158,7 +163,9 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
             await command.execute(toolCallId, { command: params.command, timeout }, signal, onUpdate, ctx),
           );
         } catch (error) {
-          if (!(error instanceof SudoDenied)) throw error;
+          if (!(error instanceof SudoDenied)) {
+            throw error;
+          }
           return {
             content: [{ type: "text", text: error.message }],
             details: { sudoApproval: "denied" },
@@ -212,7 +219,9 @@ export function registerBashBackground(pi: ExtensionAPI, role: "peer" | "subagen
       await definition.execute(toolCallId, params, signal, onUpdate, ctx);
 
       const started = handoff.started;
-      if (started === undefined) throw new Error("Background command did not start a process");
+      if (started === undefined) {
+        throw new Error("Background command did not start a process");
+      }
       return {
         content: [{ type: "text", text: backgroundReport(started) }],
         details: { background: started },
@@ -281,7 +290,9 @@ function createBackgroundOperations(
           clearTimeout(task.timeout);
           task.timeout = undefined;
           const result: BackgroundExitMessage = { ...started, code, signal: signalName(signal), timedOut };
-          if (error) result.error = error;
+          if (error) {
+            result.error = error;
+          }
           void finishBackground(session, task, result, onExited);
         },
       );
@@ -302,7 +313,9 @@ function createBackgroundOperations(
 }
 
 function signalName(signal: number | null): string | null {
-  if (signal === null) return null;
+  if (signal === null) {
+    return null;
+  }
   return Object.entries(constants.signals).find(([, value]) => value === signal)?.[0] ?? `signal ${signal}`;
 }
 
@@ -325,16 +338,24 @@ async function finishBackground(
   } catch (error) {
     result.error = [result.error, `Could not append exit summary: ${error}`].filter(Boolean).join("\n");
   }
-  if (!session.active) return;
+  if (!session.active) {
+    return;
+  }
   task.exit = { code, signal, timedOut, error: result.error, endedAt };
   publishProcesses(session);
   onExited(result);
 }
 
 function backgroundExitStatus(result: BackgroundExitMessage): string {
-  if (result.timedOut) return "timed out";
-  if (result.error) return "ended with an error";
-  if (result.signal !== null) return `killed by ${result.signal}`;
+  if (result.timedOut) {
+    return "timed out";
+  }
+  if (result.error) {
+    return "ended with an error";
+  }
+  if (result.signal !== null) {
+    return `killed by ${result.signal}`;
+  }
   return result.code === 0 ? "completed" : `failed · exit ${result.code ?? "unknown"}`;
 }
 
@@ -345,7 +366,9 @@ function exitSummary(code: number | null, signal: string | null): string {
 
 /** Mirror Pi's timeout validation, since the built-in check lives in its local shell backend. */
 function resolveTimeoutMs(timeout: number | undefined): number | undefined {
-  if (timeout === undefined) return undefined;
+  if (timeout === undefined) {
+    return undefined;
+  }
   if (!Number.isFinite(timeout) || timeout <= 0) {
     throw new Error("Invalid timeout: must be a finite number of seconds");
   }
@@ -380,7 +403,9 @@ interface SettingsFile {
 function readSettingsFile(path: string): SettingsFile {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf-8"));
-    if (typeof parsed !== "object" || parsed === null) return {};
+    if (typeof parsed !== "object" || parsed === null) {
+      return {};
+    }
     const settings = parsed as Record<string, unknown>;
     return {
       shellPath: typeof settings.shellPath === "string" ? settings.shellPath : undefined,
@@ -394,8 +419,12 @@ function readSettingsFile(path: string): SettingsFile {
 
 /** Pi expands a leading `~` in `shellPath` (docs/settings.md:196). */
 function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
+  if (path === "~") {
+    return homedir();
+  }
+  if (path.startsWith("~/")) {
+    return join(homedir(), path.slice(2));
+  }
   return path;
 }
 

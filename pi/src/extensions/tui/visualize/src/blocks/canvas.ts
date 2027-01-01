@@ -6,21 +6,24 @@ import { registerItems, type Anchor } from "./core.ts";
 import type { Block, Ctx, Target } from "./types.ts";
 
 function coordinate(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(Math.round(value)))
+  if (typeof value !== "number" || !Number.isSafeInteger(Math.round(value))) {
     throw Error("expected a finite canvas coordinate");
+  }
   return Math.round(value);
 }
 
 function label(value: unknown, max: number = LIMITS.text): string {
-  if (typeof value !== "string" || value.length > max || /[\x00-\x1f\x7f-\x9f]/.test(value))
+  if (typeof value !== "string" || value.length > max || /[\x00-\x1f\x7f-\x9f]/.test(value)) {
     throw Error(`expected a single line without terminal controls, up to ${max} characters`);
+  }
   return value;
 }
 
 function glyph(value: unknown, singleColumn = false): string {
   const text = label(value);
-  if (graphemes(text).length !== 1 || !gWidth(text) || (singleColumn && gWidth(text) !== 1))
+  if (graphemes(text).length !== 1 || !gWidth(text) || (singleColumn && gWidth(text) !== 1)) {
     throw Error(singleColumn ? "expected a single-column character" : "expected one visible character");
+  }
   return text;
 }
 
@@ -30,18 +33,26 @@ type Plot = (x: number, y: number) => void;
 function line(x: number, y: number, x2: number, y2: number, w: number, h: number, plot: Plot) {
   const dx = x2 - x,
     dy = y2 - y;
-  if (!dx && !dy) return plot(x, y);
+  if (!dx && !dy) {
+    return plot(x, y);
+  }
   if (Math.abs(dx) >= Math.abs(dy)) {
     const end = Math.min(w - 1, Math.max(x, x2));
-    for (let i = Math.max(0, Math.min(x, x2)); i <= end; i++) plot(i, Math.round(y + ((i - x) * dy) / dx));
+    for (let i = Math.max(0, Math.min(x, x2)); i <= end; i++) {
+      plot(i, Math.round(y + ((i - x) * dy) / dx));
+    }
   } else {
     const end = Math.min(h - 1, Math.max(y, y2));
-    for (let i = Math.max(0, Math.min(y, y2)); i <= end; i++) plot(Math.round(x + ((i - y) * dx) / dy), i);
+    for (let i = Math.max(0, Math.min(y, y2)); i <= end; i++) {
+      plot(Math.round(x + ((i - y) * dx) / dy), i);
+    }
   }
 }
 
 function circle(cx: number, cy: number, radius: number, width: number, height: number, plot: Plot) {
-  if (radius < 0) throw Error("circle radius must be non-negative");
+  if (radius < 0) {
+    throw Error("circle radius must be non-negative");
+  }
   const edge = (d: number) => Math.round(Math.sqrt(radius * radius - d * d));
   for (let x = Math.max(0, cx - radius); x <= Math.min(width - 1, cx + radius); x++) {
     const dy = edge(x - cx);
@@ -57,11 +68,14 @@ function circle(cx: number, cy: number, radius: number, width: number, height: n
 
 export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Block {
   const { drawCanvas } = ctx.services;
-  if (!drawCanvas) throw Error("Canvas requires a mounted reply");
+  if (!drawCanvas) {
+    throw Error("Canvas requires a mounted reply");
+  }
   const { draw, height: heightForWidth, onClick, onHover, onDrag } = el.props;
   const { height, commands } = drawCanvas(width, heightForWidth, draw);
-  if (!Number.isSafeInteger(height) || height < 1 || height > LIMITS.rows || width * height > ctx.canvasCells)
+  if (!Number.isSafeInteger(height) || height < 1 || height > LIMITS.rows || width * height > ctx.canvasCells) {
     throw Error(`Canvas exceeds the widget's ${LIMITS.rows}-row drawing area`);
+  }
   ctx.canvasCells -= width * height;
   const grid = new Canvas(width, height);
   const targets: Target[] = [];
@@ -71,21 +85,35 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
   let remaining = Math.max(100_000, width * height * 32);
 
   function role(value: unknown): string {
-    if (value == null) return "";
+    if (value == null) {
+      return "";
+    }
     const name = label(value, LIMITS.string);
     const color = el.colorNames?.get(name) ?? name;
-    if (!isColor(color)) throw Error(`unknown color ${JSON.stringify(name)}`);
+    if (!isColor(color)) {
+      throw Error(`unknown color ${JSON.stringify(name)}`);
+    }
     return `color.${color}`;
   }
 
   function put(x: number, y: number, ch: string, style: string, size = 1) {
-    if (--remaining < 0) throw Error("too many drawing operations");
-    if (!grid.inb(x, y) || x + size > width) return;
+    if (--remaining < 0) {
+      throw Error("too many drawing operations");
+    }
+    if (!grid.inb(x, y) || x + size > width) {
+      return;
+    }
     // Erase the other half when overwriting either column of an existing wide glyph.
-    if (grid.getCh(x, y) === "") grid.set(x - 1, y, " ");
-    if (grid.getCh(x + size, y) === "") grid.set(x + size, y, " ");
+    if (grid.getCh(x, y) === "") {
+      grid.set(x - 1, y, " ");
+    }
+    if (grid.getCh(x + size, y) === "") {
+      grid.set(x + size, y, " ");
+    }
     grid.set(x, y, ch, style);
-    if (size === 2) grid.set(x + 1, y, "", style);
+    if (size === 2) {
+      grid.set(x + 1, y, "", style);
+    }
   }
 
   function dot(x: number, y: number, style: string) {
@@ -104,7 +132,9 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
       let col = x;
       for (const ch of op === "set" ? [glyph(a)] : graphemes(label(a))) {
         const size = gWidth(ch);
-        if (size) put(col, y, ch, style, size);
+        if (size) {
+          put(col, y, ch, style, size);
+        }
         col += size;
       }
       continue;
@@ -122,14 +152,20 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
       h = coordinate(b);
     if (op === "region") {
       const id = label(c, LIMITS.string);
-      if (!id.trim() || regions.has(id)) throw Error(`empty or duplicate region ID ${JSON.stringify(id)}`);
-      if (regions.size >= LIMITS.elements) throw Error(`at most ${LIMITS.elements} regions per Canvas`);
+      if (!id.trim() || regions.has(id)) {
+        throw Error(`empty or duplicate region ID ${JSON.stringify(id)}`);
+      }
+      if (regions.size >= LIMITS.elements) {
+        throw Error(`at most ${LIMITS.elements} regions per Canvas`);
+      }
       regions.add(id);
       const hint = d == null ? undefined : label(d, 140);
       const rx = Math.max(0, x),
         ry = Math.max(0, y);
       const rect = { x: rx, y: ry, w: Math.min(width, x + w) - rx, h: Math.min(height, y + h) - ry };
-      if (rect.w <= 0 || rect.h <= 0) continue;
+      if (rect.w <= 0 || rect.h <= 0) {
+        continue;
+      }
       anchors.set(id, { rect });
       targets.push({
         id: `canvas:${path}:${id}`,
@@ -142,7 +178,9 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
       });
       continue;
     }
-    if (typeof op !== "string") throw Error("invalid drawing command");
+    if (typeof op !== "string") {
+      throw Error("invalid drawing command");
+    }
     const dots = op.startsWith("dots.");
     const cols = dots ? width * 2 : width,
       rows = dots ? height * 4 : height;
@@ -153,13 +191,20 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
       line(x, y, w, h, cols, rows, plot);
       continue;
     }
-    if (w <= 0 || h <= 0) continue;
+    if (w <= 0 || h <= 0) {
+      continue;
+    }
     const right = x + w - 1,
       bottom = y + h - 1;
     if (op === "fillRect" || op === "dots.fillRect") {
-      if (right < 0 || x >= cols) continue;
-      for (let j = Math.max(0, y); j <= Math.min(rows - 1, bottom); j++)
-        for (let i = Math.max(0, x); i <= Math.min(cols - 1, right); i++) plot(i, j);
+      if (right < 0 || x >= cols) {
+        continue;
+      }
+      for (let j = Math.max(0, y); j <= Math.min(rows - 1, bottom); j++) {
+        for (let i = Math.max(0, x); i <= Math.min(cols - 1, right); i++) {
+          plot(i, j);
+        }
+      }
     } else if (op === "rect" || op === "dots.rect") {
       for (let i = Math.max(0, x); i <= Math.min(cols - 1, right); i++) {
         plot(i, y, "─");
@@ -175,7 +220,9 @@ export function canvasBlock(el: El, width: number, path: string, ctx: Ctx): Bloc
         plot(x, bottom, "└");
         plot(right, bottom, "┘");
       }
-    } else throw Error("invalid drawing command");
+    } else {
+      throw Error("invalid drawing command");
+    }
   }
   const block = { w: width, rows: grid.rows(), targets };
   registerItems(el, block, anchors, path, ctx);

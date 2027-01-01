@@ -93,12 +93,20 @@ function covers(area: OverlayBounds, x: number, y: number): boolean {
 function visibleRuns(obstacles: readonly OverlayBounds[], row: number, start: number, end: number): Columns[] {
   const runs: Columns[] = [];
   for (const area of obstacles) {
-    if (area.col >= end) break;
-    if (row < area.row || row >= area.row + area.height || area.col + area.width <= start) continue;
-    if (start < area.col) runs.push({ start, end: area.col });
+    if (area.col >= end) {
+      break;
+    }
+    if (row < area.row || row >= area.row + area.height || area.col + area.width <= start) {
+      continue;
+    }
+    if (start < area.col) {
+      runs.push({ start, end: area.col });
+    }
     start = area.col + area.width;
   }
-  if (start < end) runs.push({ start, end });
+  if (start < end) {
+    runs.push({ start, end });
+  }
   return runs;
 }
 
@@ -109,7 +117,9 @@ export function attachSelection(
   annotations: AnnotationView,
   editor: PromptEditor,
 ) {
-  if (tui.mode !== "fullscreen") return { vim: undefined, dispose() {}, invalidate() {}, current: () => undefined };
+  if (tui.mode !== "fullscreen") {
+    return { vim: undefined, dispose() {}, invalidate() {}, current: () => undefined };
+  }
   const theme = ctx.ui.theme;
   // Pi's stable proxy binds method calls to the live renderer. Capture that instance for disposal.
   const view = tui.valueOf() as Viewport;
@@ -133,10 +143,16 @@ export function attachSelection(
     view.requestRender();
     // Use Pi's clipboard callback directly so the visible button owns the confirmation.
     const result = await view.copySelection(text).catch(() => false);
-    if (feedback !== attempt) return;
+    if (feedback !== attempt) {
+      return;
+    }
     attempt.state = result === true ? "success" : "error";
-    if (result === true) attempt.yank = yank;
-    if (yank || !buttons.length) view.flash(result === true ? "Copied" : "Copy failed");
+    if (result === true) {
+      attempt.yank = yank;
+    }
+    if (yank || !buttons.length) {
+      view.flash(result === true ? "Copied" : "Copy failed");
+    }
     const duration = yank ? ACTIVATION_DURATION_MS : FEEDBACK_DURATION_MS;
     attempt.timer = setTimeout(() => {
       clearFeedback();
@@ -155,7 +171,9 @@ export function attachSelection(
       return;
     }
     const box = getScrollViewBox(frame, scroll);
-    if (!box?.scrollContentLines) return;
+    if (!box?.scrollContentLines) {
+      return;
+    }
     if (
       dirty ||
       cached?.lines !== box.scrollContentLines ||
@@ -185,15 +203,21 @@ export function attachSelection(
   annotations.locate = (note) => highlights.locate(() => view.currentLayout, note);
   function activate(tool: (typeof tools)[number], at: { x: number; y: number }, span?: Span) {
     const selected = transcript(view.currentLayout, span);
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
     if (tool === "copy") {
       const { map, columns } = selected;
       const text = map.extract(map.first, map.last, columns)?.text;
-      if (text) void copy(text, span);
+      if (text) {
+        void copy(text, span);
+      }
       return;
     }
     const quote = capture(selected.box.children[0]!.component, selected.map, selected.columns);
-    if (!quote) return;
+    if (!quote) {
+      return;
+    }
     clearFeedback();
     buttons.reset();
     view.resetTextSelection();
@@ -218,9 +242,13 @@ export function attachSelection(
   };
   view.handleMouseEvent = (event) => {
     // A captured widget keeps its drag and release when the pointer crosses the transcript.
-    if (view.mousePressTarget || view.mouseCapture) return handleMouseEvent.call(view, event);
+    if (view.mousePressTarget || view.mouseCapture) {
+      return handleMouseEvent.call(view, event);
+    }
     if (annotations.dialog.active) {
-      if (annotations.dialog.contains(event)) handleMouseEvent.call(view, event);
+      if (annotations.dialog.contains(event)) {
+        handleMouseEvent.call(view, event);
+      }
       return;
     }
     const anchor = view.selectionAnchor;
@@ -243,13 +271,17 @@ export function attachSelection(
       return;
     }
     const input = buttonEvent(event);
-    if (!view.isOverlayFocused() && buttons.handle(input)) return;
+    if (!view.isOverlayFocused() && buttons.handle(input)) {
+      return;
+    }
     if (!motion && !event.release) {
       clearFeedback();
       buttons.reset();
       cached = undefined;
     }
-    if (!view.isOverlayFocused() && highlights.mouse(input)) return;
+    if (!view.isOverlayFocused() && highlights.mouse(input)) {
+      return;
+    }
     if (input.type === "press" && left && !view.isOverlayFocused()) {
       const frame = view.currentLayout;
       const scroll = frame?.primaryScrollView;
@@ -267,14 +299,17 @@ export function attachSelection(
 
   function current() {
     const selection = transcript(view.currentLayout);
-    if (!selection) return;
+    if (!selection) {
+      return;
+    }
     const { map, bounds, columns } = selection;
     return map.extract(bounds.start.row, bounds.end.row, columns);
   }
   view.getActiveSelectionText = () => {
     const anchor = view.selectionAnchor;
-    if (anchor && (!anchor.scrollView || anchor.scrollView !== view.currentLayout?.primaryScrollView))
+    if (anchor && (!anchor.scrollView || anchor.scrollView !== view.currentLayout?.primaryScrollView)) {
       return getActiveSelectionText.call(view);
+    }
     return current()?.text;
   };
 
@@ -287,12 +322,16 @@ export function attachSelection(
     // Pi has already composited these panels into the screen. Keep them out of both highlight and Copy.
     const obstacles = [...view.renderedOverlayLayouts];
     const indicator = view.scrollToEndIndicatorRect;
-    if (indicator) obstacles.push({ row: indicator.row, col: indicator.column, width: indicator.width, height: 1 });
+    if (indicator) {
+      obstacles.push({ row: indicator.row, col: indicator.column, width: indicator.width, height: 1 });
+    }
     obstacles.sort((a, b) => a.col - b.col);
     const visible = (y: number, start: number, end: number) => visibleRuns(obstacles, y, start, end);
     screen = highlights.paint(screen, frame, visible, !!selection || view.selectionPressActive);
     cursor.paint(screen, frame, visible);
-    if (!selection) return applySelection.call(view, screen, frame);
+    if (!selection) {
+      return applySelection.call(view, screen, frame);
+    }
     const { map, bounds, scroll, box, columns } = selection;
     const top = box.rect.y - scroll.scrollTop;
     const bottom = box.clip.y + box.clip.height;
@@ -304,11 +343,15 @@ export function attachSelection(
     let endColumn = 0;
     for (let y = first; y <= last; y++) {
       const line = screen[y];
-      if (!line || isImageLine(line)) continue;
+      if (!line || isImageLine(line)) {
+        continue;
+      }
       const runs = map
         .ranges(y - top, columns)
         .flatMap(({ start, end }) => visibleRuns(obstacles, y, box.rect.x + start, box.rect.x + end));
-      if (!runs.length) continue;
+      if (!runs.length) {
+        continue;
+      }
       let painted = "";
       let cursor = 0;
       for (const { start, end } of runs) {
@@ -338,11 +381,15 @@ export function attachSelection(
       place: for (const names of variants) {
         const width = visibleWidth(tools.map((tool) => names[tool]).join(" "));
         for (const y of [endRow + 1, startRow - 1, startRow]) {
-          if (y < box.clip.y || y >= bottom || isImageLine(result[y]!)) continue;
+          if (y < box.clip.y || y >= bottom || isImageLine(result[y]!)) {
+            continue;
+          }
           const space = visibleRuns(obstacles, y, box.clip.x, box.clip.x + box.clip.width).find(
             (run) => run.end - run.start >= width,
           );
-          if (!space) continue;
+          if (!space) {
+            continue;
+          }
           let x = Math.max(space.start, Math.min(endColumn, space.end - width));
           for (const tool of tools) {
             const size = visibleWidth(names[tool]);
@@ -372,10 +419,14 @@ export function attachSelection(
 
   const removeInput = view.addInputListener((data) => {
     // A focused overlay can close on Esc press, leaving its key release to the transcript.
-    if (isKeyRelease(data)) return;
+    if (isKeyRelease(data)) {
+      return;
+    }
     if (vim.selection && editor.focused && getKeybindings().matches(data, "app.message.copy")) {
       const text = current()?.text;
-      if (text) void copy(text);
+      if (text) {
+        void copy(text);
+      }
       return { consume: true };
     }
     const scroll = view.selectionAnchor?.scrollView;
@@ -384,15 +435,20 @@ export function attachSelection(
       scroll !== view.currentLayout?.primaryScrollView ||
       view.isOverlayFocused() ||
       !view.getSelectionBounds()
-    )
+    ) {
       return;
+    }
     // An empty, decoration-only drag must not fall through to copying the last assistant reply.
     if (getKeybindings().matches(data, "app.message.copy")) {
       const text = view.getActiveSelectionText();
-      if (text) void copy(text);
+      if (text) {
+        void copy(text);
+      }
       return { consume: true };
     }
-    if (!matchesKey(data, "escape")) return;
+    if (!matchesKey(data, "escape")) {
+      return;
+    }
     clearFeedback();
     buttons.reset();
     view.resetTextSelection();

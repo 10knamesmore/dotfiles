@@ -37,7 +37,9 @@ export function overview(
   function bucket(from: number, to: number): Interval {
     const first = starts[from],
       past = starts[to + 1];
-    if (first < past) return [positions[first], positions[past - 1]];
+    if (first < past) {
+      return [positions[first], positions[past - 1]];
+    }
     const center = Math.round((boundary(from) + boundary(to + 1)) / 2);
     return [center, center];
   }
@@ -65,17 +67,25 @@ export function overview(
       counts[cell]++;
       totals[x] += metric === "sum" ? e.value! : 1;
       category[cell] = Math.min(category[cell], e.category);
-      if (selected(e)) lit[cell] = 1;
+      if (selected(e)) {
+        lit[cell] = 1;
+      }
     }
     const dots = new Dots(cols, 1);
     totals.forEach((total, x) => {
-      if (total === 0) return;
+      if (total === 0) {
+        return;
+      }
       const height = 1 + lowerBound(thresholds, (n) => n <= total);
-      for (let j = 0; j < height; j++) dots.set(x, 3 - j, x >> 1);
+      for (let j = 0; j < height; j++) {
+        dots.set(x, 3 - j, x >> 1);
+      }
     });
     const row = dots.rows2cells((x) => {
       const match = categories[category[x]];
-      if (match) return `color.${match.color}${lit[x] ? ".selectedBg" : ""}`;
+      if (match) {
+        return `color.${match.color}${lit[x] ? ".selectedBg" : ""}`;
+      }
       return lit[x] ? "color.success" : left <= x && x <= right ? "mark" : "wire";
     })[0];
     const targets: Target[] = [];
@@ -158,7 +168,9 @@ export function overview(
                 prev = positions[i - 1] ?? lo;
               const nearest = p - prev <= next - p ? prev : next;
               select([nearest, nearest]);
-            } else select([window[0] + shift, window[1] + shift]);
+            } else {
+              select([window[0] + shift, window[1] + shift]);
+            }
           },
         },
       },

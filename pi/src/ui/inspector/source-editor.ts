@@ -28,8 +28,11 @@ export async function viewSourceInEditor(
         const child = spawn(editor!, [...args, file], { stdio: "inherit" });
         child.once("error", reject);
         child.once("close", (code, signal) => {
-          if (code === 0) resolve();
-          else reject(new Error(`${editor} exited with ${signal ?? `code ${code}`}`));
+          if (code === 0) {
+            resolve();
+          } else {
+            reject(new Error(`${editor} exited with ${signal ?? `code ${code}`}`));
+          }
         });
       });
     } finally {

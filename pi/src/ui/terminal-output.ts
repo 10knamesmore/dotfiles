@@ -12,13 +12,19 @@ export function transformTerminalOutput(terminal: Terminal, transform: Transform
     output = { write, transforms };
     outputs.set(terminal, output);
     terminal.write = (data) => {
-      for (const fn of transforms) data = fn(data);
-      if (data) write.call(terminal, data);
+      for (const fn of transforms) {
+        data = fn(data);
+      }
+      if (data) {
+        write.call(terminal, data);
+      }
     };
   }
   output.transforms.add(transform);
   return () => {
-    if (!output.transforms.delete(transform) || output.transforms.size) return;
+    if (!output.transforms.delete(transform) || output.transforms.size) {
+      return;
+    }
     terminal.write = output.write;
     outputs.delete(terminal);
   };

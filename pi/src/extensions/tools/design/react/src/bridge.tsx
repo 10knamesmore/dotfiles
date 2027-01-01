@@ -25,7 +25,9 @@ export function RuntimeBridge() {
 
   useEffect(() => {
     const environment = current.current.environment;
-    if (!environment) return;
+    if (!environment) {
+      return;
+    }
     let frame = 0;
     let previous = "";
     const observed = new Set<HTMLElement>();
@@ -33,11 +35,12 @@ export function RuntimeBridge() {
     function measure() {
       frame = 0;
       const elements = allElements();
-      for (const node of observed)
+      for (const node of observed) {
         if (!node.isConnected) {
           observer.unobserve(node);
           observed.delete(node);
         }
+      }
       const values = elements.map((node) => {
         if (!observed.has(node)) {
           observed.add(node);
@@ -59,14 +62,17 @@ export function RuntimeBridge() {
       }
     }
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(measure);
+      if (!frame) {
+        frame = requestAnimationFrame(measure);
+      }
     }
     scheduleRef.current = schedule;
     const mutation = new MutationObserver((records) => {
       if (
         records.some((record) => !(record.target instanceof Element && record.target.closest("[data-design-overlay]")))
-      )
+      ) {
         schedule();
+      }
     });
     mutation.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     observer.observe(document.documentElement);
@@ -84,8 +90,12 @@ export function RuntimeBridge() {
     }
     function click(event: MouseEvent) {
       const value = current.current;
-      if (value.editing) return;
-      if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) return;
+      if (value.editing) {
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       const node = editableFrom(event.target);
@@ -96,18 +106,28 @@ export function RuntimeBridge() {
           x: event.clientX,
           y: event.clientY,
         });
-      } else select(node);
+      } else {
+        select(node);
+      }
     }
     function pointerdown(event: PointerEvent) {
-      if (current.current.editing) return;
-      if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) return;
+      if (current.current.editing) {
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest("[data-design-overlay]")) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
     }
     function doubleClick(event: MouseEvent) {
-      if (current.current.mode !== "select") return;
+      if (current.current.mode !== "select") {
+        return;
+      }
       const node = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-design-text]") : null;
-      if (!node) return;
+      if (!node) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       select(node);
@@ -117,15 +137,22 @@ export function RuntimeBridge() {
       setHovered(editableFrom(event.target)?.dataset.designId ?? null);
     }
     function message(event: MessageEvent<EditorMessage>) {
-      if (event.source !== window.parent || event.origin !== environment!.origin) return;
+      if (event.source !== window.parent || event.origin !== environment!.origin) {
+        return;
+      }
       const data = event.data;
-      if (data?.source !== "pi-design") return;
-      if (data.type === "design" && data.data?.elements && data.data?.parameters) current.current.setData(data.data);
+      if (data?.source !== "pi-design") {
+        return;
+      }
+      if (data.type === "design" && data.data?.elements && data.data?.parameters) {
+        current.current.setData(data.data);
+      }
       if (data.type === "mode" && (data.mode === "select" || data.mode === "comment")) {
         current.current.setMode(data.mode);
       }
-      if (data.type === "select" && (typeof data.element === "string" || data.element === null))
+      if (data.type === "select" && (typeof data.element === "string" || data.element === null)) {
         current.current.setSelected(data.element);
+      }
     }
     document.addEventListener("click", click, true);
     document.addEventListener("pointerdown", pointerdown, true);
@@ -157,13 +184,17 @@ export function RuntimeBridge() {
   }, [runtime.data, runtime.selected, runtime.editing]);
   const selected = bounds.find((item) => item.id === runtime.selected);
   const hover = bounds.find((item) => item.id === hovered && item.id !== runtime.selected);
-  if (!runtime.environment) return null;
+  if (!runtime.environment) {
+    return null;
+  }
 
   function resize(event: React.PointerEvent) {
     event.preventDefault();
     event.stopPropagation();
     const node = allElements().find((item) => item.dataset.designId === runtime.selected);
-    if (!node) return;
+    if (!node) {
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     const x = event.clientX;
     const y = event.clientY;

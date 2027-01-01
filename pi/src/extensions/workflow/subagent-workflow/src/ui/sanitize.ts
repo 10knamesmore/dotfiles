@@ -16,15 +16,21 @@ export interface SanitizedTerminalTail {
 /** Compact JSON-like preview with bounded traversal, output, and cycle handling. */
 export function boundedJsonPreview(value: unknown, maxChars = 120, maxNodes = 64, maxDepth = 6): string {
   const limit = Math.max(0, maxChars);
-  if (limit === 0) return "";
+  if (limit === 0) {
+    return "";
+  }
   let output = "";
   let nodes = Math.max(0, maxNodes);
   let truncated = false;
   const ancestors = new Set<object>();
   const append = (text: string): void => {
     const remaining = limit - output.length;
-    if (text.length > remaining) truncated = true;
-    if (remaining > 0) output += text.slice(0, remaining);
+    if (text.length > remaining) {
+      truncated = true;
+    }
+    if (remaining > 0) {
+      output += text.slice(0, remaining);
+    }
   };
   const quote = (text: string): string => JSON.stringify(text.slice(0, limit - output.length)) ?? '""';
   const write = (current: unknown, depth: number): void => {
@@ -70,13 +76,17 @@ export function boundedJsonPreview(value: unknown, maxChars = 120, maxNodes = 64
       append(array ? "[" : "{");
       let count = 0;
       for (const key in current) {
-        if (!Object.hasOwn(current, key)) continue;
+        if (!Object.hasOwn(current, key)) {
+          continue;
+        }
         if (nodes <= 0 || output.length >= limit) {
           truncated = true;
           append(count ? ",…" : "…");
           break;
         }
-        if (count > 0) append(",");
+        if (count > 0) {
+          append(",");
+        }
         if (!array) {
           append(quote(key));
           append(":");
@@ -96,7 +106,9 @@ export function boundedJsonPreview(value: unknown, maxChars = 120, maxNodes = 64
     }
   };
   write(value, 0);
-  if (truncated && !output.endsWith("…")) output = `${output.slice(0, Math.max(0, limit - 1))}…`;
+  if (truncated && !output.endsWith("…")) {
+    output = `${output.slice(0, Math.max(0, limit - 1))}…`;
+  }
   return output;
 }
 
@@ -124,44 +136,63 @@ function scanTerminalText(
 
     if (parser.state === "escape") {
       parser.previousGroundCr = false;
-      if (code === 0x5b) parser.state = "csi";
-      else if (code === 0x5d) parser.state = "osc";
-      else if (code === 0x50 || code === 0x58 || code === 0x5e || code === 0x5f) parser.state = "string";
-      else parser.state = "ground";
+      if (code === 0x5b) {
+        parser.state = "csi";
+      } else if (code === 0x5d) {
+        parser.state = "osc";
+      } else if (code === 0x50 || code === 0x58 || code === 0x5e || code === 0x5f) {
+        parser.state = "string";
+      } else {
+        parser.state = "ground";
+      }
       continue;
     }
 
     if (parser.state === "csi") {
       parser.previousGroundCr = false;
-      if (code >= 0x40 && code <= 0x7e) parser.state = "ground";
+      if (code >= 0x40 && code <= 0x7e) {
+        parser.state = "ground";
+      }
       continue;
     }
 
     if (parser.state === "oscEscape") {
       parser.previousGroundCr = false;
-      if (code === 0x5c || code === 0x07 || code === 0x9c) parser.state = "ground";
-      else if (code !== 0x1b) parser.state = "osc";
+      if (code === 0x5c || code === 0x07 || code === 0x9c) {
+        parser.state = "ground";
+      } else if (code !== 0x1b) {
+        parser.state = "osc";
+      }
       continue;
     }
 
     if (parser.state === "osc") {
       parser.previousGroundCr = false;
-      if (code === 0x07 || code === 0x9c) parser.state = "ground";
-      else if (code === 0x1b) parser.state = "oscEscape";
+      if (code === 0x07 || code === 0x9c) {
+        parser.state = "ground";
+      } else if (code === 0x1b) {
+        parser.state = "oscEscape";
+      }
       continue;
     }
 
     if (parser.state === "stringEscape") {
       parser.previousGroundCr = false;
-      if (code === 0x5c || code === 0x9c) parser.state = "ground";
-      else if (code !== 0x1b) parser.state = "string";
+      if (code === 0x5c || code === 0x9c) {
+        parser.state = "ground";
+      } else if (code !== 0x1b) {
+        parser.state = "string";
+      }
       continue;
     }
 
     if (parser.state === "string") {
       parser.previousGroundCr = false;
-      if (code === 0x9c) parser.state = "ground";
-      else if (code === 0x1b) parser.state = "stringEscape";
+      if (code === 0x9c) {
+        parser.state = "ground";
+      } else if (code === 0x1b) {
+        parser.state = "stringEscape";
+      }
       continue;
     }
 
@@ -180,7 +211,9 @@ function scanTerminalText(
     } else if (code === 0x0d || code === 0x0a) {
       const output = preserveNewlines && !(code === 0x0a && parser.previousGroundCr) ? "\n" : undefined;
       parser.previousGroundCr = code === 0x0d;
-      if (output && !emit(output)) break;
+      if (output && !emit(output)) {
+        break;
+      }
     } else {
       parser.previousGroundCr = false;
       const output =
@@ -189,7 +222,9 @@ function scanTerminalText(
           : code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f) && !isBidiFormattingControl(code)
             ? value[index]
             : undefined;
-      if (output && !emit(output)) break;
+      if (output && !emit(output)) {
+        break;
+      }
     }
   }
   return inspected;
@@ -221,8 +256,12 @@ export class BoundedTail<T> {
   }
 
   values(): T[] {
-    if (this.length === 0) return [];
-    if (this.start === 0) return this.buffer.slice(0, this.length);
+    if (this.length === 0) {
+      return [];
+    }
+    if (this.start === 0) {
+      return this.buffer.slice(0, this.length);
+    }
     return [...this.buffer.slice(this.start, this.length), ...this.buffer.slice(0, this.start)];
   }
 }
@@ -257,7 +296,9 @@ export function sanitizeTerminalTextChunks(
   preserveNewlines = false,
 ): string {
   const limit = Math.max(0, maxLength);
-  if (limit === 0) return "";
+  if (limit === 0) {
+    return "";
+  }
 
   // A control-string payload may produce no output, so the output limit alone
   // cannot bound parser work for a live, ever-growing malformed sequence.
@@ -268,11 +309,15 @@ export function sanitizeTerminalTextChunks(
 
   for (const chunk of chunks) {
     inspected += scanTerminalText(parser, chunk, preserveNewlines, scanLimit - inspected, (next) => {
-      if (output.length >= limit) return false;
+      if (output.length >= limit) {
+        return false;
+      }
       output += next;
       return output.length < limit;
     });
-    if (output.length >= limit || inspected >= scanLimit) break;
+    if (output.length >= limit || inspected >= scanLimit) {
+      break;
+    }
   }
 
   return output;
@@ -293,7 +338,9 @@ export function sanitizeTerminalTextTailChunks(
   const tail = new BoundedTail<string>(Math.max(0, maxLength));
   let seenChunk = false;
   for (const chunk of chunks) {
-    if (seenChunk && preserveChunkBoundaries) tail.push("\n");
+    if (seenChunk && preserveChunkBoundaries) {
+      tail.push("\n");
+    }
     seenChunk = true;
     scanTerminalText(parser, chunk, preserveNewlines, Number.POSITIVE_INFINITY, (next) => {
       tail.push(next);

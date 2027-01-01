@@ -60,21 +60,30 @@ function codeBlock(
 
 function lex(markdown: string) {
   const tokens = parser.lexer(markdown);
-  if (!markdown.includes("\t") || !tokens.some((token) => token.type === "list" || token.type === "blockquote"))
+  if (!markdown.includes("\t") || !tokens.some((token) => token.type === "list" || token.type === "blockquote")) {
     return tokens;
+  }
   // Marked expands leading tabs inside list items. Recover only when both parses agree on the code.
   let tab = "\uE000";
-  while (markdown.includes(tab)) tab += "\uE001";
+  while (markdown.includes(tab)) {
+    tab += "\uE001";
+  }
   const originals: string[] = [];
   parser.walkTokens(parser.lexer(markdown.replaceAll("\t", tab)), (token) => {
-    if (token.type === "code") originals.push((token as Tokens.Code).text.replaceAll(tab, "\t"));
+    if (token.type === "code") {
+      originals.push((token as Tokens.Code).text.replaceAll(tab, "\t"));
+    }
   });
   let index = 0;
   parser.walkTokens(tokens, (token) => {
-    if (token.type !== "code") return;
+    if (token.type !== "code") {
+      return;
+    }
     const original = originals[index++];
     const code = token as Tokens.Code;
-    if (original?.replaceAll("\t", "    ") === code.text) code.text = original;
+    if (original?.replaceAll("\t", "    ") === code.text) {
+      code.text = original;
+    }
   });
   return tokens;
 }
@@ -83,7 +92,9 @@ export function replyCodeBlocks(markdown: string): ReplyCodeBlock[] {
   const blocks: ReplyCodeBlock[] = [];
   const occurrences = new Map<string, number>();
   parser.walkTokens(lex(markdown), (token) => {
-    if (token.type !== "code") return;
+    if (token.type !== "code") {
+      return;
+    }
     blocks.push(codeBlock(token as Tokens.Code, occurrences));
   });
   return blocks;
@@ -102,7 +113,9 @@ function trailingNewlines(text: string): string {
 
 function readFence(raw: string, streamingTail: boolean): Omit<StreamingBlockInput, "width"> | undefined {
   const open = /^( {0,3})(`{3,}|~{3,})[^\n]*(?:\n|$)/u.exec(raw);
-  if (!open) return undefined;
+  if (!open) {
+    return undefined;
+  }
   const body = raw.slice(open[0].length);
   const close = /(?:^|\n) {0,3}(`+|~+)[ \t]*((?:\n[ \t]*)*)$/u.exec(body);
   const sameMarker = close && close[1]![0] === open[2]![0];
@@ -128,7 +141,9 @@ export function createReplyMarkdown() {
   let originalMarkdown: string | undefined;
 
   const transform: MarkdownTransformer = (markdown, context) => {
-    if (context.messageType !== "assistant") return markdown;
+    if (context.messageType !== "assistant") {
+      return markdown;
+    }
     const occurrences = new Map<string, number>();
     let renderedBlocks = 0;
     let fenceOrdinal = 0;
@@ -162,7 +177,9 @@ export function createReplyMarkdown() {
 
     const transformToken = (token: Token, width: number, topLevel = false, isLastToken = false): string => {
       if (token.type === "code") {
-        if (!placeCode) return token.raw;
+        if (!placeCode) {
+          return token.raw;
+        }
         renderedBlocks++;
         const block = token as Tokens.Code;
         const code = codeBlock(
@@ -200,7 +217,9 @@ export function createReplyMarkdown() {
           if (custom && "slot" in custom) {
             return placeholder(custom.slot);
           }
-          if (custom && "rawSource" in custom) return place(custom.rawSource);
+          if (custom && "rawSource" in custom) {
+            return place(custom.rawSource);
+          }
           if (custom) {
             const theme = getMarkdownTheme();
             const diagnostics = custom.errors
@@ -219,7 +238,9 @@ export function createReplyMarkdown() {
             transformToken(child, Math.max(1, width - 2), false, isLastToken && i === quote.tokens.length - 1),
           )
           .join("");
-        if (renderedBlocks === before) return token.raw;
+        if (renderedBlocks === before) {
+          return token.raw;
+        }
         return (
           body
             .replace(/^\n+/u, "")
@@ -229,7 +250,9 @@ export function createReplyMarkdown() {
             .join("\n") + trailingNewlines(token.raw)
         );
       }
-      if (token.type === "list") return transformList(token as Tokens.List, width, isLastToken);
+      if (token.type === "list") {
+        return transformList(token as Tokens.List, width, isLastToken);
+      }
       return token.raw;
     };
 

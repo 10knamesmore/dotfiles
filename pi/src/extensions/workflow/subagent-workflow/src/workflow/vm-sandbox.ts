@@ -388,7 +388,9 @@ export async function runInConstrainedContext(data: WorkflowSandboxInput, bridge
   new vm.Script(bootstrap, { filename: `${data.name}.bootstrap.js` }).runInContext(context, {
     timeout: data.synchronousTimeoutMs,
   });
-  if (Reflect.has(context, BRIDGE_KEY)) throw new Error("Workflow VM bootstrap failed to hide its host bridge");
+  if (Reflect.has(context, BRIDGE_KEY)) {
+    throw new Error("Workflow VM bootstrap failed to hide its host bridge");
+  }
 
   const wrapped = `"use strict";\n(async () => {\n${data.body}\n})()`;
   return new vm.Script(wrapped, { filename: `${data.name}.workflow.js` }).runInContext(context, {

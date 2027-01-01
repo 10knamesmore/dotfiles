@@ -25,7 +25,9 @@ function displayText(text: string): string {
 }
 
 function output(ctx: WebContext, text: string, heading?: Selectable) {
-  if (!text) return { body: heading };
+  if (!text) {
+    return { body: heading };
+  }
   const rows = 2;
   const visible = displayText(text).replace(/\n$/, "");
   const lines = visible.split("\n", rows + 1);
@@ -48,7 +50,9 @@ function ranked(rank: string, content: Selectable): Selectable {
     render(width) {
       inset = width >= gutter + 2 ? gutter : 0;
       const lines = content.render(width - inset);
-      if (!inset) return lines;
+      if (!inset) {
+        return lines;
+      }
       const blank = " ".repeat(inset);
       return lines.map((line, i) => (i ? blank : rank + "  ") + line);
     },
@@ -68,7 +72,9 @@ function searchBody(ctx: WebContext, result: SearchResult, count: string, histor
     const fetched = new Set<string>();
     const rows = sources.map(({ url, key, domain, title, metadata, summary }, i) => {
       const seen = branch.fetchedAfter(toolCallId, key);
-      if (seen) fetched.add(key);
+      if (seen) {
+        fetched.add(key);
+      }
       const rank = (seen ? "✓" : String(i + 1)).padStart(rankWidth);
       const label = `${domain.padEnd(domainWidth)} ${displayText(title)}`;
       const excerpt = summary && Text({ children: theme.fg("muted", displayText(summary)) });
@@ -142,15 +148,23 @@ export function searchView(
 }
 
 function fetchPage(text: string, details?: WebToolDetails) {
-  if (details?.kind !== "fetch" || typeof details.title !== "string" || typeof details.responseId !== "string") return;
-  if (typeof details.offset !== "number" || typeof details.totalChars !== "number") return;
+  if (details?.kind !== "fetch" || typeof details.title !== "string" || typeof details.responseId !== "string") {
+    return;
+  }
+  if (typeof details.offset !== "number" || typeof details.totalChars !== "number") {
+    return;
+  }
   // Page titles may themselves contain newlines. Only the header after the recorded title is structural.
   const prefix = `Title: ${details.title}\n`;
-  if (!text.startsWith(prefix)) return;
+  if (!text.startsWith(prefix)) {
+    return;
+  }
   const fields = /^URL: ([^\n]+)\nFormat: (markdown|text)\nresponseId: [^\n]+\nCharacters [^\n]+\n\n/.exec(
     text.slice(prefix.length),
   );
-  if (!fields) return;
+  if (!fields) {
+    return;
+  }
   return {
     ...details,
     url: fields[1]!,
@@ -183,7 +197,9 @@ export function fetchView(
       : "";
   const copies = url ? [{ label: "url", text: url }] : [];
   const header = { name: "Fetch", nameStyle: nameTint(theme, "syntaxVariable"), subject, copies };
-  if (!page || !url) return { ...header, ...output(ctx, text) };
+  if (!page || !url) {
+    return { ...header, ...output(ctx, text) };
+  }
   const label = `${cached ? "Cached" : page.format} · ${range(page.offset, page.text.length, page.totalChars)}`;
   copies.push({ label: "text", text: page.text });
   return {

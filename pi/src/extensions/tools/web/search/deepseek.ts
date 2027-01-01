@@ -46,7 +46,9 @@ async function requestSearch(apiKey: string, payload: Record<string, unknown>, s
       ).text;
     } catch (error) {
       const failure = searchError(error);
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(failure)) throw failure;
+      if (attempt >= MAX_ATTEMPTS || !isRetryable(failure)) {
+        throw failure;
+      }
       await retryDelay(attempt, signal);
     }
   }
@@ -81,10 +83,16 @@ function parseResults(text: string, limit: number): SearchSource[] {
   const sources: SearchSource[] = [];
   const seen = new Set<string>();
   for (const item of payload.results) {
-    if (sources.length >= limit) break;
-    if (!isRecord(item)) continue;
+    if (sources.length >= limit) {
+      break;
+    }
+    if (!isRecord(item)) {
+      continue;
+    }
     const url = cleanUrl(item.url);
-    if (url === undefined || seen.has(url)) continue;
+    if (url === undefined || seen.has(url)) {
+      continue;
+    }
     seen.add(url);
     const source: SearchSource = {
       providers: ["deepseek"],
@@ -93,13 +101,21 @@ function parseResults(text: string, limit: number): SearchSource[] {
       summary: boundedText(item.summary, MAX_SUMMARY_CHARS) || boundedText(item.snippet, MAX_SUMMARY_CHARS),
     };
     const date = displayDate(item.date);
-    if (date) source.date = date;
+    if (date) {
+      source.date = date;
+    }
     const siteName = boundedText(item.site_name, MAX_SITE_NAME_CHARS);
-    if (siteName) source.siteName = siteName;
+    if (siteName) {
+      source.siteName = siteName;
+    }
     const authority = authorityValue(item.authority);
-    if (authority !== undefined) source.authority = authority;
+    if (authority !== undefined) {
+      source.authority = authority;
+    }
     const rerankScore = rerankValue(item.rerank_score);
-    if (rerankScore !== undefined) source.rerankScore = rerankScore;
+    if (rerankScore !== undefined) {
+      source.rerankScore = rerankScore;
+    }
     sources.push(source);
   }
   return sources;
@@ -108,7 +124,9 @@ function parseResults(text: string, limit: number): SearchSource[] {
 /** Clear messages for statuses the agent can act on; everything else keeps its transport classification. */
 function searchError(error: unknown): WebError {
   if (error instanceof WebError) {
-    if (error.status === 401) return new WebError("authentication", "DeepSeek rejected the API key.", 401);
+    if (error.status === 401) {
+      return new WebError("authentication", "DeepSeek rejected the API key.", 401);
+    }
     if (error.status === 402) {
       return new WebError("http", "The DeepSeek account balance is insufficient.", 402);
     }
@@ -126,6 +144,8 @@ function authorityValue(value: unknown): number | undefined {
 
 /** Rerank scores span 0–3; two decimals keep the ranking readable. */
 function rerankValue(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 3) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 3) {
+    return undefined;
+  }
   return Math.round(value * 100) / 100;
 }

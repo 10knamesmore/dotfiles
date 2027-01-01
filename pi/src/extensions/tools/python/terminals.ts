@@ -92,7 +92,9 @@ export class Terminal {
       };
       const timer = setTimeout(finish, timeout * 1000);
       this.onExit = finish;
-      if (output) this.onOutput = finish;
+      if (output) {
+        this.onOutput = finish;
+      }
       signal.addEventListener("abort", finish, { once: true });
     });
   }
@@ -109,7 +111,9 @@ export class HeadlessTerminals {
   }
 
   private readonly notify = () => {
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
   };
 
   list(): Terminal[] {
@@ -138,7 +142,9 @@ export class HeadlessTerminals {
   }
 
   close(): void {
-    for (const terminal of this.terminals.values()) terminal.native.dispose();
+    for (const terminal of this.terminals.values()) {
+      terminal.native.dispose();
+    }
     this.terminals.clear();
     this.notify();
     this.listeners.clear();
@@ -164,14 +170,18 @@ export class TerminalConnection {
         return;
       }
       if (request.op === "attached") {
-        if (this.snapshot?.name === request.name) this.releaseSnapshot();
+        if (this.snapshot?.name === request.name) {
+          this.releaseSnapshot();
+        }
         return;
       }
       this.cancel();
       const controller = new AbortController();
       this.pending = controller;
       const reply = (message: object) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         this.pending = undefined;
         stream.write(`${JSON.stringify({ seq: request.seq, ...message })}\n`);
       };
@@ -204,10 +214,14 @@ export class TerminalConnection {
     if (request.op === "launch") {
       return this.terminals.launch(request).inspect();
     }
-    if (request.op === "list") return this.terminals.list().map((terminal) => terminal.inspect());
+    if (request.op === "list") {
+      return this.terminals.list().map((terminal) => terminal.inspect());
+    }
 
     const terminal = this.terminals.get(request.id);
-    if (!terminal) throw new Error(`Unknown headless terminal: ${request.id}`);
+    if (!terminal) {
+      throw new Error(`Unknown headless terminal: ${request.id}`);
+    }
     const { native } = terminal;
     switch (request.op) {
       case "inspect":
@@ -247,7 +261,9 @@ export class TerminalConnection {
         return null;
       case "close":
       case "wait": {
-        if (request.op === "close") native.stop();
+        if (request.op === "close") {
+          native.stop();
+        }
         if (terminal.status.kind === "running" && request.timeout > 0) {
           await terminal.wait(request.timeout, signal, false);
           signal.throwIfAborted();

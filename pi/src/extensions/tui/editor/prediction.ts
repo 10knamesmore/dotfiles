@@ -6,19 +6,29 @@ import { getPredictionPrompt, PREDICTION_SCHEMA } from "./prediction-prompt.js";
 function parseSuggestion(content: AssistantMessage["content"]): string | undefined {
   let response = "";
   for (const block of content) {
-    if (block.type !== "text") continue;
+    if (block.type !== "text") {
+      continue;
+    }
     if (block.textSignature?.startsWith("{")) {
       const signature: TextSignatureV1 = JSON.parse(block.textSignature);
-      if (signature.phase === "commentary") continue;
+      if (signature.phase === "commentary") {
+        continue;
+      }
     }
     response += block.text;
   }
 
   const value = JSON.parse(response)?.suggestion;
-  if (value === null) return;
-  if (typeof value !== "string") throw new Error("Invalid suggestion format");
+  if (value === null) {
+    return;
+  }
+  if (typeof value !== "string") {
+    throw new Error("Invalid suggestion format");
+  }
   const text = value.trim();
-  if (!text || [...text].length > 240 || /[\p{Cc}\u2028\u2029]/u.test(text) || /^[!/]/.test(text)) return;
+  if (!text || [...text].length > 240 || /[\p{Cc}\u2028\u2029]/u.test(text) || /^[!/]/.test(text)) {
+    return;
+  }
   return text;
 }
 
@@ -30,7 +40,9 @@ export function registerPrediction(pi: ExtensionAPI, hasNotes: () => boolean, re
   let failure: { reason: string; timer: NodeJS.Timeout } | undefined;
 
   function cancel() {
-    if (!pending && !text && !failure) return;
+    if (!pending && !text && !failure) {
+      return;
+    }
     pending?.abort();
     pending = undefined;
     text = undefined;
@@ -49,8 +61,12 @@ export function registerPrediction(pi: ExtensionAPI, hasNotes: () => boolean, re
       if (result.stopReason === "toolUse" || result.content.some((part) => part.type === "toolCall")) {
         throw new Error("Unexpected tool call");
       }
-      if (result.stopReason === "length") throw new Error("Output limit reached");
-      if (result.stopReason !== "stop") throw new Error(result.errorMessage || `Request ended: ${result.stopReason}`);
+      if (result.stopReason === "length") {
+        throw new Error("Output limit reached");
+      }
+      if (result.stopReason !== "stop") {
+        throw new Error(result.errorMessage || `Request ended: ${result.stopReason}`);
+      }
       pi.appendUsage({
         kind: "prompt_prediction",
         provider: result.provider,
@@ -62,10 +78,15 @@ export function registerPrediction(pi: ExtensionAPI, hasNotes: () => boolean, re
       });
       text = parseSuggestion(result.content);
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       let reason = error instanceof Error ? error.message : String(error);
-      if (signal.aborted) reason = "Timed out after 30s";
-      else if (error instanceof SyntaxError) reason = "Invalid JSON response";
+      if (signal.aborted) {
+        reason = "Timed out after 30s";
+      } else if (error instanceof SyntaxError) {
+        reason = "Invalid JSON response";
+      }
       failure = { reason, timer: setTimeout(cancel, 3_000).unref() };
     } finally {
       if (pending === controller) {
@@ -88,8 +109,12 @@ export function registerPrediction(pi: ExtensionAPI, hasNotes: () => boolean, re
     completed = last?.role === "assistant" && last.provider === "openai" && last.stopReason === "stop";
   });
   pi.on("agent_settled", ({ aborted }, ctx) => {
-    if (ctx.mode !== "tui" || ctx.model?.provider !== "openai" || aborted || !completed) return;
-    if (ctx.hasPendingMessages() || hasNotes() || ctx.ui.getEditorText()) return;
+    if (ctx.mode !== "tui" || ctx.model?.provider !== "openai" || aborted || !completed) {
+      return;
+    }
+    if (ctx.hasPendingMessages() || hasNotes() || ctx.ui.getEditorText()) {
+      return;
+    }
     pending = new AbortController();
     render();
     void predict(ctx, pending);

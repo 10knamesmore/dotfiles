@@ -77,7 +77,9 @@ function bodyWindow(body: RenderedRow[], focused: number, maxLines: number, them
   while (first > 0) {
     const previous = body[first - 1]!;
     const previousHeight = previous.lines.length + Number(previous.section !== body[first]!.section);
-    if (previousHeight > remaining) break;
+    if (previousHeight > remaining) {
+      break;
+    }
     remaining -= previousHeight;
     first--;
   }
@@ -88,15 +90,21 @@ function bodyWindow(body: RenderedRow[], focused: number, maxLines: number, them
     const row = body[end]!;
     const heading = end === first || row.section !== body[end - 1]!.section;
     const room = maxLines - lines.length - Number(heading);
-    if (row.lines.length > room && end !== focused) break;
-    if (heading) lines.push(sectionHeading(row.section, theme, width));
+    if (row.lines.length > room && end !== focused) {
+      break;
+    }
+    if (heading) {
+      lines.push(sectionHeading(row.section, theme, width));
+    }
     clipped = row.lines.length > room;
     lines.push(...row.lines.slice(0, room));
     end++;
   }
   const below = body.length - end;
   const overflow = [first && `↑${first}`, below && `↓${below}`, clipped && "…"].filter(Boolean).join(" ");
-  if (overflow) lines[0] = sectionHeading(body[first]!.section, theme, width, ` ${overflow}`);
+  if (overflow) {
+    lines[0] = sectionHeading(body[first]!.section, theme, width, ` ${overflow}`);
+  }
   return lines;
 }
 
@@ -108,7 +116,9 @@ export function renderStatusRows(
   maxBodyLines: number,
   now: number,
 ): string[] {
-  if (width < 1) return [];
+  if (width < 1) {
+    return [];
+  }
 
   let modelWidth = 0;
   let contextWidth = 0;
@@ -180,7 +190,9 @@ export function renderStatusRows(
       lines = [title];
     } else if (!aligned) {
       const fields = kind === "workflow" ? [phase, input, output] : [model, context, input, output];
-      if (!inlineAction) fields.unshift(action + TIME_GAP + elapsed);
+      if (!inlineAction) {
+        fields.unshift(action + TIME_GAP + elapsed);
+      }
       lines = renderWrappedRow(title, fields, leadWidth, separator, theme, width);
     } else {
       const middle =

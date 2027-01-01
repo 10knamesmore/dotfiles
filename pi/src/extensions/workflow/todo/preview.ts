@@ -17,7 +17,9 @@ export function selectTodoPreview(phases: readonly TodoPhase[], limit: number): 
   ];
   for (const group of groups) {
     for (const task of group) {
-      if (selected.size >= limit) return selected;
+      if (selected.size >= limit) {
+        return selected;
+      }
       selected.add(task);
     }
   }

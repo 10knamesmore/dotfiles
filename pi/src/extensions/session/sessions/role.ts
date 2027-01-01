@@ -18,10 +18,16 @@ export function identityOf(manager: ExtensionContext["sessionManager"]): Identit
   const entries = manager.getEntries();
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;
-    if (entry.type !== "custom" || entry.customType !== identityType) continue;
+    if (entry.type !== "custom" || entry.customType !== identityType) {
+      continue;
+    }
     const data = entry.data as Identity | undefined;
-    if (data?.sessionId !== sessionId) continue;
-    if (data.kind === "peer" || (data.kind === "subagent" && typeof data.parentSessionId === "string")) return data;
+    if (data?.sessionId !== sessionId) {
+      continue;
+    }
+    if (data.kind === "peer" || (data.kind === "subagent" && typeof data.parentSessionId === "string")) {
+      return data;
+    }
   }
   return undefined;
 }
@@ -29,7 +35,9 @@ export function identityOf(manager: ExtensionContext["sessionManager"]): Identit
 /** The extension factory runs before the session manager is bound. A fresh session defaults to Peer. */
 export function onPeerStart(pi: ExtensionAPI, start: (ctx: ExtensionContext) => void | Promise<void>): void {
   pi.on("session_start", (_event, ctx) => {
-    if (identityOf(ctx.sessionManager)?.kind !== "subagent") return start(ctx);
+    if (identityOf(ctx.sessionManager)?.kind !== "subagent") {
+      return start(ctx);
+    }
   });
 }
 

@@ -44,12 +44,16 @@ function send(message: Response) {
 }
 
 function schedule(mode: Mode) {
-  if (active?.mode !== mode || scheduled) return;
+  if (active?.mode !== mode || scheduled) {
+    return;
+  }
   scheduled = true;
   setImmediate(() => {
     scheduled = false;
     const current = active;
-    if (!current) return;
+    if (!current) {
+      return;
+    }
     const { id, mode, start, size, focus } = current;
     const scan = scans.get(mode)!;
     try {
@@ -62,7 +66,9 @@ function schedule(mode: Mode) {
         send({ id, page: { ...page, complete, notice: scan.notice } });
         lastPublished = now;
       }
-      if (!caughtUp) schedule(mode);
+      if (!caughtUp) {
+        schedule(mode);
+      }
     } catch (error) {
       fail(mode, error);
     }
@@ -71,7 +77,9 @@ function schedule(mode: Mode) {
 
 function drop(mode: Mode) {
   const entry = scans.get(mode);
-  if (!entry) return;
+  if (!entry) {
+    return;
+  }
   scans.delete(mode);
   entry.close();
 }
@@ -96,22 +104,30 @@ function scan(mode: Mode) {
     notice: "",
     close() {
       closed = true;
-      if (!entry.finished) child.kill();
+      if (!entry.finished) {
+        child.kill();
+      }
       index.clear();
     },
   };
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (data: string) => {
-    if (stderr.length < 2048) stderr += data.slice(0, 2048 - stderr.length);
+    if (stderr.length < 2048) {
+      stderr += data.slice(0, 2048 - stderr.length);
+    }
   });
   const failed = (error: Error) => {
-    if (!closed) fail(mode, error);
+    if (!closed) {
+      fail(mode, error);
+    }
   };
   child.on("error", failed);
   child.stdout.on("error", failed);
   child.stderr.on("error", failed);
   child.stdout.on("data", (data: Buffer) => {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
     try {
       index.append(data);
       schedule(mode);
@@ -120,13 +136,17 @@ function scan(mode: Mode) {
     }
   });
   child.once("close", (code) => {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
     entry.finished = true;
     try {
       index.finish();
       if (code !== 0 && !(mode === "grep" && code === 1)) {
         const message = stderr.trim() || `${program} 退出码 ${code}`;
-        if (!index.page(0, 1).count) throw new Error(message);
+        if (!index.page(0, 1).count) {
+          throw new Error(message);
+        }
         entry.notice = `  部分文件读取失败：${message}`;
       }
       schedule(mode);
@@ -144,19 +164,25 @@ port.on("message", (request: Request) => {
     lastPublished = performance.now() - 34;
     const { mode, query } = request;
     try {
-      if (!scans.has(mode)) scans.set(mode, scan(mode));
+      if (!scans.has(mode)) {
+        scans.set(mode, scan(mode));
+      }
       scans.get(mode)!.index.query(query);
       schedule(mode);
     } catch (error) {
       fail(mode, error);
     }
   } else if (request.type === "refresh") {
-    if (active?.mode === request.mode) active = undefined;
+    if (active?.mode === request.mode) {
+      active = undefined;
+    }
     drop(request.mode);
   } else {
     active = undefined;
     if (request.type === "close") {
-      for (const mode of scans.keys()) drop(mode);
+      for (const mode of scans.keys()) {
+        drop(mode);
+      }
       port.close();
     }
   }

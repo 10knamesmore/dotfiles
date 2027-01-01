@@ -82,7 +82,9 @@ export function startParsedWorkflow(
   const { workflow, resumeWorkflowId } = input;
   const modelTiers = { ...(options.modelTiers ?? readPersonalConfig()["model-tier"]) };
   const inputArgs = input.args ?? null;
-  if (!resumeWorkflowId || input.args !== undefined) validateWorkflowArgs(inputArgs);
+  if (!resumeWorkflowId || input.args !== undefined) {
+    validateWorkflowArgs(inputArgs);
+  }
   const root = runsRoot();
   const runId =
     resumeWorkflowId ?? `workflow-${Date.now().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 16)}`;
@@ -160,12 +162,16 @@ export function startParsedWorkflow(
       const persistedScript = readOptionalScript(join(existingRunDir, "script.js"));
       canonicalInputsUnchanged = persistedScript === workflow.script && input.args === undefined;
     }
-    if (options.signal?.aborted) throw new WorkflowAbortedError();
+    if (options.signal?.aborted) {
+      throw new WorkflowAbortedError();
+    }
     store.startWorkflowGeneration(workflow.script, workflow.meta.phases, reuseArgs ? {} : { args: { value: args } }, {
       requireExistingScript: existingRunDir !== undefined,
     });
     generation = store.deliveryIdentity.generation;
-    if (generation < 1) throw new Error(`Workflow run ${runId} has no active delivery generation`);
+    if (generation < 1) {
+      throw new Error(`Workflow run ${runId} has no active delivery generation`);
+    }
   } catch (error) {
     // Resume setup happens after atomic ownership acquisition. If validation or
     // input loading fails, release that ownership without changing prior status.
@@ -239,7 +245,9 @@ export function startParsedWorkflow(
           return activity.label ? `${id} (${sanitizeTerminalText(activity.label)}; ${detail})` : `${id} (${detail})`;
         }),
     phase: (title: string) => {
-      if (typeof title !== "string") throw new TypeError("phase(title) requires a string");
+      if (typeof title !== "string") {
+        throw new TypeError("phase(title) requires a string");
+      }
       currentPhase = title;
       const timestamp = Date.now();
       store.recordPhase(title, timestamp);
@@ -262,9 +270,12 @@ export function startParsedWorkflow(
       }
     },
     agent: async (prompt: string, suppliedOptions: unknown, call: WorkflowCallIdentity) => {
-      if (abortSignal.aborted) throw new WorkflowAbortedError();
-      if (typeof prompt !== "string" || !prompt.trim())
+      if (abortSignal.aborted) {
+        throw new WorkflowAbortedError();
+      }
+      if (typeof prompt !== "string" || !prompt.trim()) {
         throw new TypeError("agent(prompt, opts) requires a non-empty prompt string");
+      }
       // Validate the VM value before it can affect call identity, replay, or spawning.
       const rawOptions = validateWorkflowAgentOptions(suppliedOptions);
       const phase = rawOptions.phase ?? currentPhase;
@@ -290,7 +301,9 @@ export function startParsedWorkflow(
         throw error;
       }
       // A stop during the extension scan must precede any journal invalidation.
-      if (abortSignal.aborted) throw new WorkflowAbortedError();
+      if (abortSignal.aborted) {
+        throw new WorkflowAbortedError();
+      }
       if (cached?.hash === hash) {
         const drift = describeFingerprintDrift(cached.fingerprint, fingerprint);
         if (drift.length > 0) {
@@ -305,7 +318,9 @@ export function startParsedWorkflow(
       if (agentAttemptCount > agentCap) {
         throw new Error(`Workflow agent lifetime cap is ${agentCap}; attempted call count ${agentAttemptCount}`);
       }
-      if (invalidateJournalTail(journal, call)) store.rewriteJournal(sortedJournalEntries(journal));
+      if (invalidateJournalTail(journal, call)) {
+        store.rewriteJournal(sortedJournalEntries(journal));
+      }
       generationMutated = true;
       const handle = runner.spawnRun(spec, parent, { runId, store });
       liveHandles.add(handle);
@@ -322,9 +337,13 @@ export function startParsedWorkflow(
         updatedAt: Date.now(),
       });
       const unsubscribeActivity = handle.subscribe((event) => {
-        if (event.type !== "activity") return;
+        if (event.type !== "activity") {
+          return;
+        }
         const activity = activeAgentActivity.get(handle.id);
-        if (!activity) return;
+        if (!activity) {
+          return;
+        }
         activity.description = event.description;
         activity.updatedAt = Date.now();
       });
@@ -336,9 +355,13 @@ export function startParsedWorkflow(
         activeAgentActivity.delete(handle.id);
         liveHandles.delete(handle);
       }
-      if (child.status === "failed") failedChildren.push({ key, result: child });
+      if (child.status === "failed") {
+        failedChildren.push({ key, result: child });
+      }
       // Failed and individually stopped sessions stay eligible for retry.
-      if (child.status !== "completed") return null;
+      if (child.status !== "completed") {
+        return null;
+      }
       const result = { sessionId: child.id, content: child.text };
       const entry: JournalEntry = { call, hash, fingerprint, result };
       journal.set(key, entry);
@@ -501,7 +524,9 @@ function validateAgentCap(value: unknown, context: string): asserts value is num
 
 function validateWorkflowArgs(args: unknown): void {
   try {
-    if (JSON.stringify(args) === undefined) throw new TypeError("value serializes to undefined");
+    if (JSON.stringify(args) === undefined) {
+      throw new TypeError("value serializes to undefined");
+    }
   } catch (error) {
     throw new TypeError(`Workflow args must be JSON-serializable: ${errorMessage(error)}`);
   }
@@ -510,7 +535,9 @@ function validateWorkflowArgs(args: unknown): void {
 function invalidateJournalTail(journal: WorkflowJournal, miss: WorkflowCallIdentity): boolean {
   const previousSize = journal.size;
   for (const [key, entry] of journal) {
-    if (isInCausalTail(entry.call, miss)) journal.delete(key);
+    if (isInCausalTail(entry.call, miss)) {
+      journal.delete(key);
+    }
   }
   return journal.size !== previousSize;
 }
@@ -547,7 +574,9 @@ function persistenceWarningFor(store: RunStore): string | undefined {
 
 /** Force the workflow's return value to a plain JSON value; throws if it cannot serialize. */
 function normalizeVmResult(value: unknown): unknown {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
   try {
     return JSON.parse(JSON.stringify(value));
   } catch (error) {
@@ -580,7 +609,9 @@ function callLabel(spec: SubagentSpec): string {
 }
 
 export function normalizeArgs(args: unknown): unknown {
-  if (typeof args !== "string") return args ?? null;
+  if (typeof args !== "string") {
+    return args ?? null;
+  }
   try {
     return JSON.parse(args);
   } catch {
@@ -589,7 +620,9 @@ export function normalizeArgs(args: unknown): unknown {
 }
 
 export function readAbsoluteScript(path: string): string {
-  if (!isAbsolute(path)) throw new Error("workflow scriptPath must be absolute");
+  if (!isAbsolute(path)) {
+    throw new Error("workflow scriptPath must be absolute");
+  }
   return readFileSync(path, "utf8");
 }
 

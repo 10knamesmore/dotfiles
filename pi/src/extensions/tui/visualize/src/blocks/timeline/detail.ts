@@ -25,10 +25,16 @@ export function detail(
   const drawn = new Set<string>();
   const links = model.links
     .filter(({ from, to }) => {
-      if (!visible.has(from) && !visible.has(to)) return false;
-      if ([from, to].some((e) => !visible.has(e) && e.position >= window[0] && e.position <= window[1])) return false;
+      if (!visible.has(from) && !visible.has(to)) {
+        return false;
+      }
+      if ([from, to].some((e) => !visible.has(e) && e.position >= window[0] && e.position <= window[1])) {
+        return false;
+      }
       const key = JSON.stringify([from.track, x(from.position), to.track, x(to.position)]);
-      if (drawn.has(key)) return false;
+      if (drawn.has(key)) {
+        return false;
+      }
       drawn.add(key);
       return true;
     })
@@ -43,7 +49,9 @@ export function detail(
       const gap = Math.min(indexOf.get(link.from.track)!, indexOf.get(link.to.track)!);
       const ends = gapEnds[gap];
       let row = ends.findIndex((end) => end + 1 < link.left);
-      if (row < 0) row = ends.length;
+      if (row < 0) {
+        row = ends.length;
+      }
       ends[row] = link.right;
       return { ...link, gap, row };
     });
@@ -63,7 +71,9 @@ export function detail(
     const labels = page.lanes.get(track.id)!.labels.map(({ event, x, tier }) => {
       const lines = event.lines.flatMap((s, i) => {
         const rows = event.width > cols ? wrapText(s, cols).map((row) => row.map((c) => c.ch).join("")) : [s];
-        if (above) rows.reverse();
+        if (above) {
+          rows.reverse();
+        }
         return rows.map((text) => ({ text, role: i === 0 ? "text.heading" : "text.muted" }));
       });
       heights[tier] = Math.max(heights[tier] ?? 0, lines.length);
@@ -108,8 +118,9 @@ export function detail(
     canvas.text(0, rail, truncateText(track.label, gutter - 1), "text.heading");
     const first = track.events[0],
       last = track.events.at(-1);
-    if (first && last && last.position >= window[0] && first.position <= window[1])
+    if (first && last && last.position >= window[0] && first.position <= window[1]) {
       horizontal(x(first.position), x(last.position), rail);
+    }
     for (const l of labels) {
       const dir = above ? -1 : 1;
       const y = rail + dir * (1 + offsets[l.tier]);
@@ -127,8 +138,12 @@ export function detail(
         },
       };
       targets.push(target);
-      if (l.tier > 0) vertical(l.x, rail, y - dir);
-      if (lit || canvas.getCh(l.x, rail) !== "●") canvas.text(l.x, rail, lit ? "●" : "○", lit ? "mark" : "color.text");
+      if (l.tier > 0) {
+        vertical(l.x, rail, y - dir);
+      }
+      if (lit || canvas.getCh(l.x, rail) !== "●") {
+        canvas.text(l.x, rail, lit ? "●" : "○", lit ? "mark" : "color.text");
+      }
       l.lines.forEach(({ text, role }, i) => {
         const row = y + dir * i;
         const w = textWidth(text),
@@ -139,15 +154,20 @@ export function detail(
     }
     bands.rows.forEach((row, i) =>
       row.forEach((c, j) => {
-        if (c.ch !== " " || c.role) canvas.set(j, bandY + i, c.ch, c.role);
+        if (c.ch !== " " || c.role) {
+          canvas.set(j, bandY + i, c.ch, c.role);
+        }
       }),
     );
     targets.push(...shiftTargets(bands.targets, 0, bandY));
   }
   function leg(col: number, rail: number, gap: number) {
     const clear = (col: number) => {
-      for (let row = Math.min(rail, gap) + 1; row < Math.max(rail, gap); row++)
-        if (!canvas.isBlank(col, row)) return false;
+      for (let row = Math.min(rail, gap) + 1; row < Math.max(rail, gap); row++) {
+        if (!canvas.isBlank(col, row)) {
+          return false;
+        }
+      }
       return true;
     };
     let via = col;
@@ -171,7 +191,9 @@ export function detail(
     const y = lanes[gap].gapY + row;
     const [a, b] = [from, to].map((e) => {
       const col = x(e.position);
-      if (e.position >= window[0] && e.position <= window[1]) return leg(col, lanes[indexOf.get(e.track)!].rail, y);
+      if (e.position >= window[0] && e.position <= window[1]) {
+        return leg(col, lanes[indexOf.get(e.track)!].rail, y);
+      }
       canvas.text(col, y, e.position < window[0] ? "‹" : "›", "wire");
       return col;
     });
@@ -180,7 +202,9 @@ export function detail(
   wires.forEach((bits, k) => {
     const col = k % width,
       row = Math.floor(k / width);
-    if (bits && canvas.isBlank(col, row)) canvas.set(col, row, wireGlyphs[bits], "wire");
+    if (bits && canvas.isBlank(col, row)) {
+      canvas.set(col, row, wireGlyphs[bits], "wire");
+    }
   });
   return {
     w: width,

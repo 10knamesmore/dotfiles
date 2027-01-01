@@ -47,7 +47,9 @@ export function deliverResult(
 ): void {
   const warning = runner.finalizedRunWarning(handle.runId);
   const view = resultView(result, handle.spec.group);
-  if (warning) view.warnings = [warning];
+  if (warning) {
+    view.warnings = [warning];
+  }
   try {
     queueAcknowledgedDelivery(pi, {
       sessionId: parentId,

@@ -16,26 +16,36 @@ export function registerBackgroundUi(pi: ExtensionAPI, session: () => Background
   let browserOpen = false;
 
   const publishStatus = () => {
-    if (!ctx?.hasUI) return;
+    if (!ctx?.hasUI) {
+      return;
+    }
     const running = runningProcesses(session());
-    if (running.length === 0) selected = false;
+    if (running.length === 0) {
+      selected = false;
+    }
     const command =
       running.length === 1 ? truncateToWidth(sanitizeFooterText(running[0]!.started.command), 48, "…") : "";
     const label = running.length === 1 ? command : `bash: ${running.length}`;
     const status = running.length === 0 ? undefined : `${selected ? "❯" : "●"} ${label} ↵`;
-    if (status === lastStatus) return;
+    if (status === lastStatus) {
+      return;
+    }
     ctx.ui.setStatus(STATUS_KEY, status);
     lastStatus = status;
   };
 
   const clearSelection = () => {
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
     selected = false;
     publishStatus();
   };
 
   const open = async () => {
-    if (!ctx || browserOpen || ctx.mode !== "tui") return;
+    if (!ctx || browserOpen || ctx.mode !== "tui") {
+      return;
+    }
     browserOpen = true;
     try {
       await openBackgroundBrowser(ctx, session());
@@ -47,7 +57,9 @@ export function registerBackgroundUi(pi: ExtensionAPI, session: () => Background
   pi.events.on(PROMPT_EDITOR_CONFIGURE, (requested) => {
     (requested as PromptEditorApi).useFooterNavigation(STATUS_KEY, {
       selectNext() {
-        if (runningProcesses(session()).length === 0) return false;
+        if (runningProcesses(session()).length === 0) {
+          return false;
+        }
         selected = true;
         publishStatus();
         return true;
@@ -55,7 +67,9 @@ export function registerBackgroundUi(pi: ExtensionAPI, session: () => Background
       selectPrevious: clearSelection,
       hasSelection: () => selected,
       openSelection() {
-        if (!selected || !ctx) return false;
+        if (!selected || !ctx) {
+          return false;
+        }
         clearSelection();
         void open().catch((error: unknown) => {
           const message = error instanceof Error ? error.message : String(error);
@@ -85,7 +99,9 @@ export function registerBackgroundUi(pi: ExtensionAPI, session: () => Background
     unsubscribe?.();
     unsubscribe = undefined;
     selected = false;
-    if (ctx && lastStatus !== undefined) ctx.ui.setStatus(STATUS_KEY, undefined);
+    if (ctx && lastStatus !== undefined) {
+      ctx.ui.setStatus(STATUS_KEY, undefined);
+    }
     ctx = undefined;
     lastStatus = undefined;
   });

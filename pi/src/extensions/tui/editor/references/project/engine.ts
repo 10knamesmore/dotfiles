@@ -27,12 +27,19 @@ export class ProjectEngine {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { workerData: this.cwd });
     worker.on("message", (response: Response) => {
       const active = this.active;
-      if (active?.id !== response.id) return;
-      if ("error" in response) active.fail(response.error);
-      else active.publish(response.page);
+      if (active?.id !== response.id) {
+        return;
+      }
+      if ("error" in response) {
+        active.fail(response.error);
+      } else {
+        active.publish(response.page);
+      }
     });
     const failed = (error: Error) => {
-      if (worker !== this.worker) return;
+      if (worker !== this.worker) {
+        return;
+      }
       this.worker = undefined;
       this.active?.fail(error.message);
     };
@@ -52,14 +59,18 @@ export class ProjectEngine {
     signal.addEventListener(
       "abort",
       () => {
-        if (this.active !== active) return;
+        if (this.active !== active) {
+          return;
+        }
         this.active = undefined;
         this.worker?.postMessage({ type: "pause" } satisfies Request);
       },
       { once: true },
     );
     return (start: number, size: number, focus?: ProjectFocus) => {
-      if (signal.aborted) return;
+      if (signal.aborted) {
+        return;
+      }
       active.id = ++this.id;
       try {
         this.worker ??= this.start();

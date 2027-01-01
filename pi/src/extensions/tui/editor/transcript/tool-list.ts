@@ -41,12 +41,16 @@ export class ToolItem implements Selectable {
     const first = theme.fg("dim", this.branch.slice(offset));
     const rest = theme.fg("dim", this.continuation.slice(offset));
     const output: string[] = [];
-    for (let i = 1; i < lines.length; i++) output.push((i === 1 ? first : rest) + lines[i]);
+    for (let i = 1; i < lines.length; i++) {
+      output.push((i === 1 ? first : rest) + lines[i]);
+    }
     return output;
   }
 
   handleMouse(event: TuiMouseEvent) {
-    if (event.x < this.inset && !cursorAction(event)) return;
+    if (event.x < this.inset && !cursorAction(event)) {
+      return;
+    }
     return this.gutter.handleMouse({
       ...event,
       x: event.x - this.inset,
@@ -97,7 +101,9 @@ export class ToolList extends Container {
   }
 
   update(tools: readonly ToolExecutionComponent[]) {
-    if (tools.length === this.items.length && tools.every((tool, i) => this.items[i]!.tool === tool)) return;
+    if (tools.length === this.items.length && tools.every((tool, i) => this.items[i]!.tool === tool)) {
+      return;
+    }
     this.layout = undefined;
     this.items = tools.map((tool, i) =>
       this.items[i]?.tool === tool ? this.items[i] : new ToolItem(tool, this.controls),
@@ -107,7 +113,9 @@ export class ToolList extends Container {
   private treeRows() {
     const summaries = this.items.map(({ tool }) => entry(tool)?.summary);
     const previous = this.layout;
-    if (previous && summaries.every((summary, i) => summary === previous.summaries[i])) return previous.rows;
+    if (previous && summaries.every((summary, i) => summary === previous.summaries[i])) {
+      return previous.rows;
+    }
 
     const rows: Component[] = [];
     const pictures: ToolImages[] = [];
@@ -124,7 +132,9 @@ export class ToolList extends Container {
         const width = entry(item.tool)?.summary.subjectWidth(depth) ?? 0;
         subjectWidth = Math.max(subjectWidth, item.branch.length + width);
         const record: Partial<ToolRecord> | undefined = item.tool["callRendererComponent"];
-        if (record?.images?.enabled) pictures.push(record.images);
+        if (record?.images?.enabled) {
+          pictures.push(record.images);
+        }
         rows.push(item);
         continue;
       }
@@ -138,7 +148,9 @@ export class ToolList extends Container {
           () => theme.fg("dim", branch) + theme.fg("accent", closed ? "▸ " : "▾ ") + theme.bold(label),
           () => !this.folded.has(key),
           () => {
-            if (!this.folded.delete(key)) this.folded.add(key);
+            if (!this.folded.delete(key)) {
+              this.folded.add(key);
+            }
             this.layout = undefined;
           },
           true,
@@ -146,7 +158,9 @@ export class ToolList extends Container {
       );
     }
     for (const row of rows) {
-      if (!(row instanceof ToolItem)) continue;
+      if (!(row instanceof ToolItem)) {
+        continue;
+      }
       row.subjectWidth = subjectWidth - row.branch.length;
       row.group = pictures;
     }
@@ -160,8 +174,12 @@ export class ToolList extends Container {
     let open = 0;
     for (const { tool } of this.items) {
       const item = entry(tool);
-      if (item?.summary.file) files.add(item.summary.file);
-      if (item?.open) open++;
+      if (item?.summary.file) {
+        files.add(item.summary.file);
+      }
+      if (item?.open) {
+        open++;
+      }
     }
     const summary = entry(this.first)?.summary;
     // A historical row can open in a bottom preview. Changing its printed header

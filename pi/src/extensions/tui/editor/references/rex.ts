@@ -55,7 +55,9 @@ function connect(server?: string) {
     close() {
       // io.lines() waits for EOF and can outlive SIGTERM while blocked on stdin.
       child.stdin.end();
-      if (child.exitCode !== null || child.signalCode !== null) return;
+      if (child.exitCode !== null || child.signalCode !== null) {
+        return;
+      }
       const timer = setTimeout(() => child.kill("SIGKILL"), 1000);
       child.once("close", () => clearTimeout(timer));
     },
@@ -67,7 +69,9 @@ function connect(server?: string) {
       try {
         child.stdin.write(JSON.stringify(request) + "\n");
         const line = await lines.next();
-        if (line.done) throw new Error(failure);
+        if (line.done) {
+          throw new Error(failure);
+        }
         return JSON.parse(line.value);
       } finally {
         clearTimeout(timer);
@@ -93,8 +97,12 @@ class Rex {
         this.close();
         throw error;
       });
-      if (this.connection === connection) this.idle = setTimeout(() => this.close(), 10_000);
-      if (result.error) throw new Error(result.error);
+      if (this.connection === connection) {
+        this.idle = setTimeout(() => this.close(), 10_000);
+      }
+      if (result.error) {
+        throw new Error(result.error);
+      }
       return result as T;
     });
     this.pending = response.then(
@@ -156,7 +164,9 @@ class Remote extends Rex {
   }
 
   async refresh(signal: AbortSignal, localHost: string, publish: () => void) {
-    if (Date.now() < this.retryAt) return;
+    if (Date.now() < this.retryAt) {
+      return;
+    }
     let layout: Layout | undefined;
     try {
       layout = await this.query<Layout>(signal, { method: "layout" });
@@ -169,7 +179,9 @@ class Remote extends Rex {
         this.items = rows.map((pane) => candidate(this, host, pane));
         publish();
       };
-      for (const pane of rows) pane.details = this.details.get(pane.target.block_id);
+      for (const pane of rows) {
+        pane.details = this.details.get(pane.target.block_id);
+      }
       update();
 
       // Queue one pane at a time so a preview needn't wait for every remote round trip.
@@ -185,11 +197,19 @@ class Remote extends Rex {
         next.set(pane.target.block_id, pane.details);
       }
       this.details = next;
-      if (refreshAll) this.detailsAt = Date.now() + 10_000;
-      if (changed) update();
+      if (refreshAll) {
+        this.detailsAt = Date.now() + 10_000;
+      }
+      if (changed) {
+        update();
+      }
     } catch (error) {
-      if (signal.aborted) throw error;
-      if (!layout) this.items = [];
+      if (signal.aborted) {
+        throw error;
+      }
+      if (!layout) {
+        this.items = [];
+      }
       this.retryAt = Date.now() + 5000;
       this.close();
       publish();
@@ -204,7 +224,9 @@ export function rexProvider(block: string): Provider {
     source: "rex",
     dispose() {
       local.close();
-      for (const remote of remotes.values()) remote.close();
+      for (const remote of remotes.values()) {
+        remote.close();
+      }
     },
     types: ["pane"],
     headers: ["主机", "Session", "前台程序", "Tab", "cwd", "屏幕"],
@@ -216,24 +238,32 @@ export function rexProvider(block: string): Provider {
     async load(signal, _live, publish) {
       const { host, source, panes, servers } = await local.query<Layout>(signal, { method: "layout", target: block });
       signal.throwIfAborted();
-      if (!source) throw new Error("找不到当前 Pi 窗格");
+      if (!source) {
+        throw new Error("找不到当前 Pi 窗格");
+      }
       const rank = (pane: Pane) => (pane.target.session_id !== source.session ? 2 : pane.index === source.tab ? 0 : 1);
       const items = Object.values(panes)
         .sort((a, b) => rank(a) - rank(b))
         .map((pane) => candidate(local, host, pane));
       const labels = Object.values(servers ?? {});
       for (const [name, remote] of remotes) {
-        if (labels.includes(name)) continue;
+        if (labels.includes(name)) {
+          continue;
+        }
         remote.close();
         remotes.delete(name);
       }
       const hosts = labels.map((name) => {
-        if (!remotes.has(name)) remotes.set(name, new Remote(name));
+        if (!remotes.has(name)) {
+          remotes.set(name, new Remote(name));
+        }
         return remotes.get(name)!;
       });
       const snapshot = () => items.concat(hosts.flatMap((remote) => remote.items));
       const update = () => publish?.(snapshot());
-      if (hosts.length) update();
+      if (hosts.length) {
+        update();
+      }
       await Promise.all(hosts.map((remote) => remote.refresh(signal, host, update)));
       return snapshot();
     },

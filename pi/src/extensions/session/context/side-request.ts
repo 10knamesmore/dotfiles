@@ -17,7 +17,9 @@ function readMainMessages(ctx: ExtensionContext, main: MainRequest | undefined):
   const session = ctx.sessionManager;
   const projection = session.buildSessionProjection();
   if (main?.sessionId === session.getSessionId()) {
-    if (main.leafId === session.getLeafId()) return main.messages;
+    if (main.leafId === session.getLeafId()) {
+      return main.messages;
+    }
     const branch = session.getBranch();
     const anchor = branch.findIndex((entry) => entry.id === main.leafId);
     const tail = branch.slice(anchor + 1);
@@ -38,8 +40,9 @@ function withoutImages(message: Message): Message {
     (message.role !== "user" && message.role !== "toolResult") ||
     typeof message.content === "string" ||
     !message.content.some((block) => block.type === "image")
-  )
+  ) {
     return message;
+  }
 
   const placeholder = "Image reading is disabled.";
   const content = message.content
@@ -67,14 +70,20 @@ export function registerSideRequest(pi: ExtensionAPI, outputSchema?: Record<stri
   pi.on("session_tree", clearMain);
   pi.on("session_shutdown", clearMain);
   pi.on("context_with_system", (event, ctx) => {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     const leafId = ctx.sessionManager.getLeafId();
-    if (leafId) main = { sessionId: ctx.sessionManager.getSessionId(), leafId, messages: event.messages };
+    if (leafId) {
+      main = { sessionId: ctx.sessionManager.getSessionId(), leafId, messages: event.messages };
+    }
   });
 
   return (ctx: ExtensionContext, prompt: string, signal: AbortSignal) => {
     const model = ctx.model;
-    if (!model) throw new Error("Select a model first.");
+    if (!model) {
+      throw new Error("Select a model first.");
+    }
 
     const settings = pi.getSettings();
     const transcript = convertToLlm(readMainMessages(ctx, main));
@@ -102,7 +111,9 @@ export function registerSideRequest(pi: ExtensionAPI, outputSchema?: Record<stri
       reasoning: thinkingLevel === "off" ? undefined : thinkingLevel,
       thinkingBudgets: settings.thinkingBudgets,
       onPayload(payload) {
-        if (!fastMode && !format) return;
+        if (!fastMode && !format) {
+          return;
+        }
         const body = payload as { text?: object };
         return {
           ...body,

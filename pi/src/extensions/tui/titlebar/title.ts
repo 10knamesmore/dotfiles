@@ -18,7 +18,9 @@ export function baseTitle(cwd: string, sessionName: string | undefined): string 
 
 export function sessionTitle({ work, questions }: SessionActivity, identity: string): string {
   const prefix = questions.total ? `? ${questions.total} Question(s) · ` : "";
-  if (work.kind === "ready") return prefix + identity;
+  if (work.kind === "ready") {
+    return prefix + identity;
+  }
   const label = work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind.toUpperCase();
   return `${prefix}${spinnerFrameAt(Date.now())} ${label}`;
 }

@@ -27,9 +27,15 @@ function label(terminal: Terminal): string {
 
 function status(terminal: Terminal, theme: Theme): string {
   const { status } = terminal;
-  if (status.kind === "running") return theme.fg("success", "●");
-  if (status.kind === "error") return theme.fg("error", sanitizeFooterText(status.error));
-  if (status.signal !== null) return theme.fg("warning", `signal ${status.signal}`);
+  if (status.kind === "running") {
+    return theme.fg("success", "●");
+  }
+  if (status.kind === "error") {
+    return theme.fg("error", sanitizeFooterText(status.error));
+  }
+  if (status.signal !== null) {
+    return theme.fg("warning", `signal ${status.signal}`);
+  }
   return theme.fg(status.code === 0 ? "success" : "error", `exit ${status.code}`);
 }
 
@@ -89,7 +95,9 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
   registerPeerCommand(pi, "terminal", {
     description: "查看和接管当前会话中 Agent 启动的终端",
     handler: async (_args, ctx) => {
-      if (ctx.mode !== "tui") return ctx.ui.notify("/terminal 需要交互式终端", "info");
+      if (ctx.mode !== "tui") {
+        return ctx.ui.notify("/terminal 需要交互式终端", "info");
+      }
       const quote = await openBottomPanel<string | undefined>(ctx.ui, (tui, theme, _keys, done) => {
         let cols = 0;
         let rows = 0;
@@ -112,7 +120,9 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
         };
         const show = (terminal?: Terminal) => {
           detach();
-          if (current?.once) current.live(false);
+          if (current?.once) {
+            current.live(false);
+          }
           armed = undefined;
           feedback = "";
           current = undefined;
@@ -125,7 +135,9 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
         };
 
         const unsubscribe = terminals.onChange(() => {
-          if (current && !terminals.get(current.terminal.id)) show();
+          if (current && !terminals.get(current.terminal.id)) {
+            show();
+          }
           if (current && current.terminal.status.kind !== "running") {
             feedback = "";
             current.interactive = false;
@@ -139,45 +151,75 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
           const entries = terminals.list();
           const terminal = entries[selected];
           const stop = matchesKey(data, "x");
-          if (!stop) armed = undefined;
+          if (!stop) {
+            armed = undefined;
+          }
           const action = inspectorAction(data);
-          if (action.type === "back" || action.type === "close" || matchesKey(data, "shift+w")) return done(undefined);
-          if (!terminal) return;
-          if (action.type === "move") selected = Math.max(0, Math.min(entries.length - 1, selected + action.rows));
-          else if (action.type === "first") selected = 0;
-          else if (action.type === "last") selected = entries.length - 1;
-          else if (action.type === "open" || matchesKey(data, "tab")) show(terminal);
-          else if (stop) {
-            if (terminal.status.kind !== "running") terminals.release(terminal);
-            else if (armed === terminal) {
+          if (action.type === "back" || action.type === "close" || matchesKey(data, "shift+w")) {
+            return done(undefined);
+          }
+          if (!terminal) {
+            return;
+          }
+          if (action.type === "move") {
+            selected = Math.max(0, Math.min(entries.length - 1, selected + action.rows));
+          } else if (action.type === "first") {
+            selected = 0;
+          } else if (action.type === "last") {
+            selected = entries.length - 1;
+          } else if (action.type === "open" || matchesKey(data, "tab")) {
+            show(terminal);
+          } else if (stop) {
+            if (terminal.status.kind !== "running") {
+              terminals.release(terminal);
+            } else if (armed === terminal) {
               terminal.native.stop();
               armed = undefined;
-            } else armed = terminal;
+            } else {
+              armed = terminal;
+            }
           }
         }
 
         function browseInput(buffer: TerminalBuffer, data: string) {
           // Hiding a live buffer must not leave it looking at an old snapshot.
           if (!buffer.reader) {
-            if (matchesKey(data, "shift+w") || matchesKey(data, "q")) return done(undefined);
-            if (matchesKey(data, "tab") || matchesKey(data, "left") || matchesKey(data, "escape")) return show();
-            if ((["a", "i", "shift+a", "shift+i"] as const).some((key) => matchesKey(data, key)))
+            if (matchesKey(data, "shift+w") || matchesKey(data, "q")) {
+              return done(undefined);
+            }
+            if (matchesKey(data, "tab") || matchesKey(data, "left") || matchesKey(data, "escape")) {
+              return show();
+            }
+            if ((["a", "i", "shift+a", "shift+i"] as const).some((key) => matchesKey(data, key))) {
               return buffer.live(true);
+            }
           }
           const reader = buffer.browse(rows);
           const action = reader.handleInput(data);
-          if (action === "hide") return done(undefined);
-          if (action === "list") return show();
-          if (action === "insert") return buffer.live(true);
-          if (action === "follow") return buffer.live(buffer.once);
-          if (action && "quote" in action) return done(action.quote);
+          if (action === "hide") {
+            return done(undefined);
+          }
+          if (action === "list") {
+            return show();
+          }
+          if (action === "insert") {
+            return buffer.live(true);
+          }
+          if (action === "follow") {
+            return buffer.live(buffer.once);
+          }
+          if (action && "quote" in action) {
+            return done(action.quote);
+          }
           if (action && "copy" in action) {
             void copyToClipboard(action.copy).then(() => {
               feedback = "Copied";
               render();
             }, warn);
           }
-          if (buffer.once && !reader.pending && reader.mode === "NORMAL") buffer.live(true);
+          if (buffer.once && !reader.pending && reader.mode === "NORMAL") {
+            buffer.live(true);
+          }
         }
 
         function listRows(entries: Terminal[]) {
@@ -196,7 +238,9 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
           },
           set focused(value: boolean) {
             focused = value;
-            if (!value) detach();
+            if (!value) {
+              detach();
+            }
           },
           render(width, height) {
             cols = Math.max(1, width - 4);
@@ -208,14 +252,20 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
             if (!current) {
               const entries = terminals.list();
               content = entries.length ? listRows(entries) : [theme.fg("dim", "No agent terminals in this session")];
-              if (!entries.length) hint = "esc/h hide";
+              if (!entries.length) {
+                hint = "esc/h hide";
+              }
             } else {
               const { terminal, reader, interactive } = current;
               if (reader) {
-                if (view) detach();
+                if (view) {
+                  detach();
+                }
                 content = reader.render(cols, rows, theme);
               } else {
-                if (interactive) terminal.resize(cols, rows);
+                if (interactive) {
+                  terminal.resize(cols, rows);
+                }
                 view ??= new TerminalView(terminal.native, render);
                 content = liveRows(view.render(terminal.size.cols, terminal.size.rows), cols, rows, focused);
               }
@@ -229,11 +279,13 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
               );
               title = prefix + name + details;
               mode = interactive ? "TERMINAL" : (reader?.mode ?? "NORMAL");
-              if (interactive)
+              if (interactive) {
                 hint = input.pending ? "ctrl+\\ …  ctrl+n normal · ctrl+o one command" : "ctrl+\\ ctrl+n normal";
-              else if (mode === "SEARCH") hint = reader!.status;
-              else if (mode !== "NORMAL") hint = `${reader!.status} · y copy · t quote · esc cancel`;
-              else {
+              } else if (mode === "SEARCH") {
+                hint = reader!.status;
+              } else if (mode !== "NORMAL") {
+                hint = `${reader!.status} · y copy · t quote · esc cancel`;
+              } else {
                 const insert = terminal.status.kind === "running" ? "i input · " : "";
                 const position = reader ? `${reader.status} · G live` : "live";
                 hint = `${current.once ? "once · " : ""}${position} · ${insert}v select · / search · esc/tab list · W hide`;
@@ -251,14 +303,18 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
           handleInput(data) {
             feedback = "";
             try {
-              if (!current) listInput(data);
-              else if (!current.interactive) browseInput(current, data);
-              else {
+              if (!current) {
+                listInput(data);
+              } else if (!current.interactive) {
+                browseInput(current, data);
+              } else {
                 const event = input.handle(data);
                 if (event === "normal" || event === "once") {
                   current.live(false);
                   current.once = event === "once";
-                } else if (event) current.terminal.native.input([event]);
+                } else if (event) {
+                  current.terminal.native.input([event]);
+                }
               }
             } catch (error) {
               warn(error);
@@ -266,13 +322,19 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
             render();
           },
           handleMouse(event) {
-            if (!current) return { handled: true };
+            if (!current) {
+              return { handled: true };
+            }
             const x = event.x - 2;
             const y = event.y - 1;
-            if (x < 0 || y < 0 || x >= cols || y >= rows) return { handled: true };
+            if (x < 0 || y < 0 || x >= cols || y >= rows) {
+              return { handled: true };
+            }
             try {
               const mouse = current.interactive && mouseInput({ ...event, x, y });
-              if (mouse && current.terminal.native.input([mouse])[0]) return { handled: true };
+              if (mouse && current.terminal.native.input([mouse])[0]) {
+                return { handled: true };
+              }
               if (event.type === "wheel" && event.wheelDelta) {
                 current.browse(rows).scroll(event.wheelDelta);
                 render();
@@ -284,19 +346,27 @@ export function registerTerminalPanel(pi: ExtensionAPI, terminals: HeadlessTermi
           },
           invalidate() {},
           dispose() {
-            if (current?.once) current.live(false);
+            if (current?.once) {
+              current.live(false);
+            }
             detach();
             unsubscribe();
           },
         };
       });
-      if (quote) ctx.ui.pasteToEditor(`${quote.replace(/^/gm, "> ")}\n`);
+      if (quote) {
+        ctx.ui.pasteToEditor(`${quote.replace(/^/gm, "> ")}\n`);
+      }
     },
   });
 }
 
 function interactiveColor(mode: string) {
-  if (mode === "TERMINAL") return "success";
-  if (mode === "SEARCH") return "warning";
+  if (mode === "TERMINAL") {
+    return "success";
+  }
+  if (mode === "SEARCH") {
+    return "warning";
+  }
   return "accent";
 }

@@ -87,11 +87,18 @@ export class ToolImages {
       !previous ||
       previous.pictures.length !== attachments.length ||
       attachments.some((source, i) => source !== previous.pictures[i]!.source)
-    )
+    ) {
       return new ToolImages(attachments, show, global);
+    }
     previous.show = show;
-    if (previous.global !== global) previous.open = previous.global = global;
-    for (const picture of previous.pictures) if (!picture.placement) picture.invalidate();
+    if (previous.global !== global) {
+      previous.open = previous.global = global;
+    }
+    for (const picture of previous.pictures) {
+      if (!picture.placement) {
+        picture.invalidate();
+      }
+    }
     return previous;
   }
 
@@ -104,13 +111,22 @@ export class ToolImages {
     const available: Placement[] = [];
     let index = -1;
     for (const picture of all) {
-      if (!picture.placement) picture.render(this.widthLimit);
-      if (!picture.placement) continue;
-      if (picture === selected) index = available.length;
+      if (!picture.placement) {
+        picture.render(this.widthLimit);
+      }
+      if (!picture.placement) {
+        continue;
+      }
+      if (picture === selected) {
+        index = available.length;
+      }
       available.push(picture.placement);
     }
-    if (index >= 0) void scope.viewImages(available, index);
-    else scope.host.error("Image preview unavailable");
+    if (index >= 0) {
+      void scope.viewImages(available, index);
+    } else {
+      scope.host.error("Image preview unavailable");
+    }
   }
 
   preview(scope: ActionScope, standalone = false): Selectable {
@@ -132,7 +148,9 @@ export class ToolImages {
     const layout = (width: number, tui?: TUI) => {
       const lines: string[] = [];
       const regular = tui?.mode === "regular";
-      if (regular) links = new LinkScope(tui);
+      if (regular) {
+        links = new LinkScope(tui);
+      }
       const count = this.pictures.length;
       const horizontal = this.enabled && tui && supportsImageRows(tui);
       const columns = horizontal ? Math.max(1, Math.min(count, 3, Math.floor((width + 2) / 22))) : 1;
@@ -149,7 +167,9 @@ export class ToolImages {
         };
         const button = (label: string, x: number, to: number) => {
           const active = to >= 0 && to < count;
-          if (active) hits.push({ x, y: 0, width: 3, height: 1, kind: "button", activate: () => advance(to) });
+          if (active) {
+            hits.push({ x, y: 0, width: 3, height: 1, kind: "button", activate: () => advance(to) });
+          }
           return theme.fg(active ? "mdLink" : "dim", label);
         };
         const middle = `  ${range}  `;
@@ -195,12 +215,19 @@ export class ToolImages {
         } else {
           for (const [j, picture] of group.entries()) {
             const y = lines.length;
-            if (!standalone || (regular && picture.placement)) lines.push(heading(picture, j));
-            if (!this.enabled) continue;
+            if (!standalone || (regular && picture.placement)) {
+              lines.push(heading(picture, j));
+            }
+            if (!this.enabled) {
+              continue;
+            }
             const part = parts[j]!;
-            if (picture.placement) lines.push(picture.placement.sequence, ...part.slice(1));
-            else lines.push(...part);
-            if (picture.placement)
+            if (picture.placement) {
+              lines.push(picture.placement.sequence, ...part.slice(1));
+            } else {
+              lines.push(...part);
+            }
+            if (picture.placement) {
               hits.push({
                 x: 0,
                 y,
@@ -209,6 +236,7 @@ export class ToolImages {
                 kind: "link",
                 activate: () => this.inspect(scope, picture),
               });
+            }
           }
         }
       }
@@ -218,7 +246,9 @@ export class ToolImages {
       render: (width) => {
         mounted();
         const tui = pointer.tui;
-        if (cached?.width === width && cached.view === tui?.valueOf()) return cached.lines;
+        if (cached?.width === width && cached.view === tui?.valueOf()) {
+          return cached.lines;
+        }
         release();
         hits.length = 0;
         rows.clear();
@@ -229,16 +259,21 @@ export class ToolImages {
       },
       selectionRows: () => rows,
       handleMouse: (event) => {
-        if (event.type === "wheel") return;
+        if (event.type === "wheel") {
+          return;
+        }
         const hit = hits.find(
           ({ x, y, width, height }) => event.x >= x && event.x < x + width && event.y >= y && event.y < y + height,
         );
-        if (!hit) return;
+        if (!hit) {
+          return;
+        }
         const cursor = cursorAction(event);
-        if (cursor)
+        if (cursor) {
           return hit.kind === "button"
             ? cursor("button", hit.activate, buttonBounds(event, hit.x, hit.width))
             : cursor("link", hit.activate);
+        }
         if (event.type === "move") {
           pointer.hover(() => {}, true);
           return { handled: true, render: false };
@@ -250,7 +285,9 @@ export class ToolImages {
         return;
       },
       invalidate: () => {
-        for (const picture of this.pictures) picture.invalidate();
+        for (const picture of this.pictures) {
+          picture.invalidate();
+        }
         cached = undefined;
       },
     };

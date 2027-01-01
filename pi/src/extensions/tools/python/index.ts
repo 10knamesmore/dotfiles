@@ -68,7 +68,9 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   registerPeerCommand(pi, "mcp", {
     description: "查看当前 Python MCP 连接、server 和工具的完整协议定义",
     handler: async (_args, ctx) => {
-      if (ctx.mode !== "tui") return ctx.ui.notify("/mcp 需要交互式终端", "info");
+      if (ctx.mode !== "tui") {
+        return ctx.ui.notify("/mcp 需要交互式终端", "info");
+      }
       await inspectMcp(
         ctx,
         () => serverMenu(resources.configuredServers, session?.mcp),
@@ -80,13 +82,17 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
   const createSession = (ctx: ExtensionContext): PythonSession => {
     const mcp = new McpDiscovery(servers, ctx);
     const runtime = new PythonSession(ctx, notifyEnvironmentCleared, mcp, terminals);
-    if (mcp.configured) runtime.start();
+    if (mcp.configured) {
+      runtime.start();
+    }
     return runtime;
   };
 
   pi.on("session_start", (_event, ctx) => {
     session = createSession(ctx);
-    if (hasPythonHistory(ctx)) notifyEnvironmentCleared();
+    if (hasPythonHistory(ctx)) {
+      notifyEnvironmentCleared();
+    }
   });
   pi.on("session_shutdown", async () => {
     await session?.close();
@@ -94,9 +100,13 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     session = undefined;
   });
   pi.on("session_tree", ({ oldLeafId, newLeafId }, ctx) => {
-    if (oldLeafId === newLeafId) return;
+    if (oldLeafId === newLeafId) {
+      return;
+    }
     // A shared latest result means neither path since the fork contains another Python result.
-    if (latestPythonResultId(ctx, oldLeafId) === latestPythonResultId(ctx, newLeafId)) return;
+    if (latestPythonResultId(ctx, oldLeafId) === latestPythonResultId(ctx, newLeafId)) {
+      return;
+    }
 
     sendEnvironmentNotice(
       `Tree navigation from ${oldLeafId ?? "the root"} to ${newLeafId ?? "the root"} crossed Python calls. ` +
@@ -106,9 +116,13 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     );
   });
   pi.on("tool_result", (event) => {
-    if (event.toolName !== PYTHON_TOOL_NAME) return;
+    if (event.toolName !== PYTHON_TOOL_NAME) {
+      return;
+    }
     const details = event.details as PythonToolDetails | undefined;
-    if (details) return { isError: details.outcome !== "completed" };
+    if (details) {
+      return { isError: details.outcome !== "completed" };
+    }
     return undefined;
   });
 
@@ -129,7 +143,9 @@ export async function registerPython(pi: ExtensionAPI): Promise<void> {
     parameters: Parameters,
     executionMode: "sequential",
     async execute(callId, params, signal, onUpdate, ctx) {
-      if (!params.code.trim()) throw new Error("code must not be blank.");
+      if (!params.code.trim()) {
+        throw new Error("code must not be blank.");
+      }
       const runtime = (session ??= createSession(ctx));
       onUpdate?.({
         content: [
@@ -179,8 +195,13 @@ function latestPythonResultId(ctx: ExtensionContext, leafId: string | null): str
   const { sessionManager } = ctx;
   let entry = leafId ? sessionManager.getEntry(leafId) : undefined;
   while (entry) {
-    if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === PYTHON_TOOL_NAME)
+    if (
+      entry.type === "message" &&
+      entry.message.role === "toolResult" &&
+      entry.message.toolName === PYTHON_TOOL_NAME
+    ) {
       return entry.id;
+    }
     entry = entry.parentId ? sessionManager.getEntry(entry.parentId) : undefined;
   }
   return undefined;
@@ -197,8 +218,9 @@ function hasPythonHistory(ctx: ExtensionContext): boolean {
         (message.role === "toolResult" && message.toolName === PYTHON_TOOL_NAME) ||
         (message.role === "assistant" &&
           message.content.some((part) => part.type === "toolCall" && part.name === PYTHON_TOOL_NAME))
-      )
+      ) {
         return true;
+      }
     }
     entry = entry.parentId ? sessionManager.getEntry(entry.parentId) : undefined;
   }

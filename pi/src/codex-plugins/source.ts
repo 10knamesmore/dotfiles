@@ -22,12 +22,16 @@ export async function readJson(path: string) {
 export function packagePath(root: string, path: string): string {
   const target = realpathSync(resolve(root, path));
   const rel = relative(realpathSync(root), target);
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) throw new Error(`Path outside ${root}: ${path}`);
+  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) {
+    throw new Error(`Path outside ${root}: ${path}`);
+  }
   return target;
 }
 
 async function checkout(url: string, ref = "HEAD") {
-  if (!gitUrl.test(url)) throw new Error(`Unsupported Git URL: ${url}`);
+  if (!gitUrl.test(url)) {
+    throw new Error(`Unsupported Git URL: ${url}`);
+  }
   const cache = join(getAgentDir(), "cache", "codex-plugins");
   const target = join(
     cache,
@@ -35,7 +39,9 @@ async function checkout(url: string, ref = "HEAD") {
       .update(JSON.stringify([url, ref]))
       .digest("hex"),
   );
-  if (existsSync(target)) return target;
+  if (existsSync(target)) {
+    return target;
+  }
   await mkdir(cache, { recursive: true });
   const temp = await mkdtemp(join(cache, ".checkout-"));
   try {
@@ -47,7 +53,9 @@ async function checkout(url: string, ref = "HEAD") {
     try {
       await rename(temp, target);
     } catch (error) {
-      if (!existsSync(target)) throw error;
+      if (!existsSync(target)) {
+        throw error;
+      }
     }
     return target;
   } finally {
@@ -57,17 +65,25 @@ async function checkout(url: string, ref = "HEAD") {
 
 export async function pluginRoot(entry: CodexPluginSource) {
   const source = "source" in entry ? entry.source : entry.marketplace;
-  if (entry.ref && !gitUrl.test(source)) throw new Error(`ref requires a Git URL: ${source}`);
+  if (entry.ref && !gitUrl.test(source)) {
+    throw new Error(`ref requires a Git URL: ${source}`);
+  }
   const root = gitUrl.test(source)
     ? await checkout(source, entry.ref)
     : realpathSync(resolve(getAgentDir(), source.replace(/^~(?=\/|$)/, homedir())));
-  if ("source" in entry) return root;
+  if ("source" in entry) {
+    return root;
+  }
 
   const catalog = await readJson(join(root, ".agents/plugins/marketplace.json"));
   const item = catalog.plugins.find((item: { name: string }) => item.name === entry.plugin);
-  if (!item) throw new Error(`No plugin named ${entry.plugin} in ${source}`);
+  if (!item) {
+    throw new Error(`No plugin named ${entry.plugin} in ${source}`);
+  }
   const location = item.source;
-  if (typeof location === "string") return packagePath(root, location);
+  if (typeof location === "string") {
+    return packagePath(root, location);
+  }
   switch (location.source) {
     case "local":
       return packagePath(root, location.path);

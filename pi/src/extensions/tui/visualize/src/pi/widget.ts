@@ -134,7 +134,9 @@ function canvasPoint(region: NonNullable<Target["canvas"]>, point: BlockPoint): 
 }
 
 function dispatch(e: Entry, action: number, ...args: unknown[]) {
-  if (!e.app || e.width === undefined) return;
+  if (!e.app || e.width === undefined) {
+    return;
+  }
   update(e, e.width, action, ...args);
   e.frame.invalidate();
 }
@@ -147,7 +149,9 @@ imageService.onLate = () => {
     e.frame.invalidate();
     renderHosts.add(e.destination.requestRender);
   }
-  for (const render of renderHosts) render();
+  for (const render of renderHosts) {
+    render();
+  }
 };
 
 function getEntry(
@@ -158,7 +162,9 @@ function getEntry(
   { source, table }: WidgetContent,
 ): Entry {
   const existing = entries.get(id);
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
   const { theme } = host;
   const state = newState();
   const e: Entry = {
@@ -174,7 +180,9 @@ function getEntry(
       state,
       () => host.pointer.tui,
       (action, value) => {
-        if (!e.app || e.width === undefined) return;
+        if (!e.app || e.width === undefined) {
+          return;
+        }
         dispatch(e, action, value);
         // Several keys can arrive before Pi draws. Read the controlled value and current tab order now.
         layout(e, e.width);
@@ -187,7 +195,9 @@ function getEntry(
     ),
     frame: new CodeBlockFrame<Target>({
       get title() {
-        if (table) return table.title;
+        if (table) {
+          return table.title;
+        }
         const title = widgetTitle(e.root);
         return title ? `Visualize · ${title}` : "Visualize";
       },
@@ -215,20 +225,31 @@ function getEntry(
         clickable: (target) => isClickable(target, e.state),
         busy: () => !!e.dialog,
         linkId: (target) => {
-          if (target.kind === "viewport" && !target.viewport?.action) return;
-          if (target.slider || (target.timeline && !target.timeline.click)) return;
-          if (target.canvas && target.onClick === undefined) return;
+          if (target.kind === "viewport" && !target.viewport?.action) {
+            return;
+          }
+          if (target.slider || (target.timeline && !target.timeline.click)) {
+            return;
+          }
+          if (target.canvas && target.onClick === undefined) {
+            return;
+          }
           return `${e.version}:${target.kind}:${target.id}`;
         },
         hover: (previous, current) => {
           const before = previous?.canvas?.onHover;
           const region = current?.canvas;
-          if (before !== undefined && before !== region?.onHover) dispatch(e, before, null);
-          if (region?.onHover !== undefined) dispatch(e, region.onHover, region.id);
+          if (before !== undefined && before !== region?.onHover) {
+            dispatch(e, before, null);
+          }
+          if (region?.onHover !== undefined) {
+            dispatch(e, region.onHover, region.id);
+          }
         },
         wheel: (target, point, delta) => {
-          if (!target.viewport || target.viewport.key !== state.focusedViewport || !e.focus.viewportFocused)
+          if (!target.viewport || target.viewport.key !== state.focusedViewport || !e.focus.viewportFocused) {
             return false;
+          }
           if (zoomViewport(state, target, delta < 0 ? 1 : -1, point)) {
             e.version++;
             requestRender(e);
@@ -237,17 +258,20 @@ function getEntry(
         },
         drag: (target) => {
           const drag = target.timeline?.drag;
-          if (drag)
+          if (drag) {
             return {
               startOn: "move",
               handle(phase, start, current) {
-                if (phase !== "move") return;
+                if (phase !== "move") {
+                  return;
+                }
                 drag(current.x - start.x);
                 e.version++;
                 requestRender(e);
               },
             };
-          if (target.kind === "viewport" && !target.viewport?.action)
+          }
+          if (target.kind === "viewport" && !target.viewport?.action) {
             return {
               startOn: "move",
               handle(phase, start, current) {
@@ -257,6 +281,7 @@ function getEntry(
                 }
               },
             };
+          }
           const region = target.canvas;
           if (region?.onDrag !== undefined) {
             const action = region.onDrag;
@@ -272,33 +297,47 @@ function getEntry(
             };
           }
           const slider = target.slider;
-          if (!slider) return;
+          if (!slider) {
+            return;
+          }
           let last = slider.value;
           return {
             startOn: "press",
             handle(phase, _, { x }) {
-              if (phase !== "start" && phase !== "move") return;
+              if (phase !== "start" && phase !== "move") {
+                return;
+              }
               const fraction = Math.max(
                 0,
                 Math.min(1, (x + (slider.offset ?? 0)) / Math.max(1, (slider.width ?? target.rect.w) - 1)),
               );
               const value = sliderValue(slider, fraction);
-              if (value === last) return;
+              if (value === last) {
+                return;
+              }
               last = value;
               dispatch(e, slider.action, value);
             },
           };
         },
         activate: (target, shift, report, point) => {
-          if (target.slider || (target.canvas && target.onClick === undefined)) return;
-          if (e.notice) setNotice(id, null);
-          if (reveal(target, e.state)) e.version++;
+          if (target.slider || (target.canvas && target.onClick === undefined)) {
+            return;
+          }
+          if (e.notice) {
+            setNotice(id, null);
+          }
+          if (reveal(target, e.state)) {
+            e.version++;
+          }
           perform(id, e, target, shift, report, point);
           e.frame.invalidate();
         },
         viewChanged: () => {
           e.focus.close();
-          if (e.notice) setNotice(id, null);
+          if (e.notice) {
+            setNotice(id, null);
+          }
           if (e.state.noteMode) {
             e.state.noteMode = false;
             e.version++;
@@ -336,7 +375,9 @@ function getEntry(
         live: {
           nvim: hooks.nvim,
           invalidate() {
-            if (entries.get(id) !== e || !e.app || e.width === undefined) return;
+            if (entries.get(id) !== e || !e.app || e.width === undefined) {
+              return;
+            }
             update(e, e.width);
             e.frame.invalidate({ externalUpdate: true });
             redraw(e);
@@ -346,12 +387,16 @@ function getEntry(
     )
     .then(
       (app) => {
-        if (entries.get(id) !== e) return app.dispose();
+        if (entries.get(id) !== e) {
+          return app.dispose();
+        }
         e.app = app;
         requestRender(e);
       },
       (error) => {
-        if (entries.get(id) !== e) return;
+        if (entries.get(id) !== e) {
+          return;
+        }
         fail(e, error);
         requestRender(e);
       },
@@ -384,7 +429,9 @@ function update(e: Entry, width: number, action?: number, ...args: unknown[]) {
 
 function sendFollowUp(id: string, e: Entry, overlay: ReplyBlockScope, text: string): boolean {
   try {
-    if (overlay.sendFollowUp(text)) return true;
+    if (overlay.sendFollowUp(text)) {
+      return true;
+    }
   } catch {
     // Keep the current selections or notes available to retry.
   }
@@ -404,7 +451,9 @@ function envFor(id: string, e: Entry, report?: ReportAction): Env {
           return false;
         }
         report?.("success", "Follow-up started");
-        if (o?.confirm && entries.get(id) === e) markDelivered(e, targetId);
+        if (o?.confirm && entries.get(id) === e) {
+          markDelivered(e, targetId);
+        }
         return true;
       }
       if (destination.mode === "echo") {
@@ -413,19 +462,26 @@ function envFor(id: string, e: Entry, report?: ReportAction): Env {
         markDelivered(e, targetId, "echoed");
         return true;
       }
-      if (o?.confirm) watchDelivery(id, e, t, targetId, report);
+      if (o?.confirm) {
+        watchDelivery(id, e, t, targetId, report);
+      }
       try {
         hooks.sendLive(t);
       } catch {
         failDelivery(id, e, targetId, "Send failed");
         return false;
       }
-      if (e.pending.has(targetId) && hooks.queued()) markQueued(e, targetId);
+      if (e.pending.has(targetId) && hooks.queued()) {
+        markQueued(e, targetId);
+      }
       return true;
     },
     copy: (text, targetId) => {
-      if (report) void copyWithFeedback(report, () => hooks.copy(text));
-      else void copyTarget(id, e, targetId, text);
+      if (report) {
+        void copyWithFeedback(report, () => hooks.copy(text));
+      } else {
+        void copyTarget(id, e, targetId, text);
+      }
     },
     note: (t) => setNotice(id, t),
   };
@@ -433,16 +489,22 @@ function envFor(id: string, e: Entry, report?: ReportAction): Env {
 
 function setNotice(id: string, text: string | null, tone: "info" | "error" = "info") {
   const e = entries.get(id);
-  if (!e) return;
+  if (!e) {
+    return;
+  }
   e.notice = text ? { text, tone } : null;
-  if (e.noticeTimer) clearTimeout(e.noticeTimer);
+  if (e.noticeTimer) {
+    clearTimeout(e.noticeTimer);
+  }
   e.noticeTimer = text
     ? setTimeout(() => {
         e.notice = null;
         requestRender(e);
       }, 4000)
     : null;
-  if (e.noticeTimer && typeof (e.noticeTimer as any).unref === "function") (e.noticeTimer as any).unref();
+  if (e.noticeTimer && typeof (e.noticeTimer as any).unref === "function") {
+    (e.noticeTimer as any).unref();
+  }
 }
 
 function resetFeedback(e: Entry, key: string, clear: () => void) {
@@ -461,14 +523,18 @@ function resetFeedback(e: Entry, key: string, clear: () => void) {
 async function copyTarget(id: string, e: Entry, targetId: string, text: string) {
   try {
     await hooks.copy(text);
-    if (entries.get(id) !== e) return;
+    if (entries.get(id) !== e) {
+      return;
+    }
     e.state.copied = targetId;
     resetFeedback(e, "copy", () => {
       e.state.copied = null;
     });
     e.version++;
   } catch {
-    if (entries.get(id) !== e) return;
+    if (entries.get(id) !== e) {
+      return;
+    }
     setNotice(id, "Could not write to the clipboard. Check clipboard access and try again.", "error");
   }
   requestRender(e);
@@ -490,7 +556,9 @@ function markDelivered(e: Entry, targetId: string, status: "sent" | "echoed" = "
 // ---------- delivery ----------
 
 function markQueued(e: Entry, targetId: string) {
-  if (e.state.delivery[targetId] === "queued") return;
+  if (e.state.delivery[targetId] === "queued") {
+    return;
+  }
   e.pending.get(targetId)?.report?.("pending", "Queued");
   e.state.delivery[targetId] = "queued";
   e.version++;
@@ -499,8 +567,12 @@ function markQueued(e: Entry, targetId: string) {
 
 function failDelivery(id: string, e: Entry, targetId: string, message: string) {
   const pending = e.pending.get(targetId);
-  if (!pending) return;
-  if (pending.timer) clearTimeout(pending.timer);
+  if (!pending) {
+    return;
+  }
+  if (pending.timer) {
+    clearTimeout(pending.timer);
+  }
   e.pending.delete(targetId);
   e.state.delivery[targetId] = "failed";
   if (targetId === "send") {
@@ -508,8 +580,11 @@ function failDelivery(id: string, e: Entry, targetId: string, message: string) {
     e.state.sending = false;
   }
   e.version++;
-  if (pending.report) pending.report("error", message);
-  else setNotice(id, "Pi did not accept the message. Fix what it says above, then send again.", "error");
+  if (pending.report) {
+    pending.report("error", message);
+  } else {
+    setNotice(id, "Pi did not accept the message. Fix what it says above, then send again.", "error");
+  }
   requestRender(e);
 }
 
@@ -519,17 +594,23 @@ function failDelivery(id: string, e: Entry, targetId: string, message: string) {
  */
 function watchDelivery(id: string, e: Entry, text: string, targetId: string, report?: ReportAction): void {
   const previous = e.pending.get(targetId);
-  if (previous?.timer) clearTimeout(previous.timer);
+  if (previous?.timer) {
+    clearTimeout(previous.timer);
+  }
   clearTimeout(e.feedbackTimers.get(targetId));
   e.feedbackTimers.delete(targetId);
-  if (targetId === "send") e.state.sending = true;
+  if (targetId === "send") {
+    e.state.sending = true;
+  }
   e.state.delivery[targetId] = "sending";
   e.version++;
   report?.("pending", "Sending");
   const pending = { text, report, timer: null as ReturnType<typeof setTimeout> | null };
   e.pending.set(targetId, pending);
   const check = () => {
-    if (e.pending.get(targetId) !== pending) return;
+    if (e.pending.get(targetId) !== pending) {
+      return;
+    }
     let held = false;
     try {
       held = hooks.queued();
@@ -547,7 +628,9 @@ function watchDelivery(id: string, e: Entry, text: string, targetId: string, rep
 }
 const later = (f: () => void) => {
   const t = setTimeout(f, Math.max(1, hooks.deliveryMs));
-  if (typeof (t as any).unref === "function") (t as any).unref();
+  if (typeof (t as any).unref === "function") {
+    (t as any).unref();
+  }
   return t;
 };
 
@@ -558,8 +641,12 @@ export function confirmDelivery(text: string): boolean {
   const want = text.trim();
   for (const e of entries.values()) {
     for (const [targetId, pending] of e.pending) {
-      if (pending.text.trim() !== want) continue;
-      if (pending.timer) clearTimeout(pending.timer);
+      if (pending.text.trim() !== want) {
+        continue;
+      }
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+      }
       e.pending.delete(targetId);
       pending.report?.("success", "Sent");
       markDelivered(e, targetId);
@@ -588,7 +675,9 @@ async function prompt(id: string, e: Entry, title: string, initial: string): Pro
     }
     return undefined;
   } finally {
-    if (e.dialog === dialog) e.dialog = null;
+    if (e.dialog === dialog) {
+      e.dialog = null;
+    }
   }
 }
 
@@ -601,7 +690,9 @@ function setMode(id: string, e: Entry, on: boolean) {
 }
 
 async function writeNote(id: string, e: Entry, t: Target): Promise<void> {
-  if (e.dialog || !t.item) return;
+  if (e.dialog || !t.item) {
+    return;
+  }
   const existing = e.state.notes.find((n) => n.itemId === t.id);
   if (!existing && e.state.notes.length >= NOTE_LIMITS.notes) {
     setNotice(id, `${NOTE_LIMITS.notes} notes is the most per widget.`);
@@ -613,7 +704,9 @@ async function writeNote(id: string, e: Entry, t: Target): Promise<void> {
 
 async function editNote(id: string, e: Entry, noteId: number | undefined): Promise<void> {
   const n = e.state.notes.find((x) => x.id === noteId);
-  if (n && !e.dialog) await ask(id, e, n, { itemId: n.itemId, info: n.info });
+  if (n && !e.dialog) {
+    await ask(id, e, n, { itemId: n.itemId, info: n.info });
+  }
 }
 
 async function ask(
@@ -628,7 +721,9 @@ async function ask(
     `Note on ${about.info.short}${about.info.tab ? ` [tab ${about.info.tab}]` : ""}${existing ? " (editing)" : ""}`,
     existing?.text ?? "",
   );
-  if (text === undefined || entries.get(id) !== e) return;
+  if (text === undefined || entries.get(id) !== e) {
+    return;
+  }
   let clean = cleanNote(text);
   if (clean.length > NOTE_LIMITS.note) {
     clean = clean.slice(0, NOTE_LIMITS.note).trimEnd();
@@ -636,20 +731,29 @@ async function ask(
   }
   if (!clean) {
     // saving an empty note removes it
-    if (existing) e.state.notes = e.state.notes.filter((n) => n !== existing);
-  } else if (existing) existing.text = clean;
-  else e.state.notes.push({ id: ++e.state.noteSeq, itemId: about.itemId, info: about.info, text: clean });
+    if (existing) {
+      e.state.notes = e.state.notes.filter((n) => n !== existing);
+    }
+  } else if (existing) {
+    existing.text = clean;
+  } else {
+    e.state.notes.push({ id: ++e.state.noteSeq, itemId: about.itemId, info: about.info, text: clean });
+  }
   e.version++;
   requestRender(e);
 }
 
 function addToMessage(id: string, e: Entry) {
   const n = e.state.notes.length;
-  if (!n) return;
+  if (!n) {
+    return;
+  }
   const text = buildMessage(e.state.notes, widgetTitle(e.root));
   const overlay = overlayOf(e);
   if (overlay) {
-    if (!sendFollowUp(id, e, overlay, text) || entries.get(id) !== e) return;
+    if (!sendFollowUp(id, e, overlay, text) || entries.get(id) !== e) {
+      return;
+    }
     setNotice(id, `Sent ${n} note${n === 1 ? "" : "s"}.`);
   } else {
     hooks.toEditor(text);
@@ -673,30 +777,46 @@ function clearNotes(id: string, e: Entry) {
 /** Saved text selects Other; saving an empty answer unselects it. */
 async function editOther(id: string, e: Entry, t: Target): Promise<void> {
   const x = t.choice;
-  if (!x || e.dialog || e.state.sent) return;
+  if (!x || e.dialog || e.state.sent) {
+    return;
+  }
   const text = await prompt(
     id,
     e,
     `Your own answer: ${truncateText(x.of.question, 60)}`,
     e.state.answers[x.of.key]?.text ?? "",
   );
-  if (text === undefined || entries.get(id) !== e || e.state.sent) return;
-  if (otherLength(text) > LIMITS.other) setNotice(id, `Answer shortened to ${LIMITS.other} characters.`);
+  if (text === undefined || entries.get(id) !== e || e.state.sent) {
+    return;
+  }
+  if (otherLength(text) > LIMITS.other) {
+    setNotice(id, `Answer shortened to ${LIMITS.other} characters.`);
+  }
   e.state.answers = setOther(e.state.answers, x.of, text);
   e.version++;
   requestRender(e);
 }
 
 function perform(id: string, e: Entry, t: Target, shift: boolean, report?: ReportAction, point?: BlockPoint): void {
-  if (t.input) return e.focus.edit(t.input);
-  if (t.kind === "viewport" && t.viewport?.action === "focus") return e.focus.toggleViewport(t.viewport.key);
+  if (t.input) {
+    return e.focus.edit(t.input);
+  }
+  if (t.kind === "viewport" && t.viewport?.action === "focus") {
+    return e.focus.toggleViewport(t.viewport.key);
+  }
   const callback = t.change?.action ?? t.onClick;
   if (callback !== undefined && e.app && e.width !== undefined) {
     const args: unknown[] = t.canvas ? [t.canvas.id] : t.change ? [t.change.value] : [];
-    if (t.canvas && point) args.push(canvasPoint(t.canvas, point));
+    if (t.canvas && point) {
+      args.push(canvasPoint(t.canvas, point));
+    }
     const ok = update(e, e.width, callback, ...args);
-    if (!report) return;
-    if (!ok) return report("error", "Action failed");
+    if (!report) {
+      return;
+    }
+    if (!ok) {
+      return report("error", "Action failed");
+    }
     // A counter or checkbox label describes the new state only after layout.
     const body = layout(e, e.width);
     const current = "targets" in body && body.targets.find((item) => item.kind === t.kind && item.id === t.id);
@@ -712,31 +832,44 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
         let index = -1;
         for (const target of e.block?.targets ?? []) {
           const picture = target.image && imageService.placement(target.image.key);
-          if (!picture) continue;
-          if (target.id === t.id) index = pictures.length;
+          if (!picture) {
+            continue;
+          }
+          if (target.id === t.id) {
+            index = pictures.length;
+          }
           pictures.push(picture);
         }
-        if (index < 0) return;
+        if (index < 0) {
+          return;
+        }
         const dialog = new AbortController();
         e.dialog = dialog;
         e.frame.clearHover();
         void hooks
           .zoom(pictures, index, dialog.signal)
           .catch((error: unknown) => {
-            if (dialog.signal.aborted) return;
+            if (dialog.signal.aborted) {
+              return;
+            }
             setNotice(id, `Could not open image: ${error instanceof Error ? error.message : error}`, "error");
             requestRender(e);
           })
           .finally(() => {
-            if (e.dialog === dialog) e.dialog = null;
+            if (e.dialog === dialog) {
+              e.dialog = null;
+            }
           });
         return;
       }
       break;
     case "error": {
       const overlay = overlayOf(e);
-      if (overlay) overlay.pasteToEditor(t.error!);
-      else hooks.toEditor(t.error!);
+      if (overlay) {
+        overlay.pasteToEditor(t.error!);
+      } else {
+        hooks.toEditor(t.error!);
+      }
       return;
     }
     case "notes":
@@ -764,7 +897,9 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
       }
       break;
   }
-  if (activate(t, e.state, envFor(id, e, report))) e.version++;
+  if (activate(t, e.state, envFor(id, e, report))) {
+    e.version++;
+  }
 }
 
 // ---------- the component ----------
@@ -772,25 +907,37 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
 /** The originals belong to the cached layout and are shared by every redraw. */
 const markHovered = (row: Cell[], x: number) => {
   const c = row[x];
-  if (c.role.startsWith("note.")) return; // a tooltip badge or a pin keeps its own colour
-  if (c.role) row[x] = cell(c.ch, `${c.role}.hover`);
-  else if (c.ch.trim()) row[x] = cell(c.ch, "hover");
+  if (c.role.startsWith("note.")) {
+    return;
+  } // a tooltip badge or a pin keeps its own colour
+  if (c.role) {
+    row[x] = cell(c.ch, `${c.role}.hover`);
+  } else if (c.ch.trim()) {
+    row[x] = cell(c.ch, "hover");
+  }
 };
 
 function fileTarget(e: Entry, target: Target) {
   // A clipped node must pan into view first. A detail panel keeps its existing click.
-  if (!e.actions || !target.file || isClickable(target, e.state)) return;
+  if (!e.actions || !target.file || isClickable(target, e.state)) {
+    return;
+  }
   return { cwd: e.cwd, ...target.file };
 }
 
 function layout(e: Entry, width: number): CodeBlockBody<Target> {
-  if (e.app && width !== e.width) update(e, width);
-  if (!e.root)
+  if (e.app && width !== e.width) {
+    update(e, width);
+  }
+  if (!e.root) {
     return {
       lines: [e.theme.fg("dim", "Loading React…")],
     };
+  }
   const key = `${width}:${e.terminalRows}:${e.version}`;
-  if (e.body && e.key === key) return e.body;
+  if (e.body && e.key === key) {
+    return e.body;
+  }
   const tui = e.actions?.host.pointer.tui;
   const { block: rendered, warnings } = renderTree(
     e.root,
@@ -857,33 +1004,51 @@ function draw(
   // Each cell belongs to the cached layout. Paint by replacing cells in a copy of the rows.
   const rows: Cell[][] = block.rows.map((r) => r.slice());
   const paintHover = (t: Target | undefined) => {
-    if (!t) return;
-    if (t.kind === "viewport" && !t.viewport?.action) return;
-    if (t.kind === "item" && t.item?.key === "") return;
+    if (!t) {
+      return;
+    }
+    if (t.kind === "viewport" && !t.viewport?.action) {
+      return;
+    }
+    if (t.kind === "item" && t.item?.key === "") {
+      return;
+    }
     if (t.kind === "image" && t.image) {
       // The picture itself cannot be styled: light up the frame around it.
       const r = t.rect;
-      for (let y = r.y - 1; y <= r.y + r.h; y++)
+      for (let y = r.y - 1; y <= r.y + r.h; y++) {
         for (let x = r.x - 1; x <= r.x + r.w; x++) {
           const onRing = y === r.y - 1 || y === r.y + r.h || x === r.x - 1 || x === r.x + r.w;
-          if (onRing && rows[y]?.[x]) markHovered(rows[y], x);
+          if (onRing && rows[y]?.[x]) {
+            markHovered(rows[y], x);
+          }
         }
+      }
       return;
     }
-    for (let y = t.rect.y; y < t.rect.y + t.rect.h; y++)
-      for (let x = Math.max(0, t.rect.x); x < Math.min(block.w, t.rect.x + t.rect.w); x++)
-        if (rows[y]?.[x]) markHovered(rows[y], x);
+    for (let y = t.rect.y; y < t.rect.y + t.rect.h; y++) {
+      for (let x = Math.max(0, t.rect.x); x < Math.min(block.w, t.rect.x + t.rect.w); x++) {
+        if (rows[y]?.[x]) {
+          markHovered(rows[y], x);
+        }
+      }
+    }
   };
   paintHover(activated ?? hovered);
-  if (hovered?.tip?.hint && !notes) drawBubble(rows, block.w, hovered);
+  if (hovered?.tip?.hint && !notes) {
+    drawBubble(rows, block.w, hovered);
+  }
 
   const footerCells = (): Cell[] => {
-    if (e.notice)
+    if (e.notice) {
       return [
         ...textCells("▸ ", "foot.mark"),
         ...textCells(e.notice.text, e.notice.tone === "error" ? "action.error" : "foot.text"),
       ];
-    if (control) return [...textCells("▸ ", "foot.mark"), ...textCells(control.label, "foot.text")];
+    }
+    if (control) {
+      return [...textCells("▸ ", "foot.mark"), ...textCells(control.label, "foot.text")];
+    }
     if (hovered) {
       const file = fileTarget(e, hovered);
       const label = file
@@ -891,14 +1056,19 @@ function draw(
         : describe(hovered, !!overlayOf(e), notes);
       return [...textCells("▸ ", "foot.mark"), ...textCells(label, "foot.text")];
     }
-    if (notes) return textCells("Click an element to add a note.", "foot.text");
-    if (link) return [];
+    if (notes) {
+      return textCells("Click an element to add a note.", "foot.text");
+    }
+    if (link) {
+      return [];
+    }
     const tips = new Set(block.targets.flatMap((x) => (x.tip ? [x.tip] : []))).size;
-    if (tips)
+    if (tips) {
       return [
         ...textCells(BADGE, "foot.mark"),
         ...textCells(` ${tips} tooltip${tips === 1 ? "" : "s"}: hover for hints`, "foot.text"),
       ];
+    }
     return [];
   };
   const chipT = block.targets.find((t) => t.kind === "notes");
@@ -907,10 +1077,14 @@ function draw(
     const room = chipT.rect.x - 2;
     const cells = textCells(truncateText(text.map((c) => c.ch).join(""), Math.max(0, room)), "foot.text");
     text.forEach((c, i) => {
-      if (cells[i]) cells[i] = cell(cells[i].ch, c.role);
+      if (cells[i]) {
+        cells[i] = cell(cells[i].ch, c.role);
+      }
     });
     cells.forEach((c, i) => {
-      if (i < rows[chipT.rect.y].length) rows[chipT.rect.y][i] = c;
+      if (i < rows[chipT.rect.y].length) {
+        rows[chipT.rect.y][i] = c;
+      }
     });
   } else {
     // Without a notes row, keep a line for hover hints even while the pointer is away.
@@ -922,13 +1096,19 @@ function draw(
   const renderRow = rowRenderer(rows, palette, width, block.targets, notes, link);
   const lines = rows.map((_, y) => renderRow(y));
   const imageRows = new Set<number>();
-  for (const row of e.imageRows.splice(0)) row.dispose();
+  for (const row of e.imageRows.splice(0)) {
+    row.dispose();
+  }
   const placements = new Map<number, (Placement & { x: number })[]>();
   for (const t of block.targets) {
-    if (t.kind !== "image" || !t.image) continue;
+    if (t.kind !== "image" || !t.image) {
+      continue;
+    }
     const picture = imageService.placement(t.image.key);
     const { x, y } = t.rect;
-    if (!picture || !rows[y] || x < 0 || x + picture.cols > width) continue;
+    if (!picture || !rows[y] || x < 0 || x + picture.cols > width) {
+      continue;
+    }
     const group = placements.get(y) ?? [];
     group.push({ ...picture, x });
     placements.set(y, group);
@@ -948,7 +1128,9 @@ function draw(
           gap: group[i + 1] ? renderRow(y, p.x + p.cols, group[i + 1].x, false) : "",
         })),
       );
-    if (strip) e.imageRows.push(strip);
+    if (strip) {
+      e.imageRows.push(strip);
+    }
     const last = strip ? group[group.length - 1] : first;
     const rightX = last.x + last.cols;
     const right = truncateToWidth(renderRow(y, rightX), width - rightX, "…", true);
@@ -956,7 +1138,9 @@ function draw(
     lines[y] = renderRow(y, 0, first.x, false) + sequence + right;
     imageRows.add(y);
   }
-  for (const warning of warnings) lines.push(th.fg("warning", `! ${warning}`));
+  for (const warning of warnings) {
+    lines.push(th.fg("warning", `! ${warning}`));
+  }
   return { lines, imageRows };
 }
 
@@ -988,19 +1172,25 @@ export class VisualizeWidget {
   }
 
   handleMouse(event: TuiMouseEvent) {
-    if (this.entry.dialog) return undefined;
+    if (this.entry.dialog) {
+      return undefined;
+    }
     return this.entry.frame.handleMouse(event);
   }
 
   dispose(): void {
-    if (entries.get(this.id) === this.entry) releaseEntry(this.id, this.entry);
+    if (entries.get(this.id) === this.entry) {
+      releaseEntry(this.id, this.entry);
+    }
   }
 
   invalidate(): void {
     const e = this.entry;
     e.palette = undefined;
     e.frame.invalidate();
-    if (!e.block?.targets.some((target) => target.kind === "image")) return;
+    if (!e.block?.targets.some((target) => target.kind === "image")) {
+      return;
+    }
     imageService.reset();
     // Rebuild image placements without changing OSC 8 tokens in the restored main screen.
     e.body = undefined;
@@ -1009,19 +1199,31 @@ export class VisualizeWidget {
 
 function releaseEntry(id: string, e: Entry) {
   entries.delete(id);
-  for (const row of e.imageRows) row.dispose();
+  for (const row of e.imageRows) {
+    row.dispose();
+  }
   e.focus.close();
   e.app?.dispose();
   e.frame.dispose();
   e.dialog?.abort();
   e.dialog = null;
-  if (e.noticeTimer) clearTimeout(e.noticeTimer);
-  for (const pending of e.pending.values()) if (pending.timer) clearTimeout(pending.timer);
-  for (const timer of e.feedbackTimers.values()) clearTimeout(timer);
+  if (e.noticeTimer) {
+    clearTimeout(e.noticeTimer);
+  }
+  for (const pending of e.pending.values()) {
+    if (pending.timer) {
+      clearTimeout(pending.timer);
+    }
+  }
+  for (const timer of e.feedbackTimers.values()) {
+    clearTimeout(timer);
+  }
 }
 
 /** Release widget state when the session ends. */
 export function resetAll() {
-  for (const [id, e] of entries) releaseEntry(id, e);
+  for (const [id, e] of entries) {
+    releaseEntry(id, e);
+  }
   imageService.reset();
 }

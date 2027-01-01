@@ -21,8 +21,12 @@ const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
 const collator = new Intl.Collator(undefined, { numeric: true });
 
 function plainNumber(v: string | number | undefined): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v !== "string") return null;
+  if (typeof v === "number") {
+    return Number.isFinite(v) ? v : null;
+  }
+  if (typeof v !== "string") {
+    return null;
+  }
   const t = v.trim();
   return PLAIN_NUMBER.test(t) ? Number(t) : null;
 }
@@ -30,14 +34,18 @@ function plainNumber(v: string | number | undefined): number | null {
 function compareCells(a: string | number | undefined, b: string | number | undefined): number {
   const an = plainNumber(a);
   const bn = plainNumber(b);
-  if (an !== null && bn !== null) return an - bn;
+  if (an !== null && bn !== null) {
+    return an - bn;
+  }
   return collator.compare(String(a ?? ""), String(b ?? ""));
 }
 
 /** Display row → original row index. Equal cells keep their original order, so a row never swaps with an equal neighbour. */
 function sortedOrder(rows: Array<Array<string | number>>, sort?: TableSort): number[] {
   const order = rows.map((_, ri) => ri);
-  if (!sort) return order;
+  if (!sort) {
+    return order;
+  }
   const dir = sort.direction === "desc" ? -1 : 1;
   const at = (ri: number): string | number | undefined => rows[ri]?.[sort.column];
   order.sort((a, b) => {
@@ -70,8 +78,14 @@ export function tableBlock(
   let sum = w.reduce((a, b) => a + b, 0);
   while (sum > avail) {
     let k = 0;
-    for (let i = 1; i < n; i++) if (w[i] > w[k]) k = i;
-    if (w[k] <= 3) break;
+    for (let i = 1; i < n; i++) {
+      if (w[i] > w[k]) {
+        k = i;
+      }
+    }
+    if (w[k] <= 3) {
+      break;
+    }
     w[k]--;
     sum--;
   }
@@ -79,7 +93,9 @@ export function tableBlock(
   const line = (l: string, m: string, r: string): Cell[] => {
     const out: Cell[] = [cell(l, "table.border")];
     w.forEach((cw, i) => {
-      for (let k = 0; k < cw + 2; k++) out.push(cell("─", "table.border"));
+      for (let k = 0; k < cw + 2; k++) {
+        out.push(cell("─", "table.border"));
+      }
       out.push(cell(i === n - 1 ? r : m, "table.border"));
     });
     return out;
@@ -91,9 +107,17 @@ export function tableBlock(
       const tw = textWidth(t);
       const pad = w[i] - tw;
       out.push(cell(" "));
-      if (align[i]) for (let k = 0; k < pad; k++) out.push(cell(" "));
+      if (align[i]) {
+        for (let k = 0; k < pad; k++) {
+          out.push(cell(" "));
+        }
+      }
       out.push(...textCells(t, role));
-      if (!align[i]) for (let k = 0; k < pad; k++) out.push(cell(" "));
+      if (!align[i]) {
+        for (let k = 0; k < pad; k++) {
+          out.push(cell(" "));
+        }
+      }
       out.push(cell(" "), cell("│", "table.border"));
     });
     return out;

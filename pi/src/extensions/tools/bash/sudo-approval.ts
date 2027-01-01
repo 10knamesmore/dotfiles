@@ -5,8 +5,12 @@ import { Key, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 /** Show terminal controls and bidi overrides as text rather than interpreting them in a root command preview. */
 export function visibleCommand(command: string): string {
   return command.replace(/[\p{Cc}\p{Bidi_Control}]/gu, (char) => {
-    if (char === "\n") return char;
-    if (char === "\t") return "    ";
+    if (char === "\n") {
+      return char;
+    }
+    if (char === "\t") {
+      return "    ";
+    }
     return `⟨U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`;
   });
 }
@@ -20,8 +24,11 @@ export function approveRootCommand(
   return ctx.ui.custom<boolean>(
     (tui, theme, _keys, done) => {
       const cancel = () => done(false);
-      if (signal?.aborted) cancel();
-      else signal?.addEventListener("abort", cancel, { once: true });
+      if (signal?.aborted) {
+        cancel();
+      } else {
+        signal?.addEventListener("abort", cancel, { once: true });
+      }
       let confirming = false;
       let selected: "deny" | "allow" = "deny";
       const choice = (action: typeof selected, label: string) =>
@@ -56,19 +63,33 @@ export function approveRootCommand(
           ];
         },
         handleInput(data) {
-          if (matchesKey(data, Key.escape) || matchesKey(data, Key.ctrl("c"))) return cancel();
-          if (matchesKey(data, Key.left)) selected = "deny";
-          else if (matchesKey(data, Key.right)) selected = "allow";
-          else if (matchesKey(data, Key.enter)) {
-            if (selected === "deny") return cancel();
-            if (confirming) return done(true);
+          if (matchesKey(data, Key.escape) || matchesKey(data, Key.ctrl("c"))) {
+            return cancel();
+          }
+          if (matchesKey(data, Key.left)) {
+            selected = "deny";
+          } else if (matchesKey(data, Key.right)) {
+            selected = "allow";
+          } else if (matchesKey(data, Key.enter)) {
+            if (selected === "deny") {
+              return cancel();
+            }
+            if (confirming) {
+              return done(true);
+            }
             confirming = true;
             selected = "deny";
-          } else if (matchesKey(data, Key.up)) offset--;
-          else if (matchesKey(data, Key.down)) offset++;
-          else if (matchesKey(data, Key.pageUp)) offset -= pageSize;
-          else if (matchesKey(data, Key.pageDown)) offset += pageSize;
-          else return;
+          } else if (matchesKey(data, Key.up)) {
+            offset--;
+          } else if (matchesKey(data, Key.down)) {
+            offset++;
+          } else if (matchesKey(data, Key.pageUp)) {
+            offset -= pageSize;
+          } else if (matchesKey(data, Key.pageDown)) {
+            offset += pageSize;
+          } else {
+            return;
+          }
           tui.requestRender();
         },
         invalidate() {

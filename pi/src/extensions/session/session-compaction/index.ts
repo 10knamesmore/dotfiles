@@ -21,7 +21,9 @@ function summaryBody(summary: string): string {
 }
 
 function combinedUsage(a?: Usage, b?: Usage): Usage | undefined {
-  if (!a || !b) return a ?? b;
+  if (!a || !b) {
+    return a ?? b;
+  }
   const usage: Usage = {
     input: a.input + b.input,
     output: a.output + b.output,
@@ -38,7 +40,9 @@ function combinedUsage(a?: Usage, b?: Usage): Usage | undefined {
     },
   };
   for (const key of ["cacheWrite1h", "reasoning", "imageOutput"] as const) {
-    if (a[key] !== undefined || b[key] !== undefined) usage[key] = (a[key] ?? 0) + (b[key] ?? 0);
+    if (a[key] !== undefined || b[key] !== undefined) {
+      usage[key] = (a[key] ?? 0) + (b[key] ?? 0);
+    }
   }
   return usage;
 }
@@ -51,7 +55,9 @@ export default function registerSessionCompaction(pi: ExtensionAPI): void {
       signal.throwIfAborted();
       const model = resolveTierModel("mid", readPersonalConfig()["model-tier"], ctx.modelRegistry);
       const effort = getSupportedThinkingLevels(model).find((level) => level !== "off");
-      if (!effort) throw new Error(`${model.provider}/${model.id} 不支持开启推理，请用 /model-tiers 调整 mid。`);
+      if (!effort) {
+        throw new Error(`${model.provider}/${model.id} 不支持开启推理，请用 /model-tiers 调整 mid。`);
+      }
       const retry = SettingsManager.inMemory({ retry: pi.getSettings().retry }).getRetrySettings();
       const stream = ctx.modelRegistry.streamSimple.bind(ctx.modelRegistry);
       const { firstKeptEntryId, tokensBefore, messagesToSummarize, turnPrefixMessages, isSplitTurn, previousSummary } =
@@ -101,8 +107,11 @@ export default function registerSessionCompaction(pi: ExtensionAPI): void {
       requests.abort();
       if (!event.signal.aborted) {
         const message = `mid 压缩失败：${error instanceof Error ? error.message : String(error)}`;
-        if (ctx.hasUI) ctx.ui.notify(message, "error");
-        else console.error(message);
+        if (ctx.hasUI) {
+          ctx.ui.notify(message, "error");
+        } else {
+          console.error(message);
+        }
       }
       // Pi falls back to the main model when a handler throws or returns no result.
       return { cancel: true };

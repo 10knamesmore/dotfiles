@@ -26,7 +26,9 @@ export function pageContent(
     throw new WebError("invalid_input", "offset splits a Unicode character; use the returned nextOffset.");
   }
   let candidate = content.slice(offset, offset + limit);
-  if (isHighSurrogate(candidate.charCodeAt(candidate.length - 1))) candidate = candidate.slice(0, -1);
+  if (isHighSurrogate(candidate.charCodeAt(candidate.length - 1))) {
+    candidate = candidate.slice(0, -1);
+  }
   const truncated = truncateHead(candidate, { maxBytes: MAX_PAGE_BYTES, maxLines: MAX_PAGE_LINES });
   // An oversized line, possibly after a blank line, can leave Pi's line truncator empty. Keep a complete UTF-8 prefix to advance.
   const text =

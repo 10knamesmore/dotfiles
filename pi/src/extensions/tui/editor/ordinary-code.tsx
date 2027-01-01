@@ -14,8 +14,9 @@ export function ordinaryCode(code: ReplyCodeBlock, scope: ActionScope, cwd?: str
     file === undefined ||
     code.fence?.phase !== "closed" ||
     code.fence.source.trim()
-  )
+  ) {
     return { component: codeFrame(code, scope) };
+  }
   const read = () => readExcerpt(cwd, file, lines);
   const excerpt = read();
   return {

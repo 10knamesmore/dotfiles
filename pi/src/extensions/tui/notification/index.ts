@@ -14,9 +14,13 @@ export function registerSettledNotification(pi: ExtensionAPI): void {
     armed = ctx.mode === "tui";
   });
   pi.on("agent_settled", (_event, ctx) => {
-    if (!armed || ctx.mode !== "tui" || !ctx.isIdle() || ctx.hasPendingMessages()) return;
+    if (!armed || ctx.mode !== "tui" || !ctx.isIdle() || ctx.hasPendingMessages()) {
+      return;
+    }
     armed = false;
-    if (pendingQuestions) return;
+    if (pendingQuestions) {
+      return;
+    }
     const message = createSettledNotificationMessage(ctx.cwd);
 
     // Delivery owns a bounded child-process lifetime; Pi must not await the OS notification service.

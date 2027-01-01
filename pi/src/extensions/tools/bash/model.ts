@@ -47,7 +47,9 @@ export function runningProcesses(session: BackgroundSession): BackgroundProcess[
 }
 
 export function publishProcesses(session: BackgroundSession): void {
-  for (const listener of session.listeners) listener();
+  for (const listener of session.listeners) {
+    listener();
+  }
 }
 
 export function subscribeToProcesses(session: BackgroundSession, listener: () => void): () => void {

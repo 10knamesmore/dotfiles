@@ -10,7 +10,9 @@ import { detailPage } from "./page.ts";
 export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
   const model = timelineModel(el);
   const states = ctx.state.timelines;
-  if (!states.has(path)) states.set(path, {});
+  if (!states.has(path)) {
+    states.set(path, {});
+  }
   const state = states.get(path)!;
   const gutter = Math.min(Math.floor(width / 3), Math.max(4, ...model.tracks.map((t) => textWidth(t.label))) + 2);
   const cols = width - gutter;
@@ -28,7 +30,9 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
     const format = model.tick;
     const left = format(span[0]),
       right = format(span[1]);
-    if (model.day) canvas.text(0, 0, truncateText("UTC", gutter - 1), "text.muted");
+    if (model.day) {
+      canvas.text(0, 0, truncateText("UTC", gutter - 1), "text.muted");
+    }
     canvas.text(gutter, 0, truncateText(left, cols), "text.muted");
     const rightX = width - textWidth(right);
     if (span[0] !== span[1] && rightX > gutter + textWidth(left)) {
@@ -38,7 +42,9 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
       for (let col = stride; col < cols - 1; col += stride) {
         const value = span[0] + (col / (cols - 1)) * (span[1] - span[0]);
         const p = model.positions[lowerBound(model.positions, (n) => n < value)];
-        if (p === undefined || p >= span[1]) continue;
+        if (p === undefined || p >= span[1]) {
+          continue;
+        }
         const x = gutter + project(p, span, cols);
         const label = format(p);
         if (x > end + 1 && x + textWidth(label) < rightX - 1) {
@@ -49,7 +55,9 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
     }
     return { w: width, rows: canvas.rows(), targets: [] };
   };
-  if (model.title || model.day) parts.push(line([model.title, model.day].filter(Boolean).join(" · "), "text.title"));
+  if (model.title || model.day) {
+    parts.push(line([model.title, model.day].filter(Boolean).join(" · "), "text.title"));
+  }
   if (showOverview) {
     parts.push(
       overviewLegend(model.overview, width),
@@ -80,32 +88,39 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
       });
       x += w + 2;
     }
-    if (showDetail && page.first < page.start)
+    if (showDetail && page.first < page.start) {
       control("‹", "上一屏", () => {
         state.page = { index: page.start - 1, backward: true };
       });
-    if (showDetail && page.past > page.end)
+    }
+    if (showDetail && page.past > page.end) {
       control("›", "下一屏", () => {
         state.page = { index: page.end };
       });
-    if (state.window || state.page)
+    }
+    if (state.window || state.page) {
       control("重置", "恢复初始视窗", () => {
         state.window = undefined;
         state.page = undefined;
       });
-    if (showDetail && paged)
+    }
+    if (showDetail && paged) {
       bar.text(
         x,
         0,
         `${page.start - page.first + 1}–${page.end - page.first} / ${page.past - page.first}`,
         "text.muted",
       );
-    if (controls.length) parts.push({ w: width, rows: bar.rows(), targets: controls });
+    }
+    if (controls.length) {
+      parts.push({ w: width, rows: bar.rows(), targets: controls });
+    }
   }
-  if (showDetail)
+  if (showDetail) {
     parts.push(
       axis(page.span),
       page.past === page.first ? line("选区内没有事件", "text.muted") : detail(model, state, path, width, gutter, page),
     );
+  }
   return vstack(parts, 0, width);
 }

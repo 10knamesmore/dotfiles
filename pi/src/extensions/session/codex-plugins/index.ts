@@ -8,7 +8,9 @@ export default async function (pi: ExtensionAPI) {
       ctx.ui.notify(errors.join("\n"), "error");
     });
   }
-  if (!plugins.length) return;
+  if (!plugins.length) {
+    return;
+  }
   pi.on("resources_discover", () => ({ skillPaths: plugins.flatMap((plugin) => plugin.skillPaths) }));
   pi.on("before_agent_start", (event) => {
     const options = event.systemPromptOptions;

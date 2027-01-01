@@ -9,7 +9,9 @@ function palette(light: boolean) {
   const styles = new Map<string, ThemeStyle>();
   function group(names: string, moon: string, day: string, emphasis?: "italic" | "boldItalic") {
     const style = { fg: parseColor(light ? day : moon), italic: !!emphasis, bold: emphasis === "boldItalic" };
-    for (const name of names.split(" ")) styles.set(name, style);
+    for (const name of names.split(" ")) {
+      styles.set(name, style);
+    }
   }
   group("none variable", "#c8d3f5", "#3760bf");
   group("variable.member property option", "#4fd6be", "#387068");
@@ -50,7 +52,9 @@ const moon = palette(false);
 const day = palette(true);
 
 function runStyle(styles: Map<string, ThemeStyle>, { capture, inString }: SyntaxRun) {
-  if (inString && capture === "none") return styles.get("string")!;
+  if (inString && capture === "none") {
+    return styles.get("string")!;
+  }
   const style = styles.get(capture) ?? styles.get("none")!;
   return inString && !style.italic ? { ...style, italic: true } : style;
 }
@@ -71,7 +75,9 @@ export function highlightInput(source: string, language: InputLanguage, theme: T
     // A multiline capture must not style the next line's gutter or prompt.
     for (const [index, part] of source.slice(start, run.end).split("\n").entries()) {
       if (index) {
-        if (lines.length === lineCount) return lines;
+        if (lines.length === lineCount) {
+          return lines;
+        }
         lines.push("");
       }
       lines[lines.length - 1] += part.trim() ? theme.style(part, style) : part;

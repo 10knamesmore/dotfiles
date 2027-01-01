@@ -23,17 +23,23 @@ export default function registerCompactNew(pi: ExtensionAPI): void {
   pi.registerCommand("compact-new", {
     description: "Choose branch/new session and compact/compact with prompt",
     handler: async (_args, ctx) => {
-      if (!ctx.hasUI) return;
+      if (!ctx.hasUI) {
+        return;
+      }
 
       const selectedLabel = await ctx.ui.select(
         "compact-new：选择 compact 方式",
         COMPACT_MODES.map((mode) => mode.label),
       );
       const mode = COMPACT_MODES.find((candidate) => candidate.label === selectedLabel);
-      if (!mode) return;
+      if (!mode) {
+        return;
+      }
 
       const instructions = mode.withPrompt ? await requestInstructions(ctx) : undefined;
-      if (mode.withPrompt && instructions === undefined) return;
+      if (mode.withPrompt && instructions === undefined) {
+        return;
+      }
 
       await ctx.waitForIdle();
       if (!ctx.sessionManager.getLeafId()) {
@@ -42,7 +48,9 @@ export default function registerCompactNew(pi: ExtensionAPI): void {
       }
 
       const result = await compact(ctx, instructions);
-      if (!result || mode.target === "branch") return;
+      if (!result || mode.target === "branch") {
+        return;
+      }
 
       await openSummarySession(ctx, result);
     },
@@ -64,11 +72,15 @@ function compact(ctx: ExtensionContext, customInstructions: string | undefined):
     ctx.compact({
       customInstructions,
       onComplete: (result) => {
-        if (ctx.hasUI) ctx.ui.notify("Compaction completed.", "info");
+        if (ctx.hasUI) {
+          ctx.ui.notify("Compaction completed.", "info");
+        }
         resolve(result);
       },
       onError: (error) => {
-        if (ctx.hasUI) ctx.ui.notify(`Compaction failed: ${error.message}`, "error");
+        if (ctx.hasUI) {
+          ctx.ui.notify(`Compaction failed: ${error.message}`, "error");
+        }
         resolve(undefined);
       },
     });
@@ -92,9 +104,13 @@ async function openSummarySession(ctx: ExtensionCommandContext, result: Compacti
       });
     },
     withSession: async (replacementCtx) => {
-      if (replacementCtx.hasUI) replacementCtx.ui.notify("Opened a new session with the compact summary.", "info");
+      if (replacementCtx.hasUI) {
+        replacementCtx.ui.notify("Opened a new session with the compact summary.", "info");
+      }
     },
   });
 
-  if (sessionResult.cancelled) return;
+  if (sessionResult.cancelled) {
+    return;
+  }
 }

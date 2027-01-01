@@ -54,10 +54,16 @@ class PatchFile {
     const line = { raw, sourceLine: this.lines.length + 1, oldLine, newLine };
     this.lines.push(line);
     this.lastLine = Math.max(this.lastLine, oldLine ?? 0, newLine ?? 0);
-    if (raw.startsWith("+")) this.additions++;
-    else if (raw.startsWith("-")) this.removals++;
-    else return;
-    if (newLine) this.firstChange ??= newLine;
+    if (raw.startsWith("+")) {
+      this.additions++;
+    } else if (raw.startsWith("-")) {
+      this.removals++;
+    } else {
+      return;
+    }
+    if (newLine) {
+      this.firstChange ??= newLine;
+    }
   }
 }
 
@@ -75,13 +81,17 @@ class PatchStream {
     this.source = input;
     while (this.offset < input.length) {
       const end = input.indexOf("\n", this.offset);
-      if (end === -1 && !argsComplete) break;
+      if (end === -1 && !argsComplete) {
+        break;
+      }
       const line = input.slice(this.offset, end === -1 ? input.length : end).replace(/\r$/, "");
       this.offset = end === -1 ? input.length : end + 1;
       const header = patchHeader(line, cwd);
       const file = this.files.at(-1);
       if (header?.operation === "Move") {
-        if (file) file.destination = header.path;
+        if (file) {
+          file.destination = header.path;
+        }
       } else if (header) {
         this.files.push(new PatchFile(header.path, header.operation));
       } else if (/^[+\- ]|^@@|^\*\*\* End of File$/.test(line)) {
@@ -103,7 +113,9 @@ function changedFile({ path, destination, existsAfter, diff }: PatchFileChange) 
   const start = lines[0]?.startsWith("--- ") && lines[1]?.startsWith("+++ ") ? 2 : 0;
   for (let i = start; i < lines.length; i++) {
     const raw = lines[i]!;
-    if (!raw) continue;
+    if (!raw) {
+      continue;
+    }
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (hunk) {
       oldLine = Number(hunk[1]);
@@ -111,9 +123,15 @@ function changedFile({ path, destination, existsAfter, diff }: PatchFileChange) 
       file.append(raw);
     } else if (oldLine !== undefined && newLine !== undefined && /^[+\- ]/.test(raw)) {
       file.append(raw, oldLine, newLine);
-      if (!raw.startsWith("+")) oldLine++;
-      if (!raw.startsWith("-")) newLine++;
-    } else file.append(raw);
+      if (!raw.startsWith("+")) {
+        oldLine++;
+      }
+      if (!raw.startsWith("-")) {
+        newLine++;
+      }
+    } else {
+      file.append(raw);
+    }
   }
   return file;
 }
@@ -181,7 +199,9 @@ function fileDiff(file: PatchFile, ctx: Context) {
   const language = getLanguageFromPath(path);
   const digits = String(file.lastLine).length;
   const rows = file.lines.map(({ raw, oldLine, newLine, sourceLine: index }) => {
-    if (!/^[+\- ]/.test(raw)) return <Text selectable={false}>{theme.fg("dim", sourceLine(raw).text)}</Text>;
+    if (!/^[+\- ]/.test(raw)) {
+      return <Text selectable={false}>{theme.fg("dim", sourceLine(raw).text)}</Text>;
+    }
     const sign = raw[0]!;
     const color = sign === "+" ? "toolDiffAdded" : sign === "-" ? "toolDiffRemoved" : "toolDiffContext";
     const number = sign === "-" ? oldLine : newLine;
@@ -199,11 +219,15 @@ function fileDiff(file: PatchFile, ctx: Context) {
       </Text>
     );
     const host = ctx.scope?.host;
-    if (!location || !host) return text;
+    if (!location || !host) {
+      return text;
+    }
     return new MouseRegion(text, (event) =>
       cursorAction(event)?.("link", () => {
         const url = host.file(location);
-        if (url) void host.open(url).catch((error: Error) => host.error(error.message));
+        if (url) {
+          void host.open(url).catch((error: Error) => host.error(error.message));
+        }
       }),
     );
   });
@@ -235,7 +259,9 @@ function statColumns(theme: Theme) {
   return ({ additions, removals }: Counts, inset: number, label: string) => {
     const size = visibleWidth(label);
     start = Math.max(start, inset + size + 2);
-    if (!additions && !removals) return;
+    if (!additions && !removals) {
+      return;
+    }
     const plus = additions ? `+${additions}` : "";
     const minus = removals ? `−${removals}` : "";
     plusWidth = Math.max(plusWidth, plus.length);
@@ -244,7 +270,9 @@ function statColumns(theme: Theme) {
       render(width: number) {
         const gap = plusWidth && minusWidth ? 2 : 0;
         const column = Math.min(start - inset, width - plusWidth - gap - minusWidth);
-        if (column < size + 2) return [truncateToWidth("  " + stats({ additions, removals }, theme), width)];
+        if (column < size + 2) {
+          return [truncateToWidth("  " + stats({ additions, removals }, theme), width)];
+        }
         const left = plus && theme.fg("toolDiffAdded", plus);
         const right = minus && " ".repeat(plusWidth - plus.length + gap) + theme.fg("toolDiffRemoved", minus);
         return [" ".repeat(column - size) + left + right];
@@ -284,7 +312,9 @@ function fileBlocks(files: PatchFile[], ctx: Context, expansion: Expansion): Com
         scope,
         wrap(heading),
         () => {
-          if (!expansion.folded.delete(key)) expansion.folded.add(key);
+          if (!expansion.folded.delete(key)) {
+            expansion.folded.add(key);
+          }
           ctx.invalidate();
         },
         { disclosure },
@@ -302,7 +332,9 @@ function fileBlocks(files: PatchFile[], ctx: Context, expansion: Expansion): Com
         {expanded && file.expandable && indent(fileDiff(file, ctx), theme.fg("dim", "  │ "))}
       </Stack>,
     );
-    if (!disclosure) return block;
+    if (!disclosure) {
+      return block;
+    }
     return clickTarget(
       scope,
       block,
@@ -347,20 +379,29 @@ export function patchView(ctx: Context): ToolView {
         }
       : undefined;
   const body: Component[] = single || headerFold?.expanded === false ? [] : fileBlocks(files, ctx, expansion);
-  if (single && ctx.expanded) body.push(fileDiff(single, ctx));
+  if (single && ctx.expanded) {
+    body.push(fileDiff(single, ctx));
+  }
   const labels: string[] = [];
   const diagnostic = !isPartial && (isError || status !== "applied") ? resultText(result) : "";
   if (isPartial) {
-    if (ctx.executionStarted) labels.push(theme.fg("muted", "Applying…"));
-  } else if (status === "cancelled" || diagnostic === "Operation aborted")
+    if (ctx.executionStarted) {
+      labels.push(theme.fg("muted", "Applying…"));
+    }
+  } else if (status === "cancelled" || diagnostic === "Operation aborted") {
     labels.push(theme.fg("warning", "Interrupted"));
-  else if (isError || status === "failed")
+  } else if (isError || status === "failed") {
     labels.push(theme.fg("error", status === "applied" ? "Verification failed" : "Failed"));
-  else if (!files.length) labels.push(theme.fg("muted", "No changes"));
-  if (!isPartial && files.length && status !== "applied") labels.push(theme.fg("warning", "Changes on disk"));
+  } else if (!files.length) {
+    labels.push(theme.fg("muted", "No changes"));
+  }
+  if (!isPartial && files.length && status !== "applied") {
+    labels.push(theme.fg("warning", "Changes on disk"));
+  }
   labels.push(stats(totals(files), theme));
-  if (diagnostic)
+  if (diagnostic) {
     body.push(<Source theme={theme} text={diagnostic.replace(/\n$/, "")} sourceId={`${ctx.toolCallId}:diagnostic`} />);
+  }
   const diff = isPartial ? "" : changes.map((change) => change.diff).join("");
   return {
     name: "Patch",

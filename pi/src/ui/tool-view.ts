@@ -116,16 +116,23 @@ export function resultText(result?: AgentToolResult<unknown>): string {
 }
 
 export function toolDuration(ms: number | undefined): string {
-  if (ms === undefined) return "";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms === undefined) {
+    return "";
+  }
+  if (ms < 1000) {
+    return `${Math.round(ms)}ms`;
+  }
   return ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : formatDuration(ms);
 }
 
 export function toolStatus(ctx: ToolViewContext<unknown, unknown>): string {
   const { theme, isPartial, isError, executionStarted, durationMs, elapsedSeconds } = ctx;
-  if (isPartial && !executionStarted) return "";
-  if (isPartial && elapsedSeconds !== undefined)
+  if (isPartial && !executionStarted) {
+    return "";
+  }
+  if (isPartial && elapsedSeconds !== undefined) {
     return theme.fg("muted", elapsedSeconds ? formatDuration(elapsedSeconds * 1000) : "<1s");
+  }
   const label = isPartial ? "Running" : isError ? "Failed" : "";
   return theme.fg(isError ? "error" : "muted", [label, toolDuration(durationMs)].filter(Boolean).join(" · "));
 }
@@ -154,12 +161,15 @@ export function divider(theme: Theme, label: string, action?: Selectable): Selec
       y = 0;
       const framed = width >= cells + 5;
       x = visibleWidth(prefix) + (framed ? 3 : 0);
-      if (!framed) return [truncateToWidth(prefix + control, width)];
+      if (!framed) {
+        return [truncateToWidth(prefix + control, width)];
+      }
       return [`${rule(2)} ${prefix}${control} ${rule(Math.max(1, Math.min(74, width) - cells - 4))}`];
     },
     handleMouse(event) {
-      if (action && event.y === y && event.x >= x && event.x < x + size)
+      if (action && event.y === y && event.x >= x && event.x < x + size) {
         return dispatchMouseEvent(action, { ...event, x: event.x - x, y: 0, width: size, height: 1 });
+      }
       return;
     },
     selectionRows: () => rows,
@@ -205,7 +215,9 @@ export function indent(child: Component, prefix: string, continuation = prefix):
     render(width) {
       inset = insetFor(width, visibleWidth(prefix));
       const lines = child.render(width - inset);
-      if (!inset) return lines;
+      if (!inset) {
+        return lines;
+      }
       if (lines !== source) {
         source = lines;
         padded = lines.map((line, i) => (i ? continuation : prefix) + line);
@@ -227,7 +239,9 @@ export function indent(child: Component, prefix: string, continuation = prefix):
 
 export function urlLink(scope: ActionScope | undefined, url: string, label: string): Selectable {
   const text = Text({ children: label, sourceId: scope?.id });
-  if (!/^https?:\/\//i.test(url) || /[\x00-\x20\x7f-\x9f]/.test(url)) return text;
+  if (!/^https?:\/\//i.test(url) || /[\x00-\x20\x7f-\x9f]/.test(url)) {
+    return text;
+  }
   const host = scope?.host;
   return {
     ...text,
@@ -238,10 +252,13 @@ export function urlLink(scope: ActionScope | undefined, url: string, label: stri
           .selectionRows()
           .get(event.y)
           ?.some((run) => event.x >= run.column && event.x < run.column + run.width)
-      )
+      ) {
         return;
+      }
       if (event.type === "click" && event.button === "left") {
-        if ((event.clickCount ?? 1) === 1) void openBrowser(url).catch(() => host?.error(`Could not open ${url}`));
+        if ((event.clickCount ?? 1) === 1) {
+          void openBrowser(url).catch(() => host?.error(`Could not open ${url}`));
+        }
         return { handled: true };
       }
       return;
@@ -270,12 +287,16 @@ export function fileDisclosure(
     expanded,
     mark() {
       const hover = current();
-      if (hover?.key !== key) return normal;
+      if (hover?.key !== key) {
+        return normal;
+      }
       hover.mounted();
       return active;
     },
     hover() {
-      if (!scope || scope.host.pointer.tui?.mode !== "fullscreen") return;
+      if (!scope || scope.host.pointer.tui?.mode !== "fullscreen") {
+        return;
+      }
       const { pointer, requestRender } = scope.host;
       const hover = current();
       if (hover?.key === key) {
@@ -314,10 +335,15 @@ export function clickTarget(
   let cached: { source: readonly string[]; url: string; lines: string[] } | undefined;
   const region = new MouseRegion(child, (event) => {
     const cursor = cursorAction(event);
-    if (cursor && enabled())
+    if (cursor && enabled()) {
       return expanded === undefined ? cursor("button", activate, buttonBounds(event)) : cursor({ expanded }, activate);
-    if (event.type === "move" && enabled()) return disclosure?.hover();
-    if (event.type !== "click" || event.button !== "left" || !enabled()) return;
+    }
+    if (event.type === "move" && enabled()) {
+      return disclosure?.hover();
+    }
+    if (event.type !== "click" || event.button !== "left" || !enabled()) {
+      return;
+    }
     disclosure?.hover();
     activate();
     return { handled: true };
@@ -326,7 +352,9 @@ export function clickTarget(
     render(width) {
       const lines = child.render(width);
       const tui = scope?.host.pointer.tui;
-      if (!scope || !tui || tui.mode !== "regular" || !enabled()) return lines;
+      if (!scope || !tui || tui.mode !== "regular" || !enabled()) {
+        return lines;
+      }
       links ??= new LinkScope(tui);
       mounted ??= scope.onUnmount(() => {
         links?.dispose();
@@ -335,16 +363,21 @@ export function clickTarget(
       });
       mounted();
       const url = links.url("click", activate);
-      if (!url) return lines;
+      if (!url) {
+        return lines;
+      }
       onLink?.(url);
-      if (cached?.source !== lines || cached.url !== url)
+      if (cached?.source !== lines || cached.url !== url) {
         cached = { source: lines, url, lines: lines.map((line) => linkGaps(line, url)) };
+      }
       return cached.lines;
     },
     selectionRows: (first, last) => collectRows(child, 0, first, last),
     handleMouse(event) {
       const handled = dispatchMouseEvent(region, event);
-      if (handled || event.type !== "click" || event.button !== "left") return handled;
+      if (handled || event.type !== "click" || event.button !== "left") {
+        return handled;
+      }
       // Consume stationary clicks even on short results: Pi's outer region also toggles expansion.
       return { handled: true };
     },
@@ -389,7 +422,9 @@ function argsButton(ctx: RecordContext, state: Expansion, anchor: (url: string) 
     selectionRows: () => (state.hover?.args ? active : label).selectionRows(),
     handleMouse(event) {
       const hover = state.hover;
-      if (!scope || !hover || event.type !== "move") return;
+      if (!scope || !hover || event.type !== "move") {
+        return;
+      }
       scope.host.pointer.hover(hover.leaveArgs, true);
       const render = !hover.args;
       hover.args = true;
@@ -468,7 +503,9 @@ function header(
         place(subject, part, inset, inset ? 0 : 1, part.length === 1 ? visibleWidth(part[0]!) : room);
       }
       for (const item of [!inList && subject, metadata]) {
-        if (!item) continue;
+        if (!item) {
+          continue;
+        }
         const part = item.render(width - inset);
         const row = inList ? lines.length - 1 : 0;
         const left = visibleWidth(lines[row]!);
@@ -481,12 +518,14 @@ function header(
         if ((inList || lines.length === 1) && x + separator.length <= room + (compact && args ? 1 : 0)) {
           lines[row] += " ".repeat(x - left) + theme.fg("dim", separator);
           place(item, part, x + separator.length, row, size);
-        } else place(item, part, inset, lines.length, width - inset);
+        } else {
+          place(item, part, inset, lines.length, width - inset);
+        }
       }
       const argsRow = inList ? lines.length - 1 : 0;
       const left = visibleWidth(lines[argsRow]!);
       const x = left + (inList && left + 8 > width ? 1 : 2);
-      if (args)
+      if (args) {
         place(
           args,
           args.render(width),
@@ -494,6 +533,7 @@ function header(
           x + 6 <= width ? argsRow : lines.length,
           Math.min(6, width),
         );
+      }
       let end = width;
       const regular = scope?.host.pointer.tui?.mode === "regular";
       const expose = argsShown || (!args && (expanded || !foldable));
@@ -501,13 +541,17 @@ function header(
       let y = 0;
       const buttons: (() => void)[] = [];
       for (const { binding, label } of copies) {
-        if (!binding) continue;
+        if (!binding) {
+          continue;
+        }
         const url = binding.link();
         const appearance = binding.appearance;
         const feedback = { success: "✓ Copied", error: "Failed", pending: "Copying", active: label, idle: label };
         const size = Math.min(width, visibleWidth(label));
         if (end - size < (y ? 0 : visibleWidth(lines[0]!) + 1)) {
-          if (!expose) continue;
+          if (!expose) {
+            continue;
+          }
           y = lines.length;
           lines.push("");
           local.set(y, []);
@@ -519,7 +563,7 @@ function header(
         if (!show && (appearance === "idle" || appearance === "active")) {
           // The first move into the row reveals this button under the pointer.
           // Reserve its hover target before that repaint, without allowing a hidden click.
-          if (view.fileDisclosure && !regular)
+          if (view.fileDisclosure && !regular) {
             positions.push({
               x: left,
               y: top,
@@ -531,6 +575,7 @@ function header(
                 handleMouse: (event) => (event.type === "move" ? binding.mouse(event, false) : undefined),
               },
             });
+          }
           continue;
         }
         const button = Text({
@@ -541,7 +586,9 @@ function header(
         const part = button.render(width).map((line) => (url ? hyperlink(line, url) : line));
         buttons.unshift(() => place(button, part, left, top, size));
       }
-      for (const draw of buttons) draw();
+      for (const draw of buttons) {
+        draw();
+      }
       rows = local;
       return lines;
     },
@@ -549,14 +596,18 @@ function header(
       for (const { component, x, y, width, height } of positions) {
         if (event.x >= x && event.x < x + width && event.y >= y && event.y < y + height) {
           const handled = dispatchMouseEvent(component, { ...event, x: event.x - x, y: event.y - y, width, height });
-          if (handled) return handled;
+          if (handled) {
+            return handled;
+          }
         }
       }
       return;
     },
     selectionRows: () => rows,
     invalidate() {
-      if (subject) subject.invalidate();
+      if (subject) {
+        subject.invalidate();
+      }
       args?.invalidate();
       metadata?.invalidate();
     },
@@ -572,10 +623,11 @@ function sessionToolActions(pi: ExtensionAPI) {
     actions = undefined;
   });
   return () => {
-    if (!actions)
+    if (!actions) {
       events?.emit(REQUEST_TOOL_ACTIONS, (current: ToolActions) => {
         actions = current;
       });
+    }
     return actions;
   };
 }
@@ -588,7 +640,9 @@ function record(
   args?: () => string,
 ): ToolRecord {
   const { theme, invalidate } = ctx;
-  if (state.global !== ctx.expanded) state.global = state.expanded = ctx.expanded;
+  if (state.global !== ctx.expanded) {
+    state.global = state.expanded = ctx.expanded;
+  }
   let block: Selectable | undefined;
   let mounted: (() => void) | undefined;
   let anchor: string | undefined;
@@ -675,9 +729,13 @@ function record(
         ctx.scope = getActions()?.forTool(ctx.toolCallId);
         if (ctx.scope) {
           // A streaming update paints its new component before the old one unmounts.
-          if (state.hover) state.hover.owner = component;
+          if (state.hover) {
+            state.hover.owner = component;
+          }
           mounted = ctx.scope.onUnmount(() => {
-            if (state.hover?.owner === component) ctx.scope?.host.pointer.leaveBlock(state.hover.leave);
+            if (state.hover?.owner === component) {
+              ctx.scope?.host.pointer.leaveBlock(state.hover.leave);
+            }
             ctx.scope = undefined;
             history?.overlay.dispose();
             history = undefined;
@@ -706,7 +764,9 @@ function record(
             seconds = Math.floor((performance.now() - state.startedAt) / 1000);
           }
         }
-        if (ctx.background?.status !== task?.status || ctx.elapsedSeconds !== seconds) block = undefined;
+        if (ctx.background?.status !== task?.status || ctx.elapsedSeconds !== seconds) {
+          block = undefined;
+        }
         ctx.background = task;
         ctx.elapsedSeconds = seconds;
       }
@@ -717,19 +777,25 @@ function record(
     selectionRows: (first, last) => block?.selectionRows(first, last) ?? new Map(),
     handleMouse(event) {
       const host = ctx.scope?.host;
-      if (cursorAction(event)) return (block && dispatchMouseEvent(block, event)) ?? { handled: true, render: false };
+      if (cursorAction(event)) {
+        return (block && dispatchMouseEvent(block, event)) ?? { handled: true, render: false };
+      }
       if (host?.pointer.tui?.mode === "fullscreen" && event.type !== "wheel") {
         if (!state.hover) {
           state.hover = {
             owner: component,
             args: false,
             leaveArgs() {
-              if (!state.hover?.args) return;
+              if (!state.hover?.args) {
+                return;
+              }
               state.hover.args = false;
               host.requestRender();
             },
             leave() {
-              if (state.hover?.args) host.pointer.leave(state.hover.leaveArgs);
+              if (state.hover?.args) {
+                host.pointer.leave(state.hover.leaveArgs);
+              }
               state.hover = undefined;
               host.requestRender();
             },
@@ -739,7 +805,9 @@ function record(
         host.pointer.hoverBlock(state.hover.leave);
       }
       const result = block && dispatchMouseEvent(block, event);
-      if (result || event.type !== "move") return result;
+      if (result || event.type !== "move") {
+        return result;
+      }
       host?.pointer.hover(() => {}, true);
       return { handled: true, render: false };
     },
@@ -787,8 +855,11 @@ export function toolView<Args, Details>(
         global: context.expanded,
         args: false,
       });
-      if (!context.isPartial) state.startedAt = undefined;
-      else if (context.executionStarted) state.startedAt ??= performance.now();
+      if (!context.isPartial) {
+        state.startedAt = undefined;
+      } else if (context.executionStarted) {
+        state.startedAt ??= performance.now();
+      }
       // Retaining lastComponent would chain every streaming snapshot to the next one.
       const { lastComponent: _previous, state: storage, ...current } = context;
       const ctx: ToolViewContext<Args, Details> = {
@@ -812,14 +883,20 @@ export function toolView<Args, Details>(
         },
         () => JSON.stringify(args, null, 2) ?? "{}",
       );
-      if (waiting) component.waiting = () => waiting(ctx);
-      if (background) component.background = () => background(ctx);
+      if (waiting) {
+        component.waiting = () => waiting(ctx);
+      }
+      if (background) {
+        component.background = () => background(ctx);
+      }
       if (listSummary) {
         let summary: { expanded: boolean; value: ListSummary } | undefined;
         component.listItem = {
           get summary() {
             const expanded = state.expanded ?? state.global;
-            if (summary?.expanded !== expanded) summary = { expanded, value: listSummary({ ...ctx, expanded }) };
+            if (summary?.expanded !== expanded) {
+              summary = { expanded, value: listSummary({ ...ctx, expanded }) };
+            }
             return summary.value;
           },
           get open() {

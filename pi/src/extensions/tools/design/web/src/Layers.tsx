@@ -40,10 +40,14 @@ function sortedBoards(boards: Artboard[], sort: Sort) {
 }
 
 function reveal(row: HTMLButtonElement | null) {
-  if (!row) return;
+  if (!row) {
+    return;
+  }
   // A selection can arrive while the sidebar is hidden.
   const observer = new ResizeObserver(() => {
-    if (!row.clientHeight) return;
+    if (!row.clientHeight) {
+      return;
+    }
     observer.disconnect();
     row.scrollIntoView({ block: "nearest" });
   });
@@ -80,7 +84,9 @@ export function Layers({ state, connection, bounds, onFocus, onSelect, pending }
     const base = source ? `${source.name} copy` : "Artboard";
     let number = source ? 1 : boards.length + 1;
     let name = source ? base : `${base} ${number}`;
-    while (boards.some((board) => board.name === name)) name = `${base} ${++number}`;
+    while (boards.some((board) => board.name === name)) {
+      name = `${base} ${++number}`;
+    }
     const artboard: Artboard = {
       id: crypto.randomUUID(),
       name,
@@ -161,7 +167,9 @@ function BoardLayers({
   const name = board.name || board.id;
 
   useLayoutEffect(() => {
-    if (active) setExpanded(true);
+    if (active) {
+      setExpanded(true);
+    }
   }, [active, layer]);
 
   function select(element: string | null) {
@@ -189,7 +197,9 @@ function BoardLayers({
             onBlur={() => setRenaming(false)}
             onCommit={(value) => {
               const name = value.trim();
-              if (name && name !== board.name) connection.edit([{ type: "artboard", artboard: { ...board, name } }]);
+              if (name && name !== board.name) {
+                connection.edit([{ type: "artboard", artboard: { ...board, name } }]);
+              }
             }}
           />
         ) : (
@@ -211,7 +221,9 @@ function BoardLayers({
               className="layers-zoom"
               title={`Zoom to ${name}`}
               onClick={() => {
-                if (!active) select(null);
+                if (!active) {
+                  select(null);
+                }
                 onFocus(board.id);
               }}
             />

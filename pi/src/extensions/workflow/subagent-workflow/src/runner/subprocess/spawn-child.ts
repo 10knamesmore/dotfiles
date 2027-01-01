@@ -21,7 +21,9 @@ export async function spawnSubprocessChild(
   const { cwd, identity, args, model, thinking, label } = launchOptions("subagent", id, spec, parent);
   const file = await prepareSession(cwd, identity, fork);
   const cli = realpathSync(process.argv[1]!);
-  if (!cli.endsWith("/cli.js")) throw new Error(`需要 Pi CLI 宿主：${cli}`);
+  if (!cli.endsWith("/cli.js")) {
+    throw new Error(`需要 Pi CLI 宿主：${cli}`);
+  }
   const env: NodeJS.ProcessEnv = { ...process.env, [BOOT_ENV]: id };
   delete env.REX_BLOCK;
   delete env.PI_DESIGN_AGENT_DIR;
@@ -57,7 +59,9 @@ export async function spawnSubprocessChild(
     const tools = runtime.tools.filter((tool) => tool.active).map((tool) => tool.name);
     const peerOnly = ["sessions", "session_send", "session_spawn", "workflow", "todo", "ask_user_questions"];
     const unexpected = runtime.tools.filter((tool) => peerOnly.includes(tool.name)).map((tool) => tool.name);
-    if (unexpected.length) throw new Error(`Subagent ${id} 注册了 Peer 专属工具：${unexpected.join(", ")}`);
+    if (unexpected.length) {
+      throw new Error(`Subagent ${id} 注册了 Peer 专属工具：${unexpected.join(", ")}`);
+    }
     const session = new RpcChildSession(rpc, file, endpoint);
     return {
       session,

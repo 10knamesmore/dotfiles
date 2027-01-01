@@ -37,7 +37,9 @@ export class PickerView<R extends Ref> {
     const { source, targets } = context;
     const { page, pending, cursor } = this.results;
     const wide = width >= 112;
-    if (this.frame && (this.frame.width !== width || this.frame.height !== height)) this.frame = undefined;
+    if (this.frame && (this.frame.width !== width || this.frame.height !== height)) {
+      this.frame = undefined;
+    }
     const retained = pending && !context.current && !page.error ? this.frame : undefined;
     const total = retained?.count ?? page.count;
     const progress = pending ? "…" : " ";
@@ -56,8 +58,12 @@ export class PickerView<R extends Ref> {
       const query = clean(input.getValue());
       const search = query ? `/ ${query}` : "/ 搜索";
       lines.push(fit(`${c.green("NORMAL")}  ${search}  ${c.overlay2("j/k 移动 · J/K 跳 7 项 · g/G 首尾")}`, width));
-    } else lines.push(...(menu?.input ?? input).render(width));
-    if (menu) return [...lines, ...menu.render(width, height - lines.length)].slice(0, height);
+    } else {
+      lines.push(...(menu?.input ?? input).render(width));
+    }
+    if (menu) {
+      return [...lines, ...menu.render(width, height - lines.length)].slice(0, height);
+    }
 
     const hint = state.busy ? "处理中…" : editing ? "Enter 确认搜索 · Esc 取消" : this.options.hint(context);
     const message = state.message ?? (context.current ? page.error : undefined);
@@ -81,7 +87,9 @@ export class PickerView<R extends Ref> {
     const list = table(this.listWidth, source, !!filter, !!input.getValue());
     const { first, rows } = this.results.visible();
     const left = [list.header, ...rows.map((row, i) => list.row(row, first + i === cursor, selected.has(row.ref.key)))];
-    if (!rows.length && (!pending || page.error)) left.push(page.error ?? "没有匹配项");
+    if (!rows.length && (!pending || page.error)) {
+      left.push(page.error ?? "没有匹配项");
+    }
     const rightWidth = wide ? width - this.listWidth - 3 : width;
     const rightHeight = wide ? remaining : Math.max(1, remaining - this.results.height - 1);
     this.previewHeight = Math.max(1, rightHeight - 1);
@@ -93,8 +101,11 @@ export class PickerView<R extends Ref> {
           : ((i <= this.results.height ? left[i] : right[i - this.results.height - 1]) ?? ""),
       );
     }
-    if (inspector) lines.push(c.sky(clean(inspector.footer(context))));
-    else lines.push(...(summaries.length ? summaries : [""]));
+    if (inspector) {
+      lines.push(c.sky(clean(inspector.footer(context))));
+    } else {
+      lines.push(...(summaries.length ? summaries : [""]));
+    }
     this.frame = context.current
       ? { width, height, count: page.count, cursor, body: lines.slice(bodyStart), preview: right }
       : undefined;

@@ -56,15 +56,21 @@ export function statusColor(status: SubagentStatus): string {
  */
 export function statusGlyph(status: SubagentStatus, theme: ThemeLike, now: number, animate: boolean): string {
   const color = statusColor(status);
-  if (status === "running") return theme.fg(color, animate ? spinnerFrame(now) : "◆");
+  if (status === "running") {
+    return theme.fg(color, animate ? spinnerFrame(now) : "◆");
+  }
   const glyph = status === "completed" ? "✓" : status === "failed" ? "✗" : status === "aborted" ? "⊘" : "·";
   return theme.fg(color, glyph);
 }
 
 /** Compact token count: 1234 -> "1.2k", 2_500_000 -> "2.5M". */
 export function formatTokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
+  if (count >= 1_000_000) {
+    return `${(count / 1_000_000).toFixed(1)}M`;
+  }
+  if (count >= 1_000) {
+    return `${(count / 1_000).toFixed(1)}k`;
+  }
   return `${Math.max(0, Math.round(count))}`;
 }
 
@@ -92,15 +98,21 @@ export function hasTokenUsage(usage: Pick<UsageSummary, "input" | "cacheRead" | 
 /** Human-readable elapsed: "0.8s", "12s", "3m20s". */
 export function formatDuration(ms: number): string {
   const seconds = Math.max(0, ms) / 1000;
-  if (seconds < 10) return `${seconds.toFixed(1)}s`;
-  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 10) {
+    return `${seconds.toFixed(1)}s`;
+  }
+  if (seconds < 60) {
+    return `${Math.round(seconds)}s`;
+  }
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}m${(whole % 60).toString().padStart(2, "0")}s`;
 }
 
 /** Drop the "provider/" prefix for a compact model label. */
 export function shortModel(modelId: string | undefined): string {
-  if (!modelId) return "";
+  if (!modelId) {
+    return "";
+  }
   const slash = modelId.indexOf("/");
   return slash >= 0 ? modelId.slice(slash + 1) : modelId;
 }
@@ -119,8 +131,12 @@ export function shortModel(modelId: string | undefined): string {
  * telling the reader anything the model name does not already imply.
  */
 export function modelEffort(model: string, thinking: string | undefined, max: number): string {
-  if (!model) return "";
-  if (!thinking || thinking === "off") return truncate(model, max);
+  if (!model) {
+    return "";
+  }
+  if (!thinking || thinking === "off") {
+    return truncate(model, max);
+  }
   const suffix = `·${thinking}`;
   return `${truncate(model, Math.max(1, max - suffix.length))}${suffix}`;
 }
@@ -171,11 +187,17 @@ export function countStatuses(statuses: SubagentStatus[]): StatusCounts {
     active: false,
   };
   for (const status of statuses) {
-    if (status === "running") counts.running += 1;
-    else if (status === "pending") counts.pending += 1;
-    else if (status === "completed") counts.completed += 1;
-    else if (status === "failed") counts.failed += 1;
-    else if (status === "aborted") counts.aborted += 1;
+    if (status === "running") {
+      counts.running += 1;
+    } else if (status === "pending") {
+      counts.pending += 1;
+    } else if (status === "completed") {
+      counts.completed += 1;
+    } else if (status === "failed") {
+      counts.failed += 1;
+    } else if (status === "aborted") {
+      counts.aborted += 1;
+    }
   }
   counts.done = counts.completed + counts.failed + counts.aborted;
   counts.active = counts.running > 0 || counts.pending > 0;

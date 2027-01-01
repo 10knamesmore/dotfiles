@@ -56,7 +56,9 @@ export async function describePeer(
     lastActivity,
     leafId: sessionManager.getLeafId(),
   };
-  if (identity.kind === "subagent") return { ...peer, profile: "" };
+  if (identity.kind === "subagent") {
+    return { ...peer, profile: "" };
+  }
   const profile = await readFile(profilePath(sessionId), "utf8").catch(() => "");
   return { ...peer, profile: profile.length > 8192 ? `${profile.slice(0, 8192)}…` : profile };
 }
@@ -78,22 +80,32 @@ export const messageLimit = 16_384;
 
 /** Resolve the stable session ID again on every send, including sends from an old picker row. */
 export async function route(from: Pick<Peer, "sessionId" | "cwd">, to: string) {
-  if (to === from.sessionId) throw new Error("请选择另一个 Pi 会话");
+  if (to === from.sessionId) {
+    throw new Error("请选择另一个 Pi 会话");
+  }
   const records = await registrations();
   const sender = records.find((r) => r.pid === process.pid && r.sessionId === from.sessionId && r.cwd === from.cwd);
-  if (!sender) throw new Error("发送方已切换会话或未上线");
+  if (!sender) {
+    throw new Error("发送方已切换会话或未上线");
+  }
   let targets = records.filter((r) => r.sessionId === to);
   if (targets.length > 1) {
     const online = await probe(targets);
     targets = targets.filter((r) => online.some((p) => p.instanceId === r.instanceId));
   }
-  if (!targets.length) throw new Error(`找不到在线 Pi 会话：${to}，请用 sessions 核对完整 ID`);
-  if (targets.length > 1) throw new Error(`会话 ${to} 在多个实例中打开，未发送。请先关闭多余实例。`);
+  if (!targets.length) {
+    throw new Error(`找不到在线 Pi 会话：${to}，请用 sessions 核对完整 ID`);
+  }
+  if (targets.length > 1) {
+    throw new Error(`会话 ${to} 在多个实例中打开，未发送。请先关闭多余实例。`);
+  }
   return { target: targets[0]!, sender: sender.instanceId };
 }
 
 export async function sendToPeer(from: Pick<Peer, "sessionId" | "cwd">, to: string, message: string): Promise<Peer> {
-  if (!message.trim() || message.length > messageLimit) throw new Error(`消息不能为空或超过 ${messageLimit} 字符`);
+  if (!message.trim() || message.length > messageLimit) {
+    throw new Error(`消息不能为空或超过 ${messageLimit} 字符`);
+  }
   const { target, sender } = await route(from, to);
   return request<Peer>(target, { op: "send", sender, message });
 }

@@ -54,7 +54,9 @@ class EmbeddedNeovim {
   }
 
   private fail(error: Error) {
-    if (this.failure) return;
+    if (this.failure) {
+      return;
+    }
     this.failure = error;
     this.pending?.(error);
     this.onFrame();
@@ -78,22 +80,29 @@ class EmbeddedNeovim {
 
   // The render loop awaits each command before issuing the next one.
   private request<T = void>(method: string, ...args: unknown[]): Promise<T> {
-    if (this.failure) return Promise.reject(this.failure);
+    if (this.failure) {
+      return Promise.reject(this.failure);
+    }
     const frame = encode([0, ++this.sequence, method, args]);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.fail(new Error("Neovim 预览超时")), 3000);
       this.pending = (error, value) => {
         clearTimeout(timer);
         this.pending = undefined;
-        if (error) reject(error);
-        else resolve(value as T);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(value as T);
+        }
       };
       this.child.stdin.write(frame);
     });
   }
 
   private async resize(width: number, height: number) {
-    if (width * height > 500_000) throw new Error("预览超过 50 万个屏幕单元格");
+    if (width * height > 500_000) {
+      throw new Error("预览超过 50 万个屏幕单元格");
+    }
     if (!this.grid.width) {
       await this.request("nvim_ui_attach", width, height, { rgb: true, ext_linegrid: true, ext_termcolors: true });
       await this.request("nvim_exec_lua", `require("pi_preview").setup()`, []);
@@ -107,7 +116,9 @@ class EmbeddedNeovim {
     const rows = Math.max(3 * height, document.lines.length + 2, 12);
     if (this.grid.width !== width || (changed && this.grid.height < rows)) {
       await this.resize(width, rows);
-      if (!changed) await this.request("nvim_exec_lua", `require("pi_preview").resize()`, []);
+      if (!changed) {
+        await this.request("nvim_exec_lua", `require("pi_preview").resize()`, []);
+      }
     }
     if (changed) {
       await this.request("nvim_exec_lua", `require("pi_preview").show(...)`, [
@@ -127,7 +138,9 @@ class EmbeddedNeovim {
     if (layout.height > this.grid.height) {
       await this.resize(this.grid.width, layout.height);
       await this.request("nvim_exec_lua", `require("pi_preview").resize()`, []);
-      if (this.grid.height < layout.height) throw new Error("Neovim 无法显示完整的预览范围");
+      if (this.grid.height < layout.height) {
+        throw new Error("Neovim 无法显示完整的预览范围");
+      }
       return;
     }
     const lines = this.grid.lines(0, layout.height);
@@ -154,13 +167,16 @@ export class PreviewRenderer {
   preview(document: Document, title: string, signal: AbortSignal): RenderedPreview {
     signal.throwIfAborted();
     if (this.last?.signal === signal) {
-      if (this.last.preview.title === title && isDeepStrictEqual(this.last.document, document))
+      if (this.last.preview.title === title && isDeepStrictEqual(this.last.document, document)) {
         return this.last.preview;
+      }
     } else {
       signal.addEventListener(
         "abort",
         () => {
-          if (this.last?.signal !== signal) return;
+          if (this.last?.signal !== signal) {
+            return;
+          }
           this.last = undefined;
           this.current = undefined;
         },
@@ -170,7 +186,9 @@ export class PreviewRenderer {
     const preview: RenderedPreview = {
       title,
       draw: (width, height, publish) => {
-        if (signal.aborted || this.closed) return;
+        if (signal.aborted || this.closed) {
+          return;
+        }
         this.current = { document, width: Math.max(12, width), height, publish };
         this.refresh();
       },
@@ -180,9 +198,13 @@ export class PreviewRenderer {
   }
 
   private refresh() {
-    if (!this.current || this.closed) return;
+    if (!this.current || this.closed) {
+      return;
+    }
     this.dirty = true;
-    if (!this.running) void this.render();
+    if (!this.running) {
+      void this.render();
+    }
   }
 
   private async render() {
@@ -193,11 +215,16 @@ export class PreviewRenderer {
       try {
         const client = (this.client ??= new EmbeddedNeovim(() => this.refresh()));
         await client.show(request);
-        if (this.current !== request) continue;
+        if (this.current !== request) {
+          continue;
+        }
         this.dirty = false;
         const frame = await client.frame();
-        if (!frame) this.dirty = true;
-        else if (this.current === request) request.publish(frame);
+        if (!frame) {
+          this.dirty = true;
+        } else if (this.current === request) {
+          request.publish(frame);
+        }
       } catch (error) {
         if (this.current === request) {
           this.current = undefined;

@@ -10,12 +10,18 @@ import { mount } from "./react/runtime.ts";
 export const DEFAULT_PREVIEW_WIDTH = 60;
 
 function* validationErrors(el: El): Generator<string> {
-  if (el.type === ERROR_ELEMENT) yield el.props.message;
+  if (el.type === ERROR_ELEMENT) {
+    yield el.props.message;
+  }
   yield* el.diagnostics ?? [];
   yield* Object.values(el.imageErrors ?? {});
   for (const slot of Object.values(el.props)) {
     if (Array.isArray(slot)) {
-      for (const child of slot) if (child?.props) yield* validationErrors(child);
+      for (const child of slot) {
+        if (child?.props) {
+          yield* validationErrors(child);
+        }
+      }
     }
   }
 }
@@ -38,7 +44,11 @@ export async function renderPreview(
       images: { describe: imageService.describe, place: () => null },
     });
     const errors = new Set(validationErrors(root));
-    for (const target of block.targets) if (target.error) errors.add(target.error);
+    for (const target of block.targets) {
+      if (target.error) {
+        errors.add(target.error);
+      }
+    }
     const text = rowsToLines(block.rows)
       .map((line) => line.trimEnd())
       .join("\n");

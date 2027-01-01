@@ -62,7 +62,9 @@ function serverConfig(root: string, server: ServerDeclaration): McpServers[strin
 export async function readPlugin(root: string, errors: string[]): Promise<Plugin> {
   const portable = existsSync(join(root, "plugin.json"));
   const manifest = await readJson(join(root, portable ? "plugin.json" : ".codex-plugin/plugin.json"));
-  if (typeof manifest.name !== "string" || !manifest.name) throw new Error(`Missing plugin name in ${root}`);
+  if (typeof manifest.name !== "string" || !manifest.name) {
+    throw new Error(`Missing plugin name in ${root}`);
+  }
   const skills = (!portable && manifest.skills) || (existsSync(join(root, "skills")) ? "./skills" : []);
   const skillPaths = (Array.isArray(skills) ? skills : [skills]).map((path) => packagePath(root, path));
   const servers: McpServers = Object.create(null);

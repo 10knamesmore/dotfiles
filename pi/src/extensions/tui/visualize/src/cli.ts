@@ -22,17 +22,22 @@ async function main() {
     console.log(usage);
     return;
   }
-  if (positionals.length > 1 || (values.example !== undefined && positionals.length)) throw Error(usage);
+  if (positionals.length > 1 || (values.example !== undefined && positionals.length)) {
+    throw Error(usage);
+  }
   const width = Number(values.width);
-  if (!Number.isInteger(width) || width < 24 || width > 4096) throw Error("--width 需要 24–4096 之间的整数列数");
+  if (!Number.isInteger(width) || width < 24 || width > 4096) {
+    throw Error("--width 需要 24–4096 之间的整数列数");
+  }
 
   let source: string;
   let sourcePath: string | undefined;
   if (values.example !== undefined) {
     const name = values.example;
     const example = componentExamples.find(({ components }) => components.includes(name));
-    if (!example)
+    if (!example) {
       throw Error(`未知组件：${name}。可用组件：${componentExamples.flatMap((e) => e.components).join("、")}`);
+    }
     source = exampleSource(example);
   } else {
     sourcePath = positionals[0] === "-" ? undefined : positionals[0];
@@ -40,8 +45,12 @@ async function main() {
   }
   const { text, warnings, errors } = await renderPreview(source, { width, cwd: process.cwd(), sourcePath });
   console.log(text);
-  for (const warning of warnings) console.error(`visualize-preview: ${warning}`);
-  if (errors.length) throw Error(errors.join("\n"));
+  for (const warning of warnings) {
+    console.error(`visualize-preview: ${warning}`);
+  }
+  if (errors.length) {
+    throw Error(errors.join("\n"));
+  }
 }
 
 main().catch((error) => {

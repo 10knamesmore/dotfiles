@@ -20,8 +20,11 @@ export function fileTree<T>(
     for (const [i, entry] of siblings.entries()) {
       const key = entry.parts[depth] ?? i;
       const group = groups.get(key);
-      if (group) group.push(entry);
-      else groups.set(key, [entry]);
+      if (group) {
+        group.push(entry);
+      } else {
+        groups.set(key, [entry]);
+      }
     }
     let remaining = groups.size;
     for (const group of groups.values()) {
@@ -34,7 +37,9 @@ export function fileTree<T>(
         continue;
       }
       let end = depth + 1;
-      while (end < parts.length && group.every((entry) => entry.parts[end] === parts[end])) end++;
+      while (end < parts.length && group.every((entry) => entry.parts[end] === parts[end])) {
+        end++;
+      }
       const key = stripTerminalSequences(parts.slice(0, end).join(""));
       const closed = folded.has(key);
       rows.push({
@@ -46,7 +51,9 @@ export function fileTree<T>(
         branch,
         continuation,
       });
-      if (!closed) visit(group, end, continuation);
+      if (!closed) {
+        visit(group, end, continuation);
+      }
     }
   }
   visit(entries, 0, indent);

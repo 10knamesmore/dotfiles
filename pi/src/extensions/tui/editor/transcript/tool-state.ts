@@ -10,18 +10,29 @@ type Phase = Pending | "waiting" | "started" | "done" | "failed" | "aborted" | "
 export function trackToolCalls(pi: ExtensionAPI) {
   const pending = new Map<string, Pending>();
   pi.on("message_update", ({ assistantMessageEvent: event }) => {
-    if (event.type === "toolcall_end") pending.set(event.toolCall.id, "queued");
+    if (event.type === "toolcall_end") {
+      pending.set(event.toolCall.id, "queued");
+    }
     if (event.type === "toolcall_start" || event.type === "toolcall_delta") {
       const call = event.partial.content[event.contentIndex];
-      if (call?.type === "toolCall") pending.set(call.id, "generating");
+      if (call?.type === "toolCall") {
+        pending.set(call.id, "generating");
+      }
     }
   });
   pi.on("message_end", ({ message }) => {
-    if (message.role !== "assistant") return;
+    if (message.role !== "assistant") {
+      return;
+    }
     for (const call of message.content) {
-      if (call.type !== "toolCall") continue;
-      if (message.stopReason === "aborted" || message.stopReason === "error") pending.delete(call.id);
-      else pending.set(call.id, "queued");
+      if (call.type !== "toolCall") {
+        continue;
+      }
+      if (message.stopReason === "aborted" || message.stopReason === "error") {
+        pending.delete(call.id);
+      } else {
+        pending.set(call.id, "queued");
+      }
     }
   });
   pi.on("tool_execution_start", ({ toolCallId }) => {
@@ -57,8 +68,12 @@ const order = ["generating", "running", "waiting", "queued", "failed", "aborted"
 export function toolOutcome(tool: ToolExecutionComponent): Phase | undefined {
   const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
   const task = record?.background?.();
-  if (task) return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
-  if (tool["isPartial"]) return undefined;
+  if (task) {
+    return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
+  }
+  if (tool["isPartial"]) {
+    return undefined;
+  }
   return tool["result"]?.isError || record?.listItem?.summary.failed ? "failed" : "done";
 }
 
@@ -79,7 +94,9 @@ export class ToolStates {
 
   private phase(tool: ToolExecutionComponent): Phase {
     const outcome = toolOutcome(tool);
-    if (outcome) return outcome;
+    if (outcome) {
+      return outcome;
+    }
     const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
     // An interrupted session can contain a call without a saved result.
     const phase = this.pending.get(tool["toolCallId"]) ?? "unknown";
@@ -89,7 +106,9 @@ export class ToolStates {
   private paint(phase: Phase, suffix = "") {
     const style = palette[phase];
     const animate = phase === "running" && this.tui.mode === "fullscreen";
-    if (animate) this.animating = true;
+    if (animate) {
+      this.animating = true;
+    }
     return this.theme.style((animate ? this.frame : style.symbol) + suffix, { fg: style[this.theme.appearance] });
   }
 
@@ -102,9 +121,13 @@ export class ToolStates {
     const counts = new Map<Phase, number>();
     for (const tool of tools) {
       const phase = this.phase(tool);
-      if (phase !== "done" && phase !== "started") counts.set(phase, (counts.get(phase) ?? 0) + 1);
+      if (phase !== "done" && phase !== "started") {
+        counts.set(phase, (counts.get(phase) ?? 0) + 1);
+      }
     }
-    if (!counts.size) return "";
+    if (!counts.size) {
+      return "";
+    }
     const labels = (verbose: boolean) =>
       order
         .map((phase) => {
@@ -114,7 +137,9 @@ export class ToolStates {
         .join("");
     if (!compact) {
       const full = labels(true);
-      if (visibleWidth(full) <= room) return full;
+      if (visibleWidth(full) <= room) {
+        return full;
+      }
     }
     // Without labels both kinds of waiting have the same circle.
     const waiting = counts.get("waiting");

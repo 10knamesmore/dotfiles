@@ -33,7 +33,9 @@ export function acquireSqliteLock(path: string, waitForBusyMs = 0): SqliteLockHa
   let released = false;
   return {
     release(): void {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       try {
         database.exec("ROLLBACK");
@@ -51,13 +53,17 @@ export function probeSqliteLock(path: string): "held" | "free" {
     lock.release();
     return "free";
   } catch (error) {
-    if (error instanceof SqliteLockBusyError) return "held";
+    if (error instanceof SqliteLockBusyError) {
+      return "held";
+    }
     throw error;
   }
 }
 
 function isSqliteBusyError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
+  if (!error || typeof error !== "object") {
+    return false;
+  }
   const value = error as { code?: unknown; errcode?: unknown };
   return value.code === "ERR_SQLITE_ERROR" && typeof value.errcode === "number" && (value.errcode & 0xff) === 5;
 }
@@ -68,9 +74,13 @@ function acquireWriterLock(database: DatabaseSync, deadline: number): void {
       database.exec("BEGIN IMMEDIATE");
       return;
     } catch (error) {
-      if (!isSqliteBusyError(error)) throw error;
+      if (!isSqliteBusyError(error)) {
+        throw error;
+      }
       const remaining = deadline - performance.now();
-      if (remaining <= 0) throw new SqliteLockBusyError();
+      if (remaining <= 0) {
+        throw new SqliteLockBusyError();
+      }
       Atomics.wait(LOCK_RETRY_STATE, 0, 0, Math.min(5, remaining));
     }
   }

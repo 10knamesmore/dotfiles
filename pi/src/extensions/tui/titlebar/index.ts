@@ -11,15 +11,21 @@ export function registerTitlebar(pi: ExtensionAPI): void {
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function render(): void {
-    if (!ui) return;
+    if (!ui) {
+      return;
+    }
     const next = sessionTitle(activity, identity);
-    if (next === renderedTitle) return;
+    if (next === renderedTitle) {
+      return;
+    }
     renderedTitle = next;
     ui.setTitle(next);
   }
 
   function updateIdentity(ctx: ExtensionContext): void {
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     ui = ctx.ui;
     identity = baseTitle(ctx.cwd, pi.getSessionName());
     // Pi writes its base title on rename, even while we are animating.
@@ -28,7 +34,9 @@ export function registerTitlebar(pi: ExtensionAPI): void {
   }
 
   onSessionActivity(pi, (next) => {
-    if (!ui) return;
+    if (!ui) {
+      return;
+    }
     activity = next;
     if (activity.work.kind === "ready") {
       clearInterval(timer);

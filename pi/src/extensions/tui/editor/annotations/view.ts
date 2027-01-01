@@ -18,16 +18,22 @@ export class AnnotationView {
     this.panel = new AnnotationPanel(tui, theme, pointer, draft, {
       jump: (note, at) => {
         const jump = this.locate?.(note);
-        if (jump) jump();
-        else this.dialog.details(note, at);
+        if (jump) {
+          jump();
+        } else {
+          this.dialog.details(note, at);
+        }
       },
       edit: (note, at) => this.dialog.edit(note, at, note),
     });
     this.dialog = new AnnotationDialog(tui, theme, pointer, draft, (note) => this.panel.changed(note, "Saved"));
   }
   add(quote: Quote, at: Position, comment: boolean) {
-    if (comment) this.dialog.edit(quote, at);
-    else this.panel.changed(this.draft.add(quote), "Quoted");
+    if (comment) {
+      this.dialog.edit(quote, at);
+    } else {
+      this.panel.changed(this.draft.add(quote), "Quoted");
+    }
   }
   dispose() {
     this.dialog.close();

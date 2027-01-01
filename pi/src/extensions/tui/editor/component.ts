@@ -65,25 +65,38 @@ export class PromptEditor extends CustomEditor {
 
   private visiblePrediction() {
     const text = this.prediction.text;
-    if (!text || !this.focused || this.vim?.active || this.navigation()?.hasSelection()) return;
-    if (this.isShowingAutocomplete() || this["isInPaste"] || this["jumpMode"]) return;
+    if (!text || !this.focused || this.vim?.active || this.navigation()?.hasSelection()) {
+      return;
+    }
+    if (this.isShowingAutocomplete() || this["isInPaste"] || this["jumpMode"]) {
+      return;
+    }
     const draft = this.getText();
-    if (this.getCursor().col !== draft.length || draft === text || !text.startsWith(draft)) return;
+    if (this.getCursor().col !== draft.length || draft === text || !text.startsWith(draft)) {
+      return;
+    }
     return { text, offset: draft.length };
   }
 
   moveToDraftEdge(edge: "start" | "end") {
     this["state"].cursorLine = edge === "start" ? 0 : this.getLines().length - 1;
-    if (edge === "start") this["moveToLineStart"]();
-    else this["moveToLineEnd"]();
+    if (edge === "start") {
+      this["moveToLineStart"]();
+    } else {
+      this["moveToLineEnd"]();
+    }
   }
 
   pasteContext(text: string): void {
     this.navigation()?.clearSelection();
     // Keep separators outside collapsed pastes so the next reference starts on its own line.
-    if (this.getCursor().col) this.insertTextAtCursor("\n");
+    if (this.getCursor().col) {
+      this.insertTextAtCursor("\n");
+    }
     this["handlePaste"](text);
-    if (this.getCursor().col) this.insertTextAtCursor("\n");
+    if (this.getCursor().col) {
+      this.insertTextAtCursor("\n");
+    }
     this.tui.requestRender();
   }
 
@@ -94,8 +107,12 @@ export class PromptEditor extends CustomEditor {
       return;
     }
     const navigation = this.navigation();
-    if (this.inputKeybindings.matches(data, "app.interrupt")) this.prediction.cancel();
-    if (this.vim && !navigation?.hasSelection() && this.vim.handleInput(data)) return;
+    if (this.inputKeybindings.matches(data, "app.interrupt")) {
+      this.prediction.cancel();
+    }
+    if (this.vim && !navigation?.hasSelection() && this.vim.handleInput(data)) {
+      return;
+    }
     if (this.inputKeybindings.matches(data, "tui.input.tab") || matchesKey(data, "right")) {
       const suggestion = this.visiblePrediction();
       if (suggestion) {
@@ -113,8 +130,14 @@ export class PromptEditor extends CustomEditor {
         this.openingKeys = openingKeys;
         void this.pickReference(openingKeys)
           .then((text) => {
-            if (text) this.insertTextAtCursor(text);
-            if (text === "@") for (const key of openingKeys) this.handleInput(key);
+            if (text) {
+              this.insertTextAtCursor(text);
+            }
+            if (text === "@") {
+              for (const key of openingKeys) {
+                this.handleInput(key);
+              }
+            }
             this.tui.requestRender();
           })
           .catch((error: Error) => this.context()?.ui.notify(error.message, "error"));
@@ -148,7 +171,9 @@ export class PromptEditor extends CustomEditor {
       if (this.inputKeybindings.matches(data, "tui.editor.cursorRight") && navigation.setExpanded?.(true)) {
         return;
       }
-      if (this.inputKeybindings.matches(data, "tui.input.submit") && navigation.openSelection()) return;
+      if (this.inputKeybindings.matches(data, "tui.input.submit") && navigation.openSelection()) {
+        return;
+      }
       if (this.inputKeybindings.matches(data, "app.interrupt")) {
         navigation.clearSelection();
         return;
@@ -162,7 +187,9 @@ export class PromptEditor extends CustomEditor {
     const status = this.vim?.status();
     const lines = this.renderFrame(width, status);
     const selected = this.navigation()?.hasSelection();
-    if (!status && !selected) return lines;
+    if (!status && !selected) {
+      return lines;
+    }
     return lines.map((line, index) => {
       const text = line.replaceAll(FAKE_CURSOR_START, "").replaceAll(FAKE_CURSOR_END, "");
       const keepMarker = status?.mode === "INSERT" || (status?.mode === "SEARCH" && index === 0 && this.focused);
@@ -171,22 +198,31 @@ export class PromptEditor extends CustomEditor {
   }
 
   private renderFrame(width: number, status?: VimStatus): string[] {
-    if (width < 6) return super.render(width);
+    if (width < 6) {
+      return super.render(width);
+    }
     // Reserve one column on each side before the base Editor lays out text,
     // its hardware cursor, scroll indicators, and autocomplete suggestions.
     const lines = super.render(width - 2);
     let bottom = -1;
     for (let index = lines.length - 1; index > 0; index -= 1) {
-      if (!/^(?:─+|─+ ↓.*|─*\.{1,3})$/u.test(stripTerminalSequences(lines[index]!))) continue;
+      if (!/^(?:─+|─+ ↓.*|─*\.{1,3})$/u.test(stripTerminalSequences(lines[index]!))) {
+        continue;
+      }
       bottom = index;
       break;
     }
-    if (bottom < 0) return super.render(width);
+    if (bottom < 0) {
+      return super.render(width);
+    }
 
     const activity = this.activity();
     let label = this.activityLabel(activity.work);
-    if (this.prediction.pending) label += ` ${palette.lavender(spinnerFrameAt(Date.now()))}`;
-    else if (this.prediction.error) label += palette.red(` · Prediction: ${sanitizeFooterText(this.prediction.error)}`);
+    if (this.prediction.pending) {
+      label += ` ${palette.lavender(spinnerFrameAt(Date.now()))}`;
+    } else if (this.prediction.error) {
+      label += palette.red(` · Prediction: ${sanitizeFooterText(this.prediction.error)}`);
+    }
     const metrics = this.metrics();
     const timing = metrics ? this.borderColor(" ── ") + this.timingLabel(metrics, activity) : "";
     const ctx = this.context();
@@ -243,7 +279,9 @@ export class PromptEditor extends CustomEditor {
 
   private neovimLabel(available: number, maxWidth: number): string {
     const location = this.neovimLocation();
-    if (!location) return "";
+    if (!location) {
+      return "";
+    }
     const { file, position, mode, modified } = location;
     const prefix = mode ? `◆ ${mode} ` : "◆ ";
     const suffix = modified ? palette.peach(" [+]") : "";
@@ -262,8 +300,12 @@ export class PromptEditor extends CustomEditor {
     }
     const percent = Math.round(usage.percent);
     const body = `ctx ${formatTokens(usage.tokens)}/${formatTokens(contextWindow)} ${percent}%`;
-    if (percent >= 70) return `🥵 ${palette.red(body)}`;
-    if (percent >= 50 || usage.tokens >= 250_000) return `😢 ${palette.yellow(body)}`;
+    if (percent >= 70) {
+      return `🥵 ${palette.red(body)}`;
+    }
+    if (percent >= 50 || usage.tokens >= 250_000) {
+      return `😢 ${palette.yellow(body)}`;
+    }
     return `😎 ${palette.green(body)}`;
   }
 

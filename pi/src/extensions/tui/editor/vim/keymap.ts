@@ -73,16 +73,23 @@ const yank: KeyGroup = {
 
 /** Counts have already been removed. Unlisted yank motions still use the ordinary motion parser. */
 export function bindingFor(keys: string, operator: boolean, visual: boolean): Binding | undefined {
-  if (!keys) return operator ? yank : "";
+  if (!keys) {
+    return operator ? yank : "";
+  }
   const prefix = keys[0]!;
   const binding = operator
     ? yank.entries.find(([key]) => key === prefix)?.[2]
     : visual && prefix === "i"
       ? inside
       : groups.get(prefix);
-  if (!binding) return keys;
-  if (keys.length === 1) return binding;
-  if (typeof binding === "object" && "entries" in binding)
+  if (!binding) {
+    return keys;
+  }
+  if (keys.length === 1) {
+    return binding;
+  }
+  if (typeof binding === "object" && "entries" in binding) {
     return binding.entries.find(([key]) => key === keys.slice(1))?.[2];
+  }
   return undefined;
 }

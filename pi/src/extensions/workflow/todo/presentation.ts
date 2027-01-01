@@ -22,10 +22,14 @@ export class TodoPresentation {
 
   public refresh(ctx: ExtensionContext, phases: readonly TodoPhase[]): string | undefined {
     this.phases = phases;
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
     try {
       if (!phases.some((phase) => phase.tasks.length > 0)) {
-        if (this.tui) ctx.ui.setWidget(WIDGET_KEY, undefined);
+        if (this.tui) {
+          ctx.ui.setWidget(WIDGET_KEY, undefined);
+        }
       } else if (this.tui) {
         this.tui.requestRender();
       } else {
@@ -39,7 +43,9 @@ export class TodoPresentation {
   }
 
   public dispose(ctx: ExtensionContext): void {
-    if (this.tui) ctx.ui.setWidget(WIDGET_KEY, undefined);
+    if (this.tui) {
+      ctx.ui.setWidget(WIDGET_KEY, undefined);
+    }
     this.phases = [];
     this.collapsed = false;
   }
@@ -64,15 +70,20 @@ export class TodoPresentation {
     const settingsFocused = () => tui instanceof TuiAltScreen && tui.getFocusedComponent() instanceof SettingsList;
     // Settings can receive input before the next frame. Pi only switches mode with an empty overlay stack.
     const unsubscribe = ctx.ui.onTerminalInput(() => {
-      if (overlay && settingsFocused()) closeFloat();
+      if (overlay && settingsFocused()) {
+        closeFloat();
+      }
       return undefined;
     });
     this.tui = tui;
     return {
       render(width: number) {
-        if (tui.mode === "regular") return panel.render(width);
-        if (settingsFocused()) closeFloat();
-        else {
+        if (tui.mode === "regular") {
+          return panel.render(width);
+        }
+        if (settingsFocused()) {
+          closeFloat();
+        } else {
           overlay ??= tui.showOverlay(panel, {
             anchor: "top-right",
             get width() {

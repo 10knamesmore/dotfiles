@@ -9,10 +9,18 @@ export type InspectorAction =
 
 /** Match /agents: J/K move seven items, Ctrl+U/D scroll one line, Ctrl+B/F scroll half a page. */
 export function inspectorAction(data: string): InspectorAction {
-  if (matchesKey(data, "shift+j")) return { type: "move", rows: 7 };
-  if (matchesKey(data, "shift+k")) return { type: "move", rows: -7 };
-  if (matchesKey(data, "shift+g")) return { type: "last" };
-  if (matchesKey(data, "?") || matchesKey(data, "shift+/")) return { type: "help" };
+  if (matchesKey(data, "shift+j")) {
+    return { type: "move", rows: 7 };
+  }
+  if (matchesKey(data, "shift+k")) {
+    return { type: "move", rows: -7 };
+  }
+  if (matchesKey(data, "shift+g")) {
+    return { type: "last" };
+  }
+  if (matchesKey(data, "?") || matchesKey(data, "shift+/")) {
+    return { type: "help" };
+  }
   switch (parseKey(data)?.toLowerCase()) {
     case "j":
     case "down":

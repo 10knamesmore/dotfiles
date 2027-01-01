@@ -36,9 +36,13 @@ export class Controls {
   }
 
   link(owner: object, name: string, activate: () => void): string | undefined {
-    if (this.tui.mode !== "regular") return;
+    if (this.tui.mode !== "regular") {
+      return;
+    }
     let serial = this.ids.get(owner);
-    if (!serial) this.ids.set(owner, (serial = ++this.serial));
+    if (!serial) {
+      this.ids.set(owner, (serial = ++this.serial));
+    }
     const id = `${serial}:${name}`;
     this.visible.add(id);
     return this.links.url(id, () => {
@@ -103,8 +107,9 @@ export class ButtonRow implements Selectable {
       cached.label === label &&
       cached.hovered === this.hovered &&
       this.url === url
-    )
+    ) {
       return cached.lines;
+    }
     const prefix = this.indent === "section" ? workPrefix(theme, this.inset) : " ".repeat(this.inset);
     const text = truncateToWidth(label, room);
     this.size = this.fullWidth ? width : visibleWidth(text);
@@ -121,13 +126,17 @@ export class ButtonRow implements Selectable {
   };
 
   handleMouse(event: TuiMouseEvent) {
-    if (!cursorAction(event) && (event.x < this.inset || event.x >= this.inset + this.size)) return;
+    if (!cursorAction(event) && (event.x < this.inset || event.x >= this.inset + this.size)) {
+      return;
+    }
     return this.handleAction(event);
   }
 
   handleAction(event: TuiMouseEvent) {
     const cursor = cursorAction(event);
-    if (cursor) return cursor({ expanded: this.expanded() }, this.activate);
+    if (cursor) {
+      return cursor({ expanded: this.expanded() }, this.activate);
+    }
     if (event.type === "move") {
       this.controls.pointer.hover(this.leave, true);
       const render = !this.hovered;
@@ -177,7 +186,9 @@ export class ReplyHeader implements Selectable {
 
   render(width: number) {
     const { theme, end } = this;
-    if (this.cached?.width === width && this.cached.colors === theme.colors) return this.cached.lines;
+    if (this.cached?.width === width && this.cached.colors === theme.colors) {
+      return this.cached.lines;
+    }
     const time = end === undefined ? "" : clock(end);
     let line = "";
     if (this.kind === "progress") {
@@ -261,7 +272,9 @@ export class UserBanner implements Selectable {
         ...next.map((line, i) => (inset ? this.theme.fg("accent", i === next.length - 1 ? "╰ " : "│ ") : "") + line),
       ];
       this.rows = new Map([[0, []]]);
-      for (const [row, runs] of collectRows(this.body, inset)) this.rows.set(row + 1, runs);
+      for (const [row, runs] of collectRows(this.body, inset)) {
+        this.rows.set(row + 1, runs);
+      }
     }
     return this.lines;
   }
@@ -294,7 +307,9 @@ function recordColor(child: Component) {
 function renderTool(tool: ToolExecutionComponent, width: number, group?: readonly ToolImages[]) {
   const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
   const images = record?.images;
-  if (!images || !tool["imageComponents"].length) return tool.render(width);
+  if (!images || !tool["imageComponents"].length) {
+    return tool.render(width);
+  }
   images.group = group;
   images.widthLimit = tool["imageWidthCells"];
   // Pi normally appends the attachments outside the self shell's mouse area.
@@ -306,7 +321,9 @@ function renderTool(tool: ToolExecutionComponent, width: number, group?: readonl
     return tool.render(width);
   } finally {
     // Applying pending arguments can replace the whole renderer during render().
-    if (tool["imageComponents"] === empty) tool["imageComponents"] = attachments;
+    if (tool["imageComponents"] === empty) {
+      tool["imageComponents"] = attachments;
+    }
   }
 }
 
@@ -332,7 +349,9 @@ export class ToolGutter {
     }
     const icon = this.tools.mark(this.tool);
     const mark = this.tool["outputPad"] ? ` ${icon}` : `${icon} `;
-    if (this.mark === mark && sameLines(source, this.source)) return this.lines;
+    if (this.mark === mark && sameLines(source, this.source)) {
+      return this.lines;
+    }
     this.source = source;
     this.mark = mark;
     // Native tool boxes can add vertical padding inside the leading spacer.
@@ -350,7 +369,9 @@ export class ToolGutter {
       x: cursorAction(event) ? x : Math.max(0, x),
       width: event.width - this.inset,
     });
-    if (result || !this.tool["result"] || event.y === 0) return result;
+    if (result || !this.tool["result"] || event.y === 0) {
+      return result;
+    }
     const expanded = this.tool["expanded"];
     return cursorAction(event)?.({ expanded }, () => this.tool.setExpanded(!expanded));
   }
@@ -370,21 +391,37 @@ function withGuide(
   const rail = inset >= 4 ? fade(theme, ink, tui.mode === "regular" ? 7 : height) : undefined;
   const prefix = workPrefix(theme, rail ? inset - 2 : inset);
   const result = lines.map((line, y) => {
-    if (!rail) return prefix + line;
-    if (y < first) return workBar(theme);
-    if (y === first) return prefix + theme.style(height === 1 ? "╶─" : "╭─", { fg: rail.first }) + line;
-    if (y === lines.length - 1) return prefix + theme.style("╵", { fg: rail.last }) + " " + line;
+    if (!rail) {
+      return prefix + line;
+    }
+    if (y < first) {
+      return workBar(theme);
+    }
+    if (y === first) {
+      return prefix + theme.style(height === 1 ? "╶─" : "╭─", { fg: rail.first }) + line;
+    }
+    if (y === lines.length - 1) {
+      return prefix + theme.style("╵", { fg: rail.last }) + " " + line;
+    }
     return prefix + rail.bar(y - first) + " " + line;
   });
-  if (tui.mode !== "regular") return result;
+  if (tui.mode !== "regular") {
+    return result;
+  }
   for (let y = 0; y < lines.length; y++) {
     const line = lines[y]!;
-    if (!isImageLine(line)) continue;
+    if (!isImageLine(line)) {
+      continue;
+    }
     // Regular Pi recognizes a multi-row Kitty placement by its empty continuation lines.
     const extent = getImageLineExtent(line);
-    if (!extent) continue;
+    if (!extent) {
+      continue;
+    }
     for (let i = Math.max(0, y + extent.firstRow); i <= y + extent.lastRow && i < lines.length; i++) {
-      if (i !== y && /^[\s│]*$/u.test(stripTerminalSequences(lines[i]!))) result[i] = "";
+      if (i !== y && /^[\s│]*$/u.test(stripTerminalSequences(lines[i]!))) {
+        result[i] = "";
+      }
     }
   }
   return result;
@@ -406,7 +443,9 @@ export class GuidedRow implements Selectable {
     readonly kind: "progress" | "activity" | "thinking",
     private readonly disclosure?: ButtonRow,
   ) {
-    if (child instanceof ToolExecutionComponent) this.gutter = new ToolGutter(child, controls.tools);
+    if (child instanceof ToolExecutionComponent) {
+      this.gutter = new ToolGutter(child, controls.tools);
+    }
   }
 
   render(width: number): readonly string[] {
@@ -415,8 +454,9 @@ export class GuidedRow implements Selectable {
     const source = (this.gutter ?? this.child).render(room);
     const ink = this.kind === "thinking" ? "thinkingText" : recordColor(this.child);
     const { colors } = this.controls.theme;
-    if (width === this.width && colors === this.colors && ink === this.ink && sameLines(source, this.source))
+    if (width === this.width && colors === this.colors && ink === this.ink && sameLines(source, this.source)) {
       return this.lines;
+    }
     this.source = source;
     this.colors = colors;
     this.ink = ink;
@@ -433,8 +473,12 @@ export class GuidedRow implements Selectable {
   }
 
   handleMouse(event: TuiMouseEvent) {
-    if (this.disclosure && event.y > 0) return this.disclosure.handleAction(event);
-    if (event.x < this.inset && !cursorAction(event)) return;
+    if (this.disclosure && event.y > 0) {
+      return this.disclosure.handleAction(event);
+    }
+    if (event.x < this.inset && !cursorAction(event)) {
+      return;
+    }
     const local = {
       ...event,
       x: event.x - this.inset,
@@ -459,13 +503,16 @@ export class GuidedRow implements Selectable {
     for (let y = first; y <= last && y < source.length; y++) {
       const line = source[y]!;
       const runs = rows.get(y - offset);
-      if (runs) result.set(y, runs);
-      else if (!line || isImageLine(line)) result.set(y, []);
-      else
+      if (runs) {
+        result.set(y, runs);
+      } else if (!line || isImageLine(line)) {
+        result.set(y, []);
+      } else {
         result.set(
           y,
           visibleRuns(line).map((run) => ({ ...run, column: run.column + inset })),
         );
+      }
     }
     return result;
   }

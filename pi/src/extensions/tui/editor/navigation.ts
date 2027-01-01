@@ -17,11 +17,15 @@ export function chainInputNavigation(
     selectNext() {
       const selected = footer.findIndex((entry) => entry.hasSelection());
       if (selected >= 0) {
-        if (footer.slice(selected + 1).some((entry) => entry.selectNext())) footer[selected]!.clearSelection();
+        if (footer.slice(selected + 1).some((entry) => entry.selectNext())) {
+          footer[selected]!.clearSelection();
+        }
         return true;
       }
       const agent = agents();
-      if (agent?.selectNext()) return true;
+      if (agent?.selectNext()) {
+        return true;
+      }
       if (footer.some((entry) => entry.selectNext())) {
         agent?.clearSelection();
         return true;
@@ -35,15 +39,21 @@ export function chainInputNavigation(
         return;
       }
       const selected = footer.findIndex((entry) => entry.hasSelection());
-      if (selected < 0) return;
+      if (selected < 0) {
+        return;
+      }
       footer[selected]!.clearSelection();
       const previous = footer.slice(0, selected).reverse();
-      if (!previous.some((entry) => entry.selectNext())) agent?.selectPrevious();
+      if (!previous.some((entry) => entry.selectNext())) {
+        agent?.selectPrevious();
+      }
     },
     hasSelection: () => agents()?.hasSelection() === true || selectedFooter() !== undefined,
     openSelection() {
       const agent = agents();
-      if (agent?.hasSelection()) return agent.openSelection();
+      if (agent?.hasSelection()) {
+        return agent.openSelection();
+      }
       return selectedFooter()?.openSelection() ?? false;
     },
     setExpanded(expanded) {
@@ -52,7 +62,9 @@ export function chainInputNavigation(
     },
     clearSelection() {
       agents()?.clearSelection();
-      for (const entry of footer) entry.clearSelection();
+      for (const entry of footer) {
+        entry.clearSelection();
+      }
     },
   };
 }

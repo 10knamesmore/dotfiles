@@ -16,6 +16,8 @@ export interface RuntimeContext {
 export const DesignContext = createContext<RuntimeContext | null>(null);
 export function useDesign() {
   const value = useContext(DesignContext);
-  if (!value) throw new Error("Editable components and useParameters must be inside DesignProvider.");
+  if (!value) {
+    throw new Error("Editable components and useParameters must be inside DesignProvider.");
+  }
   return value;
 }

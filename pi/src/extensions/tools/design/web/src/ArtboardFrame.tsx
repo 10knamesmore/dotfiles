@@ -11,7 +11,9 @@ export function isTextInput(event: KeyboardEvent) {
 
 function bindEditorInput(frame: HTMLIFrameElement, signal: AbortSignal) {
   const source = frame.contentDocument?.defaultView;
-  if (!source) return;
+  if (!source) {
+    return;
+  }
   const options = { capture: true, passive: false, signal };
   function forward(event: Event) {
     const pointer = event as MouseEvent;
@@ -46,23 +48,37 @@ function bindEditorInput(frame: HTMLIFrameElement, signal: AbortSignal) {
 
   let holdingSpace = false;
   function releaseSpace() {
-    if (holdingSpace) window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+    if (holdingSpace) {
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+    }
     holdingSpace = false;
   }
   function shortcut(event: KeyboardEvent) {
     if (event.type === "keyup") {
-      if (event.key === " " || event.code === "Space") releaseSpace();
+      if (event.key === " " || event.code === "Space") {
+        releaseSpace();
+      }
       return;
     }
-    if (event.defaultPrevented || isTextInput(event) || event.altKey) return;
+    if (event.defaultPrevented || isTextInput(event) || event.altKey) {
+      return;
+    }
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
-      if (key !== "z" && key !== "y") return;
-    } else if (!["v", "c", "h", " ", "1", "escape", "p", "tab"].includes(key)) return;
+      if (key !== "z" && key !== "y") {
+        return;
+      }
+    } else if (!["v", "c", "h", " ", "1", "escape", "p", "tab"].includes(key)) {
+      return;
+    }
     // Installed runtimes also handle undo on document capture. Route each shortcut once, before it reaches them.
     event.stopPropagation();
-    if (key === " ") holdingSpace = true;
-    if (!window.dispatchEvent(new KeyboardEvent(event.type, event))) event.preventDefault();
+    if (key === " ") {
+      holdingSpace = true;
+    }
+    if (!window.dispatchEvent(new KeyboardEvent(event.type, event))) {
+      event.preventDefault();
+    }
   }
   source.addEventListener("keydown", shortcut, options);
   source.addEventListener("keyup", shortcut, options);
@@ -105,7 +121,9 @@ export function ArtboardFrame({
   const origin = new URL(src).origin;
 
   useLayoutEffect(() => {
-    if (suspended) return;
+    if (suspended) {
+      return;
+    }
     const frame = iframe.current!;
     let listeners: AbortController | undefined;
     function load() {
@@ -122,20 +140,29 @@ export function ArtboardFrame({
   }, [src, retry, suspended]);
 
   useLayoutEffect(() => {
-    if (ready) iframe.current?.contentDocument?.documentElement.style.setProperty("--pi-design-scale", String(scale));
+    if (ready) {
+      iframe.current?.contentDocument?.documentElement.style.setProperty("--pi-design-scale", String(scale));
+    }
   }, [ready, scale]);
 
   useEffect(() => {
     function receive(event: MessageEvent<RuntimeMessage>) {
-      if (event.source !== iframe.current?.contentWindow || event.origin !== origin) return;
+      if (event.source !== iframe.current?.contentWindow || event.origin !== origin) {
+        return;
+      }
       const message = event.data;
-      if (!message || message.source !== "pi-design" || message.artboard !== board.id) return;
-      if (message.type === "text" && (typeof message.element !== "string" || typeof message.text !== "string")) return;
+      if (!message || message.source !== "pi-design" || message.artboard !== board.id) {
+        return;
+      }
+      if (message.type === "text" && (typeof message.element !== "string" || typeof message.text !== "string")) {
+        return;
+      }
       if (
         message.type === "resize" &&
         (typeof message.element !== "string" || !Number.isFinite(message.width) || !Number.isFinite(message.height))
-      )
+      ) {
         return;
+      }
       if (
         message.type === "bounds" &&
         (!Array.isArray(message.elements) ||
@@ -145,17 +172,23 @@ export function ArtboardFrame({
               !item.rect ||
               !Object.values(item.rect).every((value) => typeof value === "number" && Number.isFinite(value)),
           ))
-      )
+      ) {
         return;
-      if (message.type === "ready") setReady((generation) => generation + 1);
-      else forwardMessage(message);
+      }
+      if (message.type === "ready") {
+        setReady((generation) => generation + 1);
+      } else {
+        forwardMessage(message);
+      }
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [origin, board.id]);
 
   const send = useEffectEvent((message: EditorMessage) => {
-    if (ready) iframe.current?.contentWindow?.postMessage(message, origin);
+    if (ready) {
+      iframe.current?.contentWindow?.postMessage(message, origin);
+    }
   });
   useEffect(() => {
     send({ source: "pi-design", type: "design", data: design });
@@ -166,7 +199,9 @@ export function ArtboardFrame({
   }, [mode, selected, ready]);
 
   useEffect(() => {
-    if (ready) return;
+    if (ready) {
+      return;
+    }
     let disposed = false;
     let previouslyReachable = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -175,18 +210,24 @@ export function ArtboardFrame({
     async function probe() {
       try {
         await fetch(src, { mode: "no-cors", cache: "no-store", signal: controller.signal });
-        if (disposed) return;
+        if (disposed) {
+          return;
+        }
         setReachable(true);
         if (!previouslyReachable) {
           previouslyReachable = true;
           setRetry((value) => value + 1);
         }
       } catch {
-        if (disposed) return;
+        if (disposed) {
+          return;
+        }
         previouslyReachable = false;
         setReachable(false);
       }
-      if (!disposed) timer = setTimeout(() => void probe(), 1600);
+      if (!disposed) {
+        timer = setTimeout(() => void probe(), 1600);
+      }
     }
     timer = setTimeout(() => void probe(), 1200);
     return () => {

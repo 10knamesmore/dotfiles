@@ -16,12 +16,22 @@ type UsageAuth = "metered" | "subscription" | "mixed";
 
 /** Format a cumulative child-usage snapshot in the same vocabulary as pi's footer. */
 export function formatUsageFooter(usage: UsageSummary, auth: UsageAuth = "metered"): string | undefined {
-  if (!hasUsage(usage)) return undefined;
+  if (!hasUsage(usage)) {
+    return undefined;
+  }
   const parts = ["WF total"];
-  if (usage.input > 0) parts.push(`↑${formatTokens(usage.input)}`);
-  if (usage.output > 0) parts.push(`↓${formatTokens(usage.output)}`);
-  if (usage.cacheRead > 0) parts.push(`R${formatTokens(usage.cacheRead)}`);
-  if (usage.cacheWrite > 0) parts.push(`W${formatTokens(usage.cacheWrite)}`);
+  if (usage.input > 0) {
+    parts.push(`↑${formatTokens(usage.input)}`);
+  }
+  if (usage.output > 0) {
+    parts.push(`↓${formatTokens(usage.output)}`);
+  }
+  if (usage.cacheRead > 0) {
+    parts.push(`R${formatTokens(usage.cacheRead)}`);
+  }
+  if (usage.cacheWrite > 0) {
+    parts.push(`W${formatTokens(usage.cacheWrite)}`);
+  }
   const suffix = auth === "subscription" ? " (sub)" : auth === "mixed" ? " (mixed)" : "";
   parts.push(`$${usage.cost.toFixed(3)}${suffix}`);
   return parts.join(" ");
@@ -50,7 +60,9 @@ export class SubagentUsageFooter {
 
   /** Restore durable totals whenever pi starts, resumes, forks, or reloads a session. */
   attach(ctx: FooterContext): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.clearRenderedStatus();
     this.ctx = ctx;
     this.usage.clear();
@@ -59,20 +71,26 @@ export class SubagentUsageFooter {
     this.lastStatus = undefined;
     this.uiFailed = false;
 
-    for (const run of this.runner.sessionRuns()) this.hydrateRun(run.runId);
+    for (const run of this.runner.sessionRuns()) {
+      this.hydrateRun(run.runId);
+    }
     this.render();
   }
 
   /** Attach a just-launched workflow even when it replays without spawning a new child. */
   trackRun(runId: string, ctx: FooterContext): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.ctx = ctx;
     this.hydrateRun(runId);
     this.render();
   }
 
   dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.unsubscribeSpawns?.();
     this.unsubscribeSpawns = undefined;
@@ -86,18 +104,25 @@ export class SubagentUsageFooter {
   }
 
   private observeSpawn(run: SpawnedRun): void {
-    if (this.disposed || !this.ctx) return;
+    if (this.disposed || !this.ctx) {
+      return;
+    }
     this.hydrateRun(run.runId);
     this.render();
   }
 
   private observeChildEvent(observed: ChildRunEvent): void {
-    if (this.disposed || !this.ctx) return;
+    if (this.disposed || !this.ctx) {
+      return;
+    }
     this.hydrateRun(observed.runId);
     const key = childKey(observed.runId, observed.event.id);
-    if (observed.resolved)
+    if (observed.resolved) {
       this.models.set(key, { provider: observed.resolved.provider, modelId: observed.resolved.modelId });
-    if (observed.event.type === "usage") this.mergeUsage(key, observed.event.usage);
+    }
+    if (observed.event.type === "usage") {
+      this.mergeUsage(key, observed.event.usage);
+    }
     if (observed.event.type === "result") {
       this.mergeUsage(key, observed.event.result.usage);
       this.models.set(key, {
@@ -105,11 +130,15 @@ export class SubagentUsageFooter {
         modelId: observed.event.result.resolved.modelId,
       });
     }
-    if (observed.event.type === "usage" || observed.event.type === "result") this.render();
+    if (observed.event.type === "usage" || observed.event.type === "result") {
+      this.render();
+    }
   }
 
   private hydrateRun(runId: string): void {
-    if (!this.ctx || this.hydratedRuns.has(runId)) return;
+    if (!this.ctx || this.hydratedRuns.has(runId)) {
+      return;
+    }
     this.hydratedRuns.add(runId);
     const detail = this.runner.runDetail(runId);
     for (const child of detail.children) {
@@ -122,39 +151,58 @@ export class SubagentUsageFooter {
   }
 
   private mergeUsage(key: string, incoming: UsageSummary): void {
-    if (!validUsage(incoming)) return;
+    if (!validUsage(incoming)) {
+      return;
+    }
     const current = this.usage.get(key);
     this.usage.set(key, current ? cumulativeMax(current, incoming) : copyUsage(incoming));
   }
 
   private authKind(): UsageAuth {
-    if (!this.ctx) return "metered";
+    if (!this.ctx) {
+      return "metered";
+    }
     let subscription = 0;
     let metered = 0;
     for (const [key, usage] of this.usage) {
-      if (!hasUsage(usage)) continue;
+      if (!hasUsage(usage)) {
+        continue;
+      }
       const resolved = this.models.get(key);
       // A child whose model metadata is missing (still resolving, or lost to a
       // degraded write) is unknown, not metered: it must not flip an
       // all-subscription session's label to "(mixed)".
-      if (!resolved) continue;
+      if (!resolved) {
+        continue;
+      }
       try {
         const model = this.ctx.modelRegistry.find(resolved.provider, resolved.modelId);
-        if (model && this.ctx.modelRegistry.isUsingOAuth(model)) subscription += 1;
-        else metered += 1;
+        if (model && this.ctx.modelRegistry.isUsingOAuth(model)) {
+          subscription += 1;
+        } else {
+          metered += 1;
+        }
       } catch {
         metered += 1;
       }
     }
-    if (subscription > 0 && metered === 0) return "subscription";
-    if (subscription > 0) return "mixed";
+    if (subscription > 0 && metered === 0) {
+      return "subscription";
+    }
+    if (subscription > 0) {
+      return "mixed";
+    }
     return "metered";
   }
 
   private render(): void {
-    if (!this.ctx || this.uiFailed) return;
+    if (!this.ctx || this.uiFailed) {
+      return;
+    }
     const next = formatUsageFooter(sumUsage(this.usage.values()), this.authKind());
-    if (next === this.lastStatus) return;
+    if (next === this.lastStatus) {
+      return;
+    }
     try {
       this.ctx.ui.setStatus(USAGE_STATUS_KEY, next);
       this.lastStatus = next;
@@ -165,7 +213,9 @@ export class SubagentUsageFooter {
   }
 
   private clearRenderedStatus(): void {
-    if (!this.ctx || this.lastStatus === undefined || this.uiFailed) return;
+    if (!this.ctx || this.lastStatus === undefined || this.uiFailed) {
+      return;
+    }
     try {
       this.ctx.ui.setStatus(USAGE_STATUS_KEY, undefined);
     } catch (error) {
@@ -205,7 +255,9 @@ function hasUsage(usage: UsageSummary): boolean {
 }
 
 function validUsage(value: unknown): value is UsageSummary {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   return [value.input, value.output, value.cacheRead, value.cacheWrite, value.cost, value.turns].every(
     (item) => typeof item === "number" && Number.isFinite(item) && item >= 0,
   );

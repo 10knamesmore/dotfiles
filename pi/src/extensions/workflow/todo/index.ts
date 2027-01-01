@@ -22,10 +22,13 @@ function startTodo(pi: ExtensionAPI, context: ExtensionContext): void {
   const restore = (ctx: ExtensionContext): void => {
     const restoreWarning = store.restore(ctx);
     const presentationWarning = presentation.refresh(ctx, store.snapshot());
-    if (restoreWarning && presentationWarning) ctx.ui.notify(`${restoreWarning} ${presentationWarning}`, "warning");
-    else {
+    if (restoreWarning && presentationWarning) {
+      ctx.ui.notify(`${restoreWarning} ${presentationWarning}`, "warning");
+    } else {
       const warning = restoreWarning ?? presentationWarning;
-      if (warning) ctx.ui.notify(warning, "warning");
+      if (warning) {
+        ctx.ui.notify(warning, "warning");
+      }
     }
   };
 
@@ -33,7 +36,9 @@ function startTodo(pi: ExtensionAPI, context: ExtensionContext): void {
   pi.on("session_tree", (_event, ctx) => restore(ctx));
   pi.on("session_shutdown", (_event, ctx) => presentation.dispose(ctx));
   registerTodoTool(pi, store, presentation);
-  if (context.mode === "tui") registerTodoCommand(pi, presentation);
+  if (context.mode === "tui") {
+    registerTodoCommand(pi, presentation);
+  }
 }
 
 export default registerSessionTodo;

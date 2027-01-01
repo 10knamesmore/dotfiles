@@ -82,17 +82,25 @@ export class Editor {
         }
       }
     } catch (error) {
-      if (error instanceof Error) failure = error;
+      if (error instanceof Error) {
+        failure = error;
+      }
     } finally {
       this.close();
-      for (const reply of this.pending.values()) reply(failure);
+      for (const reply of this.pending.values()) {
+        reply(failure);
+      }
       this.onClose?.();
     }
   }
 
   private request<T>(method: string, args: unknown[], signal?: AbortSignal, deferredId?: number): Promise<T> {
-    if (signal?.aborted) return Promise.reject(signal.reason);
-    if (this.closed) return Promise.reject(new Error("Neovim 已断开"));
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason);
+    }
+    if (this.closed) {
+      return Promise.reject(new Error("Neovim 已断开"));
+    }
     const id = deferredId ?? ++this.sequence;
     const data = encode([0, id, method, args]);
     return new Promise((resolve, reject) => {
@@ -112,12 +120,17 @@ export class Editor {
       const timeout = setTimeout(() => cancel(new Error("Neovim 响应超时")), 1500);
       this.pending.set(id, (error, result) => {
         // LSP calls acknowledge registration with nil, then notify with a result (false if unavailable).
-        if (deferredId && !error && result === null) return;
+        if (deferredId && !error && result === null) {
+          return;
+        }
         clearTimeout(timeout);
         signal?.removeEventListener("abort", abort);
         this.pending.delete(id);
-        if (error) reject(error);
-        else resolve(result as T);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(result as T);
+        }
       });
       signal?.addEventListener("abort", abort, { once: true });
       this.socket.write(data);

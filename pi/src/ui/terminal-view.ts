@@ -28,7 +28,9 @@ export class TerminalView {
   render(cols: number, rows: number): TerminalFrame {
     const previous = this.frame;
     const resized = this.cols !== cols || previous?.lines.length !== rows;
-    if (previous && !resized && !this.dirty) return previous;
+    if (previous && !resized && !this.dirty) {
+      return previous;
+    }
 
     const { changes, following, cursor } = this.native.readChanges(cols, rows);
     this.dirty = false;
@@ -39,11 +41,14 @@ export class TerminalView {
       previous.following === following &&
       previous.cursor?.row === cursor?.row &&
       previous.cursor?.col === cursor?.col
-    )
+    ) {
       return previous;
+    }
 
     const lines = previous && !resized ? previous.lines.slice() : [];
-    for (const [row, line] of changes) lines[row] = truncateToWidth(line, cols, "", true);
+    for (const [row, line] of changes) {
+      lines[row] = truncateToWidth(line, cols, "", true);
+    }
     this.cols = cols;
     this.frame = { lines, following, cursor };
     return this.frame;

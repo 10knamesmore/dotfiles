@@ -11,7 +11,9 @@ const query = "dotfiles:sessions:work";
 
 export function reportWork(pi: ExtensionAPI, snapshot: () => Partial<Work>): void {
   pi.events.on(query, (target) => {
-    if (target && typeof target === "object") Object.assign(target, snapshot());
+    if (target && typeof target === "object") {
+      Object.assign(target, snapshot());
+    }
   });
 }
 

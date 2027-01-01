@@ -77,8 +77,11 @@ export function normalizeInfra(zonesIn: unknown, linksIn: unknown): NormInfra {
     const name = oneLine(z.name ?? "");
     let tone = "neutral";
     if (z.tone != null && z.tone !== "") {
-      if ((INFRA_TONES as readonly string[]).includes(String(z.tone))) tone = String(z.tone);
-      else warnings.push(`unknown zone tone "${z.tone}" ignored`);
+      if ((INFRA_TONES as readonly string[]).includes(String(z.tone))) {
+        tone = String(z.tone);
+      } else {
+        warnings.push(`unknown zone tone "${z.tone}" ignored`);
+      }
     }
     const zi = zones.length;
     const zone: IZone = { name: name || `zone ${zi + 1}`, tone, nodes: [] };
@@ -95,13 +98,19 @@ export function normalizeInfra(zonesIn: unknown, linksIn: unknown): NormInfra {
       }
       let kind: string | null = null;
       if (n.kind != null && n.kind !== "") {
-        if ((INFRA_KINDS as readonly string[]).includes(String(n.kind))) kind = String(n.kind);
-        else warnings.push(`unknown kind "${n.kind}" on "${id}" ignored`);
+        if ((INFRA_KINDS as readonly string[]).includes(String(n.kind))) {
+          kind = String(n.kind);
+        } else {
+          warnings.push(`unknown kind "${n.kind}" on "${id}" ignored`);
+        }
       }
       let status: string | null = null;
       if (n.status != null && n.status !== "") {
-        if ((INFRA_STATUSES as readonly string[]).includes(String(n.status))) status = String(n.status);
-        else warnings.push(`unknown status "${n.status}" on "${id}" ignored`);
+        if ((INFRA_STATUSES as readonly string[]).includes(String(n.status))) {
+          status = String(n.status);
+        } else {
+          warnings.push(`unknown status "${n.status}" on "${id}" ignored`);
+        }
       }
       ids.set(id, nodes.length);
       zone.nodes.push(nodes.length);
@@ -139,7 +148,9 @@ export function normalizeInfra(zonesIn: unknown, linksIn: unknown): NormInfra {
     const label = l.label ? oneLine(l.label) : undefined;
     const dashed = l.style === "dashed";
     const key = `${a}>${b}>${label ?? ""}>${dashed}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     links.push({ a, b, label, dashed, inputIndex });
   }
@@ -200,13 +211,17 @@ function layout(
   // gap after the k-th node of a zone along the cross axis: wide enough for a label of a link between neighbours (TB)
   const gapAfter = (zi: number, k: number): number => {
     const z = norm.zones[zi];
-    if (!TB || k + 1 >= z.nodes.length) return gapC;
+    if (!TB || k + 1 >= z.nodes.length) {
+      return gapC;
+    }
     const a = z.nodes[k];
     const b = z.nodes[k + 1];
     let need = 0;
-    for (const l of norm.links)
-      if (l.label && ((l.a === a && l.b === b) || (l.a === b && l.b === a)))
+    for (const l of norm.links) {
+      if (l.label && ((l.a === a && l.b === b) || (l.a === b && l.b === a))) {
         need = Math.max(need, Math.min(textWidth(l.label), caps.link));
+      }
+    }
     return Math.max(gapC, need ? need + 4 : 0);
   };
   // zone sizes
@@ -221,8 +236,11 @@ function layout(
   // make sure a zone is wide enough for its caption
   norm.zones.forEach((z, zi) => {
     const need = textWidth(z.name) + 6;
-    if (TB) zoneC[zi] = Math.max(zoneC[zi], need);
-    else zoneF[zi] = Math.max(zoneF[zi], need);
+    if (TB) {
+      zoneC[zi] = Math.max(zoneC[zi], need);
+    } else {
+      zoneF[zi] = Math.max(zoneF[zi], need);
+    }
   });
   // channels between zones
   const labelNeed = norm.zones.map(() => 0);
@@ -264,7 +282,9 @@ function layout(
   W += MARGIN;
   H += MARGIN;
   const router = new Router(W, H);
-  for (const zr of zoneRect) router.addZoneBorder(zr);
+  for (const zr of zoneRect) {
+    router.addZoneBorder(zr);
+  }
   rect.forEach((r, i) => router.addSolid(r, i));
 
   // links
@@ -324,7 +344,9 @@ function layout(
     };
     const r = router.route(req, false);
     if (!r.ok) {
-      if (!relax) return { failed: failed + 1 };
+      if (!relax) {
+        return { failed: failed + 1 };
+      }
       failed++;
       omitted.push({ from: norm.nodes[l.a].id, to: norm.nodes[l.b].id, label: l.label });
       continue;
@@ -364,8 +386,12 @@ function layout(
       x += 2;
     }
     canvas.text(x, y, sh.label, "label");
-    if (nd.status) canvas.set(r.x + r.w - 3, y, STATUS_GLYPH[nd.status], `status.${nd.status}`);
-    if (sh.detail) canvas.text(r.x + 2, y + 1, sh.detail, "detail");
+    if (nd.status) {
+      canvas.set(r.x + r.w - 3, y, STATUS_GLYPH[nd.status], `status.${nd.status}`);
+    }
+    if (sh.detail) {
+      canvas.text(r.x + 2, y + 1, sh.detail, "detail");
+    }
   });
   const wires: WireSpec[] = [];
   for (const [li, r] of routed) {
@@ -388,17 +414,22 @@ function layout(
   let minY = H;
   let maxX = -1;
   let maxY = -1;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
       if (canvas.getCh(x, y) !== " " || canvas.getRole(x, y) !== "") {
         minX = Math.min(minX, x);
         maxX = Math.max(maxX, x);
         minY = Math.min(minY, y);
         maxY = Math.max(maxY, y);
       }
+    }
+  }
   const out = new Canvas(maxX - minX + 1, maxY - minY + 1);
-  for (let y = 0; y < out.h; y++)
-    for (let x = 0; x < out.w; x++) out.set(x, y, canvas.getCh(x + minX, y + minY), canvas.getRole(x + minX, y + minY));
+  for (let y = 0; y < out.h; y++) {
+    for (let x = 0; x < out.w; x++) {
+      out.set(x, y, canvas.getCh(x + minX, y + minY), canvas.getRole(x + minX, y + minY));
+    }
+  }
   const sh = (r: Rect): Rect => ({ x: r.x - minX, y: r.y - minY, w: r.w, h: r.h });
   const nodes: PlacedNode[] = norm.nodes.map((nd, i) => ({
     id: nd.id,
@@ -420,7 +451,9 @@ function layout(
       cells: r.steps.map((s) => [s.x - minX, s.y - minY] as [number, number]),
       labelCells: (labelCells.get(li) ?? []).map(([x, y]) => [x - minX, y - minY] as [number, number]),
     }));
-  for (const o of omitted) footnotes.push(`${o.from} -> ${o.to}${o.label ? ` (${o.label})` : ""} (not drawn)`);
+  for (const o of omitted) {
+    footnotes.push(`${o.from} -> ${o.to}${o.label ? ` (${o.label})` : ""} (not drawn)`);
+  }
   return {
     canvas: out,
     nodes,
@@ -444,9 +477,13 @@ function build(norm: NormInfra, dir: "LR" | "TB", caps: Caps): DiagramResult {
   }
   if (!laid) {
     const r = layout(norm, dir, caps, 4, true);
-    if ("canvas" in r) laid = r;
+    if ("canvas" in r) {
+      laid = r;
+    }
   }
-  if (!laid) throw new Error("infra: could not place diagram");
+  if (!laid) {
+    throw new Error("infra: could not place diagram");
+  }
   const used = INFRA_STATUSES.filter((s) => norm.nodes.some((nd) => nd.status === s));
   const legend: LegendEntry[] = used.map((s) => ({ glyph: STATUS_GLYPH[s], role: `status.${s}`, text: s }));
   return {
@@ -506,13 +543,17 @@ function infraLayout(zonesIn: unknown, linksIn: unknown, opts: InfraOptions): Di
   for (const caps of CAPS) {
     for (const d of dirs) {
       const r = build(norm, d, caps);
-      if (!best || r.width < best.width) best = r;
+      if (!best || r.width < best.width) {
+        best = r;
+      }
       if (r.width <= maxWidth) {
         chosen = r;
         break;
       }
     }
-    if (chosen) break;
+    if (chosen) {
+      break;
+    }
   }
   if (!chosen) {
     const tries = dirs.map((d) => build(norm, d, CAPS[1]));
@@ -521,6 +562,8 @@ function infraLayout(zonesIn: unknown, linksIn: unknown, opts: InfraOptions): Di
   const res = chosen ?? best!;
   res.overflow = !chosen;
   res.warnings = [...norm.warnings];
-  if (res.degraded) res.warnings.push("some links could not be routed cleanly");
+  if (res.degraded) {
+    res.warnings.push("some links could not be routed cleanly");
+  }
   return res;
 }

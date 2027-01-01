@@ -8,7 +8,9 @@ const PROCESS_TIMEOUT_MS = 5_000;
 /** Locate an executable through absolute PATH entries without invoking a shell. */
 export async function findExecutable(name: string): Promise<string | undefined> {
   for (const directory of (process.env.PATH ?? "").split(delimiter)) {
-    if (!isAbsolute(directory)) continue;
+    if (!isAbsolute(directory)) {
+      continue;
+    }
     const candidate = join(directory, name);
     try {
       await access(candidate, constants.X_OK);
@@ -31,11 +33,18 @@ export function runNotificationProcess(command: string, args: readonly string[])
     let timeout: NodeJS.Timeout | undefined;
 
     const finish = (error?: Error): void => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
-      if (timeout !== undefined) clearTimeout(timeout);
-      if (error) reject(error);
-      else resolve();
+      if (timeout !== undefined) {
+        clearTimeout(timeout);
+      }
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
     };
 
     timeout = setTimeout(() => {
@@ -48,8 +57,11 @@ export function runNotificationProcess(command: string, args: readonly string[])
     timeout.unref();
     child.on("error", (error: Error) => finish(error));
     child.on("close", (code, signal) => {
-      if (code === 0) finish();
-      else finish(new Error(`notification process exited with code=${String(code)} signal=${String(signal)}`));
+      if (code === 0) {
+        finish();
+      } else {
+        finish(new Error(`notification process exited with code=${String(code)} signal=${String(signal)}`));
+      }
     });
   });
 }

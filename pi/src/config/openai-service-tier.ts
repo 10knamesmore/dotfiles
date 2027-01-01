@@ -3,7 +3,9 @@ import { readPersonalConfig, type FastMode } from "./index.js";
 
 export function supportsFastMode(ctx: ExtensionContext): boolean {
   const model = ctx.model;
-  if (!model || model.provider !== "openai" || model.api !== "openai-responses") return false;
+  if (!model || model.provider !== "openai" || model.api !== "openai-responses") {
+    return false;
+  }
   const url = new URL(model.baseUrl);
   return (
     url.origin === "https://api.openai.com" &&

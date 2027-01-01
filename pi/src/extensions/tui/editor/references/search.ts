@@ -34,19 +34,31 @@ export class Candidates {
         item.status,
         ...(item.fields ?? []),
       ]);
-      for (const text of values) if (text) this.fields.push({ item, text });
+      for (const text of values) {
+        if (text) {
+          this.fields.push({ item, text });
+        }
+      }
     }
     const { FuzzyMatcher } = loadNative();
     this.matcher = new FuzzyMatcher(this.fields.map(({ text }) => text));
   }
 
   matches(items: Candidate[]): boolean {
-    if (this.items === items) return true;
-    if (items.length !== this.items.length) return false;
+    if (this.items === items) {
+      return true;
+    }
+    if (items.length !== this.items.length) {
+      return false;
+    }
     return items.every((item, i) => {
       const old = this.items[i]!;
-      if (item === old) return true;
-      if (item.provider === "pi" || item.provider === "git") return false;
+      if (item === old) {
+        return true;
+      }
+      if (item.provider === "pi" || item.provider === "git") {
+        return false;
+      }
       return (
         item.id === old.id &&
         item.type === old.type &&
@@ -69,14 +81,20 @@ export class Candidates {
         const rank = lower === normalized ? 2 : lower.startsWith(normalized) ? 1 : 0;
         const match = { field: text, positions, score, rank };
         const previous = best.get(item);
-        if (!previous || compare(match, previous) < 0) best.set(item, match);
+        if (!previous || compare(match, previous) < 0) {
+          best.set(item, match);
+        }
       }
     }
     const rows: Row[] = [];
     for (const item of this.items) {
-      if (type && type !== item.type) continue;
+      if (type && type !== item.type) {
+        continue;
+      }
       const hit = best.get(item);
-      if (query && !hit) continue;
+      if (query && !hit) {
+        continue;
+      }
       const key = `${item.provider}:${item.id}`;
       rows.push({ item, key, match: hit });
     }
@@ -88,11 +106,19 @@ function interleave(editor: Row[], git: Row[], rex: Row[], pi: Row[]): Row[] {
   const current = editor.find((r) => r.item.type === "selection") ?? editor.find((r) => r.item.type === "cursor");
   const jump = editor.find((r) => r.item.type === "jump" && r.key !== current?.key);
   const rows: Row[] = [];
-  if (current) rows.push(current);
-  if (jump) rows.push(jump);
+  if (current) {
+    rows.push(current);
+  }
+  if (jump) {
+    rows.push(jump);
+  }
   const rest = editor.filter((r) => r !== current && r !== jump);
   for (let i = 0; i < Math.max(rest.length, git.length, rex.length, pi.length); i++) {
-    for (const row of [git[i], rex[i], rest[i], pi[i]]) if (row) rows.push(row);
+    for (const row of [git[i], rex[i], rest[i], pi[i]]) {
+      if (row) {
+        rows.push(row);
+      }
+    }
   }
   return rows;
 }
@@ -112,11 +138,15 @@ export function results(
       : tab === "neovim"
         ? editor()
         : from(tab);
-  if (query) rows.sort((a, b) => compare(a.match!, b.match!));
+  if (query) {
+    rows.sort((a, b) => compare(a.match!, b.match!));
+  }
   // Filter aliases before collapsing them: a Window can also be the current Jump.
   const seen = new Set<string>();
   return rows.filter(({ key }) => {
-    if (seen.has(key)) return false;
+    if (seen.has(key)) {
+      return false;
+    }
     seen.add(key);
     return true;
   });

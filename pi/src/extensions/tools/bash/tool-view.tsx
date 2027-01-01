@@ -32,16 +32,26 @@ function bashStatus(ctx: BashContext) {
   const { theme, isPartial, isError, result } = ctx;
   const details = result?.details;
   const approval = details?.sudoApproval;
-  if (approval === "denied") return theme.fg("warning", "Denied · Not run");
+  if (approval === "denied") {
+    return theme.fg("warning", "Denied · Not run");
+  }
   if (isPartial) {
-    if (approval === "pending") return theme.fg("warning", "Awaiting approval");
-    if (approval === "approved") return theme.fg("muted", "Approved");
-    if (ctx.args.sudo && !result?.content.length) return theme.fg("muted", "Preparing");
+    if (approval === "pending") {
+      return theme.fg("warning", "Awaiting approval");
+    }
+    if (approval === "approved") {
+      return theme.fg("muted", "Approved");
+    }
+    if (ctx.args.sudo && !result?.content.length) {
+      return theme.fg("muted", "Preparing");
+    }
     return toolStatus(ctx);
   }
   const started = details?.background;
   const exit = details?.exitCode ?? (isError ? undefined : 0);
-  if (!started && exit === undefined) return toolStatus(ctx);
+  if (!started && exit === undefined) {
+    return toolStatus(ctx);
+  }
   const label = started ? `Started · PID ${started.pid}` : `exit ${exit}`;
   return [theme.fg(isError ? "error" : "success", label), toolDuration(ctx.durationMs)].filter(Boolean).join(" · ");
 }
@@ -50,17 +60,27 @@ function bashStatus(ctx: BashContext) {
 function shellOutput({ result, isPartial }: BashContext): string {
   const details = result?.details;
   let output = resultText(result);
-  if (isPartial) return output;
-  if (details?.emptyOutput) return "";
+  if (isPartial) {
+    return output;
+  }
+  if (details?.emptyOutput) {
+    return "";
+  }
   if (details?.exitCode !== undefined) {
     const status = `Command exited with code ${details.exitCode}`;
-    if (output === status) return "";
-    if (output.endsWith(`\n\n${status}`)) output = output.slice(0, -status.length - 2);
+    if (output === status) {
+      return "";
+    }
+    if (output.endsWith(`\n\n${status}`)) {
+      output = output.slice(0, -status.length - 2);
+    }
   }
   const marker = details?.fullOutputPath ?? details?.fullOutputError;
   if (details?.truncation?.truncated && marker && output.endsWith("]")) {
     const start = output.lastIndexOf("\n\n[");
-    if (start >= 0 && output.slice(start).includes(marker)) output = output.slice(0, start);
+    if (start >= 0 && output.slice(start).includes(marker)) {
+      output = output.slice(0, start);
+    }
   }
   return details?.emptyOutput === undefined && output === "(no output)" ? "" : output;
 }
@@ -86,7 +106,9 @@ export function bashView(ctx: BashContext) {
   const truncation = details?.truncation;
   const path = started?.logPath ?? details?.fullOutputPath;
   const copies = command ? [{ label: "cmd", text: command }] : [];
-  if (raw) copies.push({ label: "output", text: raw });
+  if (raw) {
+    copies.push({ label: "output", text: raw });
+  }
   return {
     ...bashName(theme, { background: args.background === true || !!started, sudo: args.sudo === true }),
     expandable: tail?.clipped,

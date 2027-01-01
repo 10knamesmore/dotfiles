@@ -25,7 +25,9 @@ export function highlightCopySource(
   const paint = (line: string) => theme.style(line, { bg: COPY_BACKGROUNDS[theme.appearance] });
   const bodies = reply ? replyBodies(reply) : [];
   function refresh() {
-    if (tui.mode !== "fullscreen") return;
+    if (tui.mode !== "fullscreen") {
+      return;
+    }
     const target = selectedTarget();
     for (const [index, body] of bodies.entries()) {
       body.setPaint(target ? undefined : paint);
@@ -52,8 +54,12 @@ export function highlightCopySource(
 
 function replyBodies(parent: Container): ReplyBody[] {
   return parent.children.flatMap((child) => {
-    if (child instanceof ReplyBody) return [child];
-    if (child instanceof Container) return replyBodies(child);
+    if (child instanceof ReplyBody) {
+      return [child];
+    }
+    if (child instanceof Container) {
+      return replyBodies(child);
+    }
     return [];
   });
 }
@@ -64,10 +70,14 @@ function findAssistant(parent: Pick<Container, "children">, timestamp: number): 
     if (child instanceof AssistantMessageComponent) {
       // Pi has no public message-to-component lookup. This field is only read for identity.
       const message = (child as unknown as { readonly lastMessage?: { timestamp: number } }).lastMessage;
-      if (message?.timestamp === timestamp) return child;
+      if (message?.timestamp === timestamp) {
+        return child;
+      }
     } else if (child instanceof Container) {
       const found = findAssistant(messageSource(child), timestamp);
-      if (found) return found;
+      if (found) {
+        return found;
+      }
     }
   }
   return undefined;

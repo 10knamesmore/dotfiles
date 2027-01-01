@@ -130,7 +130,9 @@ class Handle implements SubagentHandle {
   emit(event: SubagentEvent): void {
     const timestamp = Date.now();
     // Context belongs to the live session and is cleared when that session closes.
-    if (event.type !== "context") this.store.recordEvent(event, timestamp);
+    if (event.type !== "context") {
+      this.store.recordEvent(event, timestamp);
+    }
     this.runner.publishChildEvent({
       runId: this.runId,
       runDir: this.runDir,
@@ -154,7 +156,9 @@ class Handle implements SubagentHandle {
     this.emit({ type: "status", id: this.id, status });
   }
   finish(result: SubagentResult): void {
-    if (this.terminal) return;
+    if (this.terminal) {
+      return;
+    }
     result.durationMs = Date.now() - this.startedAt;
     this.resolveStarted();
     this.terminal = result;
@@ -171,13 +175,17 @@ class Handle implements SubagentHandle {
       throw new Error(`Session ${this.id} 已结束，可通过 session_spawn 的 fork 继续`);
     }
     if (this.inFlightPrompt && this.session) {
-      if (!(await this.started) || !this.isLive) throw new Error("Subagent 已结束");
+      if (!(await this.started) || !this.isLive) {
+        throw new Error("Subagent 已结束");
+      }
       return this.session.steer(text);
     }
     this.steering.push(text);
   }
   async flushSteering(): Promise<void> {
-    for (const text of this.steering.splice(0)) await this.session?.steer(text);
+    for (const text of this.steering.splice(0)) {
+      await this.session?.steer(text);
+    }
   }
   get isTerminal(): boolean {
     return this.terminal !== undefined;
@@ -196,21 +204,31 @@ class Handle implements SubagentHandle {
     return this.externalCancellationRequested;
   }
   markExternalCancellation(): void {
-    if (this.externalCancellationRequested) return;
+    if (this.externalCancellationRequested) {
+      return;
+    }
     this.externalCancellationRequested = true;
-    if (this.isLive) this.runner.notifyLiveStatus();
+    if (this.isLive) {
+      this.runner.notifyLiveStatus();
+    }
   }
   abort(): Promise<void> {
     this.markExternalCancellation();
-    if (this.aborting) return this.aborting;
+    if (this.aborting) {
+      return this.aborting;
+    }
     const aborting = this.abortOnce();
     this.aborting = aborting;
     void aborting.then(
       () => {
-        if (this.aborting === aborting) this.aborting = undefined;
+        if (this.aborting === aborting) {
+          this.aborting = undefined;
+        }
       },
       () => {
-        if (this.aborting === aborting) this.aborting = undefined;
+        if (this.aborting === aborting) {
+          this.aborting = undefined;
+        }
       },
     );
     return aborting;
@@ -263,7 +281,9 @@ class Handle implements SubagentHandle {
   }
   /** Terminal or not, release the child session and its recursion-guard mark. */
   async dispose(): Promise<void> {
-    if (!this.terminal || this.inFlightPrompt) await this.abort();
+    if (!this.terminal || this.inFlightPrompt) {
+      await this.abort();
+    }
     await this.runner.finishDisposal(this);
   }
   setEventUnsubscribe(unsubscribe: () => void): void {
@@ -278,7 +298,9 @@ class Handle implements SubagentHandle {
     this.startup = startup.catch(() => undefined);
   }
   async waitForStartup(): Promise<void> {
-    if (!this.startupDetached) await this.startup;
+    if (!this.startupDetached) {
+      await this.startup;
+    }
   }
   detachStartup(): void {
     this.startupDetached = true;
@@ -288,9 +310,13 @@ class Handle implements SubagentHandle {
   }
   async disposeSession(): Promise<void> {
     this.clearEventSubscription();
-    if (this.sessionDisposal) return this.sessionDisposal;
+    if (this.sessionDisposal) {
+      return this.sessionDisposal;
+    }
     const session = this.session;
-    if (!session) return;
+    if (!session) {
+      return;
+    }
     // Clear the public session reference before awaiting extension shutdown so
     // no navigator action can reuse a session being torn down.
     this.finalContextUsage = session.contextUsage;
@@ -317,7 +343,9 @@ class Handle implements SubagentHandle {
     try {
       await disposal;
     } finally {
-      if (this.sessionDisposal === disposal) this.sessionDisposal = undefined;
+      if (this.sessionDisposal === disposal) {
+        this.sessionDisposal = undefined;
+      }
     }
   }
   subscribe(listener: (event: SubagentEvent) => void): () => void {
@@ -355,7 +383,9 @@ export class SubagentRunner {
   /** Restore this session once at startup; UI reads use the retained projections. */
   restoreSession(sessionId: string, describeWorkflow: (script: string) => string): void {
     for (const runId of sessionRunIds(sessionId)) {
-      if (this.projections.has(runId)) continue;
+      if (this.projections.has(runId)) {
+        continue;
+      }
       const runDir = runDirectory(sessionId, runId);
       let projection: RunProjection;
       try {
@@ -395,7 +425,9 @@ export class SubagentRunner {
   /** Direct spawns share a run and child ID. Transcript rows only need the live status and timing. */
   directTask(id: string) {
     const child = this.projections.get(id)?.detail.children[0];
-    if (child?.id !== id) return;
+    if (child?.id !== id) {
+      return;
+    }
     const { status, startedAt, endedAt, error } = child;
     return { status, startedAt, endedAt, error };
   }
@@ -408,7 +440,9 @@ export class SubagentRunner {
         const workflow = this.runControllers.get(id);
         const children = detail.children.flatMap((child) => {
           const handle = this.handles.get(child.id);
-          if (!handle) return [];
+          if (!handle) {
+            return [];
+          }
           const resolved = handle.resolved;
           return [
             {
@@ -466,8 +500,9 @@ export class SubagentRunner {
    * timeouts for later admissions. Active prompts keep their original timeout.
    */
   setAgentTimeoutMinutes(minutes: number): void {
-    if (!Number.isFinite(minutes) || minutes < 0)
+    if (!Number.isFinite(minutes) || minutes < 0) {
       throw new Error("Agent timeout minutes must be a non-negative number");
+    }
     this.agentTimeoutMinutes = minutes;
   }
 
@@ -486,8 +521,12 @@ export class SubagentRunner {
   /** @internal Handle-to-runner telemetry handoff. */
   publishChildEvent(event: ChildRunEvent): void {
     const projection = this.projections.get(event.runId);
-    if (projection) foldProjection(projection, { ...event.event, timestamp: event.timestamp } as RunProjectionEvent);
-    if (event.event.type !== "activity") this.notifyLiveStatus();
+    if (projection) {
+      foldProjection(projection, { ...event.event, timestamp: event.timestamp } as RunProjectionEvent);
+    }
+    if (event.event.type !== "activity") {
+      this.notifyLiveStatus();
+    }
     for (const listener of this.childEventListeners) {
       try {
         listener(event);
@@ -504,7 +543,9 @@ export class SubagentRunner {
 
   /** @internal Settle a child whose RPC process ignored cancellation, then terminate it. */
   abandonChild(handle: Handle, reason: string): void {
-    if (handle.isTerminal) return;
+    if (handle.isTerminal) {
+      return;
+    }
     // Settle the result immediately; disposal below kills the child process.
     handle.finish(this.failure(handle, reason));
     handle.releaseAdmission?.();
@@ -524,7 +565,9 @@ export class SubagentRunner {
       await handle.disposeSession();
     })();
     const graceElapsed = await Promise.race([disposal.then(() => false), this.waitForSettleGrace().then(() => true)]);
-    if (!graceElapsed) return;
+    if (!graceElapsed) {
+      return;
+    }
     handle.detachStartup();
     void disposal.catch((error: unknown) => {
       reportDiagnostic(`[subagent-workflow] child ${handle.id} late disposal failed: ${errorMessage(error)}`);
@@ -545,7 +588,9 @@ export class SubagentRunner {
     const ownsUnregisteredStore = options.store === undefined && existingStore === undefined;
     const identity = store.deliveryIdentity;
     if (identity.generation < 1) {
-      if (ownsUnregisteredStore) store.releaseOwnership();
+      if (ownsUnregisteredStore) {
+        store.releaseOwnership();
+      }
       throw new Error(`Run ${runId} has no active delivery generation`);
     }
     const handle = new Handle(id, spec, runId, store.runDir, identity.generation, store, this, parent);
@@ -555,7 +600,9 @@ export class SubagentRunner {
     try {
       store.addChild(handle.id, handle.spec);
     } catch (error) {
-      if (ownsUnregisteredStore) store.releaseOwnership();
+      if (ownsUnregisteredStore) {
+        store.releaseOwnership();
+      }
       throw error;
     }
     const tracked = this.projections.get(runId);
@@ -595,8 +642,12 @@ export class SubagentRunner {
   /** Fold workflow narration and lifecycle events that do not originate from a child handle. */
   foldRunProjection(runId: string, event: RunProjectionEvent): void {
     const projection = this.projections.get(runId);
-    if (projection) foldProjection(projection, event);
-    if (event.type === "phase" || event.type === "resolved") this.notifyLiveStatus();
+    if (projection) {
+      foldProjection(projection, event);
+    }
+    if (event.type === "phase" || event.type === "resolved") {
+      this.notifyLiveStatus();
+    }
   }
   /** Incremental activity retained through workflow result delivery. */
   runActivityFold(runId: string): RunActivityFold | undefined {
@@ -606,7 +657,11 @@ export class SubagentRunner {
   /** Run ids with a live child or an active workflow controller in this process. */
   liveRunIds(): string[] {
     const ids = new Set(this.runControllers.keys());
-    for (const handle of this.handles.values()) if (handle.isLive) ids.add(handle.runId);
+    for (const handle of this.handles.values()) {
+      if (handle.isLive) {
+        ids.add(handle.runId);
+      }
+    }
     return [...ids];
   }
   /** The RPC-backed session for a live child, for transcript following. Undefined once disposed. */
@@ -636,7 +691,9 @@ export class SubagentRunner {
     // A workflow with no agent() calls never registers a store with the runner.
     // There is nothing to retain, and recording its id forever would leak one
     // deliveredRuns entry per zero-agent workflow.
-    if (!store && ![...this.handles.values()].some((handle) => handle.runId === runId)) return undefined;
+    if (!store && ![...this.handles.values()].some((handle) => handle.runId === runId)) {
+      return undefined;
+    }
     this.deliveredRuns.add(runId);
     this.dropDeliveredStore(runId);
     return store?.persistenceDegraded;
@@ -691,8 +748,14 @@ export class SubagentRunner {
   }
   /** Whether the run has live work or a registered workflow loop in THIS process; guards same-process duplicate resume. */
   isRunActive(runId: string): boolean {
-    if (this.runControllers.has(runId)) return true;
-    for (const handle of this.handles.values()) if (handle.runId === runId && handle.isLive) return true;
+    if (this.runControllers.has(runId)) {
+      return true;
+    }
+    for (const handle of this.handles.values()) {
+      if (handle.runId === runId && handle.isLive) {
+        return true;
+      }
+    }
     return false;
   }
   async dispose(): Promise<void> {
@@ -704,7 +767,9 @@ export class SubagentRunner {
       controller.abort();
       executions.push(
         execution.catch((error: unknown) => {
-          if (isExpectedStop(error)) return;
+          if (isExpectedStop(error)) {
+            return;
+          }
           throw error;
         }),
       );
@@ -726,7 +791,9 @@ export class SubagentRunner {
     this.spawnListeners.clear();
     this.childEventListeners.clear();
     const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    if (failure) throw failure.reason;
+    if (failure) {
+      throw failure.reason;
+    }
   }
 
   private notifySpawn(run: SpawnedRun): void {
@@ -755,7 +822,9 @@ export class SubagentRunner {
     }
     let released = false;
     const releaseAdmission = (): void => {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       release();
     };
@@ -769,8 +838,12 @@ export class SubagentRunner {
       void this.retire(handle);
     };
     try {
-      if (admission.signal.aborted && !handle.isTerminal) handle.finish(this.abortedResult(handle));
-      if (handle.isTerminal) return;
+      if (admission.signal.aborted && !handle.isTerminal) {
+        handle.finish(this.abortedResult(handle));
+      }
+      if (handle.isTerminal) {
+        return;
+      }
       handle.setStatus("running");
       if (handle.isTerminal) {
         releaseAdmission();
@@ -826,16 +899,25 @@ export class SubagentRunner {
 
   async runPrompt(handle: Handle, prompt: string, agentTimeoutMinutes: number): Promise<SubagentResult> {
     const session = handle.session;
-    if (!session || !handle.resolved) return this.failure(handle, "Child session is unavailable");
+    if (!session || !handle.resolved) {
+      return this.failure(handle, "Child session is unavailable");
+    }
     const clearTimeout = this.trackPromptTimeout(handle, session, agentTimeoutMinutes);
     try {
       await session.prompt(prompt, (peer) => handle.accepted(peer));
       const message = session.latestAssistant;
-      if (handle.wasExternallyCancelled) return this.resultFor(handle, "aborted", message);
-      if (!message) return this.failure(handle, "Subagent settled without an assistant response");
-      if (message?.stopReason === "aborted") return this.resultFor(handle, "aborted", message);
-      if (message?.stopReason === "error")
+      if (handle.wasExternallyCancelled) {
+        return this.resultFor(handle, "aborted", message);
+      }
+      if (!message) {
+        return this.failure(handle, "Subagent settled without an assistant response");
+      }
+      if (message?.stopReason === "aborted") {
+        return this.resultFor(handle, "aborted", message);
+      }
+      if (message?.stopReason === "error") {
         return this.failure(handle, message.errorMessage ?? "Child model request failed", message);
+      }
       return this.resultFor(handle, "completed", message);
     } catch (error) {
       if (handle.wasExternallyCancelled) {
@@ -851,7 +933,9 @@ export class SubagentRunner {
   private subscribe(handle: Handle): void {
     const session = handle.session;
     const unsubscribe = session?.subscribe((event) => {
-      if (event.type === "action_change") this.notifyLiveStatus();
+      if (event.type === "action_change") {
+        this.notifyLiveStatus();
+      }
       if (event.type === "context_usage") {
         handle.emit({ type: "context", id: handle.id, contextUsage: event.contextUsage });
       }
@@ -867,7 +951,9 @@ export class SubagentRunner {
         handle.emit({ type: "usage", id: handle.id, usage: { ...session.usage } });
       }
     });
-    if (unsubscribe) handle.setEventUnsubscribe(unsubscribe);
+    if (unsubscribe) {
+      handle.setEventUnsubscribe(unsubscribe);
+    }
   }
   private resultFor(handle: Handle, status: "completed" | "aborted", message?: AssistantMessage): SubagentResult {
     return {
@@ -909,7 +995,9 @@ export class SubagentRunner {
     );
   }
   private trackPromptTimeout(handle: Handle, session: ChildSession, agentTimeoutMinutes: number): () => void {
-    if (agentTimeoutMinutes === 0) return () => {};
+    if (agentTimeoutMinutes === 0) {
+      return () => {};
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       handle.markExternalCancellation();
@@ -918,7 +1006,9 @@ export class SubagentRunner {
       });
       void this.waitForSettleGrace()
         .then(() => {
-          if (cancelled || handle.isTerminal) return;
+          if (cancelled || handle.isTerminal) {
+            return;
+          }
           this.abandonChild(
             handle,
             `Child timed out and did not settle within ${SETTLE_GRACE_MS / 1_000}s grace; terminated`,
@@ -943,18 +1033,26 @@ export class SubagentRunner {
     }
   }
   private dropDeliveredStore(runId: string): void {
-    if (!this.finalizedRuns.has(runId) || !this.deliveredRuns.has(runId)) return;
+    if (!this.finalizedRuns.has(runId) || !this.deliveredRuns.has(runId)) {
+      return;
+    }
     this.stores.delete(runId);
     // Session disposal can finish just after delivery. Retire every handle that
     // is already clean, then drop the per-run markers once the last one leaves.
     for (const handle of [...this.handles.values()]) {
-      if (handle.runId === runId) void this.retire(handle);
+      if (handle.runId === runId) {
+        void this.retire(handle);
+      }
     }
     this.cleanupRunTracking(runId);
   }
   private cleanupRunTracking(runId: string): void {
-    if (this.stores.has(runId)) return;
-    if ([...this.handles.values()].some((handle) => handle.runId === runId)) return;
+    if (this.stores.has(runId)) {
+      return;
+    }
+    if ([...this.handles.values()].some((handle) => handle.runId === runId)) {
+      return;
+    }
     this.finalizedRuns.delete(runId);
     this.deliveredRuns.delete(runId);
   }
@@ -981,7 +1079,9 @@ function assistantText(message?: AssistantMessage): string {
   );
 }
 function usageFrom(session?: ChildSession): UsageSummary {
-  if (!session) return EMPTY_USAGE();
+  if (!session) {
+    return EMPTY_USAGE();
+  }
   return { ...session.usage };
 }
 function sessionFileFrom(session?: ChildSession): Pick<SubagentResult, "sessionFile"> {

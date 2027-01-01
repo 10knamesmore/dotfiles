@@ -25,7 +25,9 @@ export async function validatePublicUrl(rawUrl: string | URL, signal: AbortSigna
   }
 
   const hostname = normalizeHostname(url.hostname);
-  if (!hostname) throw new WebError("invalid_input", "URL must include a hostname.");
+  if (!hostname) {
+    throw new WebError("invalid_input", "URL must include a hostname.");
+  }
   if (hostname === "localhost" || hostname.endsWith(".localhost")) {
     throw new WebError("invalid_input", "Local and private network targets are not supported.");
   }
@@ -39,13 +41,17 @@ export async function validatePublicUrl(rawUrl: string | URL, signal: AbortSigna
   try {
     addresses = await waitFor(dnsLookup(hostname, { all: true, verbatim: true }), signal);
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal.aborted) {
+      throw error;
+    }
     throw new WebError("network", "The target hostname could not be resolved.");
   }
   if (addresses.length === 0) {
     throw new WebError("network", "The target hostname could not be resolved.");
   }
-  for (const { address } of addresses) assertPublicAddress(address);
+  for (const { address } of addresses) {
+    assertPublicAddress(address);
+  }
   return url;
 }
 
@@ -92,22 +98,40 @@ function isBlockedIPv4(address: string): boolean {
 
 function isBlockedIPv6(address: string): boolean {
   const groups = parseIPv6(address);
-  if (!groups) return true;
+  if (!groups) {
+    return true;
+  }
 
   const first = groups[0]!;
-  if (groups.every((group) => group === 0)) return true;
-  if (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1) return true;
-  if ((first & 0xfe00) === 0xfc00) return true;
-  if ((first & 0xffc0) === 0xfe80 || (first & 0xffc0) === 0xfec0) return true;
-  if ((first & 0xff00) === 0xff00) return true;
-  if (first === 0x2001 && groups[1] === 0x0db8) return true;
+  if (groups.every((group) => group === 0)) {
+    return true;
+  }
+  if (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1) {
+    return true;
+  }
+  if ((first & 0xfe00) === 0xfc00) {
+    return true;
+  }
+  if ((first & 0xffc0) === 0xfe80 || (first & 0xffc0) === 0xfec0) {
+    return true;
+  }
+  if ((first & 0xff00) === 0xff00) {
+    return true;
+  }
+  if (first === 0x2001 && groups[1] === 0x0db8) {
+    return true;
+  }
 
   const isMapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
   const isCompatible = groups.slice(0, 6).every((group) => group === 0);
-  if (isMapped || isCompatible) return isBlockedIPv4(groupsToIPv4(groups));
+  if (isMapped || isCompatible) {
+    return isBlockedIPv4(groupsToIPv4(groups));
+  }
 
   const isNat64 = first === 0x0064 && groups[1] === 0xff9b && groups.slice(2, 6).every((group) => group === 0);
-  if (isNat64) return isBlockedIPv4(groupsToIPv4(groups));
+  if (isNat64) {
+    return isBlockedIPv4(groupsToIPv4(groups));
+  }
 
   const isSixToFour = first === 0x2002;
   if (isSixToFour) {
@@ -136,11 +160,15 @@ function parseIPv6(input: string): number[] | null {
   }
 
   const pieces = address.split("::");
-  if (pieces.length > 2) return null;
+  if (pieces.length > 2) {
+    return null;
+  }
   const left = pieces[0] ? pieces[0].split(":") : [];
   const right = pieces.length === 2 && pieces[1] ? pieces[1].split(":") : [];
   const missing = 8 - left.length - right.length;
-  if ((pieces.length === 1 && missing !== 0) || (pieces.length === 2 && missing < 1)) return null;
+  if ((pieces.length === 1 && missing !== 0) || (pieces.length === 2 && missing < 1)) {
+    return null;
+  }
 
   const groups = [...left, ...Array<string>(missing).fill("0"), ...right].map((part) => {
     return /^[0-9a-f]{1,4}$/i.test(part) ? Number.parseInt(part, 16) : -1;
@@ -149,7 +177,9 @@ function parseIPv6(input: string): number[] | null {
 }
 
 function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) {
+    return Promise.reject(signal.reason);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });

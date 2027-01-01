@@ -45,8 +45,12 @@ interface CachedPrompt {
 async function readCache(path: string, authRevision: string): Promise<CachedPrompt | undefined> {
   try {
     const entry: CachedPrompt = JSON.parse(await readFile(path, "utf8"));
-    if (entry.authRevision !== authRevision || typeof entry.expiresAt !== "number") return;
-    if (typeof entry.prompt?.text !== "string" || typeof entry.prompt.version !== "string") return;
+    if (entry.authRevision !== authRevision || typeof entry.expiresAt !== "number") {
+      return;
+    }
+    if (typeof entry.prompt?.text !== "string" || typeof entry.prompt.version !== "string") {
+      return;
+    }
     return entry;
   } catch {
     return undefined;
@@ -60,17 +64,23 @@ async function beginRefresh(path: string, signal: AbortSignal) {
     try {
       return await open(path, "wx", 0o600);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
     }
     const active = await stat(path).catch(() => undefined);
-    if (active && Date.now() - active.mtimeMs > 2 * CONFIG_TIMEOUT_MS) await rm(path, { force: true });
+    if (active && Date.now() - active.mtimeMs > 2 * CONFIG_TIMEOUT_MS) {
+      await rm(path, { force: true });
+    }
     await delay(50, undefined, { signal });
   }
 }
 
 async function fetchPrompt(signal: AbortSignal): Promise<PredictionPrompt | undefined> {
   const { tokens } = JSON.parse(await readFile(authFile, { encoding: "utf8", signal }));
-  if (!tokens?.access_token || !tokens.account_id) return;
+  if (!tokens?.access_token || !tokens.account_id) {
+    return;
+  }
 
   const response = await fetch("https://chatgpt.com/backend-api/wham/predictions/config", {
     headers: {
@@ -88,22 +98,30 @@ async function fetchPrompt(signal: AbortSignal): Promise<PredictionPrompt | unde
   }
 
   const config = (await response.json()) as { prompt?: string; prompt_with_schema?: string; prompt_version: string };
-  if (typeof config.prompt_version !== "string") return;
+  if (typeof config.prompt_version !== "string") {
+    return;
+  }
   if (typeof config.prompt_with_schema === "string" && config.prompt_with_schema.trim()) {
     return { text: config.prompt_with_schema, version: config.prompt_version };
   }
-  if (typeof config.prompt !== "string" || !config.prompt.trim()) return;
+  if (typeof config.prompt !== "string" || !config.prompt.trim()) {
+    return;
+  }
   return { text: withSchema(config.prompt), version: config.prompt_version };
 }
 
 export async function getPredictionPrompt(signal: AbortSignal): Promise<PredictionPrompt> {
   const auth = await stat(authFile).catch(() => undefined);
-  if (!auth) return LOCAL_PROMPT;
+  if (!auth) {
+    return LOCAL_PROMPT;
+  }
   const authRevision = `${auth.dev}:${auth.ino}:${auth.mtimeMs}`;
   const directory = join(getAgentDir(), "cache");
   const path = join(directory, "prediction-prompt.json");
   const previous = await readCache(path, authRevision);
-  if (previous && Date.now() < previous.expiresAt) return previous.prompt;
+  if (previous && Date.now() < previous.expiresAt) {
+    return previous.prompt;
+  }
 
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(CONFIG_TIMEOUT_MS)]);
   const temporary = `${path}.tmp`;
@@ -115,7 +133,9 @@ export async function getPredictionPrompt(signal: AbortSignal): Promise<Predicti
     try {
       // Another Pi may have refreshed the cache while we waited.
       const current = await readCache(path, authRevision);
-      if (current && Date.now() < current.expiresAt) return current.prompt;
+      if (current && Date.now() < current.expiresAt) {
+        return current.prompt;
+      }
       const latest = await fetchPrompt(deadline).catch(() => undefined);
       signal.throwIfAborted();
       prompt = latest ?? prompt;
@@ -126,7 +146,9 @@ export async function getPredictionPrompt(signal: AbortSignal): Promise<Predicti
       published = true;
     } finally {
       await file.close();
-      if (!published) await rm(temporary, { force: true });
+      if (!published) {
+        await rm(temporary, { force: true });
+      }
     }
   } catch {
     signal.throwIfAborted();

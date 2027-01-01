@@ -39,7 +39,9 @@ export class SmoothScroll {
 
   cursor(target: Point): Point {
     const a = this.animation;
-    if (!a) return target;
+    if (!a) {
+      return target;
+    }
     const t = (a.drawn - a.from) / (a.to - a.from);
     return {
       row: Math.round(a.cursor.row + (target.row - a.cursor.row) * t),
@@ -51,7 +53,9 @@ export class SmoothScroll {
     const from = this.view.scrollTop;
     const max = this.max;
     const to = Math.max(0, Math.min(max, top));
-    if (this.animation?.to === to) return;
+    if (this.animation?.to === to) {
+      return;
+    }
     this.cancel();
     const distance = Math.abs(to - from);
     if (distance <= 1) {
@@ -64,7 +68,9 @@ export class SmoothScroll {
     const duration = repeat ? Math.min(50, distance * 5) : Math.min(200, distance * 10);
     // Leave the bottom before the next output frame can move the starting row.
     const drawn = from === max ? from - 1 : from;
-    if (drawn !== from) this.view.scrollTo(drawn);
+    if (drawn !== from) {
+      this.view.scrollTo(drawn);
+    }
     this.animation = { from, to, cursor, start, duration, follow: to === max, height: this.view.viewportHeight, drawn };
     this.timer = setInterval(() => this.tick(), 10).unref();
   }
@@ -72,17 +78,22 @@ export class SmoothScroll {
   /** Leave wheel, scrollbar drag and external layout changes in control of the viewport. */
   sync() {
     const a = this.animation;
-    if (a && (this.view.scrollTop !== a.drawn || this.view.viewportHeight !== a.height || this.view.isFollowingEnd))
+    if (a && (this.view.scrollTop !== a.drawn || this.view.viewportHeight !== a.height || this.view.isFollowingEnd)) {
       this.cancel();
+    }
   }
 
   private tick() {
     this.sync();
     const a = this.animation;
-    if (!a) return;
+    if (!a) {
+      return;
+    }
     const t = (performance.now() - a.start) / a.duration;
     const row = a.from + Math.sign(a.to - a.from) * Math.ceil(Math.abs(a.to - a.from) * t);
-    if (t >= 1 || row === a.to || a.to > this.max) return this.finish();
+    if (t >= 1 || row === a.to || a.to > this.max) {
+      return this.finish();
+    }
     a.drawn = row;
     this.view.scrollTo(row);
   }
@@ -90,9 +101,14 @@ export class SmoothScroll {
   finish() {
     const a = this.animation;
     this.cancel();
-    if (!a) return;
-    if (a.follow) this.view.scrollToEnd();
-    else this.view.scrollTo(a.to);
+    if (!a) {
+      return;
+    }
+    if (a.follow) {
+      this.view.scrollToEnd();
+    } else {
+      this.view.scrollTo(a.to);
+    }
   }
 
   cancel() {

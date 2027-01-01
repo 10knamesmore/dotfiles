@@ -63,7 +63,9 @@ export interface Candidate extends Details {
 async function readInstance(path: string): Promise<Instance | undefined> {
   try {
     const record: Instance = JSON.parse(await readFile(path, "utf8"));
-    if ("rex_block" in record && (await stat(record.socket)).isSocket()) return record;
+    if ("rex_block" in record && (await stat(record.socket)).isSocket()) {
+      return record;
+    }
   } catch {
     // An editor can exit between readdir and the socket lookup.
   }
@@ -71,7 +73,9 @@ async function readInstance(path: string): Promise<Instance | undefined> {
 }
 
 export async function discover(block: string | undefined, automatic: boolean) {
-  if (!directory) throw new Error("Neovim 运行目录未配置");
+  if (!directory) {
+    throw new Error("Neovim 运行目录未配置");
+  }
   const root = directory;
   const paths = (await readdir(root)).filter((name) => name.endsWith(".json"));
   const records = await Promise.all(paths.map((name) => readInstance(join(root, name))));
@@ -79,9 +83,13 @@ export async function discover(block: string | undefined, automatic: boolean) {
   const candidates: Candidate[] = [];
   await Promise.all(
     records.map(async (record) => {
-      if (!record) return;
+      if (!record) {
+        return;
+      }
       const nearby = !!record.rex_block && !!rex?.nearby[record.rex_block];
-      if (automatic && (!nearby || record.paired_rex_block)) return;
+      if (automatic && (!nearby || record.paired_rex_block)) {
+        return;
+      }
       let editor;
       try {
         editor = await Editor.open(record);

@@ -16,7 +16,9 @@ function App({ width, cwd }) {
   const [follow, setFollow] = React.useState(false);
   const path = (file) => dir + file + ".ts";
   const hit = (file, line) => {
-    if (path(file) !== loc?.path || loc.modified) return false;
+    if (path(file) !== loc?.path || loc.modified) {
+      return false;
+    }
     const anchor = loc.selection?.anchor ?? loc.line;
     return Math.min(loc.line, anchor) <= line && line <= Math.max(loc.line, anchor);
   };

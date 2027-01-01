@@ -39,7 +39,9 @@ export function attachActionFeedback(tui: TUI): () => void {
   return () => {
     clearTimeout(state.timer);
     state.latest = undefined;
-    if (terminal[feedbackKey] === state) delete terminal[feedbackKey];
+    if (terminal[feedbackKey] === state) {
+      delete terminal[feedbackKey];
+    }
   };
 }
 
@@ -49,24 +51,36 @@ export function showFeedbackInPreview(tui: TUI, preview: object): void {
 
 export function closeFeedbackPreview(tui: TUI, preview: object): void {
   const state = (tui.terminal as Terminal)[feedbackKey];
-  if (!state) return;
-  if (state.previews.at(-1) === preview) state.label = undefined;
+  if (!state) {
+    return;
+  }
+  if (state.previews.at(-1) === preview) {
+    state.label = undefined;
+  }
   state.previews = state.previews.filter((item) => item !== preview);
 }
 
 export function actionLabel(tui: TUI, preview?: object): string | undefined {
   const state = (tui.terminal as Terminal)[feedbackKey];
-  if (tui.mode === "regular" && state?.previews.at(-1) === preview) return state?.label;
+  if (tui.mode === "regular" && state?.previews.at(-1) === preview) {
+    return state?.label;
+  }
   return undefined;
 }
 
 /** Keep the returned reporter for async completions. A newer click supersedes it. */
 export function beginAction(tui: TUI | undefined): ReportAction | undefined {
-  if (tui?.mode !== "regular") return;
+  if (tui?.mode !== "regular") {
+    return;
+  }
   const state = (tui.terminal as Terminal)[feedbackKey];
-  if (!state) return;
+  if (!state) {
+    return;
+  }
   const report: ReportAction = (tone, label) => {
-    if (state.latest !== report || tui.mode !== "regular") return;
+    if (state.latest !== report || tui.mode !== "regular") {
+      return;
+    }
     clearTimeout(state.timer);
     state.label = format[tone](sanitizeFooterText(label));
     const duration = tone === "error" || tone === "pending" ? 4000 : FEEDBACK_DURATION_MS;

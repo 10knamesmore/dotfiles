@@ -64,7 +64,9 @@ export function registerNavigator(
 ): (ctx: NavigatorOpenContext, target?: NavigatorOpenTarget) => Promise<void> {
   let isOpen = false;
   const open = async (ctx: NavigatorOpenContext, target?: NavigatorOpenTarget): Promise<void> => {
-    if (!ctx.hasUI || isOpen) return;
+    if (!ctx.hasUI || isOpen) {
+      return;
+    }
     isOpen = true;
     try {
       await openNavigator(services, ctx, new NavigatorModel(services.runner), target);
@@ -104,7 +106,9 @@ function openNavigator(
     }
   } else {
     const visibleLiveRunIds = orderedLiveRunIds(model.runs(), runner.liveRunIds());
-    if (visibleLiveRunIds.length === 1) state.seedRun(visibleLiveRunIds[0]!);
+    if (visibleLiveRunIds.length === 1) {
+      state.seedRun(visibleLiveRunIds[0]!);
+    }
   }
 
   const createView = (tui: TUI, theme: Theme, keybindings: KeybindingsManager, done: () => void) => {
@@ -117,13 +121,17 @@ function openNavigator(
 
     const rerender = () => tui.requestRender();
     const clearSubscriptions = () => {
-      for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
+      for (const unsubscribe of subscriptions.splice(0)) {
+        unsubscribe();
+      }
     };
     // Re-render (which re-reads the store) whenever any live child emits.
     const resubscribe = () => {
       clearSubscriptions();
       for (const runId of runner.liveRunIds()) {
-        for (const handle of runner.runHandles(runId)) subscriptions.push(handle.subscribe(() => rerender()));
+        for (const handle of runner.runHandles(runId)) {
+          subscriptions.push(handle.subscribe(() => rerender()));
+        }
       }
     };
     resubscribe();
@@ -137,8 +145,11 @@ function openNavigator(
       agentView = undefined;
     };
     const reportError = (message: string) => {
-      if (agentView) agentView.showError(message);
-      else ctx.ui.notify(message, "error");
+      if (agentView) {
+        agentView.showError(message);
+      } else {
+        ctx.ui.notify(message, "error");
+      }
       reportDiagnostic(`[subagent-workflow] ${message}`);
     };
     const openAgentView = () => {
@@ -157,13 +168,17 @@ function openNavigator(
         agentView.focused = focused;
       }
     };
-    if (state.level === "agent") openAgentView();
+    if (state.level === "agent") {
+      openAgentView();
+    }
 
     const cleanup = () => {
       unsubscribeSpawns();
       clearSubscriptions();
       disposeAgentView();
-      if (timer) clearInterval(timer);
+      if (timer) {
+        clearInterval(timer);
+      }
       timer = undefined;
     };
     const finish = () => {
@@ -172,8 +187,12 @@ function openNavigator(
     };
 
     const currentCount = (): number => {
-      if (state.level === "runs") return model.runs().length;
-      if (state.level === "run" && state.runId) return orderedChildren(model.detail(state.runId), state.filter).length;
+      if (state.level === "runs") {
+        return model.runs().length;
+      }
+      if (state.level === "run" && state.runId) {
+        return orderedChildren(model.detail(state.runId), state.filter).length;
+      }
       return 0;
     };
 
@@ -185,8 +204,12 @@ function openNavigator(
 
     const stopRun = async () => {
       const runId = state.currentRunId(model.runs());
-      if (!runId) return;
-      if (stoppingRunId === runId) return;
+      if (!runId) {
+        return;
+      }
+      if (stoppingRunId === runId) {
+        return;
+      }
       if (!actionsFor(model.detail(runId)).canStop) {
         stopArmedRunId = undefined;
         ctx.ui.notify("Run has no live agents to stop", "info");
@@ -218,14 +241,21 @@ function openNavigator(
     const act = (data: string) => {
       const keyId = navigatorKeyId(data);
       const action = keyToAction(keyId, state.level);
-      if (agentView && (agentView.handleInput(data, keyId) || action.type !== "back")) return;
-      if (action.type !== "stop") stopArmedRunId = undefined;
+      if (agentView && (agentView.handleInput(data, keyId) || action.type !== "back")) {
+        return;
+      }
+      if (action.type !== "stop") {
+        stopArmedRunId = undefined;
+      }
       switch (action.type) {
         case "move":
-          if (state.level === "runs") state.moveRun(action.delta, model.runs());
-          else if (state.level === "run" && state.runId)
+          if (state.level === "runs") {
+            state.moveRun(action.delta, model.runs());
+          } else if (state.level === "run" && state.runId) {
             state.moveChild(action.delta, orderedChildren(model.detail(state.runId), state.filter));
-          else state.move(action.delta, currentCount());
+          } else {
+            state.move(action.delta, currentCount());
+          }
           state.scroll = undefined;
           break;
         case "scroll":
@@ -251,21 +281,29 @@ function openNavigator(
             const page = pageRunDetail(detail, state.cursor, state.filter, action.delta, pageSize, state.scroll);
             state.setChildCursor(page.cursor, children);
             state.scroll = page.row;
-          } else state.pageMove(action.delta, currentCount(), pageSize);
+          } else {
+            state.pageMove(action.delta, currentCount(), pageSize);
+          }
           break;
         }
         case "drill":
-          if (state.drill(model) === "agent") openAgentView();
+          if (state.drill(model) === "agent") {
+            openAgentView();
+          }
           break;
         case "back":
           disposeAgentView();
-          if (!state.back()) return finish();
+          if (!state.back()) {
+            return finish();
+          }
           break;
         case "filter":
           state.filter = cycleFilter(state.filter);
-          if (state.level === "run" && state.runId)
+          if (state.level === "run" && state.runId) {
             state.reconcileChildren(orderedChildren(model.detail(state.runId), state.filter));
-          else state.clampCursor(currentCount());
+          } else {
+            state.clampCursor(currentCount());
+          }
           state.scroll = undefined;
           break;
         case "stop":
@@ -278,7 +316,9 @@ function openNavigator(
     };
 
     const updateSpinner = (hasSpinner: boolean) => {
-      if (hasSpinner && !timer) timer = setInterval(rerender, 100);
+      if (hasSpinner && !timer) {
+        timer = setInterval(rerender, 100);
+      }
       if (!hasSpinner && timer) {
         clearInterval(timer);
         timer = undefined;
@@ -291,7 +331,9 @@ function openNavigator(
       },
       set focused(value: boolean) {
         focused = value;
-        if (agentView) agentView.focused = value;
+        if (agentView) {
+          agentView.focused = value;
+        }
       },
       render: (width: number, panelRows: number) => {
         const inner = Math.max(1, width - 2 * BOX_INSET_X);
@@ -306,7 +348,9 @@ function openNavigator(
       handleMouse: (event: TuiMouseEvent) => {
         const x = event.x - BOX_INSET_X;
         const width = event.width - 2 * BOX_INSET_X;
-        if (!agentView || x < 0 || x >= width) return undefined;
+        if (!agentView || x < 0 || x >= width) {
+          return undefined;
+        }
         return agentView.handleMouse({ ...event, x, y: event.y - 1, width, height: event.height - 2 });
       },
       invalidate: () => {
@@ -342,7 +386,9 @@ function renderContent(
     const liveContextUsage = new Map<string, { tokens: number | null; contextWindow: number }>();
     for (const handle of runner.runHandles(detail.runId)) {
       const usage = handle.contextUsage;
-      if (usage) liveContextUsage.set(handle.id, { tokens: usage.tokens, contextWindow: usage.contextWindow });
+      if (usage) {
+        liveContextUsage.set(handle.id, { tokens: usage.tokens, contextWindow: usage.contextWindow });
+      }
     }
     // Refresh renders re-read the detail, and live rows reorder as children
     // start; pin the cursor to the selected child's identity, not its index.
@@ -390,9 +436,15 @@ function renderContent(
 }
 
 function navigatorKeyId(data: string): string | undefined {
-  if (matchesKey(data, "shift+j")) return "shift+j";
-  if (matchesKey(data, "shift+k")) return "shift+k";
-  if (matchesKey(data, "shift+g")) return "shift+g";
+  if (matchesKey(data, "shift+j")) {
+    return "shift+j";
+  }
+  if (matchesKey(data, "shift+k")) {
+    return "shift+k";
+  }
+  if (matchesKey(data, "shift+g")) {
+    return "shift+g";
+  }
   return (parseKey(data) ?? "").toLowerCase() || undefined;
 }
 
@@ -442,7 +494,9 @@ function buildAgentView(
   let unsubscribeSession: (() => void) | undefined;
   const session = (): ChildSession | undefined => {
     const next = runner.get(childId)?.status === "running" ? runner.liveSession(childId) : undefined;
-    if (next === subscribedSession) return next;
+    if (next === subscribedSession) {
+      return next;
+    }
     unsubscribeSession?.();
     subscribedSession = next;
     unsubscribeSession = next && notify ? next.subscribe(() => notify?.()) : undefined;
@@ -476,7 +530,9 @@ function buildAgentView(
       cachedMtimeMs = stat.mtimeMs;
       cachedMissing = false;
     } catch {
-      if (path === cachedPath && cachedMissing) return cachedMessages;
+      if (path === cachedPath && cachedMissing) {
+        return cachedMessages;
+      }
       cachedPath = path;
       cachedSize = undefined;
       cachedMtimeMs = undefined;
@@ -487,7 +543,9 @@ function buildAgentView(
 
   const runControl = (action: "steer" | "stop", invoke: (handle: SubagentHandle) => Promise<void>): void => {
     const handle = runner.get(childId);
-    if (!handle) return;
+    if (!handle) {
+      return;
+    }
     void invoke(handle).catch((error: unknown) => {
       reportError(
         `Could not ${action} agent ${sanitizeTerminalText(childId)}: ${sanitizeTerminalText(errorMessage(error))}`,

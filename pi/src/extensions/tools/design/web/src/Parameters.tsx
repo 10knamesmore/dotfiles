@@ -110,7 +110,9 @@ function ParameterSlider({
 }) {
   const dragging = useRef(false);
   const finish = () => {
-    if (!dragging.current) return;
+    if (!dragging.current) {
+      return;
+    }
     dragging.current = false;
     connection.finishEdit();
   };
@@ -123,7 +125,9 @@ function ParameterSlider({
       step={parameter.step ?? 1}
       value={Number(parameter.value)}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0) {
+          return;
+        }
         dragging.current = true;
         event.currentTarget.setPointerCapture(event.pointerId);
       }}

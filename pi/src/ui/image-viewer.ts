@@ -59,7 +59,9 @@ export async function showImageViewer(
   initial: number,
   signal: AbortSignal,
 ): Promise<void> {
-  if (!images[initial] || signal.aborted) return;
+  if (!images[initial] || signal.aborted) {
+    return;
+  }
 
   await ui.custom<void>(
     (tui, theme, keys, done) => {
@@ -93,7 +95,9 @@ export async function showImageViewer(
       }
       async function save() {
         const target = index;
-        if (saves.get(target)?.pending) return;
+        if (saves.get(target)?.pending) {
+          return;
+        }
         saves.set(target, { pending: true, message: "Saving..." });
         redraw();
         try {
@@ -103,7 +107,9 @@ export async function showImageViewer(
           const reason = (error as NodeJS.ErrnoException).code ?? "Cannot write to ~/Downloads";
           saves.set(target, { pending: false, message: `Save failed: ${reason}` });
         }
-        if (!disposed && target === index) redraw();
+        if (!disposed && target === index) {
+          redraw();
+        }
       }
       function scale() {
         return zoom === "native" ? 1 : fit * zoom;
@@ -115,7 +121,9 @@ export async function showImageViewer(
       function magnify(factor: number, pointer?: TuiMouseEvent) {
         const current = scale();
         const next = clamp(current * factor, Math.min(1, fit), Math.max(1, fit * 16));
-        if (next === current) return;
+        if (next === current) {
+          return;
+        }
         if (pointer) {
           const cell = getCellDimensions();
           const dx = (pointer.x + 0.5 - pointer.width / 2) * cell.widthPx;
@@ -150,7 +158,9 @@ export async function showImageViewer(
         render(width) {
           const cell = getCellDimensions();
           const size = `${width}:${tui.terminal.rows}:${cell.widthPx}:${cell.heightPx}`;
-          if (lines && size === renderSize) return lines;
+          if (lines && size === renderSize) {
+            return lines;
+          }
           renderSize = size;
           labels = [full, compact].find((row) => row.join(" ").length <= width) ?? minimal;
           const buttons = theme.fg("accent", labels.join(" "));
@@ -164,7 +174,9 @@ export async function showImageViewer(
           let status = `${page}${mode} · ${message ?? sizeLabel}`;
           if (!message) {
             for (const part of [name, "wheel to zoom · drag to pan"]) {
-              if (part && visibleWidth(status + " · " + part) <= available) status += ` · ${part}`;
+              if (part && visibleWidth(status + " · " + part) <= available) {
+                status += ` · ${part}`;
+              }
             }
           }
           const statusLines = message ? wrapTextWithAnsi(status, width) : [truncateToWidth(status, width)];
@@ -183,27 +195,51 @@ export async function showImageViewer(
           );
           lines = Array<string>(height).fill("");
           lines[y.origin] = " ".repeat(x.origin) + seq + " ";
-          for (const line of details) lines.push(theme.fg("muted", line));
+          for (const line of details) {
+            lines.push(theme.fg("muted", line));
+          }
           lines.push(truncateToWidth(separate ? buttons : `${buttons}  ${theme.fg("muted", status)}`, width));
           return lines;
         },
         handleInput(data) {
-          if (keys.matches(data, "tui.select.cancel")) return close();
+          if (keys.matches(data, "tui.select.cancel")) {
+            return close();
+          }
           const key = decodePrintableKey(data) ?? data;
-          if (key === "+" || key === "=") return magnify(2);
-          if (key === "-") return magnify(0.5);
-          if (key === "1") return setZoom("native");
-          if (key === "f" || key === "0") return setZoom(1);
-          if (key === "s") return void save();
-          if (multiple && matchesKey(data, "left")) return navigate(-1);
-          if (multiple && matchesKey(data, "right")) return navigate(1);
+          if (key === "+" || key === "=") {
+            return magnify(2);
+          }
+          if (key === "-") {
+            return magnify(0.5);
+          }
+          if (key === "1") {
+            return setZoom("native");
+          }
+          if (key === "f" || key === "0") {
+            return setZoom(1);
+          }
+          if (key === "s") {
+            return void save();
+          }
+          if (multiple && matchesKey(data, "left")) {
+            return navigate(-1);
+          }
+          if (multiple && matchesKey(data, "right")) {
+            return navigate(1);
+          }
           const stepX = Math.max(1, cropWidth / 4);
           const stepY = Math.max(1, cropHeight / 4);
-          if (matchesKey(data, "left")) centerX -= stepX;
-          else if (matchesKey(data, "right")) centerX += stepX;
-          else if (matchesKey(data, "up")) centerY -= stepY;
-          else if (matchesKey(data, "down")) centerY += stepY;
-          else return;
+          if (matchesKey(data, "left")) {
+            centerX -= stepX;
+          } else if (matchesKey(data, "right")) {
+            centerX += stepX;
+          } else if (matchesKey(data, "up")) {
+            centerY -= stepY;
+          } else if (matchesKey(data, "down")) {
+            centerY += stepY;
+          } else {
+            return;
+          }
           redraw();
         },
         handleMouse(event) {

@@ -15,7 +15,9 @@ export function childLabel(spec: { label?: string; prompt: string }): string {
 
 /** Bind a cancellation callback without missing a signal that was already aborted. */
 export function bindAbort(signal: AbortSignal | undefined, onAbort: () => void): () => void {
-  if (!signal) return () => {};
+  if (!signal) {
+    return () => {};
+  }
   if (signal.aborted) {
     onAbort();
     return () => {};

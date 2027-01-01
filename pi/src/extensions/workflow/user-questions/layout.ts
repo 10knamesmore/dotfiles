@@ -47,12 +47,17 @@ export class FormRows {
         row = [];
         used = 0;
       }
-      if (!used) this.rows.push(row);
-      else row.push({ text: " " });
+      if (!used) {
+        this.rows.push(row);
+      } else {
+        row.push({ text: " " });
+      }
       row.push({ text, action: "id" in button ? button : undefined });
       used += (used ? 1 : 0) + size;
     }
-    if (alignRight && used) row.unshift({ text: " ".repeat(this.width - used) });
+    if (alignRight && used) {
+      row.unshift({ text: " ".repeat(this.width - used) });
+    }
   }
 
   editor(editor: Editor): void {
@@ -63,7 +68,9 @@ export class FormRows {
     // The editor counts its top border as row zero. Only the text rows are shown inline.
     for (let y = 1; y < input.length - 1; y++) {
       const line = input[y]!;
-      if (line.includes(CURSOR_MARKER)) this.focusRow = this.rows.length;
+      if (line.includes(CURSOR_MARKER)) {
+        this.focusRow = this.rows.length;
+      }
       this.rows.push([
         { text: " ".repeat(inset) },
         {
@@ -108,10 +115,14 @@ export class FormLayout {
     const lines = this.rows.map((row) =>
       row
         .map(({ text, action }) => {
-          if (!action || this.tui.mode !== "regular") return text;
+          if (!action || this.tui.mode !== "regular") {
+            return text;
+          }
           ids.add(action.id);
           const url = this.links.url(action.id, () => {
-            if (canActivate()) action.activate();
+            if (canActivate()) {
+              action.activate();
+            }
           });
           return url ? hyperlink(text, url) : text;
         })
@@ -128,15 +139,25 @@ export class FormLayout {
       this.scroll(event.wheelDelta);
       return true;
     }
-    if ((event.type !== "press" && event.type !== "click") || event.button !== "left" || event.x < 0) return false;
+    if ((event.type !== "press" && event.type !== "click") || event.button !== "left" || event.x < 0) {
+      return false;
+    }
     let x = event.x;
     for (const cell of this.rows[event.y] ?? []) {
       x -= visibleWidth(cell.text);
-      if (x >= 0) continue;
-      if (event.type === "press") return !!cell.action;
-      if (cell.action) cell.action.activate();
-      else if (cell.cursor) cell.cursor(event);
-      else return false;
+      if (x >= 0) {
+        continue;
+      }
+      if (event.type === "press") {
+        return !!cell.action;
+      }
+      if (cell.action) {
+        cell.action.activate();
+      } else if (cell.cursor) {
+        cell.cursor(event);
+      } else {
+        return false;
+      }
       return true;
     }
     return false;

@@ -120,9 +120,13 @@ export function createActivityLabel(): (activity: SessionWork) => string {
     if (previous !== activity.kind) {
       previous = activity.kind;
       startedAt = now;
-      if (activity.kind !== "tool") label = nextLabel[activity.kind]();
+      if (activity.kind !== "tool") {
+        label = nextLabel[activity.kind]();
+      }
     }
-    if (activity.kind === "ready") return palette.green(label);
+    if (activity.kind === "ready") {
+      return palette.green(label);
+    }
 
     const text =
       activity.kind === "tool"

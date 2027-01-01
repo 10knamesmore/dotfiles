@@ -9,14 +9,18 @@ export async function readResponseText(response: Response, maxBytes = MAX_RESPON
     await response.body?.cancel();
     throw new WebError("too_large", `Response exceeds ${maxBytes} bytes.`);
   }
-  if (!response.body) return "";
+  if (!response.body) {
+    return "";
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       bytes += value.byteLength;
       if (bytes > maxBytes) {
         await reader.cancel();
@@ -62,7 +66,9 @@ export async function requestText(
       url: response.url || url,
     };
   } catch (error) {
-    if (!signal?.aborted && deadline.aborted) throw new WebError("timeout", "Search request timed out.");
+    if (!signal?.aborted && deadline.aborted) {
+      throw new WebError("timeout", "Search request timed out.");
+    }
     throw asWebError(error, signal);
   }
 }

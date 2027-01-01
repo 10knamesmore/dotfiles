@@ -42,13 +42,17 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
     tasks.sort((a, b) => a.nextAt - b.nextAt);
     const first = tasks[0];
     ctx.ui.setStatus("schedule", first ? `/schedule ${tasks.length}` : undefined);
-    if (!first) return;
+    if (!first) {
+      return;
+    }
     // Recheck wall time after sleep and keep long delays within Node's timer range.
     timer = setTimeout(wake, Math.min(first.nextAt - Date.now(), 60_000)).unref();
   }
 
   function replace(next: ScheduledTask[]) {
-    if (file) save(file, next);
+    if (file) {
+      save(file, next);
+    }
     tasks = next;
     arm();
   }
@@ -56,7 +60,9 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
   function wake() {
     const task = tasks[0]!;
     const now = Date.now();
-    if (task.nextAt > now) return arm();
+    if (task.nextAt > now) {
+      return arm();
+    }
     if (!ctx.isIdle()) {
       // Keep due tasks cancellable until the agent settles, including during a manual compaction.
       timer = setTimeout(wake, 1000).unref();
@@ -65,8 +71,9 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
     try {
       const details = { ...task };
       const nextAt = nextTime(task.timing, now);
-      if (nextAt === undefined) replace(tasks.slice(1));
-      else {
+      if (nextAt === undefined) {
+        replace(tasks.slice(1));
+      } else {
         task.nextAt = nextAt;
         running = task;
         arm();
@@ -89,10 +96,14 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
     // A slow recurring task skips its own overlapping ticks.
     if (running && running.nextAt <= Date.now()) {
       const nextAt = nextTime(running.timing, Date.now());
-      if (nextAt !== undefined) running.nextAt = nextAt;
+      if (nextAt !== undefined) {
+        running.nextAt = nextAt;
+      }
     }
     running = undefined;
-    if (tasks.length) arm();
+    if (tasks.length) {
+      arm();
+    }
   });
   pi.on("session_shutdown", () => {
     clearTimeout(timer);
@@ -101,7 +112,9 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
 
   for (const task of saved) {
     const nextAt = nextTime(task.timing, now);
-    if (nextAt !== undefined) tasks.push({ ...task, nextAt });
+    if (nextAt !== undefined) {
+      tasks.push({ ...task, nextAt });
+    }
   }
   if (file && tasks.length < saved.length) {
     save(file, tasks);
@@ -113,14 +126,18 @@ export function startScheduler(pi: ExtensionAPI, ctx: ExtensionContext) {
     list: () => tasks.slice(),
     add(prompt: string, timing: Timing) {
       const nextAt = nextTime(timing, Date.now());
-      if (nextAt === undefined) throw new Error("没有未来的执行时间，请检查日期和时间规则。");
+      if (nextAt === undefined) {
+        throw new Error("没有未来的执行时间，请检查日期和时间规则。");
+      }
       const task = { id: randomUUID().slice(0, 8), prompt, timing, nextAt };
       replace([...tasks, task]);
       return task;
     },
     cancel(id: string) {
       const task = tasks.find((item) => item.id === id);
-      if (!task) throw new Error(`当前会话没有定时任务 #${id}。`);
+      if (!task) {
+        throw new Error(`当前会话没有定时任务 #${id}。`);
+      }
       replace(tasks.filter((item) => item !== task));
       return `已取消定时任务 #${id}。`;
     },

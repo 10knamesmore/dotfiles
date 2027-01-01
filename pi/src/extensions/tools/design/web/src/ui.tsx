@@ -58,13 +58,19 @@ function useDraft<T extends HTMLInputElement | HTMLTextAreaElement>(
     },
     onKeyDown(event: React.KeyboardEvent<T>) {
       props.onKeyDown?.(event);
-      if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+        return;
+      }
       const newline = event.shiftKey && event.currentTarget instanceof HTMLTextAreaElement;
-      if (event.key !== "Escape" && (event.key !== "Enter" || newline)) return;
+      if (event.key !== "Escape" && (event.key !== "Enter" || newline)) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       cancel.current = event.key === "Escape";
-      if (cancel.current || event.currentTarget.reportValidity()) event.currentTarget.blur();
+      if (cancel.current || event.currentTarget.reportValidity()) {
+        event.currentTarget.blur();
+      }
     },
   };
 }
@@ -129,7 +135,9 @@ export function ColorField({
   const preview = CSS.supports("color", color) && !color.includes("var(");
   useLayoutEffect(() => {
     const input = picker.current;
-    if (!input) return;
+    if (!input) {
+      return;
+    }
     // The swatch keeps the CSS color and alpha. The native picker needs an opaque sRGB hex value.
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -149,7 +157,9 @@ export function ColorField({
   }, [color]);
   useLayoutEffect(() => {
     const input = picker.current;
-    if (!input) return;
+    if (!input) {
+      return;
+    }
     // The native change event commits the picker once; React onChange includes intermediate input events.
     const commit = () => onCommit(input.value);
     input.addEventListener("change", commit);

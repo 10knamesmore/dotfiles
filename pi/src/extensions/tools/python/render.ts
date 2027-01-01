@@ -25,25 +25,30 @@ const OUTCOME_LABELS: Record<PythonOutcome, string> = {
 function executionHeader(details: PythonToolDetails): string {
   const lines = [OUTCOME_LABELS[details.outcome] + imageCountSuffix(details.imageCount)];
   if (details.environmentAvailable) {
-    if (details.outcome !== "completed")
+    if (details.outcome !== "completed") {
       lines.push("The Python environment is still available. Changes made before the failure remain.");
+    }
   } else {
     lines.push(
       "No live Python environment remains. The next call starts empty; initialize any required variables again.",
     );
   }
-  if (details.inputCleanupFailed)
+  if (details.inputCleanupFailed) {
     lines.push(
       "Desktop cleanup failed. Virtual keys or mouse buttons may remain pressed; stop desktop operations and close the affected Desktop objects before proceeding.",
     );
+  }
   return lines.join("\n");
 }
 
 function executionFooter(details: PythonToolDetails): string {
   const lines: string[] = [];
-  if (details.output.truncated)
+  if (details.output.truncated) {
     lines.push(`\n[Output truncated to the last 2000 lines / 50 KiB. Full output: ${details.output.path}]`);
-  if (details.diagnosticsPath) lines.push(`\nRuntime diagnostics: ${details.diagnosticsPath}`);
+  }
+  if (details.diagnosticsPath) {
+    lines.push(`\nRuntime diagnostics: ${details.diagnosticsPath}`);
+  }
   return lines.length ? "\n" + lines.join("\n") : "";
 }
 
@@ -60,7 +65,9 @@ export function executionText({ details, output }: PythonExecutionResult): strin
 function cellOutput(text: string, details: PythonToolDetails): string {
   const header = executionHeader(details);
   const footer = executionFooter(details);
-  if (!text.startsWith(header) || !text.endsWith(footer)) return text;
+  if (!text.startsWith(header) || !text.endsWith(footer)) {
+    return text;
+  }
   const body = text.slice(header.length, text.length - footer.length);
   return body.startsWith("\n\n") ? body.slice(2) : "";
 }
@@ -124,7 +131,9 @@ export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefi
       ],
     });
   const copies = code ? [{ label: "code", text: code }] : [];
-  if (output) copies.push({ label: "output", text: output });
+  if (output) {
+    copies.push({ label: "output", text: output });
+  }
   return {
     name: "Python",
     expandable: text.split("\n", inputLines + 1).length > inputLines || excerpt?.clipped,

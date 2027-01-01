@@ -52,11 +52,15 @@ export function startMermaidStream(
   stdout.on("error", recordIoError);
 
   stdout.on("line", (line) => {
-    if (disposed || protocolError !== undefined) return;
+    if (disposed || protocolError !== undefined) {
+      return;
+    }
     let event;
     try {
       event = parseEvent(line);
-      if (completion) throw new Error("output after the final stream event");
+      if (completion) {
+        throw new Error("output after the final stream event");
+      }
     } catch (error) {
       protocolError = `invalid stream output (${(error as Error).message})`;
       child.kill();
@@ -71,7 +75,9 @@ export function startMermaidStream(
   });
 
   child.once("close", (code, signal) => {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     if (completion?.type === "error") {
       onEnd(completion.message);
     } else if (completion?.type === "done" && hasFrame && code === 0 && processError === undefined && !protocolError) {

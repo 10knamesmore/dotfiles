@@ -44,7 +44,9 @@ export default function sessions(pi: ExtensionAPI): void {
     const saved = identityOf(sm);
     const group = pi.getFlag("group");
     const self: Identity = saved ? { ...saved } : { kind: "peer", sessionId };
-    if (self.kind === "peer" && typeof group === "string") self.group = group;
+    if (self.kind === "peer" && typeof group === "string") {
+      self.group = group;
+    }
     const launched = process.env[BOOT_ENV] === sessionId;
     const role =
       self.kind === "subagent"
@@ -52,7 +54,9 @@ export default function sessions(pi: ExtensionAPI): void {
         : await (await import("./peer.ts")).peerRuntime(pi, ctx, self, attachViews, editor);
     stopCapture();
     editor = undefined;
-    if (!saved || saved.group !== self.group) pi.appendEntry(identityType, self);
+    if (!saved || saved.group !== self.group) {
+      pi.appendEntry(identityType, self);
+    }
     acceptingInitial =
       launched &&
       !sm
@@ -83,7 +87,9 @@ export default function sessions(pi: ExtensionAPI): void {
             .find((e) => e.type === "message" && e.message.role === "assistant")?.id;
         case "seal": {
           const sender = await registration(input.sender);
-          if (self.kind !== "subagent" || sender?.sessionId !== self.parentSessionId) throw new Error("无权停止此会话");
+          if (self.kind !== "subagent" || sender?.sessionId !== self.parentSessionId) {
+            throw new Error("无权停止此会话");
+          }
           sealed = true;
           return;
         }
@@ -95,11 +101,19 @@ export default function sessions(pi: ExtensionAPI): void {
             throw new Error("无效的会话消息");
           }
           const sender = await registration(input.sender);
-          if (!sender || sender.sessionId === sessionId) throw new Error("发送方已离线或无效");
+          if (!sender || sender.sessionId === sessionId) {
+            throw new Error("发送方已离线或无效");
+          }
           const [source, receipt] = await Promise.all([request<Peer>(sender, { op: "info" }), info()]);
-          if (sealed || runtime !== role) throw new Error("会话已切换或正在退出");
-          if (source.kind !== "peer") throw new Error("只有 Peer 可以发送消息");
-          if (initial !== acceptingInitial) throw new Error(initial ? "已接收初始说明" : "会话正在启动");
+          if (sealed || runtime !== role) {
+            throw new Error("会话已切换或正在退出");
+          }
+          if (source.kind !== "peer") {
+            throw new Error("只有 Peer 可以发送消息");
+          }
+          if (initial !== acceptingInitial) {
+            throw new Error(initial ? "已接收初始说明" : "会话正在启动");
+          }
           role.receive(source, message, initial);
           acceptingInitial = false;
           return receipt;
@@ -110,7 +124,9 @@ export default function sessions(pi: ExtensionAPI): void {
     });
     runtime = role;
     pi.on("agent_settled", () => {
-      if (self.kind === "subagent" && launched) sealed = true;
+      if (self.kind === "subagent" && launched) {
+        sealed = true;
+      }
       role.settled?.(lastError);
     });
     pi.on("session_shutdown", async () => {
@@ -131,6 +147,8 @@ export default function sessions(pi: ExtensionAPI): void {
     }
   });
   pi.on("before_agent_start", ({ systemPromptOptions }) => {
-    if (runtime) systemPromptOptions.sections.pi_session = runtime.prompt;
+    if (runtime) {
+      systemPromptOptions.sections.pi_session = runtime.prompt;
+    }
   });
 }

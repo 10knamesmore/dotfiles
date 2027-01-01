@@ -29,7 +29,9 @@ export function rangeBands(
         : Math.max(gutter, Math.min(left, width - labelWidth));
       const caption = inside ? [] : wrapText(r.label, cols);
       let level = ends.findIndex((end) => end + 1 < Math.min(left, labelX));
-      if (level < 0) level = ends.length;
+      if (level < 0) {
+        level = ends.length;
+      }
       ends[level] = Math.max(right, labelX + Math.min(cols, labelWidth) - 1);
       extraRows[level] = Math.max(extraRows[level] ?? 0, caption.length);
       return { r, left, right, level, inside, labelX, caption };
@@ -61,7 +63,9 @@ export function rangeBands(
         : first + "─".repeat(right - left - 1) + last,
       role,
     );
-    if (inside) canvas.text(labelX, y, r.label, role);
+    if (inside) {
+      canvas.text(labelX, y, r.label, role);
+    }
     caption.forEach((row, i) => canvas.text(labelX, y + 1 + i, row.map((c) => c.ch).join(""), role));
     const target: Target = {
       kind: "timeline",
@@ -75,7 +79,7 @@ export function rangeBands(
       },
     };
     targets.push(target);
-    if (!inside)
+    if (!inside) {
       targets.push({
         ...target,
         id: target.id + ":label",
@@ -86,6 +90,7 @@ export function rangeBands(
           h: caption.length,
         },
       });
+    }
   }
   return { w: width, rows: canvas.rows(), targets };
 }

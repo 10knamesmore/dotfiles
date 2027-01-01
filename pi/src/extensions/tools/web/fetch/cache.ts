@@ -22,8 +22,9 @@ export class PageCache {
   async save(page: WebDocument): Promise<CachedPage> {
     const cached: CachedPage = { ...page, responseId: randomUUID(), fetchedAt: Date.now() };
     const text = JSON.stringify(cached);
-    if (Buffer.byteLength(text) > MAX_CACHE_BYTES)
+    if (Buffer.byteLength(text) > MAX_CACHE_BYTES) {
       throw new WebError("too_large", "Extracted page exceeds the cache size limit.");
+    }
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     const path = join(this.directory, `${cached.responseId}.json`);
     const temporary = `${path}.tmp`;
@@ -38,17 +39,24 @@ export class PageCache {
   }
 
   async read(responseId: string): Promise<CachedPage> {
-    if (!RESPONSE_ID.test(responseId)) throw new WebError("invalid_input", "Use a responseId returned by webfetch.");
+    if (!RESPONSE_ID.test(responseId)) {
+      throw new WebError("invalid_input", "Use a responseId returned by webfetch.");
+    }
     const path = join(this.directory, `${responseId}.json`);
     let data: unknown;
     try {
       const metadata = await stat(path);
-      if (metadata.size > MAX_CACHE_BYTES)
+      if (metadata.size > MAX_CACHE_BYTES) {
         throw new WebError("cache_miss", "Cached content is unavailable; fetch the URL again.");
+      }
       data = JSON.parse(await readFile(path, "utf8"));
     } catch (error) {
-      if (error instanceof WebError) throw error;
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+      if (error instanceof WebError) {
+        throw error;
+      }
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError)) {
+        throw error;
+      }
       throw new WebError("cache_miss", "Cached content is unavailable; fetch the URL again.");
     }
     if (!isCachedPage(data) || data.responseId !== responseId) {
@@ -72,7 +80,9 @@ export class PageCache {
             return { path, name, bytes: metadata.size, created: metadata.mtimeMs };
           } catch (error) {
             // Other Pi processes can evict a page between the directory listing and stat.
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              return undefined;
+            }
             throw error;
           }
         }),
@@ -102,7 +112,9 @@ export class PageCache {
 }
 
 function isCachedPage(value: unknown): value is CachedPage {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
   const page = value as Partial<CachedPage>;
   return (
     typeof page.responseId === "string" &&

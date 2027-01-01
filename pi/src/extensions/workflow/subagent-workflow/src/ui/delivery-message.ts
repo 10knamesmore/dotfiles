@@ -40,9 +40,15 @@ function resultStatus(run: DeliveryRunResult, theme: Theme) {
     aborted: theme.fg("warning", "⊘ Aborted"),
   }[run.status];
   const stats = [status];
-  if (run.children) stats.push(`${run.children.completed}/${run.children.total} agents`);
-  if (run.durationMs !== undefined) stats.push(formatDuration(run.durationMs));
-  if (run.usage) stats.push(`${run.usage.turns} ${run.usage.turns === 1 ? "turn" : "turns"}`);
+  if (run.children) {
+    stats.push(`${run.children.completed}/${run.children.total} agents`);
+  }
+  if (run.durationMs !== undefined) {
+    stats.push(formatDuration(run.durationMs));
+  }
+  if (run.usage) {
+    stats.push(`${run.usage.turns} ${run.usage.turns === 1 ? "turn" : "turns"}`);
+  }
   return divider(theme, stats.join(theme.fg("dim", " · ")));
 }
 
@@ -54,10 +60,14 @@ function runResult(
   showLabel: boolean,
 ) {
   const rows: Component[] = [];
-  if (showLabel) rows.push(Text({ children: theme.bold(sanitizeTerminalText(run.label)) }));
+  if (showLabel) {
+    rows.push(Text({ children: theme.bold(sanitizeTerminalText(run.label)) }));
+  }
   rows.push(resultStatus(run, theme));
   const notices = (items: readonly string[] | undefined, title: string, color: "warning" | "error" | "accent") => {
-    if (!items?.length) return;
+    if (!items?.length) {
+      return;
+    }
     const text = items.join("\n");
     const content = Text({
       prefix: theme.fg(color, `${title}: `),
@@ -65,8 +75,11 @@ function runResult(
     });
     rows.push(expanded ? content : preview(content, 6));
   };
-  if (run.status === "aborted") notices(run.failures, "Stopped", "warning");
-  else notices(run.failures, "Error", "error");
+  if (run.status === "aborted") {
+    notices(run.failures, "Stopped", "warning");
+  } else {
+    notices(run.failures, "Error", "error");
+  }
   if (run.body?.text) {
     const text = sanitizeTerminalText(run.body.text, expanded ? run.body.text.length : 4096, true);
     const output =
@@ -100,8 +113,12 @@ function runResult(
 function metadata(run: DeliveryRunResult, theme: Theme) {
   const lines = [];
   const model = [run.model, run.thinkingLevel].filter(Boolean).join(" · ");
-  if (model) lines.push(model);
-  if (run.usage) lines.push(`${formatTokenUsage(run.usage)} · $${run.usage.cost.toFixed(4)}`);
+  if (model) {
+    lines.push(model);
+  }
+  if (run.usage) {
+    lines.push(`${formatTokenUsage(run.usage)} · $${run.usage.cost.toFixed(4)}`);
+  }
   if (run.activity) {
     const tools = Object.entries(run.activity.tools).map(([name, count]) => `${name} × ${count}`);
     lines.push(
@@ -113,8 +130,14 @@ function metadata(run: DeliveryRunResult, theme: Theme) {
     );
   }
   const idLabel = { subagent: "Session", workflow: "Workflow", run: "Run" }[run.kind];
-  if (run.runId) lines.push(`${idLabel}  ${run.runId}`);
-  if (run.group) lines.push(`Group  ${run.group}`);
-  if (run.cwd) lines.push(`CWD  ${run.cwd}`);
+  if (run.runId) {
+    lines.push(`${idLabel}  ${run.runId}`);
+  }
+  if (run.group) {
+    lines.push(`Group  ${run.group}`);
+  }
+  if (run.cwd) {
+    lines.push(`CWD  ${run.cwd}`);
+  }
   return Stack({ children: lines.map((line) => Text({ children: theme.fg("dim", sanitizeTerminalText(line)) })) });
 }

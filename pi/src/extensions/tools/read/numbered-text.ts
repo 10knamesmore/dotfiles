@@ -17,7 +17,9 @@ export function numberTextRead(
   requestedLines: number | undefined,
 ): AgentToolResult<NumberedReadDetails | undefined> {
   const block = result.content[0];
-  if (block?.type !== "text") return result;
+  if (block?.type !== "text") {
+    return result;
+  }
 
   const { text } = block;
   const lines = text.split("\n");
@@ -29,7 +31,9 @@ export function numberTextRead(
       : text.length === 0
         ? 0
         : lines.length - (text.endsWith("\n") ? 1 : 0));
-  if (lineCount === 0) return result;
+  if (lineCount === 0) {
+    return result;
+  }
 
   const sourceRange = { firstLine, lineCount };
   const gutter = lineNumberGutter(firstLine, lineCount);

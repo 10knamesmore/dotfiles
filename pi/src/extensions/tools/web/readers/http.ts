@@ -80,10 +80,14 @@ async function fetchFollowingRedirects(url: URL, signal: AbortSignal): Promise<F
       },
     });
 
-    if (!REDIRECT_STATUSES.has(response.status)) return { response, finalUrl: current };
+    if (!REDIRECT_STATUSES.has(response.status)) {
+      return { response, finalUrl: current };
+    }
 
     const location = response.headers.get("location");
-    if (!location) return { response, finalUrl: current };
+    if (!location) {
+      return { response, finalUrl: current };
+    }
     discardBody(response);
     if (redirects === MAX_REDIRECTS) {
       throw new WebError("invalid_response", "Remote server returned too many redirects.");
@@ -110,7 +114,9 @@ async function extractHtml(html: string, url: URL): Promise<{ title: string; con
     for (const element of document.querySelectorAll("a[href], img[src], source[src]")) {
       const attribute = element.hasAttribute("href") ? "href" : "src";
       const value = element.getAttribute(attribute);
-      if (!value) continue;
+      if (!value) {
+        continue;
+      }
       try {
         element.setAttribute(attribute, new URL(value, baseUrl).toString());
       } catch {
@@ -132,13 +138,17 @@ async function extractHtml(html: string, url: URL): Promise<{ title: string; con
       content,
     };
   } catch (error) {
-    if (error instanceof WebError) throw error;
+    if (error instanceof WebError) {
+      throw error;
+    }
     throw new WebError("invalid_response", "The HTML response could not be extracted.");
   }
 }
 
 function resolveBaseUrl(baseHref: string | null | undefined, pageUrl: URL): URL {
-  if (!baseHref) return pageUrl;
+  if (!baseHref) {
+    return pageUrl;
+  }
   try {
     const baseUrl = new URL(baseHref, pageUrl);
     return baseUrl.protocol === "http:" || baseUrl.protocol === "https:" ? baseUrl : pageUrl;
@@ -166,7 +176,9 @@ function extractTextTitle(text: string, url: URL): string {
       .match(/^#{1,2}\s+(.+)$/m)?.[1]
       ?.replace(/[*_`]+/g, "")
       .trim();
-    if (heading) return heading;
+    if (heading) {
+      return heading;
+    }
   }
   return fallbackTitle(url);
 }
@@ -177,7 +189,9 @@ function isMarkdownType(text: string): boolean {
 
 function fallbackTitle(url: URL): string {
   const segment = url.pathname.split("/").filter(Boolean).at(-1);
-  if (!segment) return url.hostname;
+  if (!segment) {
+    return url.hostname;
+  }
   try {
     return decodeURIComponent(segment);
   } catch {

@@ -26,20 +26,23 @@ export function resolveTierModel(
   tiers: Readonly<ModelTiers>,
   registry: Pick<ExtensionContext["modelRegistry"], "getAvailable">,
 ) {
-  if (!isModelTier(tier))
+  if (!isModelTier(tier)) {
     throw new Error(
       'model must be "max", "high", or "mid"; provider/model-id values and omitted model are not accepted',
     );
+  }
   const reference = tiers[tier];
-  if (!reference)
+  if (!reference) {
     throw new Error(
       `Model tier "${tier}" is not configured. Ask the user to configure it with /model-tiers or the "model-tier" field in ${getPersonalConfigPath()}.`,
     );
+  }
   const model = registry.getAvailable().find((candidate) => `${candidate.provider}/${candidate.id}` === reference);
-  if (!model)
+  if (!model) {
     throw new Error(
       `Model tier "${tier}" maps to unavailable model ${reference}. Ask the user to check the provider configuration or change the tier binding with /model-tiers.`,
     );
+  }
   return model;
 }
 
@@ -50,7 +53,9 @@ export function readPersonalConfig(): PersonalConfig {
   try {
     text = readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return parsePersonalConfig({}, path);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return parsePersonalConfig({}, path);
+    }
     throw error;
   }
   let value: unknown;

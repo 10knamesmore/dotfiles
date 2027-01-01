@@ -5,7 +5,9 @@ export type Operation = "Add" | "Delete" | "Update" | "Move";
 export function patchHeader(line: string, cwd: string): { operation: Operation; path: string } | undefined {
   // A leading space marks a context line, even when its contents look like a file header.
   const header = /^\*\*\* (?:(Add|Delete|Update) File|Move to): (.+)$/.exec(line.trimEnd());
-  if (!header) return;
+  if (!header) {
+    return;
+  }
   return { operation: (header[1] ?? "Move") as Operation, path: resolve(cwd, header[2]!) };
 }
 

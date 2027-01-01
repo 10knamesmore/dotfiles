@@ -26,8 +26,12 @@ interface FinishedRun {
 }
 
 function parentUsage(entry: SessionEntry): Usage | undefined {
-  if (entry.type === "message" && entry.message.role === "assistant") return entry.message.usage;
-  if (entry.type === "compaction" || entry.type === "branch_summary" || entry.type === "usage") return entry.usage;
+  if (entry.type === "message" && entry.message.role === "assistant") {
+    return entry.message.usage;
+  }
+  if (entry.type === "compaction" || entry.type === "branch_summary" || entry.type === "usage") {
+    return entry.usage;
+  }
   return undefined;
 }
 
@@ -35,7 +39,9 @@ function addSessionUsage(totals: SessionUsageTotals, usage: Usage, parent: boole
   totals.input += usage.input;
   totals.output += usage.output;
   totals.cacheRead += usage.cacheRead;
-  if (parent) totals.parentCostUsd += usage.cost.total;
+  if (parent) {
+    totals.parentCostUsd += usage.cost.total;
+  }
 }
 
 function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetricsSnapshot {
@@ -45,13 +51,23 @@ function collectSessionMetrics(entries: readonly SessionEntry[]): SessionMetrics
     usage: { input: 0, output: 0, cacheRead: 0, parentCostUsd: 0 },
   };
   for (const entry of entries) {
-    if (entry.type === "custom" && entry.customType === RUN_FINISHED) snapshot.runs += 1;
+    if (entry.type === "custom" && entry.customType === RUN_FINISHED) {
+      snapshot.runs += 1;
+    }
     const usage = parentUsage(entry);
-    if (usage) addSessionUsage(snapshot.usage, usage, true);
-    if (entry.type !== "message") continue;
+    if (usage) {
+      addSessionUsage(snapshot.usage, usage, true);
+    }
+    if (entry.type !== "message") {
+      continue;
+    }
     const message = entry.message;
-    if (message.role === "assistant") snapshot.turns += 1;
-    if (message.role === "toolResult" && message.usage) addSessionUsage(snapshot.usage, message.usage, false);
+    if (message.role === "assistant") {
+      snapshot.turns += 1;
+    }
+    if (message.role === "toolResult" && message.usage) {
+      addSessionUsage(snapshot.usage, message.usage, false);
+    }
   }
   return snapshot;
 }
@@ -73,7 +89,9 @@ export class SessionMetrics {
 
   /** A retry or automatic continuation belongs to the already active run. */
   public startRun(ctx: ExtensionContext): void {
-    if (this.activeRun) return;
+    if (this.activeRun) {
+      return;
+    }
     const startedAt = performance.now();
     this.appendEntry(RUN_STARTED);
     this.activeRun = { startEntryId: ctx.sessionManager.getLeafId()!, startedAt };
@@ -82,7 +100,9 @@ export class SessionMetrics {
 
   /** Settlement, cancellation, or shutdown ends the current run exactly once. */
   public finishRun(): void {
-    if (!this.activeRun) return;
+    if (!this.activeRun) {
+      return;
+    }
     const data: FinishedRun = {
       startEntryId: this.activeRun.startEntryId,
       elapsedMilliseconds: Math.max(0, performance.now() - this.activeRun.startedAt),

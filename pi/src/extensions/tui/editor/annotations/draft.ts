@@ -25,7 +25,9 @@ export function describe(snapshot: SelectionSnapshot, roles: readonly string[]) 
     const title = location?.path ?? (language ? `${roles[i]} · ${language}` : (roles[i] ?? "Transcript"));
     const prev = spans.at(-1);
     if (prev && prev.title === title) {
-      if (prev.end === location?.line) continue;
+      if (prev.end === location?.line) {
+        continue;
+      }
       if (prev.end && location?.line === prev.end + 1) {
         prev.end++;
         continue;
@@ -45,10 +47,14 @@ const heading = "## Annotations · cite by number, e.g. [#1]";
 
 /** A single ordinary user message survives queuing, transcript reload and external editing. */
 export function compose({ text, notes }: Draft): string {
-  if (!notes.length) return text;
+  if (!notes.length) {
+    return text;
+  }
   const blocks = notes.map(({ id, source, text, comment }) => {
     let fence = "```";
-    while (text.includes(fence)) fence += "`";
+    while (text.includes(fence)) {
+      fence += "`";
+    }
     const body = `### [#${id}] ${source}\n${fence}text\n${text}\n${fence}`;
     return comment
       ? `${body}\n${comment
@@ -63,7 +69,9 @@ export function compose({ text, notes }: Draft): string {
 /** Only consume a complete annotation section. Unrecognized edits stay in the plain text. */
 export function parseDraft(value: string): Draft | undefined {
   const pos = value.indexOf(heading + "\n\n");
-  if (pos < 0 || (pos > 0 && !value.slice(0, pos).endsWith("\n\n"))) return;
+  if (pos < 0 || (pos > 0 && !value.slice(0, pos).endsWith("\n\n"))) {
+    return;
+  }
   const lines = value
     .slice(pos + heading.length + 2)
     .trimEnd()
@@ -73,15 +81,23 @@ export function parseDraft(value: string): Draft | undefined {
   while (i < lines.length) {
     const label = /^### \[#([1-9]\d*)\] (.+)$/.exec(lines[i++]!);
     const fence = /^(`{3,})text$/.exec(lines[i++]!)?.[1];
-    if (!label || !fence || notes.some((note) => note.id === Number(label[1]))) return;
+    if (!label || !fence || notes.some((note) => note.id === Number(label[1]))) {
+      return;
+    }
     const end = lines.indexOf(fence, i);
-    if (end < i) return;
+    if (end < i) {
+      return;
+    }
     const text = lines.slice(i, end).join("\n");
     i = end + 1;
     const comments: string[] = [];
-    while (lines[i]?.startsWith("> ")) comments.push(lines[i++]!.slice(2));
+    while (lines[i]?.startsWith("> ")) {
+      comments.push(lines[i++]!.slice(2));
+    }
     notes.push({ id: Number(label[1]), source: label[2]!, text, anchors: [], comment: comments.join("\n") });
-    while (lines[i] === "") i++;
+    while (lines[i] === "") {
+      i++;
+    }
   }
   return notes.length ? { text: value.slice(0, pos).trimEnd(), notes } : undefined;
 }
@@ -117,7 +133,9 @@ export class Annotations {
   remove(note: Annotation) {
     this.notes = this.notes.filter((item) => item !== note);
     this.hover = undefined;
-    if (!this.notes.length) this.next = 1;
+    if (!this.notes.length) {
+      this.next = 1;
+    }
   }
 
   replace(notes: Annotation[]) {
@@ -135,7 +153,9 @@ export class Annotations {
   }
 
   submit(text: string) {
-    if (!this.notes.length || /^[!/]/.test(text.trimStart())) return text;
+    if (!this.notes.length || /^[!/]/.test(text.trimStart())) {
+      return text;
+    }
     const draft = this.take(text);
     const message = compose(draft);
     this.pending.push({ message, draft });
@@ -144,7 +164,9 @@ export class Annotations {
 
   /** Associate the snapshot with one rendered user message, even if the same prompt is sent twice. */
   bind(owner: object, text: string, historical: boolean, notes: Annotation[]) {
-    if (this.history.has(owner)) return;
+    if (this.history.has(owner)) {
+      return;
+    }
     const index = historical ? -1 : this.pending.findIndex((item) => item.message === text);
     this.history.set(owner, index < 0 ? notes : this.pending.splice(index, 1)[0]!.draft.notes);
   }
@@ -156,9 +178,13 @@ export class Annotations {
   /** Pi joins steering, follow-up and the current draft with blank lines before calling setText.
    * Recover only complete, pending messages, before the native editor expands tabs. */
   restore(value: string, current: string) {
-    if (!this.pending.length || !value) return value;
+    if (!this.pending.length || !value) {
+      return value;
+    }
     const suffix = current.trim() ? `\n\n${current}` : "";
-    if (!value.endsWith(suffix)) return value;
+    if (!value.endsWith(suffix)) {
+      return value;
+    }
     const queued = value.slice(0, value.length - suffix.length);
     const notes: Annotation[] = [];
     const parts: string[] = [];
@@ -169,22 +195,40 @@ export class Annotations {
       for (const item of this.pending) {
         const start = queued.indexOf(item.message, from);
         const end = start + item.message.length;
-        if (start < 0 || start > at || (match && start === at && item.message.length <= match.message.length)) continue;
-        if (start !== from && queued.slice(start - 2, start) !== "\n\n") continue;
-        if (end !== queued.length && !queued.startsWith("\n\n", end)) continue;
+        if (start < 0 || start > at || (match && start === at && item.message.length <= match.message.length)) {
+          continue;
+        }
+        if (start !== from && queued.slice(start - 2, start) !== "\n\n") {
+          continue;
+        }
+        if (end !== queued.length && !queued.startsWith("\n\n", end)) {
+          continue;
+        }
         at = start;
         match = item;
       }
-      if (!match) break;
-      if (at > from) parts.push(queued.slice(from, at - 2));
-      if (match.draft.text) parts.push(match.draft.text);
+      if (!match) {
+        break;
+      }
+      if (at > from) {
+        parts.push(queued.slice(from, at - 2));
+      }
+      if (match.draft.text) {
+        parts.push(match.draft.text);
+      }
       notes.push(...match.draft.notes);
       this.pending.splice(this.pending.indexOf(match), 1);
       from = at + match.message.length + 2;
     }
-    if (!notes.length) return value;
-    if (from < queued.length) parts.push(queued.slice(from));
-    if (suffix) parts.push(current);
+    if (!notes.length) {
+      return value;
+    }
+    if (from < queued.length) {
+      parts.push(queued.slice(from));
+    }
+    if (suffix) {
+      parts.push(current);
+    }
     const taken = new Set(this.notes.map((note) => note.id));
     let next = Math.max(0, ...taken, ...notes.map((note) => note.id)) + 1;
     const merged = notes.map((note) => {

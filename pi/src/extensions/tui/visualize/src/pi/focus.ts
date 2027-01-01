@@ -59,15 +59,22 @@ export class WidgetFocus {
   }
   set focused(value: boolean) {
     this.active = value;
-    if (this.editing) this.editing.editor.focused = value;
-    if (!value)
+    if (this.editing) {
+      this.editing.editor.focused = value;
+    }
+    if (!value) {
       queueMicrotask(() => {
-        if (!this.active) this.close();
+        if (!this.active) {
+          this.close();
+        }
       });
+    }
   }
 
   close() {
-    if (!this.handle) return;
+    if (!this.handle) {
+      return;
+    }
     const handle = this.handle;
     this.handle = undefined;
     this.terminal = undefined;
@@ -75,7 +82,9 @@ export class WidgetFocus {
     const viewport = this.state.focusedViewport;
     this.state.focusedViewport = undefined;
     handle.hide();
-    if (viewport) this.redraw();
+    if (viewport) {
+      this.redraw();
+    }
   }
 
   private show(tui: TUI) {
@@ -89,16 +98,23 @@ export class WidgetFocus {
 
   edit(field: Field) {
     const tui = this.getTui();
-    if (!tui) return;
-    if (this.terminal !== tui) this.close();
+    if (!tui) {
+      return;
+    }
+    if (this.terminal !== tui) {
+      this.close();
+    }
     this.editing = { field, initial: field.value, editor: editorFor(tui, this.theme, field), limitReached: false };
     this.show(tui);
   }
 
   private finishEdit() {
     this.editing = undefined;
-    if (!this.viewport()) this.close();
-    else this.terminal?.requestRender();
+    if (!this.viewport()) {
+      this.close();
+    } else {
+      this.terminal?.requestRender();
+    }
   }
 
   get viewportFocused() {
@@ -109,14 +125,18 @@ export class WidgetFocus {
     const tui = this.getTui();
     const exit = key === this.state.focusedViewport;
     this.close();
-    if (!tui || exit) return;
+    if (!tui || exit) {
+      return;
+    }
     this.state.focusedViewport = key;
     this.show(tui);
     this.redraw();
   }
 
   private viewport() {
-    if (this.state.focusedViewport === undefined) return;
+    if (this.state.focusedViewport === undefined) {
+      return;
+    }
     return this.targets.find(
       (t) => t.kind === "viewport" && !t.viewport?.action && t.viewport?.key === this.state.focusedViewport,
     );
@@ -124,42 +144,64 @@ export class WidgetFocus {
 
   update(targets: readonly Target[]) {
     this.targets = targets;
-    if (!this.handle) return;
-    if (this.terminal !== this.getTui()) return this.close();
+    if (!this.handle) {
+      return;
+    }
+    if (this.terminal !== this.getTui()) {
+      return this.close();
+    }
     const edit = this.editing;
     if (!edit) {
-      if (!this.viewport()) this.close();
+      if (!this.viewport()) {
+        this.close();
+      }
       return;
     }
     const field = targets.find((t) => t.input?.action === edit.field.action)?.input;
-    if (!field) return this.finishEdit();
+    if (!field) {
+      return this.finishEdit();
+    }
     edit.field = field;
     const { editor } = edit;
     if (editor instanceof Input) {
-      if (field.value !== editor.getValue()) editor.setValue(field.value);
-    } else if (field.value !== editor.getExpandedText()) editor.setText(field.value);
+      if (field.value !== editor.getValue()) {
+        editor.setValue(field.value);
+      }
+    } else if (field.value !== editor.getExpandedText()) {
+      editor.setText(field.value);
+    }
   }
 
   handleInput(data: string) {
     const edit = this.editing;
     if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
-      if (!edit) return this.close();
+      if (!edit) {
+        return this.close();
+      }
       this.finishEdit();
-      if (edit.initial !== edit.field.value) this.change(edit.field.action, edit.initial);
+      if (edit.initial !== edit.field.value) {
+        this.change(edit.field.action, edit.initial);
+      }
       return;
     }
     if (!edit) {
       const target = this.viewport();
-      if (!target) return this.close();
+      if (!target) {
+        return this.close();
+      }
       const char = (decodePrintableKey(data) ?? data).toLowerCase();
       const key =
         char === "+" || char === "-" || char === "f"
           ? char
           : (["left", "right", "up", "down"] as const).find((k) => matchesKey(data, k));
-      if (key && keyViewport(this.state, target, key)) this.redraw();
+      if (key && keyViewport(this.state, target, key)) {
+        this.redraw();
+      }
       return;
     }
-    if (matchesKey(data, "enter")) return this.finishEdit();
+    if (matchesKey(data, "enter")) {
+      return this.finishEdit();
+    }
     if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
       const fields = this.targets.flatMap((t) => (t.input ? [t.input] : []));
       const index = fields.indexOf(edit.field);
@@ -173,24 +215,31 @@ export class WidgetFocus {
     edit.limitReached = value.length > field.maxLength;
     const accepted = edit.limitReached ? field.value : value;
     if (accepted !== raw) {
-      if (editor instanceof Input) editor.setValue(accepted);
-      else editor.setText(accepted);
+      if (editor instanceof Input) {
+        editor.setValue(accepted);
+      } else {
+        editor.setText(accepted);
+      }
     }
-    if (accepted !== field.value) this.change(field.action, accepted);
+    if (accepted !== field.value) {
+      this.change(field.action, accepted);
+    }
     this.terminal?.requestRender();
   }
 
   handleMouse(event: TuiMouseEvent) {
     const editor = this.editing?.editor;
-    if (editor && event.y > 0 && event.y < event.height - 1)
+    if (editor && event.y > 0 && event.y < event.height - 1) {
       editor.handleMouse({ ...event, y: editor instanceof Input ? event.y - 1 : event.y + this.top });
+    }
     return { handled: true };
   }
 
   render(width: number) {
     const { theme, editing: edit } = this;
-    if (!edit)
+    if (!edit) {
       return [theme.fg("accent", truncateToWidth(" Focus · Esc exit · ↑↓←→ pan · +/- zoom · F fit", width, "", true))];
+    }
     const { editor, field } = edit;
     const lines = editor instanceof Input ? editor.render(width) : editor.render(width).slice(1, -1);
     const height = Math.max(1, Math.min(6, Math.floor(this.terminal!.terminal.rows / 3)));

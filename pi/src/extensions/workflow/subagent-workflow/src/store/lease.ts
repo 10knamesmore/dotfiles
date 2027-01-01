@@ -41,7 +41,9 @@ export function acquireRunOwnership(runDir: string): RunOwnership {
     // acquire could refuse a legitimate resume that races a navigator tick.
     lock = acquireSqliteLock(databasePath, 250);
   } catch (error) {
-    if (error instanceof SqliteLockBusyError) throw new RunOwnershipConflictError(readOwner(runDir));
+    if (error instanceof SqliteLockBusyError) {
+      throw new RunOwnershipConflictError(readOwner(runDir));
+    }
     throw error;
   }
 
@@ -65,7 +67,9 @@ export function acquireRunOwnership(runDir: string): RunOwnership {
     return {
       owner,
       release: () => {
-        if (released) return;
+        if (released) {
+          return;
+        }
         released = true;
         try {
           rmSync(ownerPath, { force: true });

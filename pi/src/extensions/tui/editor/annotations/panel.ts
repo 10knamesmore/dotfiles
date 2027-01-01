@@ -60,7 +60,9 @@ export class AnnotationPanel {
     const { theme, draft, buttons } = this;
     buttons.begin();
     const { notes, collapsed } = draft;
-    if (!notes.length) return [];
+    if (!notes.length) {
+      return [];
+    }
     const maxRows = Math.min(7, Math.max(2, Math.floor(this.tui.terminal.rows / 4)));
     const page = maxRows - 1;
     const shown: string[] = [];
@@ -119,7 +121,9 @@ export class AnnotationPanel {
         arrow("[↓]", width - 3, page, draft.first + page < entries.length);
     }
     shown.push(header);
-    if (collapsed) return shown;
+    if (collapsed) {
+      return shown;
+    }
     for (const { note, comment } of entries.slice(draft.first, draft.first + page)) {
       const y = shown.length;
       const edit = width >= 24 ? "[edit]" : "[✎]";

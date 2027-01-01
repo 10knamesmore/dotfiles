@@ -65,10 +65,14 @@ export function createPalette(t: PaletteTokens): Palette {
     error: t.bad,
   };
   return (role) => {
-    if (!role) return undefined;
+    if (!role) {
+      return undefined;
+    }
     const parts = role.split(".");
     const hover = parts.at(-1) === "hover";
-    if (hover) parts.pop();
+    if (hover) {
+      parts.pop();
+    }
     const [base, a, b] = parts;
     let f: Style | undefined;
     switch (base) {
@@ -314,8 +318,12 @@ export function createPalette(t: PaletteTokens): Palette {
     }
     // Underlined border characters leave a tick on every row of a vertical edge.
     const lineArt = base === "box" || base === "tile" || base === "card" || base === "zone" || a === "border";
-    if (lineArt && hover) return (s) => t.bold(t.accent(s));
-    if (hover) return (s) => underline(f ? f(s) : s);
+    if (lineArt && hover) {
+      return (s) => t.bold(t.accent(s));
+    }
+    if (hover) {
+      return (s) => underline(f ? f(s) : s);
+    }
     return f;
   };
 }

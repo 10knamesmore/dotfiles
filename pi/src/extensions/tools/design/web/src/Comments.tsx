@@ -29,15 +29,21 @@ export function Comments({
   const editor = useRef<HTMLTextAreaElement>(null);
   const selected = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (draft && !active) editor.current?.focus();
+    if (draft && !active) {
+      editor.current?.focus();
+    }
   }, [draft?.anchor, draft?.blocked, active]);
   useEffect(() => {
-    if (active) selected.current?.scrollIntoView({ block: "nearest" });
+    if (active) {
+      selected.current?.scrollIntoView({ block: "nearest" });
+    }
   }, [active]);
   const comments = state.workspace.comments.filter((comment) => showResolved || !comment.resolved);
   const update = (comment: DesignComment) => connection.edit([{ type: "comment", comment }]);
   function submit() {
-    if (!draft?.text.trim()) return;
+    if (!draft?.text.trim()) {
+      return;
+    }
     update({ id: crypto.randomUUID(), text: draft.text.trim(), resolved: false, anchor: draft.anchor });
     onDraft(null);
   }
@@ -77,15 +83,20 @@ export function Comments({
             value={draft.text}
             onChange={(event) => onDraft({ anchor: draft.anchor, text: event.target.value })}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (event.nativeEvent.isComposing) {
+                return;
+              }
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                 event.preventDefault();
                 submit();
               }
               if (event.key === "Escape") {
                 event.preventDefault();
-                if (draft.text) event.currentTarget.blur();
-                else onDraft(null);
+                if (draft.text) {
+                  event.currentTarget.blur();
+                } else {
+                  onDraft(null);
+                }
               }
             }}
           />
