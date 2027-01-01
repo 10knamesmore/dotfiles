@@ -13,9 +13,9 @@ import {
 } from "@dotfiles/pi-ui/status-format";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
-import type { Row } from "../../../tui/editor/references/search.js";
-import type { Candidate, Preview, Provider, RowHighlight } from "../../../tui/editor/references/types.js";
-import { listPeers, type Peer } from "../peers.js";
+import type { Row } from "../../../tui/editor/references/search.ts";
+import type { Candidate, Preview, Provider, RowHighlight } from "../../../tui/editor/references/types.ts";
+import { listPeers, type Peer } from "../peers.ts";
 import {
   parseLine,
   perSessionLimit,
@@ -25,7 +25,7 @@ import {
   type Hit,
   type Message,
   type Session,
-} from "./transcript.js";
+} from "./transcript.ts";
 
 function state({ peer }: Session) {
   if (!peer) {

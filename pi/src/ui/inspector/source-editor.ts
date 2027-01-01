@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TUI } from "@earendil-works/pi-tui";
-import type { SourceDocument } from "./source-layout.js";
-import { parseInspectorJson } from "./json.js";
+import type { SourceDocument } from "./source-layout.ts";
+import { parseInspectorJson } from "./json.ts";
 
 export async function viewSourceInEditor(
   document: SourceDocument,

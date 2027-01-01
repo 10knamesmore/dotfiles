@@ -16,8 +16,8 @@ import {
 import { expandedTab } from "@dotfiles/pi-ui/selection";
 import { Buttons } from "@dotfiles/pi-ui/buttons";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import type { Annotation, Annotations, Quote } from "./draft.js";
-import { inline, numberLabel, type Position } from "./panel.js";
+import type { Annotation, Annotations, Quote } from "./draft.ts";
+import { inline, numberLabel, type Position } from "./panel.ts";
 
 function place(tui: TUI, { x, y }: Position, desired: number) {
   const width = Math.min(68, tui.terminal.columns);

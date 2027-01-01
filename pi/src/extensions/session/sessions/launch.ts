@@ -7,10 +7,10 @@ import { uuidv7 } from "@earendil-works/pi-ai";
 import { resolveModel, type ParentContext } from "../../workflow/subagent-workflow/src/runner/child.ts";
 import type { SubagentSpec } from "../../workflow/subagent-workflow/src/types.ts";
 import { childLabel } from "../../workflow/subagent-workflow/src/util.ts";
-import { BOOT_ENV, prepareSession, snapshot, type Snapshot } from "./identity.js";
-import { identityOf, type Identity } from "./role.js";
-import { route, type Peer } from "./peers.js";
-import { registrations, request } from "./transport.js";
+import { BOOT_ENV, prepareSession, snapshot, type Snapshot } from "./identity.ts";
+import { identityOf, type Identity } from "./role.ts";
+import { route, type Peer } from "./peers.ts";
+import { registrations, request } from "./transport.ts";
 
 export function launchOptions(kind: Identity["kind"], sessionId: string, spec: SubagentSpec, parent: ParentContext) {
   const { ctx, thinkingLevel } = parent;

@@ -3,7 +3,7 @@ import { Input, SelectList, truncateToWidth, type SelectItem } from "@earendil-w
 import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import type { DesignProject } from "./types.js";
+import type { DesignProject } from "./types.ts";
 
 const STATUS_KEY = "design";
 

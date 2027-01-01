@@ -22,7 +22,7 @@ import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { messageView, toolDuration, toolView } from "@dotfiles/pi-ui/tool-view";
 import { bashName, bashView } from "#bash-view";
 import { Type } from "typebox";
-import { initialTerminalSize } from "./browser.js";
+import { initialTerminalSize } from "./browser.ts";
 import {
   createBackgroundSession,
   publishProcesses,
@@ -31,10 +31,10 @@ import {
   type BackgroundProcess,
   type BackgroundSession,
   type BackgroundStart,
-} from "./model.js";
-import { BackgroundTerminal } from "./terminal.js";
-import { registerBackgroundUi } from "./ui.js";
-import { sudoBashOperations, SudoDenied } from "./sudo.js";
+} from "./model.ts";
+import { BackgroundTerminal } from "./terminal.ts";
+import { registerBackgroundUi } from "./ui.ts";
+import { sudoBashOperations, SudoDenied } from "./sudo.ts";
 
 const DEFAULT_FOREGROUND_TIMEOUT_SECONDS = 120;
 const BACKGROUND_EXIT_MESSAGE = "bash-background:exit";

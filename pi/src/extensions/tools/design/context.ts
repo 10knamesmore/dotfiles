@@ -1,7 +1,7 @@
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import type { UserMessagePart } from "@dotfiles/pi-ui/prompt-editor";
 import { truncateToWidth } from "@earendil-works/pi-tui";
-import type { DesignSnapshot } from "./types.js";
+import type { DesignSnapshot } from "./types.ts";
 
 const NEW_DESIGN_END = "</pi_design_new>";
 const DESIGN_ATTACHMENT = /(?:^|\n\n)<pi_design_context>\n[^\n]*\n[^\n]*\n([^\n]+)\n<\/pi_design_context>$/;

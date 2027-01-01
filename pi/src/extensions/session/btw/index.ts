@@ -1,8 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { registerBtwRequest } from "./request.js";
-import { createPanel, type SideTurn } from "./panel.js";
+import { registerBtwRequest } from "./request.ts";
+import { createPanel, type SideTurn } from "./panel.ts";
 
 interface Thread {
   turns: SideTurn[];

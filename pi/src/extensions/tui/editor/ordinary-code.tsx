@@ -3,8 +3,8 @@ import type { ActionScope } from "@dotfiles/pi-ui/actions";
 import { Button, CopyButton, Frame, Source, Text } from "@dotfiles/pi-ui/components";
 import type { ReplyBlock } from "@dotfiles/pi-ui/prompt-editor";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
-import { readExcerpt, type FileExcerpt } from "./file-excerpt.js";
-import type { ReplyCodeBlock } from "./reply-markdown.js";
+import { readExcerpt, type FileExcerpt } from "./file-excerpt.ts";
+import type { ReplyCodeBlock } from "./reply-markdown.ts";
 
 export function ordinaryCode(code: ReplyCodeBlock, scope: ActionScope, cwd?: string) {
   const { file, lines } = code.metadata;

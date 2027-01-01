@@ -1,11 +1,11 @@
 import { Input, matchesKey, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import type { BottomPanel } from "../bottom-panel.js";
-import { inspectorAction } from "../inspector/controls.js";
-import { FilterMenu } from "./filter.js";
-import { errorText, PreviewController } from "./preview.js";
-import { ResultWindow } from "./results.js";
-import type { Action, Context, PickerOptions, Ref } from "./types.js";
-import { PickerView } from "./view.js";
+import type { BottomPanel } from "../bottom-panel.ts";
+import { inspectorAction } from "../inspector/controls.ts";
+import { FilterMenu } from "./filter.ts";
+import { errorText, PreviewController } from "./preview.ts";
+import { ResultWindow } from "./results.ts";
+import type { Action, Context, PickerOptions, Ref } from "./types.ts";
+import { PickerView } from "./view.ts";
 
 interface Location<R> {
   index: number;

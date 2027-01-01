@@ -2,8 +2,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import { openBackgroundBrowser } from "./browser.js";
-import { runningProcesses, subscribeToProcesses, type BackgroundSession } from "./model.js";
+import { openBackgroundBrowser } from "./browser.ts";
+import { runningProcesses, subscribeToProcesses, type BackgroundSession } from "./model.ts";
 
 const STATUS_KEY = "bash-background";
 

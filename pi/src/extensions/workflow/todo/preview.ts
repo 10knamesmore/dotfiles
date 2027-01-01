@@ -1,4 +1,4 @@
-import { isClosedTodo, type TodoItem, type TodoPhase } from "./model.js";
+import { isClosedTodo, type TodoItem, type TodoPhase } from "./model.ts";
 
 /**
  * Select a bounded preview while always prioritizing active and blocked work.

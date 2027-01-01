@@ -4,11 +4,11 @@ import { basename, isAbsolute, relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { NEOVIM_INSERT, NEOVIM_LOCATION_CHANGED, type NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import { rexBlock } from "@dotfiles/pi-ui/rex";
-import { REQUEST_NEOVIM_PAIRING, type Pairing } from "./api.js";
-import { directory, discover, watchLayout, type Candidate } from "./discovery.js";
-import { chooseInstance } from "./picker.js";
-import { formatReference } from "./references.js";
-import type { Editor, NeovimLocation } from "./rpc.js";
+import { REQUEST_NEOVIM_PAIRING, type Pairing } from "./api.ts";
+import { directory, discover, watchLayout, type Candidate } from "./discovery.ts";
+import { chooseInstance } from "./picker.ts";
+import { formatReference } from "./references.ts";
+import type { Editor, NeovimLocation } from "./rpc.ts";
 
 async function release(editor: Editor) {
   try {

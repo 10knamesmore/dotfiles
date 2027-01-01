@@ -5,8 +5,8 @@ import {
   detectSupportedImageMimeTypeFromFile,
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
-import { numberTextRead, type NumberedReadDetails } from "./numbered-text.js";
-import { readRenderers } from "./presentation.js";
+import { numberTextRead, type NumberedReadDetails } from "./numbered-text.ts";
+import { readRenderers } from "./presentation.tsx";
 
 async function* readLocalChunks(path: string) {
   const handle = await open(path, "r");

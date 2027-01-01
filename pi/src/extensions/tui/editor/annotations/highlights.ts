@@ -15,10 +15,10 @@ import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Buttons, type ButtonEvent } from "@dotfiles/pi-ui/buttons";
-import { Locations, type Mark } from "./locations.js";
-import type { Annotation } from "./draft.js";
-import { inline, numberLabel } from "./panel.js";
-import type { AnnotationView } from "./view.js";
+import { Locations, type Mark } from "./locations.ts";
+import type { Annotation } from "./draft.ts";
+import { inline, numberLabel } from "./panel.ts";
+import type { AnnotationView } from "./view.ts";
 
 interface Hit extends Mark {
   note: Annotation;

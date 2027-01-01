@@ -3,7 +3,7 @@ import { palette, paletteColors } from "@dotfiles/pi-ui/palette";
 import type { SessionWork } from "@dotfiles/pi-ui/session-activity";
 import { toolActivityLabel } from "@dotfiles/pi-ui/status-format";
 import { foregroundAnsi, mixColors, rgbColor, visibleWidth, type Color } from "@earendil-works/pi-tui";
-import { THINKING_WORDS } from "./thinking-words.js";
+import { THINKING_WORDS } from "./thinking-words.ts";
 
 const ACTIVITY_COLORS = {
   waiting: paletteColors.lavender,

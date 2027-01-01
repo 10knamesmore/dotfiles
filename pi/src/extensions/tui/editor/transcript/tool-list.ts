@@ -4,7 +4,7 @@ import { cursorAction, inScrollback } from "@dotfiles/pi-ui/code-block";
 import { fileTree } from "@dotfiles/pi-ui/file-tree";
 import { collectRows, type Selectable } from "@dotfiles/pi-ui/selection";
 import type { ListSummary, ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
-import { ButtonRow, ToolGutter, type Controls } from "./rows.js";
+import { ButtonRow, ToolGutter, type Controls } from "./rows.ts";
 
 function entry(tool: ToolExecutionComponent) {
   const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];

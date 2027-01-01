@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { registerDelegation } from "../../workflow/subagent-workflow/extensions/subagent-workflow.ts";
-import { ensureGroup, groupPath } from "./identity.js";
-import type { PeerIdentity } from "./role.js";
-import { profilePath } from "./peers.js";
-import type { SessionRuntime } from "./runtime.js";
-import { registerSessionTools } from "./tools.js";
-import { registerSessionsUI } from "./ui/index.js";
-import type { registerSessionRenderers } from "./ui/messages.js";
+import { ensureGroup, groupPath } from "./identity.ts";
+import type { PeerIdentity } from "./role.ts";
+import { profilePath } from "./peers.ts";
+import type { SessionRuntime } from "./runtime.ts";
+import { registerSessionTools } from "./tools.ts";
+import { registerSessionsUI } from "./ui/index.ts";
+import type { registerSessionRenderers } from "./ui/messages.ts";
 
 export async function peerRuntime(
   pi: ExtensionAPI,

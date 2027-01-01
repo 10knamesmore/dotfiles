@@ -3,7 +3,7 @@ import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-cod
 import { matchesKey, parseKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { fillPanelRows, openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { formatDuration, sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import { runningProcesses, subscribeToProcesses, type BackgroundProcess, type BackgroundSession } from "./model.js";
+import { runningProcesses, subscribeToProcesses, type BackgroundProcess, type BackgroundSession } from "./model.ts";
 import type { TerminalView } from "@dotfiles/pi-ui/terminal-view";
 
 type BrowserContext = Pick<ExtensionContext, "mode" | "hasUI" | "ui">;

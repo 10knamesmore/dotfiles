@@ -6,14 +6,14 @@ export async function writeWorkflowEditorProject(directory: string): Promise<voi
   await copyFile(new URL("../workflow-api.d.ts", import.meta.url), join(directory, "workflow-api.d.ts"));
   await writeFile(
     join(directory, "workflow-env.d.ts"),
-    `declare const agent: typeof import("./workflow-api.js").agent;
-declare const parallel: typeof import("./workflow-api.js").parallel;
-declare const pipeline: typeof import("./workflow-api.js").pipeline;
-declare const phase: typeof import("./workflow-api.js").phase;
-declare const log: typeof import("./workflow-api.js").log;
-declare const console: typeof import("./workflow-api.js").console;
+    `declare const agent: typeof import("./workflow-api.d.ts").agent;
+declare const parallel: typeof import("./workflow-api.d.ts").parallel;
+declare const pipeline: typeof import("./workflow-api.d.ts").pipeline;
+declare const phase: typeof import("./workflow-api.d.ts").phase;
+declare const log: typeof import("./workflow-api.d.ts").log;
+declare const console: typeof import("./workflow-api.d.ts").console;
 /** Deeply frozen inputs from args.json. */
-declare const args: import("./workflow-api.js").DeepReadonly<typeof import("./args.json")>;
+declare const args: import("./workflow-api.d.ts").DeepReadonly<typeof import("./args.json")>;
 `,
     "utf8",
   );

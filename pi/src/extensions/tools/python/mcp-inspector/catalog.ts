@@ -2,7 +2,7 @@ import { getPersonalConfigPath } from "@dotfiles/pi-config";
 import { isRawNumber } from "@dotfiles/pi-ui/inspector/json";
 import type { MarkdownCell, ReportSection } from "@dotfiles/pi-ui/inspector/report";
 import type { ConfiguredServer } from "../../../../codex-plugins/index.ts";
-import { phases, singleLine, type JsonValue, type JsonObject, type McpDiscovery } from "../mcp.js";
+import { phases, singleLine, type JsonValue, type JsonObject, type McpDiscovery } from "../mcp.ts";
 
 export interface Document {
   title: string;

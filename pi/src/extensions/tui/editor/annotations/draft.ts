@@ -1,6 +1,6 @@
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { SelectionSnapshot } from "@dotfiles/pi-ui/selection";
-import type { Anchor } from "./locations.js";
+import type { Anchor } from "./locations.ts";
 
 export interface Quote {
   text: string;

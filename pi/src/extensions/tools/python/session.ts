@@ -14,11 +14,11 @@ import {
   getAgentDir,
   truncateTail,
 } from "@earendil-works/pi-coding-agent";
-import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.js";
+import { isMcpStatus, type McpStatus, type McpDiscovery } from "./mcp.ts";
 import { parseInspectorJson } from "@dotfiles/pi-ui/inspector/json";
-import { logPythonEvent } from "./diagnostics.js";
-import { pythonWorkerArguments, STARTUP_TIMEOUT_MS } from "./environment.js";
-import type { HeadlessTerminals, TerminalConnection } from "./terminals.js";
+import { logPythonEvent } from "./diagnostics.ts";
+import { pythonWorkerArguments, STARTUP_TIMEOUT_MS } from "./environment.ts";
+import type { HeadlessTerminals, TerminalConnection } from "./terminals.ts";
 
 const INTERRUPT_GRACE_MS = 1_000;
 const MAX_TIMEOUT_SECONDS = 2_147_483_647 / 1000;

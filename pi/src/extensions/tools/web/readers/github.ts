@@ -1,6 +1,6 @@
-import { WebError } from "../errors.js";
-import { GitHubApi } from "./github-api.js";
-import type { WebDocument, WebReader } from "./reader.js";
+import { WebError } from "../errors.ts";
+import { GitHubApi } from "./github-api.ts";
+import type { WebDocument, WebReader } from "./reader.ts";
 
 const GITHUB_SITE_ROUTES = new Set([
   "account",

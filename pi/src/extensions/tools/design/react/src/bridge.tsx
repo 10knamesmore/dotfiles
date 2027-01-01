@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useDesign } from "./context.js";
-import { send } from "./environment.js";
-import type { EditorMessage, ElementBounds, Rect } from "./types.js";
+import { useDesign } from "./context.ts";
+import { send } from "./environment.ts";
+import type { EditorMessage, ElementBounds, Rect } from "./types.ts";
 
 function rectOf(element: HTMLElement): Rect {
   const rect = element.getBoundingClientRect();

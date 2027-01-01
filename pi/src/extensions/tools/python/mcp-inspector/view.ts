@@ -6,8 +6,8 @@ import { InspectorAppearance, InspectorReport, tableLayout } from "@dotfiles/pi-
 import { viewSourceInEditor } from "@dotfiles/pi-ui/inspector/source-editor";
 import { SourceLayouts, type SourceDocument } from "@dotfiles/pi-ui/inspector/source-layout";
 import { SourceContent } from "@dotfiles/pi-ui/inspector/source-view";
-import type { Document, Menu } from "./catalog.js";
-import { singleLine } from "../mcp.js";
+import type { Document, Menu } from "./catalog.ts";
+import { singleLine } from "../mcp.ts";
 
 interface ListPage {
   kind: "list";

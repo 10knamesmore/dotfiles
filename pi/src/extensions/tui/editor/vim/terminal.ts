@@ -10,9 +10,9 @@ import {
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import { getGraphemeCellRange, getGraphemeSegmenter } from "@earendil-works/pi-tui/dist/utils.js";
-import { bindingFor } from "./keymap.js";
-import { Motion, type Point } from "./motion.js";
-import { compare, range, type Span, type VisualMode } from "./range.js";
+import { bindingFor } from "./keymap.ts";
+import { Motion, type Point } from "./motion.ts";
+import { compare, range, type Span, type VisualMode } from "./range.ts";
 
 type Action = "insert" | "hide" | "list" | "follow" | { copy: string } | { quote: string };
 type Results = { query: string; matches: ReturnType<Motion["search"]>; index: number };

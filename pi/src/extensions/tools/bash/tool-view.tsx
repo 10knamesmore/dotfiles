@@ -10,8 +10,8 @@ import {
   toolStatus,
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
-import { visibleCommand } from "./sudo-approval.js";
-import type { BashResultDetails } from "./model.js";
+import { visibleCommand } from "./sudo-approval.ts";
+import type { BashResultDetails } from "./model.ts";
 
 interface Args {
   command?: string;

@@ -1,6 +1,6 @@
 import { contentText } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerSideRequest } from "../context/side-request.js";
+import { registerSideRequest } from "../context/side-request.ts";
 
 export interface Exchange {
   question: string;

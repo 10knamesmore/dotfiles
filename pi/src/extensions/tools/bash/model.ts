@@ -1,5 +1,5 @@
 import type { BashToolDetails } from "@earendil-works/pi-coding-agent";
-import type { BackgroundTerminal } from "./terminal.js";
+import type { BackgroundTerminal } from "./terminal.ts";
 
 export interface BashResultDetails extends BashToolDetails {
   background?: BackgroundStart;

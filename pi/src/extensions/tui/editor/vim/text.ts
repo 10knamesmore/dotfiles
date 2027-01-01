@@ -2,7 +2,7 @@ import { stripTerminalSequences, visibleWidth, type Component } from "@earendil-
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
 import { getGraphemeSegmenter } from "@earendil-works/pi-tui/dist/utils.js";
 import type { SourceRow } from "@dotfiles/pi-ui/selection";
-import { SelectionLayout } from "../selection/layout.js";
+import { SelectionLayout } from "../selection/layout.ts";
 
 /** Zero-based screen row and terminal column in the scroll document. */
 export type Point = { row: number; col: number };

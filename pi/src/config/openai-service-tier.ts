@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { readPersonalConfig, type FastMode } from "./index.js";
+import { readPersonalConfig, type FastMode } from "./index.ts";
 
 export function supportsFastMode(ctx: ExtensionContext): boolean {
   const model = ctx.model;

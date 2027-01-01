@@ -1,5 +1,5 @@
 import type { ScrollView } from "@earendil-works/pi-tui";
-import type { Point } from "./motion.js";
+import type { Point } from "./motion.ts";
 
 interface Animation {
   from: number;

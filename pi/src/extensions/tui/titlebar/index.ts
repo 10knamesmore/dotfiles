@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
-import { baseTitle, sessionTitle } from "./title.js";
-import { SPINNER_INTERVAL_MS } from "./spinner.js";
+import { baseTitle, sessionTitle } from "./title.ts";
+import { SPINNER_INTERVAL_MS } from "./spinner.ts";
 
 export function registerTitlebar(pi: ExtensionAPI): void {
   let activity = IDLE_ACTIVITY;

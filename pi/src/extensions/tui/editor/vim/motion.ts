@@ -1,7 +1,7 @@
 import type { Component } from "@earendil-works/pi-tui";
-import { MatchPoint, TextLines, type Line, type Point } from "./text.js";
+import { MatchPoint, TextLines, type Line, type Point } from "./text.ts";
 
-export type { Point } from "./text.js";
+export type { Point } from "./text.ts";
 
 type Range = { start: Point; end: Point };
 

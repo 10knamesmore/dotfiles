@@ -2,8 +2,8 @@ import { beginAction, copyWithFeedback } from "@dotfiles/pi-ui/action-feedback";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { copyToClipboard, type CustomEditor, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { SelectList, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { highlightCopySource, type CopyTarget } from "./copy-highlight.js";
-import { replyCodeBlocks } from "./reply-markdown.js";
+import { highlightCopySource, type CopyTarget } from "./copy-highlight.ts";
+import { replyCodeBlocks } from "./reply-markdown.ts";
 
 interface CopyChoice {
   label: string;

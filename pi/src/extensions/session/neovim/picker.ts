@@ -3,7 +3,7 @@ import { palette } from "@dotfiles/pi-ui/palette";
 import { fitPath, formatFooterCwd } from "@dotfiles/pi-ui/status-format";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { replaceControlCharacters, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { Candidate } from "./discovery.js";
+import type { Candidate } from "./discovery.ts";
 
 const paired = { text: "◆ 已配对", color: palette.lavender };
 const busy = { text: "● 占用中", color: palette.peach };

@@ -1,7 +1,7 @@
 // Adapted from pi-web-access ssrf-protection.ts at 6c5afa1d0d43eef8552284ad73f4bd9f0612a378 (MIT).
 import { lookup as dnsLookup } from "node:dns/promises";
 import net from "node:net";
-import { WebError } from "../errors.js";
+import { WebError } from "../errors.ts";
 
 type LookupAddress = { address: string; family: number };
 

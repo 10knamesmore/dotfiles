@@ -1,8 +1,8 @@
 import { loadNative } from "@dotfiles/pi-native";
 import { Input, truncateToWidth } from "@earendil-works/pi-tui";
-import { palette as c } from "../palette.js";
-import { fit, marked } from "./presentation.js";
-import type { Filter } from "./types.js";
+import { palette as c } from "../palette.ts";
+import { fit, marked } from "./presentation.ts";
+import type { Filter } from "./types.ts";
 
 export class FilterMenu {
   readonly input = new Input({ prompt: "Type › " });

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import type { BashOperations, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { approveRootCommand } from "./sudo-approval.js";
-import { withAskpass } from "./sudo-password.js";
+import { approveRootCommand } from "./sudo-approval.ts";
+import { withAskpass } from "./sudo-password.ts";
 
 // Only one approval or password prompt may own the keyboard at a time.
 let terminalAvailable = Promise.resolve();

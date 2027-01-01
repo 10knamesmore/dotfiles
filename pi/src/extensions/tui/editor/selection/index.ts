@@ -24,14 +24,14 @@ import {
 } from "@dotfiles/pi-ui/action-feedback";
 import { Buttons, type ButtonEvent } from "@dotfiles/pi-ui/buttons";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import { Highlights } from "../annotations/highlights.js";
-import { capture } from "../annotations/locations.js";
-import type { AnnotationView } from "../annotations/view.js";
-import type { PromptEditor } from "../component.js";
-import { Vim } from "../vim/index.js";
-import type { Span } from "../vim/range.js";
-import { attachCursor } from "../vim/viewport.js";
-import { SelectionLayout, type Columns } from "./layout.js";
+import { Highlights } from "../annotations/highlights.ts";
+import { capture } from "../annotations/locations.ts";
+import type { AnnotationView } from "../annotations/view.ts";
+import type { PromptEditor } from "../component.ts";
+import { Vim } from "../vim/index.ts";
+import type { Span } from "../vim/range.ts";
+import { attachCursor } from "../vim/viewport.ts";
+import { SelectionLayout, type Columns } from "./layout.ts";
 
 interface Point {
   row: number;

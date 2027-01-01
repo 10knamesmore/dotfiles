@@ -13,10 +13,10 @@ import {
   type SourceLine,
   type SourceRow,
 } from "@dotfiles/pi-ui/selection";
-import { SelectionLayout, type RowColumns } from "../selection/layout.js";
-import { GuidedRow } from "../transcript/rows.js";
-import { ToolItem, ToolList } from "../transcript/tool-list.js";
-import { describe, type Quote } from "./draft.js";
+import { SelectionLayout, type RowColumns } from "../selection/layout.ts";
+import { GuidedRow } from "../transcript/rows.ts";
+import { ToolItem, ToolList } from "../transcript/tool-list.ts";
+import { describe, type Quote } from "./draft.ts";
 
 export interface Region {
   owner: Component;

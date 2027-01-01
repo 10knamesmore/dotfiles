@@ -1,11 +1,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { sanitizeTodoDisplayLine } from "./display.js";
-import { applyTodoMutation } from "./mutation.js";
-import { type TodoPhase } from "./model.js";
-import { TodoPresentation } from "./presentation.js";
-import { TodoParameters, type TodoOperation } from "./schema.js";
-import { TodoSessionStore, TODO_STATE_VERSION } from "./session-store.js";
-import { formatTodoSummary } from "./summary.js";
+import { sanitizeTodoDisplayLine } from "./display.ts";
+import { applyTodoMutation } from "./mutation.ts";
+import { type TodoPhase } from "./model.ts";
+import { TodoPresentation } from "./presentation.ts";
+import { TodoParameters, type TodoOperation } from "./schema.ts";
+import { TodoSessionStore, TODO_STATE_VERSION } from "./session-store.ts";
+import { formatTodoSummary } from "./summary.ts";
 
 /** Details persisted on every successful todo tool result. */
 export interface TodoToolDetails {

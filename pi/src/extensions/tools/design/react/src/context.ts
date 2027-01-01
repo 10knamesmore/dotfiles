@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import type { DesignData, Mode } from "./types.js";
-import type { EditorEnvironment } from "./environment.js";
+import type { DesignData, Mode } from "./types.ts";
+import type { EditorEnvironment } from "./environment.ts";
 
 export interface RuntimeContext {
   data: DesignData;

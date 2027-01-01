@@ -1,9 +1,9 @@
 import type { Component } from "@earendil-works/pi-tui";
 import { Stack, Text } from "@dotfiles/pi-ui/components";
 import { divider, nameTint, resultText, type ToolViewContext } from "@dotfiles/pi-ui/tool-view";
-import { sanitizeTodoDisplayLine, sanitizeTodoDisplayText } from "./display.js";
-import { isClosedTodo, parseTodoPhases } from "./model.js";
-import type { TodoParams } from "./schema.js";
+import { sanitizeTodoDisplayLine, sanitizeTodoDisplayText } from "./display.ts";
+import { isClosedTodo, parseTodoPhases } from "./model.ts";
+import type { TodoParams } from "./schema.ts";
 
 const markers = { in_progress: "→", completed: "✓", abandoned: "−", blocked: "!", pending: "○" };
 const colors = {

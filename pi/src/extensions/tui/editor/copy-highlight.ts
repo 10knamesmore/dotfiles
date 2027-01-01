@@ -1,7 +1,7 @@
 import { AssistantMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Container, parseColor, type TUI } from "@earendil-works/pi-tui";
 import { messageSource } from "@dotfiles/pi-ui/prompt-editor";
-import { ReplyBody } from "./reply-body.js";
+import { ReplyBody } from "./reply-body.ts";
 
 const COPY_BACKGROUNDS = {
   dark: parseColor("#403454"),

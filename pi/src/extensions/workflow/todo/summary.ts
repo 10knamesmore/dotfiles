@@ -1,4 +1,4 @@
-import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase } from "./model.js";
+import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase } from "./model.ts";
 
 function taskMarker(task: TodoItem): string {
   switch (task.status) {

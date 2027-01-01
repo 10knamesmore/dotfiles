@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { loadNative, type FuzzyMatcher } from "@dotfiles/pi-native";
-import type { Candidate, Source } from "./types.js";
+import type { Candidate, Source } from "./types.ts";
 
 interface Match {
   field: string;

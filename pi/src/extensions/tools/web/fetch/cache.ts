@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { WebError } from "../errors.js";
-import type { WebDocument } from "../readers/reader.js";
+import { WebError } from "../errors.ts";
+import type { WebDocument } from "../readers/reader.ts";
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 128;

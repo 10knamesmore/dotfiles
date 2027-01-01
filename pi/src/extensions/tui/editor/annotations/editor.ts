@@ -1,6 +1,6 @@
 import type { CustomEditor } from "@earendil-works/pi-coding-agent";
-import type { UserMessages } from "../user-message.js";
-import { Annotations, compose, parseDraft, type Draft } from "./draft.js";
+import type { UserMessages } from "../user-message.ts";
+import { Annotations, compose, parseDraft, type Draft } from "./draft.ts";
 
 // Pi recreates the extension and editor on /reload. Keep drafts local to the same process and session.
 const storeKey = Symbol.for("dotfiles.pi.annotation-drafts");

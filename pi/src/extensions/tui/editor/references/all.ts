@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
-import { Candidates, results, type Row } from "./search.js";
-import type { Candidate, Provider, Source } from "./types.js";
+import { Candidates, results, type Row } from "./search.ts";
+import type { Candidate, Provider, Source } from "./types.ts";
 
 const pollMs = { neovim: 850, rex: 1500, git: 2200, pi: 2000 };
 

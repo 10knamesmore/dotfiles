@@ -13,8 +13,8 @@ import {
   type ToolView,
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
-import { displayPath, patchHeader, type Operation } from "./patch.js";
-import type { PatchDetails, PatchFileChange } from "./run.js";
+import { displayPath, patchHeader, type Operation } from "./patch.ts";
+import type { PatchDetails, PatchFileChange } from "./run.ts";
 
 type Context = ToolViewContext<{ input: string }, PatchDetails>;
 const operations = {

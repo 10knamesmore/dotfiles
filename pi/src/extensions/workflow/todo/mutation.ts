@@ -5,8 +5,8 @@ import {
   normalizeTodoIdentifier,
   type TodoItem,
   type TodoPhase,
-} from "./model.js";
-import type { TodoParams } from "./schema.js";
+} from "./model.ts";
+import type { TodoParams } from "./schema.ts";
 
 function findPhase(phases: TodoPhase[], rawName: string): TodoPhase {
   const name = normalizeTodoIdentifier(rawName, "phase");

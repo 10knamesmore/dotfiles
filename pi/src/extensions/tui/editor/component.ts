@@ -25,11 +25,11 @@ import {
 import { palette, paletteColors, separator } from "@dotfiles/pi-ui/palette";
 import type { EditorMetrics, InputNavigation, NeovimIndicator } from "@dotfiles/pi-ui/prompt-editor";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
-import { spinnerFrameAt } from "../titlebar/spinner.js";
-import { createActivityLabel } from "./activity-label.js";
-import type { PromptPrediction } from "./prediction.js";
-import type { Vim } from "./vim/index.js";
-import { fitVimStatus, type VimStatus } from "./vim/status.js";
+import { spinnerFrameAt } from "../titlebar/spinner.ts";
+import { createActivityLabel } from "./activity-label.ts";
+import type { PromptPrediction } from "./prediction.ts";
+import type { Vim } from "./vim/index.ts";
+import { fitVimStatus, type VimStatus } from "./vim/status.ts";
 
 const graphemes = new Intl.Segmenter();
 

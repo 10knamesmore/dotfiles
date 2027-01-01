@@ -12,8 +12,8 @@ import { numberCell, type TableCell, type TableColumn } from "@dotfiles/pi-ui/in
 import { viewSourceInEditor } from "@dotfiles/pi-ui/inspector/source-editor";
 import { SourceLayouts } from "@dotfiles/pi-ui/inspector/source-layout";
 import { SourceContent } from "@dotfiles/pi-ui/inspector/source-view";
-import { formatBytes, prepareContext, type ContextEntry } from "./inspection.js";
-import type { ContextSnapshot, PayloadSnapshot } from "./snapshot.js";
+import { formatBytes, prepareContext, type ContextEntry } from "./inspection.ts";
+import type { ContextSnapshot, PayloadSnapshot } from "./snapshot.ts";
 
 interface InspectionPage {
   label: string;

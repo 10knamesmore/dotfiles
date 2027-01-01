@@ -1,4 +1,4 @@
-import type { SettledNotificationMessage } from "./message.js";
+import type { SettledNotificationMessage } from "./message.ts";
 
 const OSC = "\u001b]";
 const STRING_TERMINATOR = "\u001b\\";

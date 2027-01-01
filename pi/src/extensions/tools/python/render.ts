@@ -10,7 +10,7 @@ import {
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
 import { stripVTControlCharacters } from "node:util";
-import type { PythonExecutionResult, PythonOutcome, PythonToolDetails } from "./session.js";
+import type { PythonExecutionResult, PythonOutcome, PythonToolDetails } from "./session.ts";
 
 const OUTCOME_LABELS: Record<PythonOutcome, string> = {
   completed: "Completed",

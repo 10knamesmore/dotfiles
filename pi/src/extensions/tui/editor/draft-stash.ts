@@ -1,6 +1,6 @@
 import type { CustomEditor, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
-import type { Annotations } from "./annotations/draft.js";
+import type { Annotations } from "./annotations/draft.ts";
 
 export function registerDraftStash(pi: ExtensionAPI, current: () => Annotations | undefined) {
   function restoreDraft(ui: ExtensionContext["ui"]): void {

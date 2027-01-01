@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { onSessionActivity } from "@dotfiles/pi-ui/session-activity";
-import { sendSystemNotification } from "./backend.js";
-import { createSettledNotificationMessage } from "./message.js";
+import { sendSystemNotification } from "./backend.ts";
+import { createSettledNotificationMessage } from "./message.ts";
 
 /** Register one settled notification per completed top-level TUI run sequence. */
 export function registerSettledNotification(pi: ExtensionAPI): void {

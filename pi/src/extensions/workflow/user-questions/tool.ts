@@ -1,10 +1,10 @@
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { showQuestionForm } from "@dotfiles/pi-ui/session-activity";
 import { toolView } from "@dotfiles/pi-ui/tool-view";
-import { sanitizeQuestionDisplay } from "./display.js";
-import { questionView } from "./view.js";
-import { UserQuestionsComponent, type UserQuestionAnswer, type UserQuestionInteractionResult } from "./form.js";
-import { AskUserQuestionsParameters, type AskUserQuestionsParams, type UserQuestion } from "./schema.js";
+import { sanitizeQuestionDisplay } from "./display.ts";
+import { questionView } from "./view.ts";
+import { UserQuestionsComponent, type UserQuestionAnswer, type UserQuestionInteractionResult } from "./form.ts";
+import { AskUserQuestionsParameters, type AskUserQuestionsParams, type UserQuestion } from "./schema.ts";
 
 export type { UserQuestionAnswer, UserQuestionInteractionResult };
 

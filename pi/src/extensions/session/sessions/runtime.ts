@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { currentWork } from "./work.js";
-import type { Peer } from "./peers.js";
+import { currentWork } from "./work.ts";
+import type { Peer } from "./peers.ts";
 
 export interface SessionRuntime {
   prompt: string;

@@ -1,6 +1,6 @@
-import type { Edit, Selection, State } from "./types.js";
+import type { Edit, Selection, State } from "./types.ts";
 
-export type { Edit, State, Project } from "./types.js";
+export type { Edit, State, Project } from "./types.ts";
 
 export interface ConnectionSnapshot {
   state: State | null;

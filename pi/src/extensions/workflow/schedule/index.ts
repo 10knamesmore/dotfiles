@@ -3,9 +3,9 @@ import { plainText, sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { messageView, nameTint, resultText, toolView } from "@dotfiles/pi-ui/tool-view";
 import { truncateHead, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import { onPeerStart } from "../../session/sessions/role.js";
-import { startScheduler, type ScheduledTask } from "./scheduler.js";
-import { parseTiming } from "./timing.js";
+import { onPeerStart } from "../../session/sessions/role.ts";
+import { startScheduler, type ScheduledTask } from "./scheduler.ts";
+import { parseTiming } from "./timing.ts";
 
 const actions = ["after", "at", "every", "cron", "list", "cancel"] as const;
 const parameters = Type.Object(

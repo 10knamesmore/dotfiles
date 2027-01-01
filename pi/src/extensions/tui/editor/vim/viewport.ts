@@ -8,9 +8,9 @@ import {
 } from "@earendil-works/pi-tui";
 import { getScrollbarGeometry, getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import { isImageLine } from "@earendil-works/pi-tui/dist/terminal-image.js";
-import type { Columns } from "../selection/layout.js";
-import type { Vim } from "./index.js";
-import type { Point } from "./motion.js";
+import type { Columns } from "../selection/layout.ts";
+import type { Vim } from "./index.ts";
+import type { Point } from "./motion.ts";
 
 interface Renderer {
   scrollBy(lines: number): void;

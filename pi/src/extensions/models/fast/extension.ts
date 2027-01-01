@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { updatePersonalConfig, type FastMode } from "@dotfiles/pi-config";
 import { currentFastMode, openAIServiceTier, supportsFastMode } from "@dotfiles/pi-config/openai-service-tier";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
-import { registerPeerCommand } from "../../session/sessions/role.js";
+import { registerPeerCommand } from "../../session/sessions/role.ts";
 
 const FAST_MODE_LABELS: Record<FastMode, string> = {
   fast: "Fast",

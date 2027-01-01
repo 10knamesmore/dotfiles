@@ -1,6 +1,6 @@
 import { ScrollView, type Component } from "@earendil-works/pi-tui";
-import type { InspectorAppearance } from "./presentation.js";
-import type { SourceLayouts, SourceDocument, SourceViewport } from "./source-layout.js";
+import type { InspectorAppearance } from "./presentation.ts";
+import type { SourceLayouts, SourceDocument, SourceViewport } from "./source-layout.ts";
 
 export class SourceContent implements Component {
   public readonly scroll = new ScrollView(this, { scrollbar: "hidden" });

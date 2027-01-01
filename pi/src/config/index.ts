@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isModelTier, parsePersonalConfig, type ModelTiers, type PersonalConfig } from "./schema.js";
+import { isModelTier, parsePersonalConfig, type ModelTiers, type PersonalConfig } from "./schema.ts";
 
 export {
   MODEL_TIERS,
@@ -13,7 +13,7 @@ export {
   type ModelTiers,
   type PersonalConfig,
   type WorkflowSettings,
-} from "./schema.js";
+} from "./schema.ts";
 
 /** One user-global file for personal extensions; Pi's native settings stay in settings.json. */
 export function getPersonalConfigPath(): string {

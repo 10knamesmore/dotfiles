@@ -27,8 +27,8 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { hyperlink, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import type { SubagentRunner } from "../../../workflow/subagent-workflow/src/runner/runner.ts";
 import type { NavigatorOpenTarget } from "../../../workflow/subagent-workflow/src/ui/navigator/navigator.ts";
-import { listPeers, type Peer } from "../peers.js";
-import type { SendArgs, SendDetails, SessionsArgs, SessionsDetails, SpawnArgs, SpawnDetails } from "../tools.js";
+import { listPeers, type Peer } from "../peers.ts";
+import type { SendArgs, SendDetails, SessionsArgs, SessionsDetails, SpawnArgs, SpawnDetails } from "../tools.ts";
 
 type Contact = Pick<
   Peer,

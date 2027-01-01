@@ -2,15 +2,15 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { performance } from "node:perf_hooks";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { onSessionActivity } from "@dotfiles/pi-ui/session-activity";
-import { ClaudeFooterComponent } from "./component.js";
-import { GitStatusCache } from "./git-status.js";
+import { ClaudeFooterComponent } from "./component.ts";
+import { GitStatusCache } from "./git-status.ts";
 import {
   ActiveSessionDurationTracker,
   ModelDurationTracker,
   RecentHitRateTracker,
   RecentTokensPerSecondTracker,
-} from "./metrics.js";
-import { SessionMetrics } from "./session-metrics.js";
+} from "./metrics.ts";
+import { SessionMetrics } from "./session-metrics.ts";
 
 /** Own the footer component and supply timing and throughput metrics to the editor. */
 export function registerFooter(pi: ExtensionAPI): void {

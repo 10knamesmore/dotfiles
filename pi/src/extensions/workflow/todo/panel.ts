@@ -9,8 +9,8 @@ import {
   type TUI,
   type TuiMouseEvent,
 } from "@earendil-works/pi-tui";
-import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase, type TodoStatus } from "./model.js";
-import { selectTodoPreview } from "./preview.js";
+import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase, type TodoStatus } from "./model.ts";
+import { selectTodoPreview } from "./preview.ts";
 
 export const PANEL_MAX_HEIGHT = "60%" as const;
 const PANEL_MAX_HEIGHT_RATIO = Number.parseInt(PANEL_MAX_HEIGHT, 10) / 100;

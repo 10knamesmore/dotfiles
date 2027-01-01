@@ -12,17 +12,17 @@ import {
 } from "@earendil-works/pi-tui";
 import { getScrollViewBox, type LayoutFrame } from "@earendil-works/pi-tui/dist/layout.js";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import type { PromptEditor } from "../component.js";
-import { SelectionLayout, type Columns } from "../selection/layout.js";
-import { Fold } from "../transcript/guide.js";
-import { Interaction } from "./interaction.js";
-import { jumpTarget } from "./jumps.js";
-import { bindingFor, type KeyGroup } from "./keymap.js";
-import { Motion, type Point } from "./motion.js";
-import { codeRange, compare, range, selectionSize, type Span, type VisualMode } from "./range.js";
-import { SmoothScroll } from "./scroll.js";
-import type { VimStatus } from "./status.js";
-import { WhichKey } from "./which-key.js";
+import type { PromptEditor } from "../component.ts";
+import { SelectionLayout, type Columns } from "../selection/layout.ts";
+import { Fold } from "../transcript/guide.ts";
+import { Interaction } from "./interaction.ts";
+import { jumpTarget } from "./jumps.ts";
+import { bindingFor, type KeyGroup } from "./keymap.ts";
+import { Motion, type Point } from "./motion.ts";
+import { codeRange, compare, range, selectionSize, type Span, type VisualMode } from "./range.ts";
+import { SmoothScroll } from "./scroll.ts";
+import type { VimStatus } from "./status.ts";
+import { WhichKey } from "./which-key.ts";
 
 type Target = { start: Point; end: Point };
 type Search = { prefix: "/" | "?"; query: string; origin: Point; top: number | "bottom" };

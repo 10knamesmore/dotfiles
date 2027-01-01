@@ -9,8 +9,8 @@ import {
   type Color,
   type Component,
 } from "@earendil-works/pi-tui";
-import type { MarkdownCell, ReportSection, TableCell, TableColumn } from "./report.js";
-import type { SourceDocument } from "./source-layout.js";
+import type { MarkdownCell, ReportSection, TableCell, TableColumn } from "./report.ts";
+import type { SourceDocument } from "./source-layout.ts";
 
 export type PageContent = { kind: "report"; sections: ReportSection[] } | ({ kind: "source" } & SourceDocument);
 

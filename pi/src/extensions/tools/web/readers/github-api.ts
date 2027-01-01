@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { WebError } from "../errors.js";
+import { WebError } from "../errors.ts";
 
 const executeFile = promisify(execFile);
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;

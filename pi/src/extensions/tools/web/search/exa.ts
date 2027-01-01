@@ -1,8 +1,8 @@
 // MCP envelope parsing adapted from pi-web-access (MIT); see ../LICENSE.pi-web-access.
-import { WebError } from "../errors.js";
-import { requestText } from "../http.js";
-import { boundedText, cleanUrl, displayDate, isRecord, parseJson } from "./response.js";
-import type { SearchRequest, SearchSource } from "./types.js";
+import { WebError } from "../errors.ts";
+import { requestText } from "../http.ts";
+import { boundedText, cleanUrl, displayDate, isRecord, parseJson } from "./response.ts";
+import type { SearchRequest, SearchSource } from "./types.ts";
 
 const SEARCH_TOOL = "web_search_advanced_exa";
 const SEARCH_URL = `https://mcp.exa.ai/mcp?tools=${SEARCH_TOOL}`;

@@ -10,8 +10,8 @@ import {
   type SessionActivity,
   type SessionWork,
 } from "@dotfiles/pi-ui/session-activity";
-import { ModelResponseTracker } from "./model.js";
-import { QuestionReporter } from "./program-status.js";
+import { ModelResponseTracker } from "./model.ts";
+import { QuestionReporter } from "./program-status.ts";
 
 export default function registerSessionActivity(pi: ExtensionAPI): void {
   const model = new ModelResponseTracker();

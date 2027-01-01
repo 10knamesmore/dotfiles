@@ -23,12 +23,12 @@ import {
   FEEDBACK_DURATION_MS,
   type ReportAction,
 } from "./action-feedback.ts";
-import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.js";
+import { BlockPreview, inScrollback, type CodeBlockPointer } from "./block-terminal.ts";
 import { buttonBounds, cursorAction, type CursorAction } from "./code-block-pointer.ts";
 import { TargetBindings, type TargetActions } from "./actions.ts";
-import { LinkScope } from "./terminal-links.js";
+import { LinkScope } from "./terminal-links.ts";
 import { collectRows } from "./selection.ts";
-export { CodeBlockPointer, inScrollback } from "./block-terminal.js";
+export { CodeBlockPointer, inScrollback } from "./block-terminal.ts";
 export { cursorAction, type CursorAction } from "./code-block-pointer.ts";
 
 /** Apply Pi's Markdown margin without measuring or padding over Kitty image placements. */

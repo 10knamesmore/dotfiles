@@ -1,4 +1,4 @@
-import type { RuntimeMessage } from "./types.js";
+import type { RuntimeMessage } from "./types.ts";
 
 export interface EditorEnvironment {
   origin: string;

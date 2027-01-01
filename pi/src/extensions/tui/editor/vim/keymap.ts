@@ -1,4 +1,4 @@
-import type { Jump } from "./jumps.js";
+import type { Jump } from "./jumps.ts";
 
 type Binding = string | Jump | KeyGroup;
 type Entry = readonly [key: string, label: string, binding: Binding];

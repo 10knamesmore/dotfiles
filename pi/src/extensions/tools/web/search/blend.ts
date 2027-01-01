@@ -1,6 +1,6 @@
-import { searchDeepseek } from "./deepseek.js";
-import { searchExa } from "./exa.js";
-import type { SearchRequest, SearchSource } from "./types.js";
+import { searchDeepseek } from "./deepseek.ts";
+import { searchExa } from "./exa.ts";
+import type { SearchRequest, SearchSource } from "./types.ts";
 
 const RANK_CONSTANT = 60;
 

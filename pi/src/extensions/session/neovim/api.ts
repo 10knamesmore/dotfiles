@@ -1,6 +1,6 @@
 import { NEOVIM_LOCATION_CHANGED } from "@dotfiles/pi-ui/prompt-editor";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { Editor, NeovimLocation } from "./rpc.js";
+import type { Editor, NeovimLocation } from "./rpc.ts";
 
 export interface Pairing {
   editor: Editor;

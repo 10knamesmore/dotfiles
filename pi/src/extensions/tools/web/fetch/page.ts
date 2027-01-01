@@ -1,5 +1,5 @@
 import { truncateHead } from "@earendil-works/pi-coding-agent";
-import { WebError } from "../errors.js";
+import { WebError } from "../errors.ts";
 
 export const DEFAULT_PAGE_CHARS = 30_000;
 const MAX_PAGE_BYTES = 40 * 1024;

@@ -1,7 +1,7 @@
 import { createElement, forwardRef, useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithoutRef, ElementType, ForwardedRef, ReactNode } from "react";
-import { useDesign } from "./context.js";
-import { send } from "./environment.js";
+import { useDesign } from "./context.ts";
+import { send } from "./environment.ts";
 
 type EditableProps<T extends ElementType> = {
   id: string;

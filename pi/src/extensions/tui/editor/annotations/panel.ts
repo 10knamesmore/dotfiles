@@ -10,7 +10,7 @@ import {
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
 import { Buttons } from "@dotfiles/pi-ui/buttons";
 import { FEEDBACK_DURATION_MS } from "@dotfiles/pi-ui/action-feedback";
-import { type Annotation, type Annotations } from "./draft.js";
+import { type Annotation, type Annotations } from "./draft.ts";
 
 export interface Position {
   x: number;

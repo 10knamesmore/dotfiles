@@ -1,10 +1,10 @@
 // Adapted from pi-web-access extract.ts at 6c5afa1d0d43eef8552284ad73f4bd9f0612a378 (MIT).
 import { parseHTML } from "linkedom";
 import type TurndownService from "turndown";
-import { WebError } from "../errors.js";
-import { readResponseText } from "../http.js";
-import type { WebDocument, WebReader } from "./reader.js";
-import { validatePublicUrl } from "./ssrf.js";
+import { WebError } from "../errors.ts";
+import { readResponseText } from "../http.ts";
+import type { WebDocument, WebReader } from "./reader.ts";
+import { validatePublicUrl } from "./ssrf.ts";
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;

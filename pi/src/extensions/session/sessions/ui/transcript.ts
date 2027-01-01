@@ -1,5 +1,5 @@
 import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { Peer } from "../peers.js";
+import type { Peer } from "../peers.ts";
 
 export interface Session {
   sessionId: string;

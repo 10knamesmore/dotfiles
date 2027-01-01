@@ -23,20 +23,20 @@ import {
   type RegisterReplyBlock,
   type ReplyBlockRegistration,
 } from "@dotfiles/pi-ui/prompt-editor";
-import { installAnnotations, openDraft, saveDraft } from "./annotations/editor.js";
-import type { Annotations } from "./annotations/draft.js";
-import { UserMessages } from "./user-message.js";
-import { PromptEditor } from "./component.js";
-import { registerPrediction } from "./prediction.js";
-import { installCopyCommand } from "./copy.js";
-import { registerDraftStash } from "./draft-stash.js";
-import { chainInputNavigation } from "./navigation.js";
-import { createReplyMarkdown } from "./reply-markdown.js";
-import { createReplyBody, createReplyBodies } from "./reply-body.js";
-import { trackToolCalls, ToolStates } from "./transcript/tool-state.js";
-import { createFileLinkTransform } from "./file-links.js";
-import { pickReference } from "./references/picker.js";
-import { PreviewRenderer } from "../../session/neovim/renderer.js";
+import { installAnnotations, openDraft, saveDraft } from "./annotations/editor.ts";
+import type { Annotations } from "./annotations/draft.ts";
+import { UserMessages } from "./user-message.ts";
+import { PromptEditor } from "./component.ts";
+import { registerPrediction } from "./prediction.ts";
+import { installCopyCommand } from "./copy.ts";
+import { registerDraftStash } from "./draft-stash.ts";
+import { chainInputNavigation } from "./navigation.ts";
+import { createReplyMarkdown } from "./reply-markdown.ts";
+import { createReplyBody, createReplyBodies } from "./reply-body.ts";
+import { trackToolCalls, ToolStates } from "./transcript/tool-state.ts";
+import { createFileLinkTransform } from "./file-links.ts";
+import { pickReference } from "./references/picker.ts";
+import { PreviewRenderer } from "../../session/neovim/renderer.ts";
 
 type EditorFactory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
 

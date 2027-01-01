@@ -4,11 +4,11 @@ import { ArrayResults } from "@dotfiles/pi-ui/picker/results";
 import type { Filter, Row, Source as PickerSource } from "@dotfiles/pi-ui/picker/types";
 import { errorText } from "@dotfiles/pi-ui/picker/preview";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
-import { isPi, type Sessions } from "../../../session/sessions/ui/provider.js";
-import type { LiveReferences } from "./all.js";
-import type { FileTarget } from "./project/preview.js";
-import type { Row as RecordMatch } from "./search.js";
-import type { Candidate, Provider } from "./types.js";
+import { isPi, type Sessions } from "../../../session/sessions/ui/provider.ts";
+import type { LiveReferences } from "./all.ts";
+import type { FileTarget } from "./project/preview.ts";
+import type { Row as RecordMatch } from "./search.ts";
+import type { Candidate, Provider } from "./types.ts";
 
 export type Reference =
   { key: string; item: Candidate; file?: never } | { key: string; file: FileTarget; item?: never };

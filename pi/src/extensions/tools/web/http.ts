@@ -1,5 +1,5 @@
 import { TextDecoder } from "node:util";
-import { asWebError, WebError } from "./errors.js";
+import { asWebError, WebError } from "./errors.ts";
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 

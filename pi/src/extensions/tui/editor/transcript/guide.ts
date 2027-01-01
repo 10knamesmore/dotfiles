@@ -12,10 +12,10 @@ import type { ChildLines } from "@earendil-works/pi-tui/dist/tui.js";
 import { childHeight } from "@dotfiles/pi-ui/selection";
 import { formatDuration } from "@dotfiles/pi-ui/status-format";
 import { markdownLayout } from "#markdown-layout";
-import { HeadingFold } from "../heading-fold.js";
-import { fade, guideEnd, progressInk, workBar } from "./fade.js";
-import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader, sameLines } from "./rows.js";
-import { ToolList } from "./tool-list.js";
+import { HeadingFold } from "../heading-fold.ts";
+import { fade, guideEnd, progressInk, workBar } from "./fade.ts";
+import { ButtonRow, Controls, gap, GuidedRow, ReplyHeader, sameLines } from "./rows.ts";
+import { ToolList } from "./tool-list.ts";
 
 export interface Span {
   start: number;

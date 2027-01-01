@@ -11,11 +11,11 @@ import {
   SubagentPromptSchema,
 } from "../../workflow/subagent-workflow/src/subagent-spec.ts";
 import { bindAbort, errorMessage } from "../../workflow/subagent-workflow/src/util.ts";
-import { groupPath } from "./identity.js";
-import type { PeerIdentity } from "./role.js";
-import { launchPeer } from "./launch.js";
-import { listPeers, messageLimit, sendToPeer, type Peer } from "./peers.js";
-import { deliverResult } from "./results.js";
+import { groupPath } from "./identity.ts";
+import type { PeerIdentity } from "./role.ts";
+import { launchPeer } from "./launch.ts";
+import { listPeers, messageLimit, sendToPeer, type Peer } from "./peers.ts";
+import { deliverResult } from "./results.ts";
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
 

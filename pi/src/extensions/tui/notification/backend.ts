@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
-import { sanitizeSingleLine, type SettledNotificationMessage } from "./message.js";
-import { isDirectKittyTerminal, sendKittyNotification } from "./kitty.js";
-import { findExecutable, runNotificationProcess } from "./process.js";
+import { sanitizeSingleLine, type SettledNotificationMessage } from "./message.ts";
+import { isDirectKittyTerminal, sendKittyNotification } from "./kitty.ts";
+import { findExecutable, runNotificationProcess } from "./process.ts";
 
 const OSASCRIPT_PATH = "/usr/bin/osascript";
 const DISPLAY_NOTIFICATION_SCRIPT = [

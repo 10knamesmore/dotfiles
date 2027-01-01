@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { visibleCommand } from "./sudo-approval.js";
+import { visibleCommand } from "./sudo-approval.ts";
 
 type RunWithAskpass<T> = (env: NodeJS.ProcessEnv, signal: AbortSignal) => Promise<T>;
 

@@ -1,7 +1,7 @@
 import { openBrowser } from "@dotfiles/pi-ui/open-browser";
 import type { ActionHost } from "@dotfiles/pi-ui/actions";
 import type { TUI, TuiAltScreenOptions } from "@earendil-works/pi-tui";
-import { fileTarget } from "./file-links.js";
+import { fileTarget } from "./file-links.ts";
 
 // Pi resets its multi-click history when the browser takes focus.
 const DOUBLE_CLICK_INTERVAL_MS = 500;

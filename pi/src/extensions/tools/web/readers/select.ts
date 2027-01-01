@@ -1,7 +1,7 @@
-import { asWebError, WebError } from "../errors.js";
-import { githubReader } from "./github.js";
-import { httpReader } from "./http.js";
-import type { WebDocument, WebReader } from "./reader.js";
+import { asWebError, WebError } from "../errors.ts";
+import { githubReader } from "./github.ts";
+import { httpReader } from "./http.ts";
+import type { WebDocument, WebReader } from "./reader.ts";
 
 const READ_TIMEOUT_MS = 30_000;
 const siteReaders: WebReader[] = [githubReader];

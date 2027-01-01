@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { TodoPresentation } from "./presentation.js";
+import { TodoPresentation } from "./presentation.ts";
 
 export function registerTodoCommand(pi: ExtensionAPI, presentation: TodoPresentation): void {
   pi.registerCommand("todo", {

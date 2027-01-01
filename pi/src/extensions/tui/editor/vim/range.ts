@@ -1,7 +1,7 @@
 import { type Component, sliceByColumn, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { getGraphemeCellRange } from "@earendil-works/pi-tui/dist/utils.js";
-import { SelectionLayout, type RowColumns } from "../selection/layout.js";
-import type { Motion, Point } from "./motion.js";
+import { SelectionLayout, type RowColumns } from "../selection/layout.ts";
+import type { Motion, Point } from "./motion.ts";
 
 export type VisualMode = "VISUAL" | "V-LINE" | "V-BLOCK";
 

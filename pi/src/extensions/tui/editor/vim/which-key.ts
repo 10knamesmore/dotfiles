@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 import { palette } from "@dotfiles/pi-ui/palette";
-import type { KeyGroup } from "./keymap.js";
+import type { KeyGroup } from "./keymap.ts";
 
 const delay = 300;
 const width = 24;

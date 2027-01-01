@@ -1,8 +1,8 @@
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { SettingsList, TuiAltScreen, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
-import { sanitizeTodoDisplayLine } from "./display.js";
-import { PANEL_MAX_HEIGHT, TodoPanel } from "./panel.js";
-import { isClosedTodo, type TodoPhase } from "./model.js";
+import { sanitizeTodoDisplayLine } from "./display.ts";
+import { PANEL_MAX_HEIGHT, TodoPanel } from "./panel.ts";
+import { isClosedTodo, type TodoPhase } from "./model.ts";
 
 const WIDGET_KEY = "todo";
 const FLOAT_WIDTH = {

@@ -2,10 +2,10 @@ import { homedir, hostname, userInfo } from "node:os";
 import type { ExtensionContext, ReadonlyFooterDataProvider } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { fitByDropping, formatFooterCwd, formatTokens, sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
-import type { GitDiffStat, GitFileStatus, GitStatusSnapshot } from "./git-status.js";
-import { GitStatusCache } from "./git-status.js";
-import type { RecentHitRateTracker } from "./metrics.js";
-import type { SessionMetrics, SessionMetricsSnapshot } from "./session-metrics.js";
+import type { GitDiffStat, GitFileStatus, GitStatusSnapshot } from "./git-status.ts";
+import { GitStatusCache } from "./git-status.ts";
+import type { RecentHitRateTracker } from "./metrics.ts";
+import type { SessionMetrics, SessionMetricsSnapshot } from "./session-metrics.ts";
 import { palette, separator } from "@dotfiles/pi-ui/palette";
 
 interface ClaudeFooterComponentOptions {

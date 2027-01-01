@@ -15,10 +15,10 @@ import { fillPanelRows, openBottomPanel } from "@dotfiles/pi-ui/bottom-panel";
 import { inspectorAction } from "@dotfiles/pi-ui/inspector/controls";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import { TerminalView, type TerminalFrame } from "@dotfiles/pi-ui/terminal-view";
-import { registerPeerCommand } from "../../session/sessions/role.js";
-import { TerminalReader } from "../../tui/editor/vim/terminal.js";
-import { mouseInput, TerminalInput } from "./terminal-input.js";
-import type { HeadlessTerminals, Terminal } from "./terminals.js";
+import { registerPeerCommand } from "../../session/sessions/role.ts";
+import { TerminalReader } from "../../tui/editor/vim/terminal.ts";
+import { mouseInput, TerminalInput } from "./terminal-input.ts";
+import type { HeadlessTerminals, Terminal } from "./terminals.ts";
 
 function label(terminal: Terminal): string {
   const [executable, ...args] = terminal.argv;

@@ -11,10 +11,10 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Container, MouseRegion, Spacer, Text, type Component, type TUI } from "@earendil-works/pi-tui";
 import { cursorAction, type CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import { Answer, Fold, Guide, type Span } from "./guide.js";
-import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.js";
-import { isListTool } from "./tool-list.js";
-import type { ToolStates } from "./tool-state.js";
+import { Answer, Fold, Guide, type Span } from "./guide.ts";
+import { ButtonRow, Controls, GuidedRow, UserBanner } from "./rows.ts";
+import { isListTool } from "./tool-list.ts";
+import type { ToolStates } from "./tool-state.ts";
 
 type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
 type Replies = ReadonlyMap<

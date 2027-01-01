@@ -27,17 +27,17 @@ import type {
 } from "@dotfiles/pi-ui/prompt-editor";
 import { ordinaryCode } from "#ordinary-code";
 import { markdownLayout } from "#markdown-layout";
-import { HeadingFold } from "./heading-fold.js";
-import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.js";
-import type { Annotations } from "./annotations/draft.js";
-import { AnnotationView } from "./annotations/view.js";
-import { attachSelection } from "./selection/index.js";
-import type { PromptEditor } from "./component.js";
-import { installTranscript } from "./transcript/index.js";
-import type { ToolStates } from "./transcript/tool-state.js";
-import { UserBanner } from "./transcript/rows.js";
-import type { UserMessages } from "./user-message.js";
-import { attachWebLinks } from "./web-links.js";
+import { HeadingFold } from "./heading-fold.ts";
+import { REPLY_BLOCK_MARKER, type CodeHighlight, type ReplyCodeBlock, type ReplyMarkdown } from "./reply-markdown.ts";
+import type { Annotations } from "./annotations/draft.ts";
+import { AnnotationView } from "./annotations/view.ts";
+import { attachSelection } from "./selection/index.ts";
+import type { PromptEditor } from "./component.ts";
+import { installTranscript } from "./transcript/index.ts";
+import type { ToolStates } from "./transcript/tool-state.ts";
+import { UserBanner } from "./transcript/rows.ts";
+import type { UserMessages } from "./user-message.ts";
+import { attachWebLinks } from "./web-links.ts";
 
 let nextReplyBlockId = 0;
 let nextProseId = 0;

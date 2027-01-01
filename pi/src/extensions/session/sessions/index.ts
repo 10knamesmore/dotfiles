@@ -3,13 +3,13 @@ import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/p
 import { IDLE_ACTIVITY, onSessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { registerDeliveryMessageRenderer } from "../../workflow/subagent-workflow/src/ui/delivery-message.ts";
 import { registerEntryMarkers } from "../../workflow/subagent-workflow/src/ui/entry-markers.ts";
-import { BOOT_ENV } from "./identity.js";
-import { identityOf, identityType, type Identity } from "./role.js";
-import { describePeer, messageLimit, type Peer } from "./peers.js";
-import { runtimeSnapshot, visibleContext, type SessionRuntime } from "./runtime.js";
-import { subagentRuntime } from "./subagent.js";
-import { listen, registration, request } from "./transport.js";
-import { registerSessionRenderers } from "./ui/messages.js";
+import { BOOT_ENV } from "./identity.ts";
+import { identityOf, identityType, type Identity } from "./role.ts";
+import { describePeer, messageLimit, type Peer } from "./peers.ts";
+import { runtimeSnapshot, visibleContext, type SessionRuntime } from "./runtime.ts";
+import { subagentRuntime } from "./subagent.ts";
+import { listen, registration, request } from "./transport.ts";
+import { registerSessionRenderers } from "./ui/messages.ts";
 
 export default function sessions(pi: ExtensionAPI): void {
   // /reload restores transcript components before session_start binds the Peer runtime.

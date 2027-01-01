@@ -1,19 +1,19 @@
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { PythonSession, type PythonToolDetails } from "./session.js";
-import { HeadlessTerminals } from "./terminals.js";
-import { registerTerminalPanel } from "./terminal-panel.js";
+import { PythonSession, type PythonToolDetails } from "./session.ts";
+import { HeadlessTerminals } from "./terminals.ts";
+import { registerTerminalPanel } from "./terminal-panel.ts";
 import { toolView } from "@dotfiles/pi-ui/tool-view";
-import { executionText, pythonView } from "./render.js";
+import { executionText, pythonView } from "./render.ts";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
-import { McpDiscovery } from "./mcp.js";
+import { McpDiscovery } from "./mcp.ts";
 import { getPluginResources } from "../../../codex-plugins/index.ts";
-import { registerPeerCommand } from "../../session/sessions/role.js";
-import { describePythonEnvironment } from "./environment.js";
-import { currentNeovimId } from "../../session/neovim/api.js";
-import { serverMenu } from "./mcp-inspector/catalog.js";
-import { inspectMcp } from "./mcp-inspector/view.js";
+import { registerPeerCommand } from "../../session/sessions/role.ts";
+import { describePythonEnvironment } from "./environment.ts";
+import { currentNeovimId } from "../../session/neovim/api.ts";
+import { serverMenu } from "./mcp-inspector/catalog.ts";
+import { inspectMcp } from "./mcp-inspector/view.ts";
 
 const Parameters = Type.Object(
   {

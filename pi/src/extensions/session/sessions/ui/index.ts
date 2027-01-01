@@ -5,10 +5,10 @@ import { Editor, truncateToWidth } from "@earendil-works/pi-tui";
 import { Picker } from "@dotfiles/pi-ui/picker/controller";
 import type { Action, Context } from "@dotfiles/pi-ui/picker/types";
 import { jumpToRexBlock } from "@dotfiles/pi-ui/rex";
-import { LiveReferences } from "../../../tui/editor/references/all.js";
-import { openSession, sessionSource, type Reference } from "../../../tui/editor/references/sources.js";
-import { sendToPeer, type Peer } from "../peers.js";
-import { isPi, Sessions } from "./provider.js";
+import { LiveReferences } from "../../../tui/editor/references/all.ts";
+import { openSession, sessionSource, type Reference } from "../../../tui/editor/references/sources.ts";
+import { sendToPeer, type Peer } from "../peers.ts";
+import { isPi, Sessions } from "./provider.ts";
 
 function compose(ctx: ExtensionContext, peer: Peer): Promise<boolean> {
   const from = { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd };

@@ -1,6 +1,6 @@
-import { paletteColors } from "../palette.js";
+import { paletteColors } from "../palette.ts";
 import { backgroundAnsi, foregroundAnsi, mixColors, rgbColor, type Color } from "@earendil-works/pi-tui";
-import type { CellHighlight } from "./types.js";
+import type { CellHighlight } from "./types.ts";
 
 const base = rgbColor(30, 30, 46);
 export const activeRow = { bg: rgbColor(49, 50, 68) };

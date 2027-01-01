@@ -5,7 +5,7 @@ import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import { formatFooterCwd } from "@dotfiles/pi-ui/status-format";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
 import { label } from "@dotfiles/pi-ui/picker/process";
-import type { Candidate, Provider, Preview } from "./types.js";
+import type { Candidate, Provider, Preview } from "./types.ts";
 
 const script = fileURLToPath(new URL("./rex.lua", import.meta.url));
 

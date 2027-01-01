@@ -1,9 +1,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer } from "@dotfiles/pi-ui/code-block";
-import type { Annotation, Annotations, Quote } from "./draft.js";
-import { AnnotationDialog } from "./dialog.js";
-import { AnnotationPanel, type Position } from "./panel.js";
+import type { Annotation, Annotations, Quote } from "./draft.ts";
+import { AnnotationDialog } from "./dialog.ts";
+import { AnnotationPanel, type Position } from "./panel.ts";
 
 export class AnnotationView {
   readonly panel: AnnotationPanel;

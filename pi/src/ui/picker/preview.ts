@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { sanitizeFooterText as clean } from "../status-format.js";
-import { PreviewPane } from "./presentation.js";
-import type { PickerOptions, Ref } from "./types.js";
+import { sanitizeFooterText as clean } from "../status-format.ts";
+import { PreviewPane } from "./presentation.ts";
+import type { PickerOptions, Ref } from "./types.ts";
 
 export function errorText(error: unknown) {
   return clean(error instanceof Error ? error.message : String(error));

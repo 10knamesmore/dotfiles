@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { onPeerStart } from "../../session/sessions/role.js";
+import { onPeerStart } from "../../session/sessions/role.ts";
 
 export default function workflowResources(pi: ExtensionAPI): void {
   const skill = fileURLToPath(new URL("./skills/workflow-authoring/SKILL.md", import.meta.url));

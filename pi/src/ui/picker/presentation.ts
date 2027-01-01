@@ -8,10 +8,10 @@ import {
   visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import { palette as c, paletteColors } from "../palette.js";
-import { fitPath, plainText, sanitizeFooterText as clean } from "../status-format.js";
-import { activeRow, activeTab, matchHighlight, paint, tint } from "./highlight.js";
-import type { CellHighlight, Preview, Ref, RenderedPreview, Row, Source } from "./types.js";
+import { palette as c, paletteColors } from "../palette.ts";
+import { fitPath, plainText, sanitizeFooterText as clean } from "../status-format.ts";
+import { activeRow, activeTab, matchHighlight, paint, tint } from "./highlight.ts";
+import type { CellHighlight, Preview, Ref, RenderedPreview, Row, Source } from "./types.ts";
 
 const graphemes = new Intl.Segmenter();
 const bar = c.overlay2(" │ ");

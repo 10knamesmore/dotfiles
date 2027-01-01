@@ -1,10 +1,10 @@
 import { truncateToWidth, visibleWidth, type Input } from "@earendil-works/pi-tui";
-import { palette as c } from "../palette.js";
-import { sanitizeFooterText as clean } from "../status-format.js";
-import type { FilterMenu } from "./filter.js";
-import { fit, table, tabBar, type PreviewPane } from "./presentation.js";
-import type { ResultWindow } from "./results.js";
-import type { Context, PickerOptions, Ref } from "./types.js";
+import { palette as c } from "../palette.ts";
+import { sanitizeFooterText as clean } from "../status-format.ts";
+import type { FilterMenu } from "./filter.ts";
+import { fit, table, tabBar, type PreviewPane } from "./presentation.ts";
+import type { ResultWindow } from "./results.ts";
+import type { Context, PickerOptions, Ref } from "./types.ts";
 
 interface ViewState<R extends Ref> {
   context: Context<R>;

@@ -1,8 +1,8 @@
 import type { Row, Source } from "@dotfiles/pi-ui/picker/types";
 import { sanitizeFooterText as clean } from "@dotfiles/pi-ui/status-format";
 import type { ProjectHit } from "@dotfiles/pi-native";
-import type { Reference } from "../sources.js";
-import type { Mode, ProjectEngine } from "./engine.js";
+import type { Reference } from "../sources.ts";
+import type { Mode, ProjectEngine } from "./engine.ts";
 
 function row({ path, line, text, positions }: ProjectHit): Row<Reference> {
   const ref: Reference =

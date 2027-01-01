@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { cleanUrl, isRecord } from "./search/response.js";
+import { cleanUrl, isRecord } from "./search/response.ts";
 
 function indexBranch(entries: SessionEntry[]) {
   const requests = new Map<string, string>();

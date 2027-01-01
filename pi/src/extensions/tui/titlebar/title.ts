@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { toolActivityLabel } from "@dotfiles/pi-ui/status-format";
-import { spinnerFrameAt } from "./spinner.js";
+import { spinnerFrameAt } from "./spinner.ts";
 
 /**
  * Prefix Pi writes in front of its own terminal title. Pi derives it from the

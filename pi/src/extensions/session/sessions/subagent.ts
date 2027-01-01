@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { SubagentIdentity } from "./role.js";
-import type { SessionRuntime } from "./runtime.js";
+import type { SubagentIdentity } from "./role.ts";
+import type { SessionRuntime } from "./runtime.ts";
 
 export function subagentRuntime(pi: ExtensionAPI, self: SubagentIdentity, delegated: boolean): SessionRuntime {
   return {

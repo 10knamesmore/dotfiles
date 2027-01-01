@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { decodeMultiStream, encode } from "@msgpack/msgpack";
 import { sanitizeFooterText } from "@dotfiles/pi-ui/status-format";
 import type { PreviewFrame, RenderedPreview } from "@dotfiles/pi-ui/picker/types";
-import { Grid } from "./grid.js";
+import { Grid } from "./grid.ts";
 
 interface Document {
   path: string;

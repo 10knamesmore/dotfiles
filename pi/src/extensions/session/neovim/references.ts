@@ -3,10 +3,10 @@ import { basename, dirname, relative } from "node:path";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
-import type { Candidate, Provider, RowHighlight } from "../../tui/editor/references/types.js";
-import type { PreviewRenderer } from "./renderer.js";
-import { currentPairing } from "./api.js";
-import type { DraftReference, Editor, NeovimLocation } from "./rpc.js";
+import type { Candidate, Provider, RowHighlight } from "../../tui/editor/references/types.ts";
+import type { PreviewRenderer } from "./renderer.ts";
+import { currentPairing } from "./api.ts";
+import type { DraftReference, Editor, NeovimLocation } from "./rpc.ts";
 
 interface SymbolInfo {
   name: string;

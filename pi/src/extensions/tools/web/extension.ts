@@ -2,15 +2,15 @@ import { join } from "node:path";
 import { toolView } from "@dotfiles/pi-ui/tool-view";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { logWebEvent } from "./diagnostics.js";
-import { asWebError, WebError } from "./errors.js";
-import { PageCache } from "./fetch/cache.js";
-import { DEFAULT_PAGE_CHARS, pageContent } from "./fetch/page.js";
-import { trackWebHistory } from "./history.js";
-import { readWebDocument } from "./readers/select.js";
-import { fetchView, searchView, type WebToolDetails } from "./render.js";
-import { searchBlended } from "./search/blend.js";
-import { formatSearch } from "./search/result.js";
+import { logWebEvent } from "./diagnostics.ts";
+import { asWebError, WebError } from "./errors.ts";
+import { PageCache } from "./fetch/cache.ts";
+import { DEFAULT_PAGE_CHARS, pageContent } from "./fetch/page.ts";
+import { trackWebHistory } from "./history.ts";
+import { readWebDocument } from "./readers/select.ts";
+import { fetchView, searchView, type WebToolDetails } from "./render.ts";
+import { searchBlended } from "./search/blend.ts";
+import { formatSearch } from "./search/result.ts";
 
 const SearchParameters = Type.Object(
   {

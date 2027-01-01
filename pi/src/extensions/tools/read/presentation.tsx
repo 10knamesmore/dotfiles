@@ -11,8 +11,8 @@ import {
   toolView,
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
-import { createCompactLabeler } from "./compact-label.js";
-import { splitNumberedRead, type NumberedReadDetails } from "./numbered-text.js";
+import { createCompactLabeler } from "./compact-label.ts";
+import { splitNumberedRead, type NumberedReadDetails } from "./numbered-text.ts";
 
 type Args = { path?: string; offset?: number; limit?: number };
 type ReadContext = ToolViewContext<Args, NumberedReadDetails | undefined>;

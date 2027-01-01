@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { DesignContext, useDesign } from "./context.js";
-import { RuntimeBridge } from "./bridge.js";
-import { editorEnvironment } from "./environment.js";
-import type { DesignData, Mode, ParameterValue } from "./types.js";
+import { DesignContext, useDesign } from "./context.ts";
+import { RuntimeBridge } from "./bridge.tsx";
+import { editorEnvironment } from "./environment.ts";
+import type { DesignData, Mode, ParameterValue } from "./types.ts";
 
-export { Editable } from "./editable.js";
-export type { DesignData, Parameter, ParameterValue } from "./types.js";
+export { Editable } from "./editable.tsx";
+export type { DesignData, Parameter, ParameterValue } from "./types.ts";
 
 export function DesignProvider({ data, children }: { data: DesignData; children: ReactNode }) {
   const [design, setData] = useState(data);

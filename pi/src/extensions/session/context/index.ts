@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { captureContext, capturePayload, type ContextSnapshot, type PayloadSnapshot } from "./snapshot.js";
-import { inspectContext } from "./view.js";
+import { captureContext, capturePayload, type ContextSnapshot, type PayloadSnapshot } from "./snapshot.ts";
+import { inspectContext } from "./view.ts";
 
 export default function contextInspector(pi: ExtensionAPI): void {
   let current: ContextSnapshot | undefined;

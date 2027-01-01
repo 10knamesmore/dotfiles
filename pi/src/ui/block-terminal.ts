@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { actionLabel, attachActionFeedback, closeFeedbackPreview, showFeedbackInPreview } from "./action-feedback.ts";
 import { CodeBlockPointer as MousePointer } from "./code-block-pointer.ts";
-import { LinkScope } from "./terminal-links.js";
+import { LinkScope } from "./terminal-links.ts";
 
 /** Shared by the transcript, side conversations and gallery for one editor session. */
 export class CodeBlockPointer extends MousePointer {

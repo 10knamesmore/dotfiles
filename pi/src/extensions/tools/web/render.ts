@@ -11,8 +11,8 @@ import {
   type ToolViewContext,
 } from "@dotfiles/pi-ui/tool-view";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { WebHistory } from "./history.js";
-import { parseSearch, type SearchResult } from "./search/result.js";
+import type { WebHistory } from "./history.ts";
+import { parseSearch, type SearchResult } from "./search/result.ts";
 
 export type WebToolDetails =
   | { kind: "search"; sourceCount: number }

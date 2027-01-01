@@ -1,8 +1,8 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAgentDir, SessionManager, type ExtensionContext, type SessionEntry } from "@earendil-works/pi-coding-agent";
-import { identityType, type Identity } from "./role.js";
-import { registrations, request } from "./transport.js";
+import { identityType, type Identity } from "./role.ts";
+import { registrations, request } from "./transport.ts";
 
 export const BOOT_ENV = "PI_COLLABORATION_BOOT";
 

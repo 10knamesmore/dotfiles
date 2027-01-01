@@ -6,10 +6,10 @@ import {
   UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import { regions, type Region } from "../annotations/locations.js";
-import { SelectionLayout } from "../selection/layout.js";
-import { toolOutcome } from "../transcript/tool-state.js";
-import type { Point } from "./motion.js";
+import { regions, type Region } from "../annotations/locations.ts";
+import { SelectionLayout } from "../selection/layout.ts";
+import { toolOutcome } from "../transcript/tool-state.ts";
+import type { Point } from "./motion.ts";
 
 export interface Jump {
   backward: boolean;

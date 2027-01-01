@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { readPythonEnvironment } from "@dotfiles/pi-config/python-environment";
-import type { DesignProject, DesignSnapshot, DesignState } from "./types.js";
+import type { DesignProject, DesignSnapshot, DesignState } from "./types.ts";
 
 const WEB_DIRECTORY = fileURLToPath(new URL("./web/dist/", import.meta.url));
 

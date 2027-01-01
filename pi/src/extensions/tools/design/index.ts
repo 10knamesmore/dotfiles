@@ -2,10 +2,10 @@ import { fileURLToPath } from "node:url";
 import { openBrowser } from "@dotfiles/pi-ui/open-browser";
 import { PROMPT_EDITOR_CONFIGURE, type PromptEditorApi } from "@dotfiles/pi-ui/prompt-editor";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { designContext, isNewDesignRequest, newDesignRequest, parseDesignPart } from "./context.js";
-import { registerDesignStatus, selectDesign } from "./selector.js";
-import { DesignService } from "./service.js";
-import type { DesignProject, DesignState } from "./types.js";
+import { designContext, isNewDesignRequest, newDesignRequest, parseDesignPart } from "./context.ts";
+import { registerDesignStatus, selectDesign } from "./selector.ts";
+import { DesignService } from "./service.ts";
+import type { DesignProject, DesignState } from "./types.ts";
 
 const SKILL = fileURLToPath(new URL("./skills/design/SKILL.md", import.meta.url));
 const PROJECT_ENTRY = "design-project";

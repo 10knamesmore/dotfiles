@@ -1,6 +1,6 @@
 import { truncateHead } from "@earendil-works/pi-coding-agent";
-import { cleanUrl } from "./response.js";
-import type { SearchSource } from "./types.js";
+import { cleanUrl } from "./response.ts";
+import type { SearchSource } from "./types.ts";
 
 const TRUNCATION_NOTICE = "Search output shortened. Request fewer results or use webfetch to read a source.";
 const TRUNCATION_SUFFIX = `\n\n${TRUNCATION_NOTICE}`;

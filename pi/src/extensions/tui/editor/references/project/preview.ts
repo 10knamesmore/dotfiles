@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Preview, RenderedPreview } from "@dotfiles/pi-ui/picker/types";
-import type { PreviewRenderer } from "../../../../session/neovim/renderer.js";
+import type { PreviewRenderer } from "../../../../session/neovim/renderer.ts";
 
 export type FileTarget = { path: string; line?: undefined } | { path: string; line: number; expected: string };
 

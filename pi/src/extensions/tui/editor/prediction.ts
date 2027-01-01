@@ -1,7 +1,7 @@
 import type { AssistantMessage, TextSignatureV1 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerSideRequest } from "../../session/context/side-request.js";
-import { getPredictionPrompt, PREDICTION_SCHEMA } from "./prediction-prompt.js";
+import { registerSideRequest } from "../../session/context/side-request.ts";
+import { getPredictionPrompt, PREDICTION_SCHEMA } from "./prediction-prompt.ts";
 
 function parseSuggestion(content: AssistantMessage["content"]): string | undefined {
   let response = "";

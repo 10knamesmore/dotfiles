@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { RunSummary } from "../../workflow/subagent-workflow/src/store/run-projection.js";
-import type { TodoPhase } from "../../workflow/todo/model.js";
+import type { RunSummary } from "../../workflow/subagent-workflow/src/store/run-projection.ts";
+import type { TodoPhase } from "../../workflow/todo/model.ts";
 
 interface Work {
   todo: TodoPhase[];

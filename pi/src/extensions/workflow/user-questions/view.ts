@@ -1,9 +1,9 @@
 import { Stack, Text } from "@dotfiles/pi-ui/components";
 import { nameTint, resultText, type ToolViewContext } from "@dotfiles/pi-ui/tool-view";
 import type { Component } from "@earendil-works/pi-tui";
-import { sanitizeQuestionDisplay as clean } from "./display.js";
-import type { AskUserQuestionsParams } from "./schema.js";
-import type { AskUserQuestionsDetails } from "./tool.js";
+import { sanitizeQuestionDisplay as clean } from "./display.ts";
+import type { AskUserQuestionsParams } from "./schema.ts";
+import type { AskUserQuestionsDetails } from "./tool.ts";
 
 export function questionView(ctx: ToolViewContext<AskUserQuestionsParams, AskUserQuestionsDetails>) {
   const { args, result, expanded, toolCallId: id, theme } = ctx;

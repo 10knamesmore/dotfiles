@@ -1,4 +1,4 @@
-import type { Page, Query, Ref, Results, Row, Source } from "./types.js";
+import type { Page, Query, Ref, Results, Row, Source } from "./types.ts";
 
 /** Small sources retain ranked records. Only the subscribed range needs display cells. */
 export class ArrayResults<T extends { key: string }, R extends Ref> implements Results<R> {

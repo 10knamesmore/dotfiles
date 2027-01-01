@@ -16,8 +16,8 @@ import { collectRows, visibleRuns, type Selectable, type SourceRow } from "@dotf
 import { linkGaps, LinkScope } from "@dotfiles/pi-ui/terminal-links";
 import type { ToolImages, ToolRecord } from "@dotfiles/pi-ui/tool-view";
 import { markdownLayout } from "#markdown-layout";
-import { fade, progressInk, workBar } from "./fade.js";
-import type { ToolStates } from "./tool-state.js";
+import { fade, progressInk, workBar } from "./fade.ts";
+import type { ToolStates } from "./tool-state.ts";
 
 /** Registrations follow the chat, including TUI mode changes and branch replacement. */
 export class Controls {

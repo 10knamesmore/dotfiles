@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { cloneTodoPhases, parseTodoPhases, type TodoPhase } from "./model.js";
+import { cloneTodoPhases, parseTodoPhases, type TodoPhase } from "./model.ts";
 
 /** Custom entry type used to persist parent-session todo snapshots. */
 export const TODO_STATE_ENTRY_TYPE = "dotfiles.pi.todo-state";

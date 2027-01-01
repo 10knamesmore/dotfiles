@@ -1,7 +1,7 @@
-import { asWebError, WebError } from "../errors.js";
-import { requestText } from "../http.js";
-import { boundedText, cleanUrl, displayDate, isRecord, parseJson } from "./response.js";
-import type { SearchRequest, SearchSource } from "./types.js";
+import { asWebError, WebError } from "../errors.ts";
+import { requestText } from "../http.ts";
+import { boundedText, cleanUrl, displayDate, isRecord, parseJson } from "./response.ts";
+import type { SearchRequest, SearchSource } from "./types.ts";
 
 const SEARCH_URL = "https://api.deepseek.com/v1/tools/search";
 const REQUEST_TIMEOUT_MS = 20_000;

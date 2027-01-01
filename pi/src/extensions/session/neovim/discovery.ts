@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { Editor, type Instance } from "./rpc.js";
+import { Editor, type Instance } from "./rpc.ts";
 
 const runtime = process.platform === "darwin" ? process.env.TMPDIR : process.env.XDG_RUNTIME_DIR;
 export const directory = runtime && join(runtime, "pi-nvim");

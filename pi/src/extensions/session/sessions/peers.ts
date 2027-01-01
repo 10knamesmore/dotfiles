@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { rexBlock } from "@dotfiles/pi-ui/rex";
 import type { SessionActivity } from "@dotfiles/pi-ui/session-activity";
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registrations, request, type Registration } from "./transport.js";
-import type { Identity } from "./role.js";
+import { registrations, request, type Registration } from "./transport.ts";
+import type { Identity } from "./role.ts";
 
 export interface Peer {
   kind: "peer" | "subagent";

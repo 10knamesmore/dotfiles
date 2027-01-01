@@ -1,7 +1,7 @@
 import { getOsc8LinkAtColumn, type OverlayBounds, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { CodeBlockPointer, CursorAction } from "@dotfiles/pi-ui/code-block";
 import type { TuiMouseDispatchResult } from "@earendil-works/pi-tui/dist/tui.js";
-import { ButtonRow, GuidedRow } from "../transcript/rows.js";
+import { ButtonRow, GuidedRow } from "../transcript/rows.ts";
 
 type Key = "Enter" | "za" | "zo" | "zc" | "gd";
 

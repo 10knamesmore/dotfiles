@@ -9,9 +9,9 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
-import { sanitizeQuestionDisplay as display } from "./display.js";
-import { FormLayout, FormRows } from "./layout.js";
-import type { AskUserQuestionsParams, UserQuestion, UserQuestionOption } from "./schema.js";
+import { sanitizeQuestionDisplay as display } from "./display.ts";
+import { FormLayout, FormRows } from "./layout.ts";
+import type { AskUserQuestionsParams, UserQuestion, UserQuestionOption } from "./schema.ts";
 
 export type UserQuestionAnswer = {
   id: string;

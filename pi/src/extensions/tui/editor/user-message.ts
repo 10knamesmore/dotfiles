@@ -1,5 +1,5 @@
 import type { UserMessagePart, UserMessagePartParser } from "@dotfiles/pi-ui/prompt-editor";
-import { historyPreview, parseDraft, type Annotation, type Draft } from "./annotations/draft.js";
+import { historyPreview, parseDraft, type Annotation, type Draft } from "./annotations/draft.ts";
 
 type Part = UserMessagePart & { notes?: Annotation[] };
 
