@@ -43,7 +43,9 @@ let nextReplyBlockId = 0;
 let nextProseId = 0;
 type BlockIdentity = Pick<ReplyCodeBlock, "key" | "occurrence">;
 type BlockResult =
-  ReturnType<ReplyBlockRenderer> | { component: StreamingReplyBlock; input: StreamingBlockInput | undefined };
+  | ReturnType<ReplyBlockRenderer>
+  | { component: StreamingReplyBlock; input: StreamingBlockInput | undefined }
+  | ReturnType<typeof ordinaryCode>;
 interface MountedBlock {
   actions: ActionScope;
   result: BlockResult;
@@ -143,6 +145,7 @@ export class ReplyBody extends Container {
     public markdown: Markdown,
     private readonly renderer: ReplyMarkdown,
     private readonly blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
+    private readonly cwd: string,
     private readonly host: ActionHost,
     private readonly scope?: ReplyBlockScope,
   ) {
@@ -172,14 +175,26 @@ export class ReplyBody extends Container {
 
   override render(width: number): readonly string[] {
     if (this.disposed) return [];
+    // Markdown caches the empty fence even when the file or the excerpt's height changes.
+    for (const [key, block] of this.blockCache) {
+      if ("changed" in block.result && block.result.changed?.()) {
+        this.unmount(key, block);
+        this.markdown.invalidate();
+      }
+    }
     const nextBlocks: PlacedBlock[] = [];
     const usedKeys = new Set<string>();
-    const mount = (key: string, create: (host: ReplyBlockHost) => BlockResult) => {
+    const mount = (
+      key: string,
+      metadata: ReplyBlockHost["metadata"],
+      create: (host: ReplyBlockHost) => BlockResult,
+    ) => {
       usedKeys.add(key);
       const previous = this.blockCache.get(key);
       if (previous) return previous.result;
       const actions = new ActionScope(`reply-block-${++nextReplyBlockId}`, this.host);
       const result = create({
+        metadata,
         actions,
         pointer: this.host.pointer,
         theme: this.host.theme,
@@ -194,13 +209,15 @@ export class ReplyBody extends Container {
       (block) => {
         const registration = this.blockRenderers.get(block.language);
         if (!registration) return undefined;
-        const { phase, source, width: frameWidth } = block;
+        const { phase, source } = block.fence;
         const closedOnly = typeof registration === "function";
         if (closedOnly && phase === "open") return undefined;
         if (!closedOnly && !block.isStreaming && phase === "open") return { rawSource: source };
         if (!closedOnly && phase === "open" && !source.trim()) return undefined;
-        const key = JSON.stringify(closedOnly ? [block.key, block.occurrence] : [block.ordinal, block.language]);
-        const result = mount(key, (host) =>
+        const key = JSON.stringify(
+          closedOnly ? [block.key, block.occurrence] : [block.ordinal, block.language, block.metadata],
+        );
+        const result = mount(key, block.metadata, (host) =>
           closedOnly
             ? registration(block.text, host.actions.id, host, this.scope)
             : { component: registration.createStream(host), input: undefined },
@@ -208,8 +225,8 @@ export class ReplyBody extends Container {
         if ("errors" in result) return result;
         if ("input" in result) {
           const previous = result.input;
-          if (previous?.source !== source || previous.width !== frameWidth || previous.phase !== phase) {
-            const input = { source, width: frameWidth, phase };
+          if (previous?.source !== source || previous.width !== block.width || previous.phase !== phase) {
+            const input = { source, width: block.width, phase };
             result.component.update(input);
             result.input = input;
           }
@@ -219,8 +236,10 @@ export class ReplyBody extends Container {
         return { slot };
       },
       (code, nestedWidth) => {
-        const key = JSON.stringify(["code", code.key, code.occurrence, code.text]);
-        const result = mount(key, ({ actions }) => ({ component: ordinaryCode(code.text, code.language, actions) }));
+        const key = JSON.stringify(["code", code.key, code.occurrence, code.text, code.fence?.phase]);
+        const result = mount(key, code.metadata, ({ actions }) =>
+          ordinaryCode(code, actions, this.blockRenderers.has(code.language.toLowerCase()) ? undefined : this.cwd),
+        );
         if ("errors" in result) throw new Error("Invalid ordinary code block");
         const component = result.component;
         const slot = nextBlocks.length;
@@ -377,6 +396,7 @@ export function createReplyBody(
   ui: ExtensionContext["ui"],
   renderer: ReplyMarkdown,
   blockRenderers: ReadonlyMap<string, ReplyBlockRegistration>,
+  cwd: string,
   host: ActionHost,
   outputPad: number,
 ): ReplyBodyComponent {
@@ -406,6 +426,7 @@ export function createReplyBody(
     markdown,
     renderer,
     blockRenderers,
+    cwd,
     {
       ...host,
       requestRender: scope.requestRender,
@@ -501,7 +522,8 @@ export function createReplyBodies(
       if (!(markdown instanceof Markdown)) return;
       for (const [index, part] of parts) {
         if (part.type !== "text" || !part.text.trim()) continue;
-        const body = previous?.bodies.get(index) ?? new ReplyBody(markdown, renderer, blockRenderers, actions.host);
+        const body =
+          previous?.bodies.get(index) ?? new ReplyBody(markdown, renderer, blockRenderers, ctx.cwd, actions.host);
         body.bindTranscript(markdown, { text: part.text, isStreaming });
         bodies.set(index, body);
         content.children[row] = body;

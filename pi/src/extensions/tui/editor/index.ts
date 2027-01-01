@@ -68,6 +68,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
   pi.on("message_end", ({ message }) => {
     if (message.role === "user") replies?.transcript?.userEnded();
   });
+  pi.on("before_agent_start", ({ systemPromptOptions }, ctx) => {
+    if (ctx.mode !== "tui") return;
+    systemPromptOptions.sections.code_fences = [
+      "To quote local file in a Pi reply, specify the language and leave the code block empty. Pi reads the current file and displays its path and line numbers.",
+      '```ts file="src/my file.ts" lines=10-20,35,40-48',
+      "```",
+      "Use absolute paths or paths relative to the session cwd. Double-quote paths containing spaces. Line numbers start at 1 and ranges include both endpoints.",
+    ].join("\n");
+  });
   pi.registerMarkdownTransformer(replyMarkdown.transform, { messageTypes: ["assistant"] });
 
   function refreshActivity() {
@@ -169,7 +178,15 @@ export default function registerPromptEditor(pi: ExtensionAPI): void {
         return (suffix) => replies?.appendUserPart(suffix);
       },
       createReplyBody: (options) =>
-        createReplyBody(options, ctx.ui, replyMarkdown, blockRenderers, actions.host, pi.getSettings().outputPad ?? 1),
+        createReplyBody(
+          options,
+          ctx.ui,
+          replyMarkdown,
+          blockRenderers,
+          ctx.cwd,
+          actions.host,
+          pi.getSettings().outputPad ?? 1,
+        ),
     };
     pi.events.emit(PROMPT_EDITOR_CONFIGURE, api);
     const footerEntries = [...footerNavigation.entries()]

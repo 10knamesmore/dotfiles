@@ -1,5 +1,5 @@
 import { getMarkdownTheme, type MarkdownTransformer } from "@earendil-works/pi-coding-agent";
-import type { StreamingBlockInput } from "@dotfiles/pi-ui/prompt-editor";
+import type { ReplyBlockHost, StreamingBlockInput } from "@dotfiles/pi-ui/prompt-editor";
 import { Marked, stripTerminalSequences, visibleWidth, type Token, type Tokens } from "@earendil-works/pi-tui";
 
 const parser = new Marked();
@@ -10,6 +10,8 @@ export const REPLY_BLOCK_MARKER = /\x1b\]777;pi-reply-block;(\d+);(\d+)\x07/;
 export interface ReplyCodeBlock {
   text: string;
   language: string;
+  metadata: ReplyBlockHost["metadata"];
+  fence?: Omit<StreamingBlockInput, "width">;
   key: string;
   occurrence: number;
 }
@@ -20,7 +22,9 @@ export interface CodeHighlight {
   paint: (line: string) => string;
 }
 
-export interface ReplyFence extends ReplyCodeBlock, StreamingBlockInput {
+export interface ReplyFence extends ReplyCodeBlock {
+  fence: NonNullable<ReplyCodeBlock["fence"]>;
+  width: number;
   ordinal: number;
   isStreaming: boolean;
 }
@@ -36,8 +40,22 @@ function placeholder(slot: number, height = 1): string {
   return `\n\n${lines.join("  \n")}\n\n`;
 }
 
-function blockKey(block: Tokens.Code): string {
-  return JSON.stringify([block.lang ?? "", block.text]);
+function codeBlock(
+  block: Tokens.Code,
+  occurrences: Map<string, number>,
+  raw = block.raw,
+  streamingTail = false,
+): ReplyCodeBlock {
+  const info = block.lang?.trim() ?? "";
+  const language = info.split(/\s+/u, 1)[0]!;
+  const metadata: Record<string, string> = Object.create(null);
+  for (const match of info.matchAll(/\s+([\w.-]+)=(?:"([^"]*)"|([^\s"]*))(?=\s|$)/gu)) {
+    metadata[match[1]!] = match[2] ?? match[3]!;
+  }
+  const key = JSON.stringify([info, block.text]);
+  const occurrence = occurrences.get(key) ?? 0;
+  occurrences.set(key, occurrence + 1);
+  return { text: block.text, language, metadata, fence: readFence(raw, streamingTail), key, occurrence };
 }
 
 function lex(markdown: string) {
@@ -66,11 +84,7 @@ export function replyCodeBlocks(markdown: string): ReplyCodeBlock[] {
   const occurrences = new Map<string, number>();
   parser.walkTokens(lex(markdown), (token) => {
     if (token.type !== "code") return;
-    const block = token as Tokens.Code;
-    const key = blockKey(block);
-    const occurrence = occurrences.get(key) ?? 0;
-    occurrences.set(key, occurrence + 1);
-    blocks.push({ text: block.text, language: block.lang ?? "", key, occurrence });
+    blocks.push(codeBlock(token as Tokens.Code, occurrences));
   });
   return blocks;
 }
@@ -151,14 +165,14 @@ export function createReplyMarkdown() {
         if (!placeCode) return token.raw;
         renderedBlocks++;
         const block = token as Tokens.Code;
-        const key = blockKey(block);
-        const occurrence = occurrences.get(key) ?? 0;
-        occurrences.set(key, occurrence + 1);
+        const code = codeBlock(
+          block,
+          occurrences,
+          block.raw + (isLastToken ? trailingWhitespace : ""),
+          context.isStreaming && isLastToken,
+        );
         const place = (text: string) => {
-          const { slot, height } = placeCode!(
-            { key, occurrence, text, language: block.lang ?? "" },
-            topLevel ? undefined : width,
-          );
+          const { slot, height } = placeCode!({ ...code, text }, topLevel ? undefined : width);
           return placeholder(slot, height);
         };
         const marker = /^ {0,3}(`{3,}|~{3,})/.exec(block.raw)?.[1];
@@ -171,23 +185,17 @@ export function createReplyMarkdown() {
           tail.length < marker.length &&
           tail === marker[0]!.repeat(tail.length);
         const text = partial ? block.text.slice(0, -tail.length).replace(/\n$/, "") : block.text;
-        const fence =
-          topLevel &&
-          resolveBlock &&
-          readFence(block.raw + (isLastToken ? trailingWhitespace : ""), context.isStreaming && isLastToken);
-        if (fence) {
+        if (topLevel && resolveBlock && code.fence) {
           const ordinal = fenceOrdinal++;
           const custom =
-            block.lang &&
-            resolveBlock?.({
-              ...fence,
+            code.language &&
+            resolveBlock({
+              ...code,
+              fence: code.fence,
               width,
               ordinal,
               isStreaming: context.isStreaming,
-              language: block.lang.trim().split(/\s+/u, 1)[0]!.toLowerCase(),
-              text: block.text,
-              key,
-              occurrence,
+              language: code.language.toLowerCase(),
             });
           if (custom && "slot" in custom) {
             return placeholder(custom.slot);

@@ -12,6 +12,7 @@ import { ACTION_STYLES, COPIED_LABEL, COPY_LABEL } from "./action-feedback.ts";
 import type { Action, ActionScope, FileLocation } from "./actions.ts";
 import { cursorAction } from "./code-block-pointer.ts";
 import { highlightInput, type InputLanguage } from "./input-highlight.ts";
+import { fitPath } from "./status-format.ts";
 import { dispatchMouseEvent } from "@earendil-works/pi-tui/dist/tui.js";
 import {
   collectRows,
@@ -74,6 +75,8 @@ type SourceProps = {
   sourceId?: string;
   /** One-based number of the first source line. Omit to hide the gutter. */
   firstLine?: number;
+  /** Original file line for each logical row of a discontinuous excerpt. */
+  lineNumbers?: readonly number[];
   /** A terminal prompt on the first row, excluded from selection. */
   prompt?: string;
   /** One-based source line reported by the interpreter. */
@@ -89,11 +92,13 @@ export function Source({
   maxLines,
   file,
   firstLine,
+  lineNumbers,
   sourceId,
   prompt,
   errorLine,
   scope,
 }: SourceProps): Selectable {
+  const numberAt = (index: number) => lineNumbers?.[index] ?? (firstLine ?? 1) + index;
   const all = text
     .replace(/\r/g, "")
     .split("\n")
@@ -102,7 +107,7 @@ export function Source({
         sourceId,
         language: input ?? language,
         sourceLine: (file ? 1 : (firstLine ?? 1)) + index,
-        location: file && { ...file, line: (firstLine ?? 1) + index },
+        location: file && { ...file, line: numberAt(index) },
       }),
     );
   const source = maxLines === undefined ? all : all.slice(0, maxLines);
@@ -111,7 +116,7 @@ export function Source({
     const code = all.map((line) => line.expanded).join("\n");
     return input ? highlightInput(code, input, theme, source.length) : highlightCode(code, language);
   }
-  const gutter = firstLine === undefined ? undefined : lineNumberGutter(firstLine, source.length);
+  const gutter = firstLine === undefined && !lineNumbers ? undefined : lineNumberGutter(1, numberAt(source.length - 1));
   const links =
     file && scope && gutter
       ? source.map(({ origin }) => scope.bind({ kind: "open", location: origin.location! }))
@@ -141,18 +146,25 @@ export function Source({
       const rows = new Map<number, SourceRow[]>();
       hits.clear();
       for (const [index, line] of source.entries()) {
-        const error = (firstLine ?? 1) + index === errorLine;
+        const number = numberAt(index);
+        const omitted = index > 0 ? number - numberAt(index - 1) - 1 : 0;
+        if (omitted > 0) {
+          rows.set(lines.length, []);
+          const gap = `… ${omitted} ${omitted === 1 ? "line" : "lines"} omitted …`;
+          lines.push(theme.fg("dim", truncateToWidth(gap, width)));
+        }
+        const error = number === errorLine;
         const styled = highlighted[index]!;
         const wrapped = available < 2 ? [truncateToWidth(styled, available, "…")] : wrapTextWithAnsi(styled, available);
         const nextPrefix = error && numbers ? theme.fg("error", numbers.prefix(undefined, true)) : continuation;
         let prefix = numbers
-          ? theme.fg(error ? "error" : "dim", numbers.prefix(index, error))
+          ? theme.fg(error ? "error" : "dim", numbers.prefix(number - 1, error))
           : index === 0 && column
             ? prompt!
             : continuation;
         if (numbers && links) {
           hits.set(lines.length, index);
-          if (links[index]?.appearance === "active") prefix = theme.fg("accent", numbers.prefix(index));
+          if (links[index]?.appearance === "active") prefix = theme.fg("accent", numbers.prefix(number - 1));
           if (urls?.[index]) prefix = hyperlink(prefix, urls[index]!);
         }
         let offset = 0;
@@ -271,7 +283,11 @@ export function Button({ children, action, scope }: ButtonProps): Selectable {
       const url = binding?.link();
       const state = binding?.appearance ?? "idle";
       const label = truncateToWidth(
-        action.kind === "copy" && children === COPY_LABEL ? labels[state] : children,
+        action.kind === "open"
+          ? fitPath(children, width)
+          : action.kind === "copy" && children === COPY_LABEL
+            ? labels[state]
+            : children,
         width,
         "",
       );
@@ -323,7 +339,7 @@ export function FileLink({
 
 interface FrameProps {
   theme: Theme;
-  title?: string;
+  title?: string | Component;
   button?: Component;
   children: Component;
 }
@@ -335,8 +351,8 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
   let inner = 0;
   let buttonWidth = 0;
   let buttonX = 0;
-  let cached:
-    { width: number; label: string; body: readonly string[]; local: SelectionRows; display: string[] } | undefined;
+  let titleWidth = 0;
+  let cached: { width: number; body: readonly string[]; local: SelectionRows; display: string[] } | undefined;
   const border = (s: string) => theme.fg("mdCodeBlockBorder", s);
   return {
     render(width) {
@@ -344,15 +360,19 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
       inner = Math.max(1, width - 2 * inset);
       const room = Math.max(0, width - 2);
       const label = room && button ? (button.render(room)[0] ?? "") : "";
-      const body = children.render(inner);
-      const local = collectRows(children);
-      if (cached?.width === width && cached.body === body && cached.local === local && cached.label === label)
-        return cached.display;
       buttonWidth = visibleWidth(label);
       buttonX = width - 1 - buttonWidth;
-      const heading = truncateToWidth(title ? `─ ${title} ` : "─", room - buttonWidth, "");
-      const fill = "─".repeat(room - buttonWidth - visibleWidth(heading));
-      const display = [width < 2 ? border("─") : border(`╭${heading}${fill}`) + label + border("╮")];
+      const available = room - buttonWidth;
+      const caption = typeof title === "string" ? title : available > 3 ? title?.render(available - 3)[0] : undefined;
+      titleWidth = caption ? visibleWidth(caption) : 0;
+      const heading = truncateToWidth(caption ? `─ ${caption} ` : "─", available, "");
+      const fill = "─".repeat(available - visibleWidth(heading));
+      const header = width < 2 ? border("─") : border(`╭${heading}${fill}`) + label + border("╮");
+      const body = children.render(inner);
+      const local = collectRows(children);
+      if (cached?.width === width && cached.body === body && cached.local === local && cached.display[0] === header)
+        return cached.display;
+      const display = [header];
       rows = new Map([[0, []]]);
       const left = border(inset === 2 ? "│ " : inset === 1 ? "│" : "");
       const right = border(inset === 2 ? " │" : inset === 1 ? "│" : "");
@@ -366,13 +386,15 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
       });
       rows.set(display.length, []);
       display.push(border(width < 2 ? "─" : `╰${"─".repeat(room)}╯`));
-      cached = { width, label, body, local, display };
+      cached = { width, body, local, display };
       return display;
     },
     selectionRows: () => rows,
     handleMouse(event) {
       if (event.y === 0 && button && event.x >= buttonX && event.x < buttonX + buttonWidth)
         return dispatchMouseEvent(button, { ...event, x: event.x - buttonX, width: buttonWidth, height: 1 });
+      if (event.y === 0 && title && typeof title !== "string" && event.x >= 3 && event.x < 3 + titleWidth)
+        return dispatchMouseEvent(title, { ...event, x: event.x - 3, width: titleWidth, height: 1 });
       if (event.y > 0 && event.y < rows.size - 1 && event.x >= inset && event.x < inset + inner)
         return dispatchMouseEvent(children, {
           ...event,
@@ -386,6 +408,7 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
     invalidate() {
       cached = undefined;
       button?.invalidate();
+      if (typeof title !== "string") title?.invalidate();
       children.invalidate();
     },
   };

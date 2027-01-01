@@ -55,6 +55,7 @@ function selectCopyChoice(
       for (const block of replyCodeBlocks(text.trim())) {
         const target = { chunk, key: block.key, occurrence: block.occurrence };
         const content = highlight.copyRenderedBlock(target) ?? block.text;
+        if (!content) continue;
         const language = stripTerminalSequences(block.language || "text").replace(/\s+/gu, " ");
         choices.push({
           label: stripTerminalSequences(content).replace(/\s+/gu, " ").trim(),

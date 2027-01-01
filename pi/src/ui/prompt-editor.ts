@@ -112,6 +112,8 @@ export interface StreamingReplyBlock extends ReplyBlock {
 }
 
 export interface ReplyBlockHost {
+  /** String attributes following the language in the opening fence. */
+  metadata: Readonly<Record<string, string>>;
   actions: ActionScope;
   requestRender(): void;
   theme: Theme;

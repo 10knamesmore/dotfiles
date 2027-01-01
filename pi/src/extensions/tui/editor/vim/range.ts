@@ -69,7 +69,13 @@ const graphemes = new Intl.Segmenter();
 /** A source id belongs to one rendered block; wrapped rows share their original source line. */
 export function codeRange(document: Component, motion: Motion, point: Point) {
   const map = new SelectionLayout(document, motion.lines);
-  const id = (row: number) => map.runs(row, false).find((run) => run.line.origin.sourceLine)?.line.origin.sourceId;
+  const source = (row: number) => map.runs(row, false).find((run) => run.line.origin.sourceLine)?.line.origin.sourceId;
+  const id = (row: number) => {
+    if (map.runs(row, false).length) return source(row);
+    // An omission marker between two ranges belongs to the same code block.
+    const before = source(row - 1);
+    return before && before === source(row + 1) ? before : undefined;
+  };
   const current = id(point.row);
   if (!current) return;
   let first = point.row;
