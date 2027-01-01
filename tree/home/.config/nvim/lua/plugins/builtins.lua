@@ -5,6 +5,7 @@ return {
     lazy = false,
     opts = {},
   },
+  { dir = vim.fn.stdpath("config") .. "/lua/builtins/live-rename" },
   {
     dir = vim.fn.stdpath("config") .. "/lua/builtins/pi-bridge",
     name = "pi-bridge",

@@ -73,6 +73,14 @@ return {
               has = "codeLens",
             },
             {
+              "<leader>cr",
+              function()
+                require("live_rename").rename()
+              end,
+              desc = "Rename Symbol",
+              has = "rename",
+            },
+            {
               "<leader>cR",
               function()
                 Snacks.rename.rename_file()
