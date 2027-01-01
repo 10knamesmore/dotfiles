@@ -35,6 +35,9 @@ importers:
       acorn:
         specifier: 8.17.0
         version: 8.17.0
+      croner:
+        specifier: 11.2.1
+        version: 11.2.1
       linkedom:
         specifier: 0.18.12
         version: 0.18.12
@@ -1355,6 +1358,10 @@ packages:
   content-type@3.1.0:
     resolution: {integrity: sha512-z26wZR7iXahgpSK7XgnB4IbRVmUNSODvsX9qC9TAru7AcWGiqn5YKy+OH3PLRrwyAnewykKhCqnD+VV3a8uT8Q==}
     engines: {node: '>=22'}
+
+  croner@11.2.1:
+    resolution: {integrity: sha512-hjI6YpuuHXKEuNp6JvNqqtz0KUxgTFGBoqQQ9A77kN5kF+INZdQoqFI9J7nQF8H9LXK/vKMVBt27X2qSljrd5A==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -2948,6 +2955,8 @@ snapshots:
   colorette@2.0.20: {}
 
   content-type@3.1.0: {}
+
+  croner@11.2.1: {}
 
   cross-spawn@7.1.2:
     dependencies:
