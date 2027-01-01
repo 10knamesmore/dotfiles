@@ -158,20 +158,20 @@ export default function (pi: ExtensionAPI) {
   });
 
   // pi reports every user message it takes, whoever sent it: that is how a widget learns its answers were delivered
-  pi.on("message_start", async (event: any) => {
+  pi.on("message_start", async (event) => {
     const m = event?.message;
     if (m?.role !== "user") {
       return;
     }
-    const words =
-      typeof m.content === "string"
-        ? m.content
-        : Array.isArray(m.content)
-          ? m.content
-              .filter((p: any) => p?.type === "text")
-              .map((p: any) => p.text)
-              .join("")
-          : "";
+    let words = "";
+    if (typeof m.content === "string") {
+      words = m.content;
+    } else if (Array.isArray(m.content)) {
+      words = m.content
+        .filter((p) => p?.type === "text")
+        .map((p) => p.text)
+        .join("");
+    }
     confirmDelivery(words);
   });
 

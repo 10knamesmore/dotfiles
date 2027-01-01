@@ -251,8 +251,7 @@ export function renderRunDetail(
   }
   const rowCap = Math.max(1, maxLines - lines.length - 2);
   const cursorRow = body.findIndex((row) => row.childIndex === cursor);
-  const activeRow =
-    focusRow === undefined ? (cursorRow < 0 ? 0 : cursorRow) : clamp(focusRow, 0, Math.max(0, body.length - 1));
+  const activeRow = clamp(focusRow ?? cursorRow, 0, body.length - 1);
   const window = scrollWindow(body.length, activeRow, rowCap);
   if (window.moreAbove) {
     lines.push(theme.fg("dim", "  ↑ more"));

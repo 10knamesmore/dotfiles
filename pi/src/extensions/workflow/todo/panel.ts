@@ -24,31 +24,41 @@ interface TodoPanelOptions {
 
 function taskMarker(status: TodoStatus): string {
   switch (status) {
-    case "in_progress":
+    case "in_progress": {
       return "→";
-    case "completed":
+    }
+    case "completed": {
       return "✓";
-    case "abandoned":
+    }
+    case "abandoned": {
       return "-";
-    case "blocked":
+    }
+    case "blocked": {
       return "!";
-    case "pending":
+    }
+    case "pending": {
       return "○";
+    }
   }
 }
 
 function taskPaint(status: TodoStatus, theme: Theme): (text: string) => string {
   switch (status) {
-    case "in_progress":
+    case "in_progress": {
       return (text) => theme.fg("accent", text);
-    case "completed":
+    }
+    case "completed": {
       return (text) => theme.fg("success", text);
-    case "abandoned":
+    }
+    case "abandoned": {
       return (text) => theme.fg("dim", text);
-    case "blocked":
+    }
+    case "blocked": {
       return (text) => theme.fg("warning", text);
-    case "pending":
+    }
+    case "pending": {
       return (text) => theme.fg("muted", text);
+    }
   }
 }
 
@@ -139,13 +149,21 @@ export class TodoPanel {
     }
     const bodyBudget = Math.max(1, Math.floor(this.options.tui.terminal.rows * PANEL_MAX_HEIGHT_RATIO) - 2);
     const bodyWidth = Math.max(1, width - 4);
-    const body = completed
-      ? [this.theme.fg("success", `✓ ${closed}/${tasks.length} all closed`)]
-      : collapsed
-        ? this.collapsedBody(phases)
-        : this.expandedBody(phases, bodyBudget, bodyWidth);
+    let body: string[];
+    if (completed) {
+      body = [this.theme.fg("success", `✓ ${closed}/${tasks.length} all closed`)];
+    } else if (collapsed) {
+      body = this.collapsedBody(phases);
+    } else {
+      body = this.expandedBody(phases, bodyBudget, bodyWidth);
+    }
     const title = this.title(closed, tasks.length, completed);
-    const marker = completed ? "✓" : collapsed ? "▸" : "▾";
+    let marker = "▾";
+    if (completed) {
+      marker = "✓";
+    } else if (collapsed) {
+      marker = "▸";
+    }
 
     const header = topBorder(width, title, marker, this.theme);
     const lines = [

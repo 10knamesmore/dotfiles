@@ -477,7 +477,12 @@ export function installTranscript(
     toggled = false;
     controls.endFrame();
     // Delegated work can still be running after the parent becomes idle.
-    const delay = tools.animating ? 100 : !idle && tui.mode === "fullscreen" ? 1000 : 0;
+    let delay = 0;
+    if (tools.animating) {
+      delay = 100;
+    } else if (!idle && tui.mode === "fullscreen") {
+      delay = 1000;
+    }
     if (delay === interval) {
       clock?.refresh();
     } else {

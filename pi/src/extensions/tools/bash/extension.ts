@@ -94,7 +94,12 @@ function registerExitRenderer(pi: ExtensionAPI) {
     messageView<BackgroundExitMessage>(pi, (message, _expanded, theme, scope) => {
       const result = message.details!;
       const interrupted = result.timedOut || result.signal !== null;
-      const color = interrupted ? "warning" : result.code === 0 && !result.error ? "success" : "error";
+      let color: "warning" | "success" | "error" = "error";
+      if (interrupted) {
+        color = "warning";
+      } else if (result.code === 0 && !result.error) {
+        color = "success";
+      }
       const command = Source({
         text: stripVTControlCharacters(result.command),
         input: "bash",

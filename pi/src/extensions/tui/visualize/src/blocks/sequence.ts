@@ -285,7 +285,14 @@ export function sequence(
       }
       put(a, ay, a < b ? "├" : "┤", arrow);
       const open = e.style !== "sync";
-      put(a < b ? hi - 1 : lo + 1, ay, a < b ? (open ? "▷" : "▶") : open ? "◁" : "◀", arrow);
+      const rightward = a < b;
+      let tip: string;
+      if (rightward) {
+        tip = open ? "▷" : "▶";
+      } else {
+        tip = open ? "◁" : "◀";
+      }
+      put(rightward ? hi - 1 : lo + 1, ay, tip, arrow);
       const span = hi - lo - 1;
       const lt = truncateText(label, Math.max(1, span - 2));
       const lx = lo + 1 + Math.max(0, Math.floor((span - textWidth(lt)) / 2));

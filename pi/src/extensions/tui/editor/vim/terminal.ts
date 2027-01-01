@@ -297,7 +297,14 @@ export class TerminalReader {
       return;
     }
     if (command === "v" || command === "V" || command === "ctrl+v") {
-      const mode = command === "v" ? "VISUAL" : command === "V" ? "V-LINE" : "V-BLOCK";
+      let mode: VisualMode;
+      if (command === "v") {
+        mode = "VISUAL";
+      } else if (command === "V") {
+        mode = "V-LINE";
+      } else {
+        mode = "V-BLOCK";
+      }
       this.visual = this.visual?.mode === mode ? undefined : { mode, anchor: this.visual?.anchor ?? this.cursor };
       return;
     }

@@ -672,18 +672,21 @@ export function tipTargets(el: El): string[] {
   const names = (xs: El[] | undefined, key: string): string[] =>
     (xs ?? []).map((x) => String(x.props?.[key] ?? "")).filter(Boolean);
   switch (el.type) {
-    case "Dag":
+    case "Dag": {
       return names(pr.nodes, "id");
-    case "Erd":
+    }
+    case "Erd": {
       return (pr.entities ?? []).flatMap((e: El) => [
         String(e.props.name),
         ...((e.props.fields ?? []) as string[]).map((f) => `${e.props.name}.${String(f).trim().split(/\s+/)[0]}`),
       ]);
-    case "InfraMap":
+    }
+    case "InfraMap": {
       return [
         ...(pr.zones ?? []).flatMap((z: El) => [`zone:${z.props.name}`, ...names(z.props.nodes, "id")]),
         ...(pr.links ?? []).map((l: El) => `${l.props.from}>${l.props.to}`),
       ];
+    }
     case "SequenceDiagram": {
       const ids = names(pr.participants, "id");
       const walk = (steps: El[] | undefined) => {
@@ -708,22 +711,27 @@ export function tipTargets(el: El): string[] {
         ...rows.flatMap((_, i) => cols.map((c) => `cell:${i + 1}.${c}`)),
       ];
     }
-    case "Metric":
+    case "Metric": {
       return [String(pr.label ?? "")];
+    }
     case "BarChart":
-    case "PieChart":
+    case "PieChart": {
       return ((pr.labels ?? []) as string[]).map(String);
-    case "GeoMap":
+    }
+    case "GeoMap": {
       return [...names(pr.points, "label"), ...(pr.links ?? []).map((l: string[]) => `${l[0]}>${l[1]}`)];
-    case "Image":
+    }
+    case "Image": {
       return ["image"];
+    }
     case "LineChart":
     case "AreaChart":
-    case "RadarChart":
+    case "RadarChart": {
       return [
         ...((pr.labels ?? []) as string[]).map(String),
         ...names(pr.series, "category").map((c) => `series:${c}`),
       ];
+    }
   }
   return [];
 }

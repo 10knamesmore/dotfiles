@@ -77,12 +77,22 @@ interface Viewport extends Pick<TuiAltScreen, "requestRender" | "addInputListene
 
 function buttonEvent(event: Mouse): ButtonEvent {
   const button = (["left", "middle", "right", "none"] as const)[event.button & 3]!;
-  const type = event.release ? "release" : !(event.button & 32) ? "press" : button === "none" ? "move" : "drag";
+  let type: ButtonEvent["type"];
+  if (event.release) {
+    type = "release";
+  } else if (!(event.button & 32)) {
+    type = "press";
+  } else if (button === "none") {
+    type = "move";
+  } else {
+    type = "drag";
+  }
   return { x: event.x, y: event.y, type, button };
 }
 const labels = { copy: COPY_LABEL, quote: "-[quote]-", comment: "-[comment]-" };
 const tools = ["copy", "quote", "comment"] as const;
 const feedbackLabels = { pending: "-[wait]-", success: COPIED_LABEL, error: "-[fail]-" };
+const compactFeedbackLabels = { pending: "[…]", success: "[✓]", error: "[!]" };
 type CopyFeedback = { state: keyof typeof feedbackLabels; timer?: NodeJS.Timeout; yank?: Span };
 
 function covers(area: OverlayBounds, x: number, y: number): boolean {
@@ -394,11 +404,8 @@ export function attachSelection(
           for (const tool of tools) {
             const size = visibleWidth(names[tool]);
             const state = tool === "copy" ? feedback?.state : undefined;
-            const name = state
-              ? size === 3
-                ? { pending: "[…]", success: "[✓]", error: "[!]" }[state]
-                : feedbackLabels[state]
-              : names[tool];
+            const feedbackNames = size === 3 ? compactFeedbackLabels : feedbackLabels;
+            const name = state ? feedbackNames[state] : names[tool];
             const label = buttons.button({
               id: tool,
               label: name,

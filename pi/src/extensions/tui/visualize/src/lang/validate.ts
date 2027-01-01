@@ -221,8 +221,12 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
     const err = (m: string) => errors.push(`${where(el.line)}${el.type}: ${m}`);
     checkTips(el);
     // pictures: an Image, or lines of `![alt](path)` in a Markdown or an FAQ answer
-    const mdText = el.type === "Markdown" ? pr.text : el.type === "FaqItem" ? pr.answer : undefined;
-    const sources = el.type === "Image" ? [{ src: pr.src, index: 0 }] : mdText ? markdownImages(mdText) : [];
+    let sources: { src: string; index: number }[] = [];
+    if (el.type === "Image") {
+      sources = [{ src: pr.src, index: 0 }];
+    } else if (el.type === "Markdown" || el.type === "FaqItem") {
+      sources = markdownImages(el.type === "Markdown" ? pr.text : pr.answer);
+    }
     for (const { src, index } of sources) {
       const reason =
         pictures >= LIMITS.images ? `a widget allows at most ${LIMITS.images} pictures` : imageError?.(src);
@@ -385,7 +389,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         }
         break;
       }
-      case "RadioGroup":
+      case "RadioGroup": {
         if (new Set(pr.options).size !== pr.options.length) {
           err("options must be unique");
         }
@@ -393,6 +397,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           err("value must be one of the options");
         }
         break;
+      }
       case "NumberStepper":
       case "Slider": {
         const { min = 0, max = 100, step = 1, value } = pr;
@@ -404,12 +409,13 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         }
         break;
       }
-      case "Button":
+      case "Button": {
         if ([pr.onClick, pr.send, pr.copy, pr.copyUrl].filter((v) => v != null).length > 1) {
           err("choose one of onClick, send, copy or copyUrl");
         }
         break;
-      case "Table":
+      }
+      case "Table": {
         if (Array.isArray(pr.columns) && Array.isArray(pr.rows)) {
           pr.rows.forEach((r: any[], i: number) => {
             if (r.length !== pr.columns.length) {
@@ -418,8 +424,9 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           });
         }
         break;
+      }
       case "BarChart":
-      case "PieChart":
+      case "PieChart": {
         if (Array.isArray(pr.labels) && Array.isArray(pr.values) && pr.labels.length !== pr.values.length) {
           err(`labels (${pr.labels.length}) and values (${pr.values.length}) must be the same length`);
         }
@@ -432,9 +439,10 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           }
         }
         break;
+      }
       case "LineChart":
       case "AreaChart":
-      case "RadarChart":
+      case "RadarChart": {
         if (Array.isArray(pr.labels) && Array.isArray(pr.series)) {
           for (const s of pr.series as El[]) {
             if (s?.props?.values && s.props.values.length !== pr.labels.length) {
@@ -445,7 +453,8 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           }
         }
         break;
-      case "FileLink":
+      }
+      case "FileLink": {
         if (!pr.path.trim() || /[\r\n\t]/.test(pr.path)) {
           err("path must be a non-empty file path on one line");
         }
@@ -453,6 +462,7 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
           err("line must be an integer from 1 to 4294967295");
         }
         break;
+      }
       case "Dag": {
         const ids: string[] = (pr.nodes ?? []).map((n: El) => n.props.id);
         for (const d of dupes(ids)) {
@@ -507,11 +517,12 @@ export function validateTree(root: El, imageError?: (src: string) => string | un
         });
         break;
       }
-      case "CodeBlock":
+      case "CodeBlock": {
         if (typeof pr.code === "string" && pr.code.split("\n").length > LIMITS.codeLines) {
           err(`the code has more than ${LIMITS.codeLines} lines; show the part that matters`);
         }
         break;
+      }
       case "InfraMap": {
         const ids: string[] = (pr.zones ?? []).flatMap((z: El) => (z.props.nodes ?? []).map((n: El) => n.props.id));
         if (ids.length > LIMITS.infraNodes) {

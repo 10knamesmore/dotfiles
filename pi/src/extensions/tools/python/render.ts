@@ -54,11 +54,12 @@ function executionFooter(details: PythonToolDetails): string {
 
 /** State availability and diagnostics are part of the model response, not the cell's stdout. */
 export function executionText({ details, output }: PythonExecutionResult): string {
-  const body = output
-    ? `\n\n${output}`
-    : details.outcome === "completed" && !details.imageCount
-      ? "\nNo output. Use print() to display values."
-      : "";
+  let body = "";
+  if (output) {
+    body = `\n\n${output}`;
+  } else if (details.outcome === "completed" && !details.imageCount) {
+    body = "\nNo output. Use print() to display values.";
+  }
   return executionHeader(details) + body + executionFooter(details);
 }
 
@@ -80,7 +81,12 @@ export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefi
   const details = result?.details;
   const failed = details && details.outcome !== "completed";
   const raw = resultText(result);
-  const output = details ? cellOutput(raw, details) : ctx.isPartial ? "" : raw;
+  let output = raw;
+  if (details) {
+    output = cellOutput(raw, details);
+  } else if (ctx.isPartial) {
+    output = "";
+  }
   const code = typeof args.code === "string" ? args.code : "";
   const errorLine = failed ? Number(/File "<python-\d+>", line (\d+)/.exec(output)?.[1]) || undefined : undefined;
   const text = clean(code).replace(/\n$/, "");
@@ -93,16 +99,19 @@ export function pythonView(ctx: ToolViewContext<Args, PythonToolDetails | undefi
     errorLine,
     sourceId: `${id}:call`,
   });
-  const status = details
-    ? theme.fg(
-        failed ? "error" : "muted",
-        [failed && OUTCOME_LABELS[details.outcome], errorLine && `line ${errorLine}`, toolDuration(details.durationMs)]
-          .filter(Boolean)
-          .join(" · ") + (images ? "" : imageCountSuffix(details.imageCount)),
-      )
-    : ctx.isPartial && raw
-      ? theme.fg("muted", clean(raw))
-      : toolStatus(ctx);
+  let status: string;
+  if (details) {
+    const color = failed ? "error" : "muted";
+    const statusText =
+      [failed && OUTCOME_LABELS[details.outcome], errorLine && `line ${errorLine}`, toolDuration(details.durationMs)]
+        .filter(Boolean)
+        .join(" · ") + (images ? "" : imageCountSuffix(details.imageCount));
+    status = theme.fg(color, statusText);
+  } else if (ctx.isPartial && raw) {
+    status = theme.fg("muted", clean(raw));
+  } else {
+    status = toolStatus(ctx);
+  }
   const hasOutput = !!output || !!details?.imageCount || !!images;
   const imageCount = images?.pictures.length ?? 0;
   const open = images?.open;

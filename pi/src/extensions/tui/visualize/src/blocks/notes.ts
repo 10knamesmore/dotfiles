@@ -98,9 +98,10 @@ function excerpt(el: El): string {
   const p = el.props;
   switch (el.type) {
     case "Text":
-    case "Callout":
+    case "Callout": {
       return quiet(p.text, NOTE_LIMITS.excerpt);
-    case "Markdown":
+    }
+    case "Markdown": {
       return quiet(
         String(p.text ?? "")
           .replace(/^#+\s*/gm, "")
@@ -108,16 +109,22 @@ function excerpt(el: El): string {
           .find((l) => l.trim()) ?? "",
         NOTE_LIMITS.excerpt,
       );
-    case "CodeBlock":
+    }
+    case "CodeBlock": {
       return quiet(p.title ?? firstLine(p.code), NOTE_LIMITS.excerpt);
-    case "Faq":
+    }
+    case "Faq": {
       return quiet(p.items?.[0]?.props?.question ?? "", NOTE_LIMITS.excerpt);
-    case "Metric":
+    }
+    case "Metric": {
       return quiet(p.label, NOTE_LIMITS.label);
-    case "Image":
+    }
+    case "Image": {
       return quiet(p.alt ?? p.src, NOTE_LIMITS.excerpt);
-    default:
+    }
+    default: {
       return p.title ? quiet(p.title, NOTE_LIMITS.excerpt) : "";
+    }
   }
 }
 
@@ -153,18 +160,20 @@ export function itemWords(el: El, key: string): { where: string; short: string }
   }
   let m: RegExpExecArray | null;
   switch (el.type) {
-    case "Table":
+    case "Table": {
       return tableWords(el, key);
+    }
     case "Dag": {
       const n = (el.props.nodes as El[] | undefined)?.find((x) => x.props.id === key);
       const label = n && n.props.label !== key ? ` (${q(n.props.label)})` : "";
       return { where: `node ${b(key)}${label}`, short: `node ${quiet(n?.props.label ?? key, 24)}` };
     }
-    case "Erd":
+    case "Erd": {
       return key.includes(".")
         ? { where: `column ${b(key)}`, short: `column ${quiet(key, 30)}` }
         : { where: `table ${b(key)}`, short: `table ${quiet(key, 24)}` };
-    case "InfraMap":
+    }
+    case "InfraMap": {
       if ((m = /^zone:(.*)$/.exec(key))) {
         return { where: `zone ${q(m[1])}`, short: `zone ${quiet(m[1], 24)}` };
       }
@@ -173,6 +182,7 @@ export function itemWords(el: El, key: string): { where: string; short: string }
         return { where: `link ${b(from)} -> ${b(to)}`, short: `link ${quiet(key, 30)}` };
       }
       return { where: `node ${b(key)}`, short: `node ${quiet(key, 24)}` };
+    }
     case "SequenceDiagram": {
       const isPart = (el.props.participants as El[] | undefined)?.some((x) => x.props.id === key);
       return {
@@ -180,16 +190,19 @@ export function itemWords(el: El, key: string): { where: string; short: string }
         short: `${isPart ? "participant" : "message"} ${quiet(key, 24)}`,
       };
     }
-    case "GeoMap":
+    case "GeoMap": {
       if (key.includes(">")) {
         const [from, to] = key.split(">");
         return { where: `link ${q(from)} -> ${q(to)}`, short: `link ${quiet(key, 30)}` };
       }
       return { where: `pin ${q(key)}`, short: `pin ${quiet(key, 24)}` };
-    case "Canvas":
+    }
+    case "Canvas": {
       return { where: `region ${b(key)}`, short: `region ${quiet(key, 24)}` };
-    case "BarChart":
+    }
+    case "BarChart": {
       return { where: `bar ${q(key)}`, short: `bar ${quiet(key, 24)}` };
+    }
     case "PieChart": {
       const labels = (el.props.labels as string[]) ?? [];
       const v = (el.props.values as number[])?.[labels.indexOf(key)];
@@ -197,13 +210,14 @@ export function itemWords(el: El, key: string): { where: string; short: string }
     }
     case "LineChart":
     case "AreaChart":
-    case "RadarChart":
+    case "RadarChart": {
       if ((m = /^series:(.*)$/.exec(key))) {
         return { where: `series ${q(m[1])}`, short: `series ${quiet(m[1], 24)}` };
       }
       return el.type === "RadarChart"
         ? { where: `axis ${q(key)}`, short: `axis ${quiet(key, 24)}` }
         : { where: `point ${q(key)}`, short: `point ${quiet(key, 24)}` };
+    }
   }
   return { where: key, short: key };
 }

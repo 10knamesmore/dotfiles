@@ -187,7 +187,8 @@ export function geoMap(el: El, width: number): { block: Block; anchors: Map<stri
       }
     }
   }
-  const grid = d.rows2cells((o) => (o === 0 ? "map.land" : o === 1 ? "map.coast" : o === 2 ? "map.link" : ""));
+  const roles = ["map.land", "map.coast", "map.link"];
+  const grid = d.rows2cells((owner) => roles[owner] ?? "");
   const rows: Cell[][] = grid.map((r) => r.slice());
   const targets: Target[] = [];
   const taken = new Set<string>();

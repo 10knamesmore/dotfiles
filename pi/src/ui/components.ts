@@ -163,11 +163,14 @@ export function Source({
         const styled = highlighted[index]!;
         const wrapped = available < 2 ? [truncateToWidth(styled, available, "…")] : wrapTextWithAnsi(styled, available);
         const nextPrefix = error && numbers ? theme.fg("error", numbers.prefix(undefined, true)) : continuation;
-        let prefix = numbers
-          ? theme.fg(error ? "error" : "dim", numbers.prefix(number - 1, error))
-          : index === 0 && column
-            ? prompt!
-            : continuation;
+        let prefix: string;
+        if (numbers) {
+          prefix = theme.fg(error ? "error" : "dim", numbers.prefix(number - 1, error));
+        } else if (index === 0 && column) {
+          prefix = prompt!;
+        } else {
+          prefix = continuation;
+        }
         if (numbers && links) {
           hits.set(lines.length, index);
           if (links[index]?.appearance === "active") {
@@ -296,15 +299,13 @@ export function Button({ children, action, scope }: ButtonProps): Selectable {
     render(width) {
       const url = binding?.link();
       const state = binding?.appearance ?? "idle";
-      const label = truncateToWidth(
-        action.kind === "open"
-          ? fitPath(children, width)
-          : action.kind === "copy" && children === COPY_LABEL
-            ? labels[state]
-            : children,
-        width,
-        "",
-      );
+      let content = children;
+      if (action.kind === "open") {
+        content = fitPath(children, width);
+      } else if (action.kind === "copy" && children === COPY_LABEL) {
+        content = labels[state];
+      }
+      const label = truncateToWidth(content, width, "");
       size = visibleWidth(label);
       const text = scope ? scope.host.theme.style(label, ACTION_STYLES[state]) : label;
       return [url ? hyperlink(text, url) : text];
@@ -370,14 +371,25 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
   const border = (s: string) => theme.fg("mdCodeBlockBorder", s);
   return {
     render(width) {
-      inset = width >= 6 ? 2 : width >= 4 ? 1 : 0;
+      if (width >= 6) {
+        inset = 2;
+      } else if (width >= 4) {
+        inset = 1;
+      } else {
+        inset = 0;
+      }
       inner = Math.max(1, width - 2 * inset);
       const room = Math.max(0, width - 2);
       const label = room && button ? (button.render(room)[0] ?? "") : "";
       buttonWidth = visibleWidth(label);
       buttonX = width - 1 - buttonWidth;
       const available = room - buttonWidth;
-      const caption = typeof title === "string" ? title : available > 3 ? title?.render(available - 3)[0] : undefined;
+      let caption: string | undefined;
+      if (typeof title === "string") {
+        caption = title;
+      } else if (available > 3) {
+        caption = title?.render(available - 3)[0];
+      }
       titleWidth = caption ? visibleWidth(caption) : 0;
       const heading = truncateToWidth(caption ? `─ ${caption} ` : "─", available, "");
       const fill = "─".repeat(available - visibleWidth(heading));
@@ -389,8 +401,9 @@ export function Frame({ children, theme, title, button }: FrameProps): Selectabl
       }
       const display = [header];
       rows = new Map([[0, []]]);
-      const left = border(inset === 2 ? "│ " : inset === 1 ? "│" : "");
-      const right = border(inset === 2 ? " │" : inset === 1 ? "│" : "");
+      const edge = inset ? "│" : "";
+      const left = border(edge.padEnd(inset));
+      const right = border(edge.padStart(inset));
       body.forEach((line, i) => {
         const runs = local.get(i) ?? visibleRuns(line);
         rows.set(

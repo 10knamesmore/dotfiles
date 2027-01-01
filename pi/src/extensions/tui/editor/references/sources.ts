@@ -94,11 +94,12 @@ export function sessionSource(live: LiveReferences, sessions: Sessions): PickerS
       const { signal, text, filter, scope } = request;
       const results = new ArrayResults(request, publish, row);
       const session = isPi(scope?.item) ? scope.item.hit.session : undefined;
-      const notice = session
-        ? ` › 当前分支 · ${clean(session.sessionId)}`
-        : filter !== "session" && (filter || text)
-          ? ` · ${sessions.limits}`
-          : undefined;
+      let notice: string | undefined;
+      if (session) {
+        notice = ` › 当前分支 · ${clean(session.sessionId)}`;
+      } else if (filter !== "session" && (filter || text)) {
+        notice = ` · ${sessions.limits}`;
+      }
       const load = refresh ? live.reload("pi", signal) : live.ready("pi");
       refresh = false;
       const run = async () => {

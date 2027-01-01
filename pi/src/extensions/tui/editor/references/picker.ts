@@ -21,7 +21,12 @@ function hint({ source, current, scope, selected }: Context<Reference>) {
   const back = scope ? "Esc 返回" : "Esc 关闭";
   const item = current?.item;
   if (source.id === "pi" || isPi(item)) {
-    const action = selected ? "插入" : isPi(item) && item.hit.message ? "引用原文" : "插入 ID";
+    let action = "插入 ID";
+    if (selected) {
+      action = "插入";
+    } else if (isPi(item) && item.hit.message) {
+      action = "引用原文";
+    }
     return `Enter ${action} · ^O 上下文 · ^Y 仅 ID · Space 多选 · ${back} · ^D/U/F/B 预览`;
   }
   if (source.id === "files" || source.id === "grep") {
@@ -136,7 +141,13 @@ function references(
       return file ? previewFile(cwd, file, renderer, signal) : item.preview(signal);
     },
     previewInterval({ item }) {
-      return item?.provider === "rex" ? 350 : item?.provider === "neovim" ? 850 : undefined;
+      if (item?.provider === "rex") {
+        return 350;
+      }
+      if (item?.provider === "neovim") {
+        return 850;
+      }
+      return undefined;
     },
     close: () => done(),
     dispose() {

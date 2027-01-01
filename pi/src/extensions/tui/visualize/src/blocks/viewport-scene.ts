@@ -96,7 +96,13 @@ function border(dest: Block, key: string, el: El, rect: Rect, visible: Rect) {
       const leftCorner = row === y ? "╭" : "╰";
       const rightCorner = row === y ? "╮" : "╯";
       for (let col = visible.x; col < visible.x + visible.w; col++) {
-        line[col] = cell(col === x ? leftCorner : col === right ? rightCorner : "─", role);
+        let ch = "─";
+        if (col === x) {
+          ch = leftCorner;
+        } else if (col === right) {
+          ch = rightCorner;
+        }
+        line[col] = cell(ch, role);
       }
     } else {
       if (visible.x === x) {

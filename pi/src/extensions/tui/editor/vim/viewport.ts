@@ -38,7 +38,10 @@ export function attachCursor(tui: TUI, theme: Theme, vim: Vim) {
   view.getShowHardwareCursor = () => vim.editor.focused || getShowHardwareCursor.call(view);
   view.extractCursorPosition = (lines, height) => {
     const position = extractCursorPosition.call(view, lines, height);
-    const next = !vim.editor.focused ? 0 : vim.blockCursor ? 2 : 6;
+    let next = 0;
+    if (vim.editor.focused) {
+      next = vim.blockCursor ? 2 : 6;
+    }
     if (shape !== next) {
       shape = next;
       tui.terminal.write(`\x1b[${shape} q`);

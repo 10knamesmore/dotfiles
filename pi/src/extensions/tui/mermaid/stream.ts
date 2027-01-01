@@ -84,11 +84,12 @@ export function startMermaidStream(
       onEnd();
     } else {
       const cliError = stderr.trim().replace(/^mermaid-text:\s*/u, "");
-      const exitError = signal
-        ? `terminated by ${signal}`
-        : code !== 0
-          ? `exited with code ${code}`
-          : "no completed diagram";
+      let exitError = "no completed diagram";
+      if (signal) {
+        exitError = `terminated by ${signal}`;
+      } else if (code !== 0) {
+        exitError = `exited with code ${code}`;
+      }
       onEnd(cliError || protocolError || processError || exitError);
     }
   });

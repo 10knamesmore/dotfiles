@@ -87,19 +87,23 @@ export function visible(entry: SessionEntry): { type: Message["type"]; label: st
   }
   switch (m?.role) {
     case "assistant":
-    case "user":
+    case "user": {
       return { type: m.role, label: m.role, body: text(m.content) };
-    case "toolResult":
+    }
+    case "toolResult": {
       return { type: "tool", label: `${m.toolName}${m.isError ? " · error" : ""}`, body: text(m.content) };
-    case "bashExecution":
+    }
+    case "bashExecution": {
       if (!m.excludeFromContext) {
         return { type: "tool", label: "bash", body: `$ ${m.command}\n${m.output}` };
       }
       return;
-    case "custom":
+    }
+    case "custom": {
       if (m.display === true) {
         return { type: "custom", label: String(m.customType), body: text(m.content) };
       }
+    }
   }
   return;
 }

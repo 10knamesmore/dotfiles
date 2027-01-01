@@ -138,16 +138,18 @@ export class RpcChildSession implements ChildSession {
       return;
     }
     switch (event.type) {
-      case "agent_start":
+      case "agent_start": {
         this.started = true;
         this.setPhase();
         this.emit({ type: "agent_start" });
         this.refreshUsage();
         break;
-      case "agent_end":
+      }
+      case "agent_end": {
         this.endTurn();
         break;
-      case "agent_settled":
+      }
+      case "agent_settled": {
         if (!this.started) {
           return;
         }
@@ -160,24 +162,28 @@ export class RpcChildSession implements ChildSession {
         this.settle();
         this.emit({ type: "agent_settled" });
         break;
-      case "tool_execution_start":
+      }
+      case "tool_execution_start": {
         if (typeof event.toolCallId === "string" && typeof event.toolName === "string") {
           this.tools.set(event.toolCallId, event.toolName);
           this.emit({ type: "action_change" });
           this.emit({ type: event.type, toolCallId: event.toolCallId, toolName: event.toolName, args: event.args });
         }
         break;
-      case "tool_execution_end":
+      }
+      case "tool_execution_end": {
         if (typeof event.toolCallId === "string" && this.tools.delete(event.toolCallId)) {
           this.emit({ type: "action_change" });
         }
         break;
-      case "message_update":
+      }
+      case "message_update": {
         if (isRecord(event.assistantMessageEvent)) {
           this.applyDelta(event.assistantMessageEvent);
         }
         this.emit({ type: "message_update" });
         break;
+      }
       case "message_start":
       case "message_end":
       case "turn_end": {
@@ -208,24 +214,28 @@ export class RpcChildSession implements ChildSession {
         this.emit({ type: event.type, message });
         break;
       }
-      case "compaction_start":
+      case "compaction_start": {
         this.setPhase("compacting");
         ++this.revision;
         this.contextUsage = undefined;
         this.emit({ type: "context_usage", contextUsage: undefined });
         break;
-      case "compaction_end":
+      }
+      case "compaction_end": {
         this.setPhase();
         this.refreshUsage();
         break;
-      case "auto_retry_start":
+      }
+      case "auto_retry_start": {
         this.setPhase("retrying");
         break;
-      case "auto_retry_end":
+      }
+      case "auto_retry_end": {
         if (this.phase === "retrying") {
           this.setPhase();
         }
         break;
+      }
     }
   }
 
@@ -266,43 +276,50 @@ export class RpcChildSession implements ChildSession {
     const previous = current.content[index];
     let block: AssistantMessage["content"][number];
     switch (update.type) {
-      case "text_start":
+      case "text_start": {
         block = { type: "text", text: "" };
         break;
-      case "thinking_start":
+      }
+      case "thinking_start": {
         block = { type: "thinking", thinking: "" };
         break;
-      case "text_delta":
+      }
+      case "text_delta": {
         if (previous?.type !== "text" || typeof update.delta !== "string") {
           return;
         }
         block = { type: "text", text: previous.text + update.delta };
         break;
-      case "thinking_delta":
+      }
+      case "thinking_delta": {
         if (previous?.type !== "thinking" || typeof update.delta !== "string") {
           return;
         }
         block = { type: "thinking", thinking: previous.thinking + update.delta };
         break;
-      case "text_end":
+      }
+      case "text_end": {
         if (typeof update.content !== "string") {
           return;
         }
         block = { type: "text", text: update.content };
         break;
-      case "thinking_end":
+      }
+      case "thinking_end": {
         if (typeof update.content !== "string") {
           return;
         }
         block = { type: "thinking", thinking: update.content };
         break;
-      case "toolcall_start":
+      }
+      case "toolcall_start": {
         if (typeof update.id !== "string" || typeof update.toolName !== "string") {
           return;
         }
         this.arguments.set(index, new ToolCallArgumentsStream());
         block = { type: "toolCall", id: update.id, name: update.toolName, arguments: {} };
         break;
+      }
       case "toolcall_delta": {
         const args = this.arguments.get(index);
         if (!args || previous?.type !== "toolCall" || typeof update.delta !== "string") {
@@ -311,20 +328,26 @@ export class RpcChildSession implements ChildSession {
         block = { ...previous, arguments: args.append(update.delta) };
         break;
       }
-      case "toolcall_end":
+      case "toolcall_end": {
         if (!isRecord(update.toolCall)) {
           return;
         }
         this.arguments.delete(index);
         block = update.toolCall as unknown as ToolCall;
         break;
-      default:
+      }
+      default: {
         return;
+      }
     }
     const content = current.content.slice();
     content[index] = block;
     this.currentAssistant = { ...current, content };
     // Generating tool arguments is still model output. Execution has its own ID and lifetime.
-    this.setPhase(update.type.endsWith("_end") ? undefined : block.type === "thinking" ? "thinking" : "writing");
+    if (update.type.endsWith("_end")) {
+      this.setPhase(undefined);
+    } else {
+      this.setPhase(block.type === "thinking" ? "thinking" : "writing");
+    }
   }
 }

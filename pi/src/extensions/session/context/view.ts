@@ -247,17 +247,26 @@ export async function inspectContext(
             }
             const { page, index } = filtered[item]!;
             const selected = cursor === item;
-            const style = selected ? "selected" : item % 2 === 0 ? "stripe" : "surface";
+            let style: "selected" | "stripe" | "surface";
+            if (selected) {
+              style = "selected";
+            } else if (item % 2 === 0) {
+              style = "stripe";
+            } else {
+              style = "surface";
+            }
             const key = `${index}:${style}`;
             let line = listRows.get(key);
             if (line === undefined) {
               const maximum = sizeScales.get(page.group);
-              const size =
-                page.bytes === undefined
-                  ? ""
-                  : maximum !== undefined
-                    ? sizeBarCell(page.bytes, maximum, layout.at(-1)!.width)
-                    : formatBytes(page.bytes);
+              let size: string;
+              if (page.bytes === undefined) {
+                size = "";
+              } else if (maximum === undefined) {
+                size = formatBytes(page.bytes);
+              } else {
+                size = sizeBarCell(page.bytes, maximum, layout.at(-1)!.width);
+              }
               const cells = pageCells(page, showDetail, selected, size);
               line = appearance.tableRow(layout, cells, width, appearance[style])[0]!;
             }
@@ -445,14 +454,15 @@ export async function inspectContext(
         const isList = index === undefined;
         const scroll = activeScroll();
         switch (action.type) {
-          case "move":
+          case "move": {
             if (isList) {
               moveCursor(cursor + action.rows);
             } else {
               scroll.scrollBy(action.rows);
             }
             break;
-          case "page":
+          }
+          case "page": {
             if (isList && filtered.length) {
               const target = rows.itemRows[cursor]! + action.direction * scroll.viewportHeight;
               const row = Math.max(0, Math.min(target, rows.rowItems.length - 1));
@@ -461,13 +471,15 @@ export async function inspectContext(
               scroll.scrollBy(action.direction * scroll.viewportHeight);
             }
             break;
-          case "scroll":
+          }
+          case "scroll": {
             if (isList) {
               followCursor = false;
             }
             scroll.scrollBy(action.lines);
             break;
-          case "scrollPages":
+          }
+          case "scrollPages": {
             if (isList) {
               followCursor = false;
             }
@@ -475,20 +487,23 @@ export async function inspectContext(
               Math.sign(action.pages) * Math.max(1, Math.floor(scroll.viewportHeight * Math.abs(action.pages))),
             );
             break;
-          case "first":
+          }
+          case "first": {
             if (isList) {
               moveCursor(0);
             } else {
               scroll.scrollToStart();
             }
             break;
-          case "last":
+          }
+          case "last": {
             if (isList) {
               moveCursor(filtered.length - 1);
             } else {
               scroll.scrollToEnd();
             }
             break;
+          }
           case "open": {
             const selected = filtered[cursor];
             if (isList && selected) {
@@ -496,28 +511,33 @@ export async function inspectContext(
             }
             break;
           }
-          case "back":
+          case "back": {
             if (isList) {
               return done();
             }
             pageStack.pop();
             break;
-          case "close":
+          }
+          case "close": {
             return done();
-          case "filter":
+          }
+          case "filter": {
             if (isList) {
               beginFilter();
             }
             break;
-          case "help":
+          }
+          case "help": {
             if (index === helpIndex) {
               pageStack.pop();
             } else {
               pageStack.push(helpIndex);
             }
             break;
-          case "none":
+          }
+          case "none": {
             return;
+          }
         }
         tui.requestRender();
       },

@@ -438,7 +438,15 @@ export function summarizeActivityFold(fold: RunActivityFold): ChildToolActivityS
   for (const [id, child] of fold.children) {
     const label = safeDeliveryValue(child.label).slice(0, TOOL_ACTIVITY_LABEL_MAX);
     const key = JSON.stringify(
-      Object.entries(child.tools).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+      Object.entries(child.tools).sort(([left], [right]) => {
+        if (left < right) {
+          return -1;
+        }
+        if (left > right) {
+          return 1;
+        }
+        return 0;
+      }),
     );
     const group = groups.get(key) ?? { count: 0, examples: [], tools: child.tools };
     group.count += 1;
@@ -554,13 +562,16 @@ function terminalChildEvent(value: unknown): { id: string; status: ResumeChildSt
   if (!isRecord(value) || typeof value.id !== "string") {
     return undefined;
   }
-  const status =
-    value.type === "status"
-      ? value.status
-      : value.type === "result" && isRecord(value.result)
-        ? value.result.status
-        : undefined;
-  return status === "completed" || status === "failed" ? { id: value.id, status } : undefined;
+  let status: unknown;
+  if (value.type === "status") {
+    status = value.status;
+  } else if (value.type === "result" && isRecord(value.result)) {
+    status = value.result.status;
+  }
+  if (status === "completed" || status === "failed") {
+    return { id: value.id, status };
+  }
+  return undefined;
 }
 
 function resumeChildLabels(record: unknown): Map<string, string> {
@@ -574,8 +585,14 @@ function resumeChildLabels(record: unknown): Map<string, string> {
     }
     const resolved = isRecord(value.resolved) ? value.resolved : undefined;
     const spec = isRecord(value.spec) ? value.spec : undefined;
-    const label =
-      typeof resolved?.label === "string" ? resolved.label : typeof spec?.label === "string" ? spec.label : value.id;
+    let label: string;
+    if (typeof resolved?.label === "string") {
+      label = resolved.label;
+    } else if (typeof spec?.label === "string") {
+      label = spec.label;
+    } else {
+      label = value.id;
+    }
     labels.set(value.id, label);
   }
   return labels;

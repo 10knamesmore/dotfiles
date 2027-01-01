@@ -224,8 +224,9 @@ export class TerminalConnection {
     }
     const { native } = terminal;
     switch (request.op) {
-      case "inspect":
+      case "inspect": {
         return terminal.inspect();
+      }
       case "read": {
         // A change between the previous snapshot and this request has already
         // invalidated lastRead. In that case return a fresh snapshot immediately.
@@ -243,22 +244,25 @@ export class TerminalConnection {
         this.snapshot = cells;
         return { ...screen, status: terminal.status, cells: cells?.name };
       }
-      case "history":
+      case "history": {
         return native.history(request.ansi);
-      case "input":
+      }
+      case "input": {
         return native.input(
           request.events.map(({ data, ...event }) => ({
             ...event,
             data: data === undefined ? undefined : Buffer.from(data, "base64"),
           })),
         );
+      }
       case "resize": {
         const size = terminal.resize(request.cols, request.rows);
         return { requested: size, actual: size };
       }
-      case "signal":
+      case "signal": {
         native.signal(request.signal, request.target);
         return null;
+      }
       case "close":
       case "wait": {
         if (request.op === "close") {

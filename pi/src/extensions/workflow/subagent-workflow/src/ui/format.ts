@@ -36,16 +36,21 @@ export function spinnerFrame(now: number): string {
 /** Theme color role for each terminal/active status. */
 export function statusColor(status: SubagentStatus): string {
   switch (status) {
-    case "completed":
+    case "completed": {
       return "success";
-    case "failed":
+    }
+    case "failed": {
       return "error";
-    case "aborted":
+    }
+    case "aborted": {
       return "warning";
-    case "running":
+    }
+    case "running": {
       return "accent";
-    default:
+    }
+    default: {
       return "dim";
+    }
   }
 }
 
@@ -59,7 +64,14 @@ export function statusGlyph(status: SubagentStatus, theme: ThemeLike, now: numbe
   if (status === "running") {
     return theme.fg(color, animate ? spinnerFrame(now) : "◆");
   }
-  const glyph = status === "completed" ? "✓" : status === "failed" ? "✗" : status === "aborted" ? "⊘" : "·";
+  let glyph = "·";
+  if (status === "completed") {
+    glyph = "✓";
+  } else if (status === "failed") {
+    glyph = "✗";
+  } else if (status === "aborted") {
+    glyph = "⊘";
+  }
   return theme.fg(color, glyph);
 }
 

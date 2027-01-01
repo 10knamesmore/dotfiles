@@ -4,12 +4,18 @@ import type { SubagentRunner } from "../../workflow/subagent-workflow/src/runner
 import { queueAcknowledgedDelivery } from "../../workflow/subagent-workflow/src/store/delivery-marker.ts";
 import type { SubagentHandle, SubagentResult } from "../../workflow/subagent-workflow/src/types.ts";
 
+const resultOutcomes = {
+  completed: "success",
+  failed: "error",
+  aborted: "aborted",
+} as const;
+
 export function resultMessage(result: SubagentResult): string {
   const preview = truncateHead(result.text, { maxBytes: 32_000, maxLines: 1000 });
   return JSON.stringify({
     sessionId: result.id,
     label: result.resolved.label,
-    outcome: result.status === "completed" ? "success" : result.status === "failed" ? "error" : "aborted",
+    outcome: resultOutcomes[result.status],
     content: preview.content,
     error: result.error,
     durationMs: result.durationMs,

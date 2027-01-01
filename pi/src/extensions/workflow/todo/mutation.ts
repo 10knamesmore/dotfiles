@@ -225,12 +225,14 @@ export function applyTodoMutation(current: readonly TodoPhase[], params: TodoPar
       }
       break;
     }
-    case "append":
+    case "append": {
       append(next, params);
       break;
-    case "rm":
+    }
+    case "rm": {
       remove(next, params);
       break;
+    }
   }
 
   normalizeActiveTask(next);

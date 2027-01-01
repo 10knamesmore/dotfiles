@@ -77,7 +77,13 @@ export async function runPatch(
     let text: string;
     try {
       const result = await pi.exec("codex", ["--codex-run-as-apply-patch", patch], { cwd, signal });
-      status = result.killed ? "cancelled" : result.code === 0 ? "applied" : "failed";
+      if (result.killed) {
+        status = "cancelled";
+      } else if (result.code === 0) {
+        status = "applied";
+      } else {
+        status = "failed";
+      }
       text =
         [result.stdout, result.stderr].filter(Boolean).join("\n") ||
         `codex apply_patch ${status} (exit ${result.code}).`;

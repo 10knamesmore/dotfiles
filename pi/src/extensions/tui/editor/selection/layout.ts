@@ -199,17 +199,25 @@ export class SelectionLayout {
           pending.end = offsetAt(display, run, end);
         } else {
           flush();
-          const before = !parts.length
-            ? ""
-            : paragraphBreak
-              ? "\n\n"
-              : previousCell && run.cell && previousCell.row === run.cell.row && previousCell.column < run.cell.column
-                ? "\t".repeat(run.cell.column - previousCell.column)
-                : previousRow !== y
-                  ? "\n"
-                  : previousEnd === start
-                    ? ""
-                    : " ";
+          let before: string;
+          if (!parts.length) {
+            before = "";
+          } else if (paragraphBreak) {
+            before = "\n\n";
+          } else if (
+            previousCell &&
+            run.cell &&
+            previousCell.row === run.cell.row &&
+            previousCell.column < run.cell.column
+          ) {
+            before = "\t".repeat(run.cell.column - previousCell.column);
+          } else if (previousRow !== y) {
+            before = "\n";
+          } else if (previousEnd === start) {
+            before = "";
+          } else {
+            before = " ";
+          }
           pending = {
             row: y,
             line: run.line,

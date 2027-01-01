@@ -73,7 +73,15 @@ export class PaddedCodeBlock extends Container {
   }
 }
 
-const bodyInset = (width: number) => (width >= 5 ? 2 : width >= 3 ? 1 : 0);
+function bodyInset(width: number) {
+  if (width >= 5) {
+    return 2;
+  }
+  if (width >= 3) {
+    return 1;
+  }
+  return 0;
+}
 
 export function codeBlockBodyWidth(width: number): number {
   return Math.max(1, width - 2 * bodyInset(width));
@@ -226,7 +234,12 @@ function renderHeader(
   const name = truncateToWidth(`─ ${title} `, Math.max(0, header.titleWidth), "");
   return Array.from({ length: header.height }, (_, y) => {
     const side = width >= 3;
-    let row = y === 0 ? border("╭" + name) : side ? border("│") : "";
+    let row: string;
+    if (y === 0) {
+      row = border("╭" + name);
+    } else {
+      row = side ? border("│") : "";
+    }
     let x = visibleWidth(row);
     for (const target of header.targets) {
       if (target.rect.y !== y) {
@@ -515,12 +528,12 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     const { theme } = this.options;
     const available = codeBlockBodyWidth(width);
     const view = this.view;
-    const body =
-      view === "hidden"
-        ? undefined
-        : view === "source"
-          ? { lines: this.sourceLines(available) }
-          : this.renderedBody(available);
+    let body: CodeBlockBody<T> | undefined;
+    if (view === "source") {
+      body = { lines: this.sourceLines(available) };
+    } else if (view === "rendered") {
+      body = this.renderedBody(available);
+    }
     const feedback = !this.regular && this.copyFeedback?.view === view ? this.copyFeedback : undefined;
     const borderColor = mixColors(theme.colors.muted, rgbColor(0, 0, 0), 0.4, "srgb");
     const border = (text: string) => theme.style(text, { fg: borderColor });
@@ -564,7 +577,13 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
     const style = (control: CodeBlockControl, text: string) => {
       const active = control.id === this.hovered || control.id === this.activated;
       const copied = control.kind === "copy" && feedback?.copied;
-      const label = theme.style(text, ACTION_STYLES[copied ? "success" : active ? "active" : "idle"]);
+      let appearance: keyof typeof ACTION_STYLES = "idle";
+      if (copied) {
+        appearance = "success";
+      } else if (active) {
+        appearance = "active";
+      }
+      const label = theme.style(text, ACTION_STYLES[appearance]);
       const url = this.regular ? this.link(control, ids) : undefined;
       return url ? hyperlink(label, url) : label;
     };
@@ -803,20 +822,23 @@ export class CodeBlockFrame<T extends CodeBlockTarget = never> {
       return;
     }
     switch (target.kind) {
-      case "copy":
+      case "copy": {
         if (!this.hidden) {
           void this.copyText(this.openView === "source" ? this.options.source() : this.copyRenderedText(), report);
         }
         break;
-      case "fold":
+      }
+      case "fold": {
         this.hidden = !this.hidden;
         report?.("success", this.hidden ? "Block hidden" : "Block shown");
         break;
-      case "source":
+      }
+      case "source": {
         this.openView = this.hidden || this.openView === "rendered" ? "source" : "rendered";
         this.hidden = false;
         report?.("active", this.openView === "source" ? "Source" : "Rendered");
         break;
+      }
     }
     if (target.kind !== "copy") {
       this.cancelDrag();

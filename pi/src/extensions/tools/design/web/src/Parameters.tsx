@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { DesignConnection } from "@pi-design/react/client";
 import type { Parameter, ParameterValue } from "@pi-design/react/protocol";
@@ -26,6 +26,64 @@ export function Parameters({
       {entries.map(([name, parameter]) => {
         const update = (value: ParameterValue) => connection.edit([{ type: "parameter", name, value }]);
         const label = parameter.label ?? name;
+        let control: ReactNode;
+        if (parameter.control === "boolean") {
+          control = (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(parameter.value)}
+              aria-label={label}
+              className={`switch ${parameter.value ? "checked" : ""}`}
+              onClick={() => update(!parameter.value)}
+            >
+              <span />
+            </button>
+          );
+        } else if (parameter.control === "select") {
+          control = (
+            <select aria-label={label} value={String(parameter.value)} onChange={(event) => update(event.target.value)}>
+              {parameter.options?.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          );
+        } else if (parameter.control === "range") {
+          control = (
+            <div className="range-control">
+              <ParameterSlider name={name} parameter={parameter} connection={connection} />
+              <Field
+                aria-label={`${label} value`}
+                type="number"
+                required
+                value={Number(parameter.value)}
+                min={parameter.min}
+                max={parameter.max}
+                step={parameter.step ?? 1}
+                onCommit={(value) => update(Number(value))}
+              />
+            </div>
+          );
+        } else if (parameter.control === "color") {
+          control = (
+            <ColorField label={label} valueLabel={`${label} color`} value={String(parameter.value)} onCommit={update} />
+          );
+        } else {
+          control = (
+            <Field
+              aria-label={label}
+              type={parameter.control === "number" ? "number" : "text"}
+              required={parameter.control === "number"}
+              value={String(parameter.value)}
+              min={parameter.min}
+              max={parameter.max}
+              step={parameter.step ?? "any"}
+              onCommit={(value) => update(parameter.control === "number" ? Number(value) : value)}
+            />
+          );
+        }
         return (
           <div className={`parameter parameter-${parameter.control}`} key={name}>
             <div className="parameter-name">
@@ -36,62 +94,7 @@ export function Parameters({
                 </span>
               )}
             </div>
-            {parameter.control === "boolean" ? (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(parameter.value)}
-                aria-label={label}
-                className={`switch ${parameter.value ? "checked" : ""}`}
-                onClick={() => update(!parameter.value)}
-              >
-                <span />
-              </button>
-            ) : parameter.control === "select" ? (
-              <select
-                aria-label={label}
-                value={String(parameter.value)}
-                onChange={(event) => update(event.target.value)}
-              >
-                {parameter.options?.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            ) : parameter.control === "range" ? (
-              <div className="range-control">
-                <ParameterSlider name={name} parameter={parameter} connection={connection} />
-                <Field
-                  aria-label={`${label} value`}
-                  type="number"
-                  required
-                  value={Number(parameter.value)}
-                  min={parameter.min}
-                  max={parameter.max}
-                  step={parameter.step ?? 1}
-                  onCommit={(value) => update(Number(value))}
-                />
-              </div>
-            ) : parameter.control === "color" ? (
-              <ColorField
-                label={label}
-                valueLabel={`${label} color`}
-                value={String(parameter.value)}
-                onCommit={update}
-              />
-            ) : (
-              <Field
-                aria-label={label}
-                type={parameter.control === "number" ? "number" : "text"}
-                required={parameter.control === "number"}
-                value={String(parameter.value)}
-                min={parameter.min}
-                max={parameter.max}
-                step={parameter.step ?? "any"}
-                onCommit={(value) => update(parameter.control === "number" ? Number(value) : value)}
-              />
-            )}
+            {control}
           </div>
         );
       })}

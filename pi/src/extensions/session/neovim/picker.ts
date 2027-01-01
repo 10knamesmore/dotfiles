@@ -12,7 +12,12 @@ const available = { text: "○ 可用", color: palette.green };
 export async function chooseInstance(ctx: ExtensionContext, candidates: Candidate[], current?: string) {
   const title = "选择 Neovim";
   const rows = candidates.map(({ editor, cwd, current_file, session_id }) => {
-    const status = editor.instance.instance_id === current ? paired : session_id ? busy : available;
+    let status = available;
+    if (editor.instance.instance_id === current) {
+      status = paired;
+    } else if (session_id) {
+      status = busy;
+    }
     const path = isAbsolute(current_file) ? relative(cwd, current_file) || "." : current_file || "[No Name]";
     return { status, cwd: formatFooterCwd(cwd, process.env.HOME), file: replaceControlCharacters(path) };
   });

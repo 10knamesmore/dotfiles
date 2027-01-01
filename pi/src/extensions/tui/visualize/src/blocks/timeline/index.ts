@@ -23,6 +23,12 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
   const paged = page.end - page.start < page.past - page.first;
   const showOverview = model.view ? model.view !== "detail" : paged || !!state.window;
   const showDetail = model.view !== "overview";
+  let overviewWindow: Interval = model.domain;
+  if (state.window) {
+    overviewWindow = selection;
+  } else if (showDetail) {
+    overviewWindow = page.span;
+  }
   const parts: Block[] = [];
   const line = (text: string, role: string) => fromRows(width, [textCells(truncateText(text, width), role)]);
   const axis = (span: Interval) => {
@@ -62,14 +68,7 @@ export function timeline(el: El, width: number, path: string, ctx: Ctx): Block {
     parts.push(
       overviewLegend(model.overview, width),
       axis(model.domain),
-      overview(
-        model,
-        state,
-        `${path}:overview`,
-        width,
-        gutter,
-        state.window ? selection : showDetail ? page.span : model.domain,
-      ),
+      overview(model, state, `${path}:overview`, width, gutter, overviewWindow),
     );
   }
   if (showDetail || state.window) {

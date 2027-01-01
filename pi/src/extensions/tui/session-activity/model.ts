@@ -28,12 +28,13 @@ export class ModelResponseTracker {
     switch (event.type) {
       case "thinking_delta":
       case "text_delta":
-      case "toolcall_delta":
+      case "toolcall_delta": {
         if (!event.delta) {
           return;
         }
         phase = event.type === "thinking_delta" ? "thinking" : "writing";
         break;
+      }
       case "toolcall_start": {
         // Some providers emit the complete tool name before any argument delta.
         const content = event.partial.content[event.contentIndex];
@@ -43,8 +44,9 @@ export class ModelResponseTracker {
         phase = "writing";
         break;
       }
-      default:
+      default: {
         return;
+      }
     }
     this.timeToFirstTokenMilliseconds ??= Math.max(0, performance.now() - this.request.startedAt);
     this.request.phase = phase;

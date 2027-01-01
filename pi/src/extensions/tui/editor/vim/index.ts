@@ -651,7 +651,13 @@ export class Vim {
     const command = this.pending + key;
     if (this.visual && ["y", "t", "c"].includes(command)) {
       this.smooth.finish();
-      this.action(key === "y" ? "copy" : key === "t" ? "quote" : "comment", this.selection!, this.position);
+      let action: Action = "comment";
+      if (key === "y") {
+        action = "copy";
+      } else if (key === "t") {
+        action = "quote";
+      }
+      this.action(action, this.selection!, this.position);
       this.normal();
       return;
     }
@@ -685,7 +691,7 @@ export class Vim {
     switch (motion) {
       case "a":
       case "i":
-      case "W":
+      case "W": {
         if (motion === "W" && this.visual) {
           return;
         }
@@ -699,11 +705,19 @@ export class Vim {
         this.matches = [];
         this.interaction.leave();
         return;
+      }
       case "v":
       case "V":
       case "ctrl+v": {
         this.smooth.finish();
-        const mode = motion === "v" ? "VISUAL" : motion === "V" ? "V-LINE" : "V-BLOCK";
+        let mode: VisualMode;
+        if (motion === "v") {
+          mode = "VISUAL";
+        } else if (motion === "V") {
+          mode = "V-LINE";
+        } else {
+          mode = "V-BLOCK";
+        }
         if (this.visual?.mode === mode) {
           this.normal();
         } else {
@@ -712,13 +726,14 @@ export class Vim {
         this.updateSize();
         return;
       }
-      case "o":
+      case "o": {
         if (this.visual) {
           const { anchor } = this.visual;
           this.visual.anchor = this.cursor;
           this.go(anchor);
         }
         return;
+      }
       case "iw":
       case "ic": {
         const object = this.object(motion);
@@ -729,8 +744,9 @@ export class Vim {
         return;
       }
       case "zw":
-      case "zs":
+      case "zs": {
         return this.toggleFolds(motion === "zw" ? "work" : "section");
+      }
       case "enter":
       case "gd":
       case "za":
@@ -750,7 +766,7 @@ export class Vim {
         return;
       }
       case "/":
-      case "?":
+      case "?": {
         this.smooth.finish();
         this.search = {
           prefix: motion,
@@ -761,6 +777,7 @@ export class Vim {
         this.matches = [];
         this.match = -1;
         return;
+      }
       case "F":
       case "*": {
         const word = this.motion.word(this.cursor);
@@ -771,26 +788,36 @@ export class Vim {
         return;
       }
       case "n":
-      case "N":
+      case "N": {
         if (this.previous) {
           this.find(this.previous.query, motion === "N", this.cursor, times, this.previous.wholeWord);
         }
         return;
+      }
       case "H":
-      case "L":
+      case "L": {
         return this.history(motion === "H", times);
+      }
       case "ctrl+e":
       case "ctrl+y":
       case "ctrl+d":
       case "ctrl+u":
       case "ctrl+f":
-      case "ctrl+b":
+      case "ctrl+b": {
         return this.scrollBy(motion, count);
+      }
       case "zz":
       case "zt":
       case "zb": {
         const height = this.scroll.viewportHeight;
-        const offset = motion === "zt" ? 0 : motion === "zb" ? height - 1 : height >> 1;
+        let offset: number;
+        if (motion === "zt") {
+          offset = 0;
+        } else if (motion === "zb") {
+          offset = height - 1;
+        } else {
+          offset = height >> 1;
+        }
         const top = this.cursor.row - offset;
         this.smooth.to(top, this.smooth.cursor(this.cursor));
         this.hoverPending = true;
@@ -856,12 +883,16 @@ export class Vim {
     if (!line && !isMotion(key)) {
       return;
     }
-    const end =
-      key === "y"
-        ? count && count > 1
-          ? this.motion.move(this.cursor, "j", count - 1, this.desired)
-          : this.cursor
-        : this.motion.move(this.cursor, key, count, this.desired);
+    let end: Point;
+    if (key === "y") {
+      if (count && count > 1) {
+        end = this.motion.move(this.cursor, "j", count - 1, this.desired);
+      } else {
+        end = this.cursor;
+      }
+    } else {
+      end = this.motion.move(this.cursor, key, count, this.desired);
+    }
     const exclusive = ["w", "b", "h", "l", "0", "^", "B", "+"].includes(key);
     this.action("copy", range(this.motion, line ? "V-LINE" : "VISUAL", this.cursor, end, exclusive), this.position);
   }

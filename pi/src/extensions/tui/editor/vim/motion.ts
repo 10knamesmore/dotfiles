@@ -102,10 +102,12 @@ export class Motion {
       }
       case "^":
       case "B":
-      case "+":
+      case "+": {
         return firstNonblank(this.text.line(p.row));
-      case "0":
+      }
+      case "0": {
         return { row: this.lineRange(p.row)[0], col: 0 };
+      }
       case "h":
       case "l": {
         const line = this.text.line(p.row, "display");
@@ -114,22 +116,27 @@ export class Motion {
       }
       case "w":
       case "b":
-      case "e":
+      case "e": {
         return this.byWord(p, key, n);
+      }
       case "{":
-      case "}":
+      case "}": {
         return this.paragraph(p, key === "}" ? 1 : -1, n);
-      case "%":
+      }
+      case "%": {
         return count === undefined ? this.matchPair(p) : this.percent(p, count);
+      }
       case ";":
-      case ",":
+      case ",": {
         return this.findChar(p, n, true, key === ",");
-      default:
+      }
+      default: {
         if (key.length > 1 && /^[ftT]/u.test(key)) {
           this.find = { char: key.slice(1), direction: key[0] === "T" ? -1 : 1, till: key[0] !== "f" };
           return this.findChar(p, n, false, false);
         }
         return p;
+      }
     }
   }
 

@@ -215,7 +215,12 @@ function branch(session: Session, query: string, type?: string): Message[] {
     if (index < 0 && !`${entry.id}\n${label}`.toLowerCase().includes(query)) {
       continue;
     }
-    const start = index > 0 ? index : !query && label === "pi-session-message" ? body.indexOf("\n") + 1 : 0;
+    let start = 0;
+    if (index > 0) {
+      start = index;
+    } else if (!query && label === "pi-session-message") {
+      start = body.indexOf("\n") + 1;
+    }
     node.message = {
       id: entry.id,
       timestamp: entry.timestamp,

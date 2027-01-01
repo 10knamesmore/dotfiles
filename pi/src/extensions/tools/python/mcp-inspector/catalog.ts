@@ -114,7 +114,12 @@ export function serverMenu(servers: ReadonlyMap<string, ConfiguredServer>, disco
   const configPath = getPersonalConfigPath();
   const entries = [...servers].map(([alias, { config, source }]): Entry => {
     const status = discovery?.status(alias);
-    const phase = config.enabled === false ? "已禁用" : status ? phases[status.phase] : "尚未启动";
+    let phase = "尚未启动";
+    if (config.enabled === false) {
+      phase = "已禁用";
+    } else if (status) {
+      phase = phases[status.phase];
+    }
     const transport = "command" in config ? "stdio" : "HTTP";
     const origin = source.kind === "personal" ? "个人配置" : `插件 ${source.name}`;
     const detail = [phase, transport, status?.count !== undefined && `${status.count} 个工具`, origin]
@@ -165,12 +170,20 @@ export function serverMenu(servers: ReadonlyMap<string, ConfiguredServer>, disco
           entries: [
             { group: "Server", label: "Server 信息", detail: handshake?.method ?? phase, open: () => document },
             ...pages.flatMap((page) =>
-              page.tools.map((tool): Entry => ({
-                group: excluded.has(tool.name) ? "SDK 未加载" : status?.phase === "failed" ? "上次发现" : "Tool",
-                label: tool.name,
-                detail: typeof tool.description === "string" ? { markdown: tool.description } : "",
-                open: () => ({ title: `${alias} › ${tool.name}`, sections: () => toolReport(tool), json: tool }),
-              })),
+              page.tools.map((tool): Entry => {
+                let group = "Tool";
+                if (excluded.has(tool.name)) {
+                  group = "SDK 未加载";
+                } else if (status?.phase === "failed") {
+                  group = "上次发现";
+                }
+                return {
+                  group,
+                  label: tool.name,
+                  detail: typeof tool.description === "string" ? { markdown: tool.description } : "",
+                  open: () => ({ title: `${alias} › ${tool.name}`, sections: () => toolReport(tool), json: tool }),
+                };
+              }),
             ),
             ...pages.map((page, i): Entry => ({
               group: "响应",

@@ -233,12 +233,12 @@ function useCanvasView(projectId: string | undefined, boards: Artboard[], suspen
     }
     function wheel(event: WheelEvent) {
       event.preventDefault();
-      const unit =
-        event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? 16
-          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? element.clientHeight
-            : 1;
+      let unit = 1;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        unit = 16;
+      } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        unit = element.clientHeight;
+      }
       if (event.ctrlKey) {
         if (!gestureScale) {
           zoomAt(event, Math.exp(-Math.max(-0.25, Math.min(0.25, event.deltaY * unit * 0.01))));
@@ -325,32 +325,39 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(
         return;
       }
       switch (event.key.toLowerCase()) {
-        case " ":
+        case " ": {
           event.preventDefault();
           if (!event.repeat) {
             setSpace(true);
           }
           break;
-        case "h":
+        }
+        case "h": {
           setHand(true);
           break;
-        case "v":
+        }
+        case "v": {
           shortcutMode("select");
           break;
-        case "c":
+        }
+        case "c": {
           shortcutMode("comment");
           break;
-        case "1":
+        }
+        case "1": {
           if (!event.repeat) {
             fit();
           }
           break;
-        case "escape":
+        }
+        case "escape": {
           setHand(false);
           blur();
           break;
-        default:
+        }
+        default: {
           return;
+        }
       }
       setZoomOpen(false);
     }

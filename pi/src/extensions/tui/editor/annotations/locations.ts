@@ -62,14 +62,14 @@ export function regions(document: Component): Region[] {
       result.push({ owner: owner.child, start, end: start + height, role });
       return;
     }
-    const role =
-      owner instanceof AssistantMessageComponent
-        ? "Assistant"
-        : owner instanceof UserMessageComponent
-          ? "User"
-          : owner instanceof BashExecutionComponent
-            ? "Transcript"
-            : undefined;
+    let role: string | undefined;
+    if (owner instanceof AssistantMessageComponent) {
+      role = "Assistant";
+    } else if (owner instanceof UserMessageComponent) {
+      role = "User";
+    } else if (owner instanceof BashExecutionComponent) {
+      role = "Transcript";
+    }
     const layout = !role && owner instanceof Container ? owner["childLines"] : undefined;
     if (!layout) {
       if (height) {

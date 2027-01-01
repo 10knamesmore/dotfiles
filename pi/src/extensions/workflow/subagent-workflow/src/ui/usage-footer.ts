@@ -32,7 +32,12 @@ export function formatUsageFooter(usage: UsageSummary, auth: UsageAuth = "metere
   if (usage.cacheWrite > 0) {
     parts.push(`W${formatTokens(usage.cacheWrite)}`);
   }
-  const suffix = auth === "subscription" ? " (sub)" : auth === "mixed" ? " (mixed)" : "";
+  let suffix = "";
+  if (auth === "subscription") {
+    suffix = " (sub)";
+  } else if (auth === "mixed") {
+    suffix = " (mixed)";
+  }
   parts.push(`$${usage.cost.toFixed(3)}${suffix}`);
   return parts.join(" ");
 }

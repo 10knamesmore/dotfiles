@@ -95,14 +95,17 @@ export const githubReader: WebReader = {
     }
     const api = new GitHubApi(signal);
     switch (target.kind) {
-      case "repository":
+      case "repository": {
         return readRepository(api, target.repository);
+      }
       case "issue":
-      case "pull":
+      case "pull": {
         return readDiscussion(api, target);
+      }
       case "blob":
-      case "tree":
+      case "tree": {
         return readRepositoryPath(api, target, url);
+      }
     }
   },
 };

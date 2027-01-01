@@ -77,11 +77,14 @@ export function bindingFor(keys: string, operator: boolean, visual: boolean): Bi
     return operator ? yank : "";
   }
   const prefix = keys[0]!;
-  const binding = operator
-    ? yank.entries.find(([key]) => key === prefix)?.[2]
-    : visual && prefix === "i"
-      ? inside
-      : groups.get(prefix);
+  let binding: Binding | undefined;
+  if (operator) {
+    binding = yank.entries.find(([key]) => key === prefix)?.[2];
+  } else if (visual && prefix === "i") {
+    binding = inside;
+  } else {
+    binding = groups.get(prefix);
+  }
   if (!binding) {
     return keys;
   }

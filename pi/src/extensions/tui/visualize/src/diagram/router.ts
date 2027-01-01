@@ -12,6 +12,7 @@ import type { Rect } from "./canvas.ts";
 export const DX = [0, 1, 0, -1];
 export const DY = [-1, 0, 1, 0];
 export const OPP = [2, 3, 0, 1];
+const TURNS = [0, 1, -1];
 export const ZONE = -2;
 
 /**
@@ -334,8 +335,8 @@ export class Router {
       const O = (v: number) => (v === cur ? -1 : v);
       const owned = O(this.vOwn[c]) !== -1 || O(this.hOwn[c]) !== -1;
       const firstCell = straightStart && this.prev[st] === -1;
-      for (let k = 0; k < 3; k++) {
-        const nd = k === 0 ? d : k === 1 ? (d + 1) & 3 : (d + 3) & 3;
+      for (const turn of TURNS) {
+        const nd = (d + turn) & 3;
         if (nd !== d && (owned || firstCell)) {
           continue;
         }

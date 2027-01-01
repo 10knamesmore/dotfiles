@@ -2,16 +2,21 @@ import { activeTodoTask, isClosedTodo, type TodoItem, type TodoPhase } from "./m
 
 function taskMarker(task: TodoItem): string {
   switch (task.status) {
-    case "pending":
+    case "pending": {
       return "[ ]";
-    case "in_progress":
+    }
+    case "in_progress": {
       return "[>]";
-    case "completed":
+    }
+    case "completed": {
       return "[x]";
-    case "abandoned":
+    }
+    case "abandoned": {
       return "[-]";
-    case "blocked":
+    }
+    case "blocked": {
       return "[!]";
+    }
   }
 }
 

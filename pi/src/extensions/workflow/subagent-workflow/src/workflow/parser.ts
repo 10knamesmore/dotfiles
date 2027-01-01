@@ -126,8 +126,12 @@ function literalValue(node: Node, path: string): unknown {
       throw new Error(`${path} must contain plain, non-computed properties only`);
     }
     const keyNode = property.key as Node;
-    const key =
-      keyNode.type === "Identifier" ? String(keyNode.name) : keyNode.type === "Literal" ? String(keyNode.value) : "";
+    let key = "";
+    if (keyNode.type === "Identifier") {
+      key = String(keyNode.name);
+    } else if (keyNode.type === "Literal") {
+      key = String(keyNode.value);
+    }
     if (!key || ["__proto__", "constructor", "prototype"].includes(key)) {
       throw new Error(`${path} contains an invalid key`);
     }
@@ -203,7 +207,12 @@ function collectLiteralModel(node: Node, models: Set<string>): void {
       continue;
     }
     const key = property.key as Node;
-    const name = key.type === "Identifier" ? key.name : key.type === "Literal" ? key.value : undefined;
+    let name: unknown;
+    if (key.type === "Identifier") {
+      name = key.name;
+    } else if (key.type === "Literal") {
+      name = key.value;
+    }
     const value = property.value as Node;
     if (name === "model" && value.type === "Literal" && typeof value.value === "string") {
       models.add(value.value);

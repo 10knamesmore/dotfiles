@@ -293,7 +293,10 @@ export class TextLines {
     for (let y = first; y <= last; y++) {
       for (const run of this.runs(y)) {
         const text = run.line.expanded;
-        const gap = !previous ? "" : y === first ? "\t" : text.slice(previous.end, run.offset);
+        let gap = "";
+        if (previous) {
+          gap = y === first ? "\t" : text.slice(previous.end, run.offset);
+        }
         if (mode === "display") {
           line.append(y, 0, this.plain(y), gap);
         } else {

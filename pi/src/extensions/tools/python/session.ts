@@ -251,7 +251,13 @@ export class PythonSession {
         }
       }
     } catch (error) {
-      outcome = signal?.aborted || this.disposed ? "interrupted" : worker ? "output_error" : "startup_error";
+      if (signal?.aborted || this.disposed) {
+        outcome = "interrupted";
+      } else if (worker) {
+        outcome = "output_error";
+      } else {
+        outcome = "startup_error";
+      }
       if (!worker && !this.disposed) {
         this.mcp.reset(errorMessage(error));
       }

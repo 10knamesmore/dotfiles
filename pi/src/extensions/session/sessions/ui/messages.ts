@@ -96,7 +96,12 @@ function renderSend(ctx: ToolViewContext<SendArgs, SendDetails>, heading: Headin
   const peer = result?.details?.peer;
   const accepted = !isPartial && !isError && !!peer?.sessionId && !!peer.kind;
   const message = typeof args.message === "string" ? args.message : "";
-  const id = accepted ? peer.sessionId : typeof args.to === "string" ? args.to : "";
+  let id = "";
+  if (accepted) {
+    id = peer.sessionId;
+  } else if (typeof args.to === "string") {
+    id = args.to;
+  }
   const time = result?.details?.acceptedAt;
   const content = message ? messagePreview(message, theme, expanded) : undefined;
   return {

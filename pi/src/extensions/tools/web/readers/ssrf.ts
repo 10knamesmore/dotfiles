@@ -65,7 +65,12 @@ function normalizeHostname(hostname: string): string {
 function assertPublicAddress(address: string): void {
   const normalized = normalizeHostname(address);
   const version = net.isIP(normalized);
-  const blocked = version === 4 ? isBlockedIPv4(normalized) : version === 6 ? isBlockedIPv6(normalized) : true;
+  let blocked = true;
+  if (version === 4) {
+    blocked = isBlockedIPv4(normalized);
+  } else if (version === 6) {
+    blocked = isBlockedIPv6(normalized);
+  }
   if (blocked) {
     throw new WebError("invalid_input", "Local and private network targets are not supported.");
   }

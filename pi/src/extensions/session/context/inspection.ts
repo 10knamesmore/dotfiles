@@ -58,6 +58,28 @@ function displayPath(path: string): string {
   return path.startsWith(homePrefix) ? `~/${path.slice(homePrefix.length)}` : path;
 }
 
+function requestContent(message: ReturnType<typeof convertToLlm>[number]) {
+  if (message.role === "system") {
+    return {
+      role: message.role,
+      content: message.content,
+      sections: message.sections,
+      toolsAdded: message.toolsAdded,
+      toolsRemoved: message.toolsRemoved,
+    };
+  }
+  if (message.role === "toolResult") {
+    return {
+      role: message.role,
+      toolName: message.toolName,
+      toolCallId: message.toolCallId,
+      content: message.content,
+      isError: message.isError,
+    };
+  }
+  return { role: message.role, content: message.content };
+}
+
 export function prepareContext(snapshot: ContextSnapshot): ContextInspection {
   const system = getCurrentSystemMessage(snapshot.messages);
   const promptSections: ContextEntry[] = [];
@@ -96,24 +118,7 @@ export function prepareContext(snapshot: ContextSnapshot): ContextInspection {
         path = toolPaths.get(message.toolCallId);
       }
       // Response usage, timestamps and tool display details are not request content.
-      const content =
-        message.role === "system"
-          ? {
-              role: message.role,
-              content: message.content,
-              sections: message.sections,
-              toolsAdded: message.toolsAdded,
-              toolsRemoved: message.toolsRemoved,
-            }
-          : message.role === "toolResult"
-            ? {
-                role: message.role,
-                toolName: message.toolName,
-                toolCallId: message.toolCallId,
-                content: message.content,
-                isError: message.isError,
-              }
-            : { role: message.role, content: message.content };
+      const content = requestContent(message);
       messages.push({ ...jsonEntry(label, content), number: messages.length + 1, path });
     }
   }

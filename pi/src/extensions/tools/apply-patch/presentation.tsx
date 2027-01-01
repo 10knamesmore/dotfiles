@@ -103,7 +103,12 @@ class PatchStream {
 }
 
 function changedFile({ path, destination, existsAfter, diff }: PatchFileChange) {
-  const operation = !existsAfter ? "Delete" : diff.startsWith("--- /dev/null\n") ? "Add" : "Update";
+  let operation: Exclude<Operation, "Move"> = "Update";
+  if (!existsAfter) {
+    operation = "Delete";
+  } else if (diff.startsWith("--- /dev/null\n")) {
+    operation = "Add";
+  }
   const file = new PatchFile(path, operation, existsAfter);
   file.destination = destination;
   let oldLine: number | undefined;
@@ -203,7 +208,12 @@ function fileDiff(file: PatchFile, ctx: Context) {
       return <Text selectable={false}>{theme.fg("dim", sourceLine(raw).text)}</Text>;
     }
     const sign = raw[0]!;
-    const color = sign === "+" ? "toolDiffAdded" : sign === "-" ? "toolDiffRemoved" : "toolDiffContext";
+    let color: "toolDiffAdded" | "toolDiffRemoved" | "toolDiffContext" = "toolDiffContext";
+    if (sign === "+") {
+      color = "toolDiffAdded";
+    } else if (sign === "-") {
+      color = "toolDiffRemoved";
+    }
     const number = sign === "-" ? oldLine : newLine;
     const prefix = number ? `${sign}${String(number).padStart(digits)} ` : sign;
     const location = file.existsAfter && sign !== "-" ? { cwd, path, line: newLine } : undefined;
@@ -347,6 +357,30 @@ function fileBlocks(files: PatchFile[], ctx: Context, expansion: Expansion): Com
   });
 }
 
+function fileCountLabel(count: number): string | undefined {
+  if (count === 1) {
+    return "1 file";
+  }
+  if (count === 0) {
+    return undefined;
+  }
+  return `${count} files`;
+}
+
+function patchFileDisclosure(
+  ctx: Context,
+  headerFold: { expanded: boolean } | undefined,
+  single: PatchFile | undefined,
+): ToolView["fileDisclosure"] {
+  if (headerFold) {
+    return fileDisclosure(ctx, headerFold.expanded, "patch");
+  }
+  if (single?.expandable) {
+    return fileDisclosure(ctx, ctx.expanded, single.path);
+  }
+  return undefined;
+}
+
 export function patchView(ctx: Context): ToolView {
   const { args, result, state, theme, isPartial, isError } = ctx;
   const rawArgs = typeof args?.input === "string" ? args.input : "";
@@ -367,7 +401,7 @@ export function patchView(ctx: Context): ToolView {
     (!isPartial || ctx.argsComplete) && files.length === 1 && !expansion.files.has(files[0]!.path)
       ? files[0]
       : undefined;
-  const fileCount = files.length === 1 ? "1 file" : files.length ? `${files.length} files` : undefined;
+  const fileCount = fileCountLabel(files.length);
   const headerFold =
     files.length > 1
       ? {
@@ -407,11 +441,7 @@ export function patchView(ctx: Context): ToolView {
     name: "Patch",
     headerFold,
     expandable: single?.expandable,
-    fileDisclosure: headerFold
-      ? fileDisclosure(ctx, headerFold.expanded, "patch")
-      : single?.expandable
-        ? fileDisclosure(ctx, ctx.expanded, single.path)
-        : undefined,
+    fileDisclosure: patchFileDisclosure(ctx, headerFold, single),
     nameStyle: nameTint(theme, "syntaxNumber"),
     subject: single ? fileHeading(single, ctx) : fileCount,
     status: labels.filter(Boolean).join(theme.fg("dim", " · ")),

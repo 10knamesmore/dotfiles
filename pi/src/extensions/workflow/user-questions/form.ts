@@ -138,7 +138,12 @@ export class UserQuestionsComponent implements Component, Focusable {
         borderColor: (text) => this.theme.fg("border", text),
         selectList: getSelectListTheme(),
       });
-      const value = field === "note" ? page.note : typeof page.answer === "string" ? page.answer : undefined;
+      let value: string | undefined;
+      if (field === "note") {
+        value = page.note;
+      } else if (typeof page.answer === "string") {
+        value = page.answer;
+      }
       if (value !== undefined) {
         editor.setText(value);
       }
@@ -355,18 +360,26 @@ export class UserQuestionsComponent implements Component, Focusable {
     const footer = new FormRows(width);
     const answered = this.pages.filter((page) => page.answer !== undefined).length;
     const total = this.pages.length;
-    const tab = (index: number, label: string, saved: boolean) => ({
-      id: `tab:${index}`,
-      text: this.theme.style(` ${saved ? "✓ " : ""}${label} `, {
-        fg: index === this.index ? "accent" : saved ? "success" : "muted",
-        ...(index === this.index && { bg: "selectedBg" as const, bold: true }),
-      }),
-      activate: () => {
-        if (index !== this.index) {
-          this.goTo(index);
-        }
-      },
-    });
+    const tab = (index: number, label: string, saved: boolean) => {
+      let fg: "accent" | "success" | "muted" = "muted";
+      if (index === this.index) {
+        fg = "accent";
+      } else if (saved) {
+        fg = "success";
+      }
+      return {
+        id: `tab:${index}`,
+        text: this.theme.style(` ${saved ? "✓ " : ""}${label} `, {
+          fg,
+          ...(index === this.index && { bg: "selectedBg" as const, bold: true }),
+        }),
+        activate: () => {
+          if (index !== this.index) {
+            this.goTo(index);
+          }
+        },
+      };
+    };
     body.bar([
       ...(width >= 40 ? [{ text: this.theme.style(this.title, { fg: "text", bold: true }) }] : []),
       ...this.pages.map((page, i) => tab(i, `Q${i + 1}`, page.answer !== undefined)),

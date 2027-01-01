@@ -69,7 +69,13 @@ export function toolOutcome(tool: ToolExecutionComponent): Phase | undefined {
   const record: Partial<ToolRecord> | undefined = tool["callRendererComponent"];
   const task = record?.background?.();
   if (task) {
-    return task.status === "pending" ? "queued" : task.status === "completed" ? "done" : task.status;
+    if (task.status === "pending") {
+      return "queued";
+    }
+    if (task.status === "completed") {
+      return "done";
+    }
+    return task.status;
   }
   if (tool["isPartial"]) {
     return undefined;

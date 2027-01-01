@@ -69,7 +69,10 @@ export function tableBlock(
   const data = rows.map((r) => columns.map((_, i) => str(r[i] ?? "")));
   const order = sortedOrder(rows, sort);
   const shown = order.map((ri) => data[ri]);
-  const arrow = sort ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
+  let arrow = "";
+  if (sort) {
+    arrow = sort.direction === "asc" ? " ↑" : " ↓";
+  }
   const heads = columns.map((c, i) => str(c) + (i === sort?.column ? arrow : ""));
   const numeric = heads.map((_, i) => shown.length > 0 && shown.every((r) => r[i] === "" || NUMERIC.test(r[i])));
   const nat = heads.map((h, i) => Math.max(textWidth(h), ...shown.map((r) => textWidth(r[i])), 1));

@@ -18,15 +18,19 @@ export interface Jump {
 
 function matches({ owner }: Region, kind: Jump["kind"]) {
   switch (kind) {
-    case "message":
+    case "message": {
       return owner instanceof UserMessageComponent || owner instanceof AssistantMessageComponent;
-    case "user":
+    }
+    case "user": {
       return owner instanceof UserMessageComponent;
-    case "answer":
+    }
+    case "answer": {
       return owner instanceof AssistantMessageComponent;
-    case "tool":
+    }
+    case "tool": {
       return owner instanceof ToolExecutionComponent;
-    case "error":
+    }
+    case "error": {
       if (owner instanceof ToolExecutionComponent) {
         return toolOutcome(owner) === "failed";
       }
@@ -39,6 +43,7 @@ function matches({ owner }: Region, kind: Jump["kind"]) {
       if (owner instanceof CustomMessageComponent) {
         return owner["message"].customType === "pi-session-error";
       }
+    }
   }
   return false;
 }

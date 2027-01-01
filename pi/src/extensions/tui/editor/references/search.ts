@@ -78,7 +78,12 @@ export class Candidates {
       for (const { index, positions, score } of this.matcher.find(query)) {
         const { item, text } = this.fields[index]!;
         const lower = text.toLowerCase();
-        const rank = lower === normalized ? 2 : lower.startsWith(normalized) ? 1 : 0;
+        let rank = 0;
+        if (lower === normalized) {
+          rank = 2;
+        } else if (lower.startsWith(normalized)) {
+          rank = 1;
+        }
         const match = { field: text, positions, score, rank };
         const previous = best.get(item);
         if (!previous || compare(match, previous) < 0) {
@@ -132,12 +137,14 @@ export function results(
 ): Row[] {
   const from = (source: Source) => sources.get(source)?.batch?.filter(query, type) ?? [];
   const editor = () => [...from("neovim"), ...(symbols?.filter(query, type) ?? [])];
-  const rows =
-    tab === "all"
-      ? interleave(editor(), from("git"), from("rex"), from("pi"))
-      : tab === "neovim"
-        ? editor()
-        : from(tab);
+  let rows: Row[];
+  if (tab === "all") {
+    rows = interleave(editor(), from("git"), from("rex"), from("pi"));
+  } else if (tab === "neovim") {
+    rows = editor();
+  } else {
+    rows = from(tab);
+  }
   if (query) {
     rows.sort((a, b) => compare(a.match!, b.match!));
   }

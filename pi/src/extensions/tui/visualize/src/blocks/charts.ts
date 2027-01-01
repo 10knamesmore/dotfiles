@@ -62,7 +62,12 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
       const row: Cell[] = [];
       values.forEach((_, i) => {
         const inner = heights[i] - r * 8;
-        const ch = inner >= 8 ? "█" : inner > 0 ? EIGHTHS[inner] : " ";
+        let ch = " ";
+        if (inner >= 8) {
+          ch = "█";
+        } else if (inner > 0) {
+          ch = EIGHTHS[inner];
+        }
         row.push(cell(" "));
         for (let k = 0; k < bw; k++) {
           row.push(cell(ch, ch === " " ? "" : `color.${chartColor(el, i)}`));
@@ -121,13 +126,13 @@ export function barChart(el: El, width: number): { block: Block; anchors: Map<st
       ...Array.from({ length: lab - textWidth(t) + 1 }, () => cell(" ")),
     ];
     for (let x = 0; x < bwid; x++) {
-      row.push(
-        x >= from && x < to
-          ? cell("█", `color.${chartColor(el, i)}`)
-          : x === zero
-            ? cell("│", "chart.axis")
-            : cell(" "),
-      );
+      if (x >= from && x < to) {
+        row.push(cell("█", `color.${chartColor(el, i)}`));
+      } else if (x === zero) {
+        row.push(cell("│", "chart.axis"));
+      } else {
+        row.push(cell(" "));
+      }
     }
     row.push(cell(" "), ...textCells(fmtNum(v) + unit, "chart.value"));
     rows.push(row);
@@ -168,7 +173,8 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
   }
   const step = niceNum((hi - lo) / 4, true);
   hi = Math.ceil(hi / step) * step;
-  lo = lo < 0 || stacked ? Math.floor(lo / step) * step : lo === 0 ? 0 : Math.floor(lo / step) * step;
+  const roundLo = lo !== 0 || stacked;
+  lo = roundLo ? Math.floor(lo / step) * step : 0;
   const axisW = Math.max(textWidth(fmtNum(hi)), textWidth(fmtNum(lo)), 2) + 1;
   const plotW = Math.max(10, width - axisW - 1);
   const rowsN = Math.min(16, Math.max(6, Math.round((el.props.height ?? 200) / 20)));
@@ -257,7 +263,14 @@ export function lineArea(el: El, width: number, stacked: boolean): { block: Bloc
     const t = truncateText(labels[i], 10);
     const tw = textWidth(t);
     const cx = axisW + 1 + Math.round(X(i) / 2);
-    let x0 = align === "l" ? cx : align === "r" ? cx - tw + 1 : cx - Math.floor(tw / 2);
+    let x0: number;
+    if (align === "l") {
+      x0 = cx;
+    } else if (align === "r") {
+      x0 = cx - tw + 1;
+    } else {
+      x0 = cx - Math.floor(tw / 2);
+    }
     x0 = Math.max(axisW + 1, Math.min(axisW + 1 + plotW - tw, x0));
     if (placed.some(([a, b]) => x0 < b + 1 && x0 + tw > a - 1)) {
       return;
@@ -462,7 +475,15 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
       d.line(x0, y0, x1, y1, s);
     }
   });
-  const grid = d.rows2cells((o) => (o === 99 ? "chart.grid" : o >= 0 ? `color.${chartColor(el, o)}` : ""));
+  const grid = d.rows2cells((o) => {
+    if (o === 99) {
+      return "chart.grid";
+    }
+    if (o >= 0) {
+      return `color.${chartColor(el, o)}`;
+    }
+    return "";
+  });
   const totalW = plotCols + 2 * (labW + 2);
   const rows: Cell[][] = grid.map((r) => [
     ...Array.from({ length: labW + 2 }, () => cell(" ")),
@@ -477,7 +498,14 @@ export function radarChart(el: El, width: number): { block: Block; anchors: Map<
     const col = labW + 2 + Math.round(px / 2);
     const row = Math.max(0, Math.min(rowsN - 1, Math.round(py / 4)));
     const c = Math.cos(ang(i));
-    const x0 = Math.abs(c) < 0.3 ? col - Math.floor(tw / 2) : c > 0 ? col + 1 : col - tw;
+    let x0: number;
+    if (Math.abs(c) < 0.3) {
+      x0 = col - Math.floor(tw / 2);
+    } else if (c > 0) {
+      x0 = col + 1;
+    } else {
+      x0 = col - tw;
+    }
     textCells(t, "chart.label").forEach((ce, k) => {
       const x = x0 + k;
       if (x >= 0 && x < totalW && row >= 0) {

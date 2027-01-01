@@ -98,7 +98,11 @@ export function drawWires(c: Canvas, wires: WireSpec[], reserved?: (x: number, y
       let m = mask[k];
       if (c.getRole(x, y).startsWith("zone")) {
         const zc = c.getCh(x, y);
-        m |= zc === "│" ? 5 : zc === "─" ? 10 : 0;
+        if (zc === "│") {
+          m |= 5;
+        } else if (zc === "─") {
+          m |= 10;
+        }
       }
       let g = wireGlyphs[m];
       if (dashN[k] > 0 && solidN[k] === 0) {

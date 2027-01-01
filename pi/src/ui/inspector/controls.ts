@@ -23,45 +23,60 @@ export function inspectorAction(data: string): InspectorAction {
   }
   switch (parseKey(data)?.toLowerCase()) {
     case "j":
-    case "down":
+    case "down": {
       return { type: "move", rows: 1 };
+    }
     case "k":
-    case "up":
+    case "up": {
       return { type: "move", rows: -1 };
-    case "ctrl+u":
+    }
+    case "ctrl+u": {
       return { type: "scroll", lines: -1 };
-    case "ctrl+d":
+    }
+    case "ctrl+d": {
       return { type: "scroll", lines: 1 };
-    case "ctrl+b":
+    }
+    case "ctrl+b": {
       return { type: "scrollPages", pages: -0.5 };
-    case "ctrl+f":
+    }
+    case "ctrl+f": {
       return { type: "scrollPages", pages: 0.5 };
-    case "pageup":
+    }
+    case "pageup": {
       return { type: "page", direction: -1 };
-    case "pagedown":
+    }
+    case "pagedown": {
       return { type: "page", direction: 1 };
+    }
     case "g":
-    case "home":
+    case "home": {
       return { type: "first" };
-    case "end":
+    }
+    case "end": {
       return { type: "last" };
+    }
     case "enter":
     case "return":
     case "l":
-    case "right":
+    case "right": {
       return { type: "open" };
+    }
     case "h":
     case "left":
     case "escape":
-    case "esc":
+    case "esc": {
       return { type: "back" };
+    }
     case "q":
-    case "ctrl+c":
+    case "ctrl+c": {
       return { type: "close" };
+    }
     case "/":
-    case "f":
+    case "f": {
       return { type: "filter" };
-    default:
+    }
+    default: {
       return { type: "none" };
+    }
   }
 }

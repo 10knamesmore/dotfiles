@@ -32,21 +32,26 @@ const COL_GAP: Record<string, number> = { none: 0, xs: 1, s: 1, m: 2, l: 3, xl: 
 export function natural(el: El): number | null {
   const p = el.props;
   switch (el.type) {
-    case "Theme":
+    case "Theme": {
       return p.children.length === 1 ? natural(p.children[0]) : null;
-    case "Button":
+    }
+    case "Button": {
       return textWidth(String(p.label ?? "")) + 4;
-    case "Metric":
+    }
+    case "Metric": {
       return Math.max(
         16,
         textWidth(String(p.label ?? "")) + 4,
         textWidth(String(p.value ?? "")) + 4,
         textWidth(String(p.delta ?? "")) + 4,
       );
-    case "Text":
+    }
+    case "Text": {
       return Math.min(60, textWidth(String(p.text ?? "")));
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
@@ -225,21 +230,32 @@ export function button(el: El, width: number, path: string, ctx: Ctx, inline = f
   const id = `btn:${path}`;
   const delivery = ctx.state.delivery[id];
   const copied = ctx.state.copied === id;
-  const feedback = copied ? "✓ ok" : delivery === "sent" ? "✓ sent" : delivery === "echoed" ? "✓ local" : delivery;
+  let feedback: string | undefined;
+  if (copied) {
+    feedback = "✓ ok";
+  } else if (delivery === "sent") {
+    feedback = "✓ sent";
+  } else if (delivery === "echoed") {
+    feedback = "✓ local";
+  } else {
+    feedback = delivery;
+  }
   const room = inline
     ? Math.min(width, textWidth(feedback ?? label))
     : Math.min(Math.max(7, textWidth(label)), Math.max(1, width - 4));
   const shown = truncateText(feedback ?? label, room);
-  const role =
-    copied || delivery === "sent" || delivery === "echoed"
-      ? "action.success"
-      : delivery === "failed"
-        ? "action.error"
-        : delivery
-          ? "action.pending"
-          : p.color
-            ? `color.${p.color}`
-            : "action";
+  let role: string;
+  if (copied || delivery === "sent" || delivery === "echoed") {
+    role = "action.success";
+  } else if (delivery === "failed") {
+    role = "action.error";
+  } else if (delivery) {
+    role = "action.pending";
+  } else if (p.color) {
+    role = `color.${p.color}`;
+  } else {
+    role = "action";
+  }
   const cells = textCells(inline ? shown : `-[${shown}${" ".repeat(Math.max(0, room - textWidth(shown)))}]-`, role);
   const t: Target = {
     id,
@@ -267,8 +283,18 @@ export function choice(el: El, width: number, ctx: Ctx, path: string): Block {
   const rows: Cell[][] = [...head, ...tag, ...hint];
   const targets: Target[] = [];
   const row = (on: boolean, label: string, index: number | "other") => {
-    const role = on ? "choice.picked" : locked ? "choice.locked" : "choice";
-    const mark = c.multiple ? (on ? "[✓]" : "[ ]") : on ? "●" : "○";
+    let role = "choice";
+    if (on) {
+      role = "choice.picked";
+    } else if (locked) {
+      role = "choice.locked";
+    }
+    let mark: string;
+    if (c.multiple) {
+      mark = on ? "[✓]" : "[ ]";
+    } else {
+      mark = on ? "●" : "○";
+    }
     const indent = textWidth(mark) + 1;
     // the whole option is drawn: what is sent is what the user could read. A long one wraps under its first word.
     const lines = wrapText(label, Math.max(4, width - indent), role);
@@ -434,7 +460,13 @@ function disclosure(
   const rows = wrapText(title, width - 2, "faq.q");
   const head = fromRows(
     width,
-    rows.map((r, i) => [cell(i === 0 ? (open ? "▾" : "▸") : " ", "faq.mark"), cell(" "), ...r]),
+    rows.map((r, i) => {
+      let mark = " ";
+      if (i === 0) {
+        mark = open ? "▾" : "▸";
+      }
+      return [cell(mark, "faq.mark"), cell(" "), ...r];
+    }),
     [{ id, kind: "disclosure", rect: { x: 0, y: 0, w: width, h: rows.length }, label: title }],
   );
   if (!open) {

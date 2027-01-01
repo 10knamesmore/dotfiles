@@ -39,14 +39,18 @@ interface NormErd {
 
 export function endMarks(kind: RelKind): { from: Mark; to: Mark } {
   switch (kind) {
-    case "1:1":
+    case "1:1": {
       return { from: "one", to: "one" };
-    case "N:1":
+    }
+    case "N:1": {
       return { from: "many", to: "one" };
-    case "N:M":
+    }
+    case "N:M": {
       return { from: "many", to: "many" };
-    default:
+    }
+    default: {
       return { from: "one", to: "many" };
+    }
   }
 }
 

@@ -122,11 +122,14 @@ function readFence(raw: string, streamingTail: boolean): Omit<StreamingBlockInpu
   const closed = sameMarker && close[1]!.length >= open[2]!.length && (!streamingTail || !!close[2]);
   // Streaming consumers need the newline that confirms the previous source line, even when the
   // last line may become a closer. Closed source follows Marked's code text convention.
-  const source = closed
-    ? body.slice(0, close.index)
-    : sameMarker && streamingTail && !close[2]
-      ? body.slice(0, close.index + Number(body[close.index] === "\n"))
-      : body;
+  let source = body;
+  if (close) {
+    if (closed) {
+      source = body.slice(0, close.index);
+    } else if (sameMarker && streamingTail && !close[2]) {
+      source = body.slice(0, close.index + Number(body[close.index] === "\n"));
+    }
+  }
   const indent = open[1]!.length;
   return {
     source: indent ? source.replace(new RegExp(`^ {1,${indent}}`, "gmu"), "") : source,

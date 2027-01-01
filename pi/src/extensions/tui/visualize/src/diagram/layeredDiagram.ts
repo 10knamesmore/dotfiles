@@ -134,7 +134,12 @@ function build(spec: LayeredSpec, dir: "LR" | "TB", spacing: number, relax: bool
     L,
     csArr,
     (a, b) => (a < n && b < n ? nodeGap : 2),
-    (u, v) => (u >= n && v >= n ? 6 : u >= n || v >= n ? 3 : 1),
+    (u, v) => {
+      if (u >= n && v >= n) {
+        return 6;
+      }
+      return u >= n || v >= n ? 3 : 1;
+    },
   );
   const center = (i: number) => cross[i] + (csArr[i] - 1) / 2;
   // band thickness and channel gaps along the flow axis

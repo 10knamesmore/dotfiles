@@ -30,12 +30,15 @@ function readSort(key: string): Sort {
 
 function sortedBoards(boards: Artboard[], sort: Sort) {
   switch (sort) {
-    case "project":
+    case "project": {
       return boards;
-    case "position":
+    }
+    case "position": {
       return [...boards].sort((a, b) => a.y - b.y || a.x - b.x);
-    case "name":
+    }
+    case "name": {
       return [...boards].sort((a, b) => byName.compare(a.name, b.name));
+    }
   }
 }
 

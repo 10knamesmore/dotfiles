@@ -65,7 +65,14 @@ export class PickerView<R extends Ref> {
       return [...lines, ...menu.render(width, height - lines.length)].slice(0, height);
     }
 
-    const hint = state.busy ? "处理中…" : editing ? "Enter 确认搜索 · Esc 取消" : this.options.hint(context);
+    let hint: string;
+    if (state.busy) {
+      hint = "处理中…";
+    } else if (editing) {
+      hint = "Enter 确认搜索 · Esc 取消";
+    } else {
+      hint = this.options.hint(context);
+    }
     const message = state.message ?? (context.current ? page.error : undefined);
     const footer = message ? c.peach(message) : c.overlay2(hint);
     const finish = () => [...lines, footer].slice(0, height).map((line) => truncateToWidth(line, width, "…"));

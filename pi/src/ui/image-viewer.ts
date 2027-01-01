@@ -132,7 +132,15 @@ export async function showImageViewer(
           centerX += clamp(dx, (-dims.widthPx * current) / 2, (dims.widthPx * current) / 2) * offset;
           centerY += clamp(dy, (-dims.heightPx * current) / 2, (dims.heightPx * current) / 2) * offset;
         }
-        setZoom(next === fit ? 1 : next === 1 ? "native" : next / fit);
+        let value: typeof zoom;
+        if (next === fit) {
+          value = 1;
+        } else if (next === 1) {
+          value = "native";
+        } else {
+          value = next / fit;
+        }
+        setZoom(value);
       }
       const close = () => done();
       const controls = [
@@ -165,7 +173,14 @@ export async function showImageViewer(
           labels = [full, compact].find((row) => row.join(" ").length <= width) ?? minimal;
           const buttons = theme.fg("accent", labels.join(" "));
           const page = multiple ? `${index + 1}/${images.length} ` : "";
-          const mode = zoom === "native" ? "1:1" : zoom === 1 ? "Fit" : `${Number(zoom.toPrecision(3))}× fit`;
+          let mode: string;
+          if (zoom === "native") {
+            mode = "1:1";
+          } else if (zoom === 1) {
+            mode = "Fit";
+          } else {
+            mode = `${Number(zoom.toPrecision(3))}× fit`;
+          }
           const message = saves.get(index)?.message;
           const separate = tui.terminal.rows > 2 && width < full.join(" ").length + 56;
           const available = separate ? width : width - visibleWidth(buttons) - 2;

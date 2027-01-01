@@ -248,7 +248,7 @@ function openNavigator(
         stopArmedRunId = undefined;
       }
       switch (action.type) {
-        case "move":
+        case "move": {
           if (state.level === "runs") {
             state.moveRun(action.delta, model.runs());
           } else if (state.level === "run" && state.runId) {
@@ -258,7 +258,8 @@ function openNavigator(
           }
           state.scroll = undefined;
           break;
-        case "scroll":
+        }
+        case "scroll": {
           if (state.level === "runs") {
             const runs = model.runs();
             state.reconcileRuns(runs);
@@ -269,6 +270,7 @@ function openNavigator(
             state.scroll = scrollRunDetail(detail, state.cursor, state.filter, action.amount, bodyRows, state.scroll);
           }
           break;
+        }
         case "pageMove": {
           const pageSize = Math.max(1, bodyRows - 4);
           if (state.level === "runs") {
@@ -286,18 +288,20 @@ function openNavigator(
           }
           break;
         }
-        case "drill":
+        case "drill": {
           if (state.drill(model) === "agent") {
             openAgentView();
           }
           break;
-        case "back":
+        }
+        case "back": {
           disposeAgentView();
           if (!state.back()) {
             return finish();
           }
           break;
-        case "filter":
+        }
+        case "filter": {
           state.filter = cycleFilter(state.filter);
           if (state.level === "run" && state.runId) {
             state.reconcileChildren(orderedChildren(model.detail(state.runId), state.filter));
@@ -306,11 +310,14 @@ function openNavigator(
           }
           state.scroll = undefined;
           break;
-        case "stop":
+        }
+        case "stop": {
           void stopRun();
           return;
-        default:
+        }
+        default: {
           return;
+        }
       }
       rerender();
     };

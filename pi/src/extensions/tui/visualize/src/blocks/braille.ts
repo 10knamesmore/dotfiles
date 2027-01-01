@@ -79,10 +79,18 @@ export function niceNum(x: number, round: boolean): number {
   if (x <= 0) {
     return 1;
   }
-  const exp = Math.floor(Math.log10(x));
-  const f = x / 10 ** exp;
-  const nf = round ? (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) : f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
-  return nf * 10 ** exp;
+  const scale = 10 ** Math.floor(Math.log10(x));
+  const f = x / scale;
+  if (round ? f < 1.5 : f <= 1) {
+    return scale;
+  }
+  if (round ? f < 3 : f <= 2) {
+    return 2 * scale;
+  }
+  if (round ? f < 7 : f <= 5) {
+    return 5 * scale;
+  }
+  return 10 * scale;
 }
 
 export function fmtNum(v: number): string {
@@ -99,7 +107,13 @@ export function fmtNum(v: number): string {
   if (Number.isInteger(v)) {
     return String(v);
   }
-  return String(+v.toFixed(a < 1 ? 3 : a < 100 ? 2 : 1));
+  let digits = 1;
+  if (a < 1) {
+    digits = 3;
+  } else if (a < 100) {
+    digits = 2;
+  }
+  return String(+v.toFixed(digits));
 }
 
 /** monotone cubic interpolation (no overshoot) evaluated at x */

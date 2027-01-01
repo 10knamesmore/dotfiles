@@ -24,7 +24,7 @@ let theme: Record<string, (text: string) => string> = {};
 
 parentPort!.on("message", (message: SourceWorkerMessage) => {
   switch (message.type) {
-    case "theme":
+    case "theme": {
       theme = Object.fromEntries(
         Object.entries(message.styles).map(([scope, [opening, closing]]) => [
           scope,
@@ -36,6 +36,7 @@ parentPort!.on("message", (message: SourceWorkerMessage) => {
         document.layout = undefined;
       }
       break;
+    }
     case "document": {
       const { body, format } = message.document;
       documents.set(message.documentId, {

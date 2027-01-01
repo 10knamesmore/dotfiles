@@ -34,25 +34,28 @@ export function parseTiming(action: "after" | "at" | "every" | "cron", time: str
       }
       return { kind: "once", at };
     }
-    case "cron":
+    case "cron": {
       if (time.split(/\s+/).length !== 5) {
         throw new Error("请使用五段 cron 表达式，例如 0 9 * * 1-5。");
       }
       return { kind: "cron", expression: time };
+    }
   }
 }
 
 /** Resume strictly after now, keeping fixed intervals aligned with their creation time. */
 export function nextTime(timing: Timing, now: number): number | undefined {
   switch (timing.kind) {
-    case "once":
+    case "once": {
       return timing.at > now ? timing.at : undefined;
+    }
     case "every": {
       const interval = timing.amount * units[timing.unit];
       const step = Math.max(1, Math.floor((now - timing.start) / interval) + 1);
       return timing.start + step * interval;
     }
-    case "cron":
+    case "cron": {
       return new Cron(timing.expression, { mode: "5-part" }).nextRun(new Date(now))?.getTime();
+    }
   }
 }

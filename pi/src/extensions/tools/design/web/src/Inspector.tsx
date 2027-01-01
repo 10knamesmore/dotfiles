@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Box, Frame, Link2, RotateCcw, Trash2, Type } from "lucide-react";
 import type { DesignConnection } from "@pi-design/react/client";
 import type { Artboard, ElementBounds, State } from "@pi-design/react/protocol";
@@ -134,6 +134,37 @@ export function Inspector({ state, connection, element, sharedCount }: Props) {
       }
       connection.edit([{ type: "style", element: selected, style: { [property]: next } }]);
     }
+    let field: ReactNode;
+    if (kind === "color") {
+      field = (
+        <ColorField
+          label={label}
+          valueLabel={`${label} value`}
+          value={value}
+          color={actual ?? ""}
+          onCommit={(color) => change(color.trim() || null)}
+        />
+      );
+    } else if (kind) {
+      field = (
+        <select aria-label={property} value={value} onChange={(event) => change(event.target.value)}>
+          {!kind.some((item) => item === value) && <option value={value}>{value || "—"}</option>}
+          {kind.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      );
+    } else {
+      field = (
+        <Field
+          aria-label={property}
+          value={value}
+          placeholder="—"
+          suffix={actual === `${value}px` ? "px" : undefined}
+          onCommit={(text) => change(styleValue(text))}
+        />
+      );
+    }
     return (
       <div className="style-control" data-property={property} key={property} title={title}>
         <div className="style-label">
@@ -145,88 +176,67 @@ export function Inspector({ state, connection, element, sharedCount }: Props) {
             </>
           )}
         </div>
-        {kind === "color" ? (
-          <ColorField
-            label={label}
-            valueLabel={`${label} value`}
-            value={value}
-            color={actual ?? ""}
-            onCommit={(color) => change(color.trim() || null)}
-          />
-        ) : kind ? (
-          <select aria-label={property} value={value} onChange={(event) => change(event.target.value)}>
-            {!kind.some((item) => item === value) && <option value={value}>{value || "—"}</option>}
-            {kind.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        ) : (
-          <Field
-            aria-label={property}
-            value={value}
-            placeholder="—"
-            suffix={actual === `${value}px` ? "px" : undefined}
-            onCommit={(text) => change(styleValue(text))}
-          />
-        )}
+        {field}
       </div>
     );
   }
-  return (
-    <div className="inspector-scroll">
-      {selected ? (
-        <>
-          <div className="selection-heading">
-            <span className="selection-icon">{isText ? <Type size={16} /> : <Box size={16} />}</span>
-            <div>
-              <strong title={selected}>{selected}</strong>
-              <span className="selection-source">
-                {element && <code>{`<${element.tag}>`}</code>}
-                {artboard?.name}
-              </span>
-            </div>
-            {overrides > 0 && (
-              <span className="override-count">
-                {overrides} {overrides === 1 ? "override" : "overrides"}
-              </span>
-            )}
+  let content: ReactNode;
+  if (selected) {
+    content = (
+      <>
+        <div className="selection-heading">
+          <span className="selection-icon">{isText ? <Type size={16} /> : <Box size={16} />}</span>
+          <div>
+            <strong title={selected}>{selected}</strong>
+            <span className="selection-source">
+              {element && <code>{`<${element.tag}>`}</code>}
+              {artboard?.name}
+            </span>
           </div>
-          {sharedCount > 1 && (
-            <div className="shared-scope">
-              <Link2 size={14} />
-              Edits apply to {sharedCount} artboards
-            </div>
+          {overrides > 0 && (
+            <span className="override-count">
+              {overrides} {overrides === 1 ? "override" : "overrides"}
+            </span>
           )}
-          {order.map((name) => (
-            <Section title={name} key={name}>
-              {name === "Typography" && isText && (
-                <TextArea
-                  aria-label="Element text"
-                  title="Enter to apply · Shift+Enter for a new line · Esc to cancel"
-                  className="element-text"
-                  rows={3}
-                  value={saved?.text ?? element.text}
-                  onCommit={(text) => connection.edit([{ type: "text", element: selected, text }])}
-                />
-              )}
-              <div className="style-grid">{sections[name].map(control)}</div>
-            </Section>
-          ))}
-        </>
-      ) : artboard ? (
-        <ArtboardInspector artboard={artboard} connection={connection} />
-      ) : (
-        <Section title="Canvas">
-          <div className="canvas-summary">
-            <Frame size={16} />
-            <strong>{state.workspace.artboards.length}</strong>
-            <span>{state.workspace.artboards.length === 1 ? "artboard" : "artboards"}</span>
+        </div>
+        {sharedCount > 1 && (
+          <div className="shared-scope">
+            <Link2 size={14} />
+            Edits apply to {sharedCount} artboards
           </div>
-          <p className="selection-hint">Select an artboard or element to edit its properties.</p>
-        </Section>
-      )}
-    </div>
-  );
+        )}
+        {order.map((name) => (
+          <Section title={name} key={name}>
+            {name === "Typography" && isText && (
+              <TextArea
+                aria-label="Element text"
+                title="Enter to apply · Shift+Enter for a new line · Esc to cancel"
+                className="element-text"
+                rows={3}
+                value={saved?.text ?? element.text}
+                onCommit={(text) => connection.edit([{ type: "text", element: selected, text }])}
+              />
+            )}
+            <div className="style-grid">{sections[name].map(control)}</div>
+          </Section>
+        ))}
+      </>
+    );
+  } else if (artboard) {
+    content = <ArtboardInspector artboard={artboard} connection={connection} />;
+  } else {
+    content = (
+      <Section title="Canvas">
+        <div className="canvas-summary">
+          <Frame size={16} />
+          <strong>{state.workspace.artboards.length}</strong>
+          <span>{state.workspace.artboards.length === 1 ? "artboard" : "artboards"}</span>
+        </div>
+        <p className="selection-hint">Select an artboard or element to edit its properties.</p>
+      </Section>
+    );
+  }
+  return <div className="inspector-scroll">{content}</div>;
 }
 
 function ArtboardInspector({ artboard, connection }: { artboard: Artboard; connection: DesignConnection }) {

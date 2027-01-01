@@ -114,11 +114,12 @@ export class McpDiscovery {
     if (ready.length < rows.length) {
       for (const row of rows) {
         const transport = "command" in this.servers[row.server]! ? "stdio" : "HTTP";
-        const detail = row.error
-          ? ` · ${singleLine(row.error)}`
-          : row.count !== undefined
-            ? ` · ${row.count} 个工具`
-            : "";
+        let detail = "";
+        if (row.error) {
+          detail = ` · ${singleLine(row.error)}`;
+        } else if (row.count !== undefined) {
+          detail = ` · ${row.count} 个工具`;
+        }
         lines.push(`  ${singleLine(row.server)}  ${transport}  ${phases[row.phase]}${detail}`);
       }
     }

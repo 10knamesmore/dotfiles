@@ -201,8 +201,13 @@ function formatRecentHitRate(hitRate: number | undefined): string {
   const percent = Math.round(hitRate * 10) / 10;
   const label = `${percent.toFixed(1)}%`;
 
-  const colored = percent >= 90 ? palette.green(label) : percent >= 80 ? palette.yellow(label) : palette.red(label);
-  return `${palette.overlay2("hit:")}${colored}`;
+  let color = palette.red;
+  if (percent >= 90) {
+    color = palette.green;
+  } else if (percent >= 80) {
+    color = palette.yellow;
+  }
+  return `${palette.overlay2("hit:")}${color(label)}`;
 }
 
 function renderSessionStats(width: number, metrics: SessionMetricsSnapshot, hitRate: string, statuses: string): string {

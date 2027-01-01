@@ -49,20 +49,19 @@ export function rangeBands(
       first = r.span[0] < window[0] ? "‹" : "╰",
       last = r.span[1] > window[1] ? "›" : "╯";
     const role = state.selected === r.key ? "mark" : "color.muted";
-    canvas.text(
-      left,
-      y,
-      left === right
-        ? first === "‹" && last === "›"
-          ? "↔"
-          : first === "‹"
-            ? first
-            : last === "›"
-              ? last
-              : "│"
-        : first + "─".repeat(right - left - 1) + last,
-      role,
-    );
+    let spanLine: string;
+    if (left !== right) {
+      spanLine = first + "─".repeat(right - left - 1) + last;
+    } else if (first === "‹" && last === "›") {
+      spanLine = "↔";
+    } else if (first === "‹") {
+      spanLine = first;
+    } else if (last === "›") {
+      spanLine = last;
+    } else {
+      spanLine = "│";
+    }
+    canvas.text(left, y, spanLine, role);
     if (inside) {
       canvas.text(labelX, y, r.label, role);
     }

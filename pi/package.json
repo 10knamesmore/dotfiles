@@ -11,7 +11,7 @@
     "build": "pnpm -r run build",
     "typecheck": "tsc && pnpm -r run typecheck",
     "lint": "oxlint",
-    "fmt": "prettier --write . --ignore-path ../.gitignore && uvx ruff format . && fd -g Cargo.toml src -x cargo fmt --manifest-path {}"
+    "fmt": "oxlint --fix -A all -D unicorn/switch-case-braces && prettier --write . --ignore-path ../.gitignore && uvx ruff format . && fd -g Cargo.toml src -x cargo fmt --manifest-path {}"
   },
   "dependencies": {
     "@dotfiles/pi-config": "workspace:*",

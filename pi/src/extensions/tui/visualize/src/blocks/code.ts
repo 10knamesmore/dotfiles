@@ -145,8 +145,11 @@ export function codeBlock(
   copied: boolean,
 ): Block {
   const inner = codeInner(code, lang, Math.max(8, width - 4));
-  const label = [title, lang && !title ? lang : title && lang ? lang : ""].filter(Boolean).join(" · ");
-  const tagText = copyId ? (copied ? COPIED_LABEL : COPY_LABEL) : undefined;
+  const label = [title, lang].filter(Boolean).join(" · ");
+  let tagText: string | undefined;
+  if (copyId) {
+    tagText = copied ? COPIED_LABEL : COPY_LABEL;
+  }
   const b = boxed(inner, {
     role: "code.border",
     title: label || undefined,

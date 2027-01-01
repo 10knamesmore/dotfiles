@@ -110,12 +110,23 @@ export function table<R extends Ref>(width: number, tab: Source<R>, filtered: bo
   const colWidth = Math.floor(space / (extra.length + 1));
   const widths = [...fixed, space - colWidth * extra.length, ...extra.map(() => colWidth - 3)];
   function line(cells: Cell[], active = false, selected = false, hit?: Row<R>["match"]) {
-    const marker = selected ? "✓" : active ? "→" : " ";
+    let marker = " ";
+    if (selected) {
+      marker = "✓";
+    } else if (active) {
+      marker = "→";
+    }
     const content = widths
       .map((w, i) => {
         const { text: raw, highlight, path } = cells[i]!;
         const text = stripTerminalSequences(raw).replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
-        const value = fit(hit?.field === raw ? marked(text, hit.positions, w) : path ? fitPath(text, w) : text, w);
+        let content = text;
+        if (hit?.field === raw) {
+          content = marked(text, hit.positions, w);
+        } else if (path) {
+          content = fitPath(text, w);
+        }
+        const value = fit(content, w);
         return highlight ? paint(value, active ? { fg: highlight.fg } : highlight) : value;
       })
       .join(bar);

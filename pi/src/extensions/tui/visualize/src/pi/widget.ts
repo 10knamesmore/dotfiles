@@ -658,8 +658,12 @@ export function confirmDelivery(text: string): boolean {
 
 // ---------- notes ----------
 
-const chipLabel = (s: WState) =>
-  s.noteMode ? "[ notes: on ]" : s.notes.length ? `[ notes ${s.notes.length} ]` : "[ notes ]";
+function chipLabel(s: WState) {
+  if (s.noteMode) {
+    return "[ notes: on ]";
+  }
+  return s.notes.length ? `[ notes ${s.notes.length} ]` : "[ notes ]";
+}
 
 async function prompt(id: string, e: Entry, title: string, initial: string): Promise<string | undefined> {
   const dialog = new AbortController();
@@ -806,9 +810,14 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
   }
   const callback = t.change?.action ?? t.onClick;
   if (callback !== undefined && e.app && e.width !== undefined) {
-    const args: unknown[] = t.canvas ? [t.canvas.id] : t.change ? [t.change.value] : [];
-    if (t.canvas && point) {
-      args.push(canvasPoint(t.canvas, point));
+    const args: unknown[] = [];
+    if (t.canvas) {
+      args.push(t.canvas.id);
+      if (point) {
+        args.push(canvasPoint(t.canvas, point));
+      }
+    } else if (t.change) {
+      args.push(t.change.value);
     }
     const ok = update(e, e.width, callback, ...args);
     if (!report) {
@@ -826,7 +835,7 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
   }
   report?.("active", t.label || "Visualize");
   switch (t.kind) {
-    case "image":
+    case "image": {
       if (t.image && !shift) {
         const pictures: Placement[] = [];
         let index = -1;
@@ -863,6 +872,7 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
         return;
       }
       break;
+    }
     case "error": {
       const overlay = overlayOf(e);
       if (overlay) {
@@ -872,30 +882,35 @@ function perform(id: string, e: Entry, t: Target, shift: boolean, report?: Repor
       }
       return;
     }
-    case "notes":
+    case "notes": {
       setMode(id, e, !e.state.noteMode);
       return;
+    }
     case "item": {
       // Shift picks the item one level up: a table row instead of its cell
       const up = shift && t.item?.parent ? e.block?.targets.find((x) => x.id === t.item!.parent) : undefined;
       void writeNote(id, e, up ?? t);
       return;
     }
-    case "note":
+    case "note": {
       void editNote(id, e, t.noteId);
       return;
-    case "noteadd":
+    }
+    case "noteadd": {
       addToMessage(id, e);
       return;
-    case "noteclear":
+    }
+    case "noteclear": {
       clearNotes(id, e);
       return;
-    case "choice":
+    }
+    case "choice": {
       if (t.choice?.index === "other") {
         void editOther(id, e, t);
         return;
       }
       break;
+    }
   }
   if (activate(t, e.state, envFor(id, e, report))) {
     e.version++;

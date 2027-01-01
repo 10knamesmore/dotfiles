@@ -311,12 +311,12 @@ export class PromptEditor extends CustomEditor {
 
   private timingLabel(status: EditorMetrics, { work, timeToFirstTokenMilliseconds }: SessionActivity): string {
     const showLatency = work.kind !== "tool" && work.kind !== "compacting";
-    const latency =
-      timeToFirstTokenMilliseconds === undefined
-        ? work.kind === "waiting"
-          ? "…"
-          : undefined
-        : formatTokenLatency(timeToFirstTokenMilliseconds);
+    let latency: string | undefined;
+    if (timeToFirstTokenMilliseconds !== undefined) {
+      latency = formatTokenLatency(timeToFirstTokenMilliseconds);
+    } else if (work.kind === "waiting") {
+      latency = "…";
+    }
     const ttft =
       showLatency && latency !== undefined
         ? `${palette.overlay2("ttft")} ${palette.sky(latency)}${palette.overlay2(" · ")}`

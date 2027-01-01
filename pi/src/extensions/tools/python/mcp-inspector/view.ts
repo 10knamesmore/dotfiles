@@ -209,20 +209,33 @@ export async function inspectMcp(ctx: ExtensionCommandContext, snapshot: () => M
               editor = undefined;
             };
           } else {
-            const distance =
-              action.type === "move"
-                ? action.rows
-                : action.type === "scroll"
-                  ? action.lines
-                  : action.type === "page"
-                    ? height * action.direction
-                    : action.type === "scrollPages"
-                      ? Math.sign(action.pages) * Math.max(1, Math.floor(height * Math.abs(action.pages)))
-                      : action.type === "first"
-                        ? -Infinity
-                        : action.type === "last"
-                          ? Infinity
-                          : 0;
+            let distance = 0;
+            switch (action.type) {
+              case "move": {
+                distance = action.rows;
+                break;
+              }
+              case "scroll": {
+                distance = action.lines;
+                break;
+              }
+              case "page": {
+                distance = height * action.direction;
+                break;
+              }
+              case "scrollPages": {
+                distance = Math.sign(action.pages) * Math.max(1, Math.floor(height * Math.abs(action.pages)));
+                break;
+              }
+              case "first": {
+                distance = -Infinity;
+                break;
+              }
+              case "last": {
+                distance = Infinity;
+                break;
+              }
+            }
             if (!distance) {
               return;
             }

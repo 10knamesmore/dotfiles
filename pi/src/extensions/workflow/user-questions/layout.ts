@@ -32,7 +32,14 @@ export class FormRows {
     const contentWidth = inline ? this.width : this.width - indent;
     const lines = wrapTextWithAnsi(inline ? prefix + text : text, Math.max(2, contentWidth));
     for (const [i, line] of lines.entries()) {
-      const left = inline ? "" : i === 0 ? prefix : " ".repeat(indent);
+      let left: string;
+      if (inline) {
+        left = "";
+      } else if (i === 0) {
+        left = prefix;
+      } else {
+        left = " ".repeat(indent);
+      }
       this.rows.push([{ text: truncateToWidth(left + line, this.width, ""), action }]);
     }
   }

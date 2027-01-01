@@ -19,14 +19,18 @@ export function cycleFilter(current: FilterMode): FilterMode {
 /** Whether a child status passes the active filter. */
 export function passesFilter(status: SubagentStatus, filter: FilterMode): boolean {
   switch (filter) {
-    case "running":
+    case "running": {
       return status === "running" || status === "pending";
-    case "completed":
+    }
+    case "completed": {
       return status === "completed";
-    case "failed":
+    }
+    case "failed": {
       return status === "failed" || status === "aborted";
-    default:
+    }
+    default: {
       return true;
+    }
   }
 }
 
@@ -87,42 +91,57 @@ type NavAction =
 /** Map a parsed key id to an action for the given level. */
 export function keyToAction(keyId: string | undefined, level: Level): NavAction {
   switch (keyId) {
-    case "k":
+    case "k": {
       return { type: "move", delta: -1 };
-    case "j":
+    }
+    case "j": {
       return { type: "move", delta: 1 };
-    case "shift+k":
+    }
+    case "shift+k": {
       return { type: "move", delta: -7 };
-    case "shift+j":
+    }
+    case "shift+j": {
       return { type: "move", delta: 7 };
-    case "ctrl+u":
+    }
+    case "ctrl+u": {
       return { type: "scroll", amount: { lines: -1 } };
-    case "ctrl+d":
+    }
+    case "ctrl+d": {
       return { type: "scroll", amount: { lines: 1 } };
-    case "ctrl+b":
+    }
+    case "ctrl+b": {
       return { type: "scroll", amount: { pages: -0.5 } };
-    case "ctrl+f":
+    }
+    case "ctrl+f": {
       return { type: "scroll", amount: { pages: 0.5 } };
-    case "pageup":
+    }
+    case "pageup": {
       return { type: "pageMove", delta: -1 };
-    case "pagedown":
+    }
+    case "pagedown": {
       return { type: "pageMove", delta: 1 };
+    }
     case "enter":
     case "return":
     case "l":
-    case "right":
+    case "right": {
       return level === "agent" ? { type: "none" } : { type: "drill" };
+    }
     case "h":
     case "escape":
     case "esc":
-    case "left":
+    case "left": {
       return { type: "back" };
-    case "x":
+    }
+    case "x": {
       return { type: "stop" };
-    case "f":
+    }
+    case "f": {
       return level === "run" ? { type: "filter" } : { type: "none" };
-    default:
+    }
+    default: {
       return { type: "none" };
+    }
   }
 }
 

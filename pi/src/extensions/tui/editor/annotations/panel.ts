@@ -108,7 +108,12 @@ export class AnnotationPanel {
         : "";
     const free = Math.max(0, available - visibleWidth(label));
     const compact = notice && message ? ` ✓ ${numberLabel(notice.note.id)} ` : "";
-    const status = visibleWidth(message) <= free ? message : visibleWidth(compact) <= free ? compact : "";
+    let status = "";
+    if (visibleWidth(message) <= free) {
+      status = message;
+    } else if (visibleWidth(compact) <= free) {
+      status = compact;
+    }
     const fill = "─".repeat(free - visibleWidth(status));
     let header = toggle + theme.fg("success", status) + theme.fg("borderMuted", fill);
     if (arrows) {

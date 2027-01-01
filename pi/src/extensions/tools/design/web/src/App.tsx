@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { DesignConnection } from "@pi-design/react/client";
 import type { ConnectionSnapshot } from "@pi-design/react/client";
-import type { CommentAnchor, DesignComment, ElementBounds, Mode, Selection } from "@pi-design/react/protocol";
+import type { CommentAnchor, DesignComment, ElementBounds, Mode, Selection, State } from "@pi-design/react/protocol";
 import { Canvas } from "./Canvas";
 import type { CanvasHandle } from "./Canvas";
 import { Comments } from "./Comments";
@@ -38,6 +38,19 @@ export function App() {
 }
 
 type Tab = "tune" | "design" | "comments";
+
+function saveStatus(failed: boolean, pending: number, connected: boolean) {
+  if (failed) {
+    return { icon: <CircleAlert size={14} />, label: "Not saved" };
+  }
+  if (pending) {
+    return { icon: <LoaderCircle className="spin" size={14} />, label: "Saving" };
+  }
+  if (connected) {
+    return { icon: <Check size={14} />, label: "Saved" };
+  }
+  return { icon: <LoaderCircle className="spin" size={14} />, label: "Reconnecting" };
+}
 
 function Editor({ connection, snapshot }: { connection: DesignConnection; snapshot: ConnectionSnapshot }) {
   const { state, pending, error, failed, connected } = snapshot;
@@ -168,6 +181,42 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
   const element = state?.selection.artboard
     ? bounds[state.selection.artboard]?.find((item) => item.id === state.selection.element)
     : undefined;
+  function inspectorPanel(current: State) {
+    if (tab === "tune") {
+      return (
+        <div className="inspector-scroll">
+          <Parameters parameters={current.design.parameters} connection={connection} />
+        </div>
+      );
+    }
+    if (tab === "design") {
+      return (
+        <Inspector
+          key={`${current.selection.artboard}:${current.selection.element}`}
+          state={current}
+          connection={connection}
+          element={element}
+          sharedCount={
+            boards.filter((item) => bounds[item.id]?.some((entry) => entry.id === current.selection.element)).length
+          }
+        />
+      );
+    }
+    return (
+      <Comments
+        state={current}
+        connection={connection}
+        draft={draft}
+        onDraft={setDraft}
+        active={activeComment}
+        onActive={(item) => {
+          selectComment(item);
+          canvas.current?.focus(item.anchor.artboard);
+        }}
+      />
+    );
+  }
+  const { icon: saveIcon, label: saveLabel } = saveStatus(failed, pending, connected);
 
   return (
     <div className="app">
@@ -211,16 +260,8 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
           className={`save-status ${failed ? "save-failed" : ""}`}
           title={connected ? "Service connected" : "Reconnecting to service"}
         >
-          {failed ? (
-            <CircleAlert size={14} />
-          ) : pending ? (
-            <LoaderCircle className="spin" size={14} />
-          ) : connected ? (
-            <Check size={14} />
-          ) : (
-            <LoaderCircle className="spin" size={14} />
-          )}
-          <span>{failed ? "Not saved" : pending ? "Saving" : connected ? "Saved" : "Reconnecting"}</span>
+          {saveIcon}
+          <span>{saveLabel}</span>
         </div>
         <IconButton
           className="theme-toggle"
@@ -289,34 +330,7 @@ function Editor({ connection, snapshot }: { connection: DesignConnection; snapsh
                   </button>
                 ))}
               </div>
-              {tab === "tune" ? (
-                <div className="inspector-scroll">
-                  <Parameters parameters={state.design.parameters} connection={connection} />
-                </div>
-              ) : tab === "design" ? (
-                <Inspector
-                  key={`${state.selection.artboard}:${state.selection.element}`}
-                  state={state}
-                  connection={connection}
-                  element={element}
-                  sharedCount={
-                    boards.filter((item) => bounds[item.id]?.some((entry) => entry.id === state.selection.element))
-                      .length
-                  }
-                />
-              ) : (
-                <Comments
-                  state={state}
-                  connection={connection}
-                  draft={draft}
-                  onDraft={setDraft}
-                  active={activeComment}
-                  onActive={(item) => {
-                    selectComment(item);
-                    canvas.current?.focus(item.anchor.artboard);
-                  }}
-                />
-              )}
+              {inspectorPanel(state)}
             </aside>
           </Panel>
           {preview && (

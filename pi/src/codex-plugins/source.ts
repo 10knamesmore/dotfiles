@@ -85,14 +85,16 @@ export async function pluginRoot(entry: CodexPluginSource) {
     return packagePath(root, location);
   }
   switch (location.source) {
-    case "local":
+    case "local": {
       return packagePath(root, location.path);
+    }
     case "url":
     case "git-subdir": {
       const repo = await checkout(location.url, location.sha ?? location.ref);
       return location.source === "git-subdir" ? packagePath(repo, location.path) : repo;
     }
-    default:
+    default: {
       throw new Error(`Unsupported marketplace source: ${location.source}`);
+    }
   }
 }

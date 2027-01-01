@@ -3,7 +3,7 @@ import { basename, dirname, relative } from "node:path";
 import { paletteColors as colors } from "@dotfiles/pi-ui/palette";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { tint } from "@dotfiles/pi-ui/picker/highlight";
-import type { Candidate, Provider } from "../../tui/editor/references/types.js";
+import type { Candidate, Provider, RowHighlight } from "../../tui/editor/references/types.js";
 import type { PreviewRenderer } from "./renderer.js";
 import { currentPairing } from "./api.js";
 import type { DraftReference, Editor, NeovimLocation } from "./rpc.js";
@@ -188,6 +188,15 @@ function candidate(editor: Editor, renderer: PreviewRenderer, cwd: string, row: 
 
 export function neovimProvider(pi: ExtensionAPI, cwd: string, renderer: PreviewRenderer): Provider {
   const source = tint(colors.lavender);
+  function typeHighlight(type: string): RowHighlight["type"] {
+    if (type === "diagnostic") {
+      return { fg: colors.yellow };
+    }
+    if (type === "symbol") {
+      return { fg: colors.mauve };
+    }
+    return undefined;
+  }
   async function references(operation: "list" | "symbols", signal: AbortSignal, query?: string) {
     signal.throwIfAborted();
     const editor = currentPairing(pi)?.editor;
@@ -203,9 +212,7 @@ export function neovimProvider(pi: ExtensionAPI, cwd: string, renderer: PreviewR
     types: ["selection", "cursor", "jump", "window", "buffer", "diagnostic", "symbol"],
     headers: ["范围", "修改", "路径", "说明"],
     highlight(item) {
-      const type =
-        item.type === "diagnostic" ? { fg: colors.yellow } : item.type === "symbol" ? { fg: colors.mauve } : undefined;
-      return { source, type, columns: [undefined, { fg: colors.peach }] };
+      return { source, type: typeHighlight(item.type), columns: [undefined, { fg: colors.peach }] };
     },
     load: (signal) => references("list", signal),
     search: (query, signal) => references("symbols", signal, query.trim()),

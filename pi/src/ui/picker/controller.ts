@@ -73,12 +73,18 @@ export class Picker<R extends Ref> implements BottomPanel {
 
   private context(): Context<R> {
     const { current } = this.results;
+    let targets: R[] = [];
+    if (this.selected.size) {
+      targets = [...this.selected.values()];
+    } else if (current) {
+      targets = [current];
+    }
     return {
       source: this.source,
       current,
       scope: this.parent?.focus,
       selected: this.selected.size,
-      targets: this.selected.size ? [...this.selected.values()] : current ? [current] : [],
+      targets,
     };
   }
 
@@ -258,8 +264,20 @@ export class Picker<R extends Ref> implements BottomPanel {
     const previous = matchesKey(data, "up") || matchesKey(data, "shift+tab") || matchesKey(data, "ctrl+k");
     // Legacy terminals send LF for Ctrl+J, which pi-tui also accepts as Enter.
     const enter = !next && matchesKey(data, "enter");
-    const step = nav?.type === "move" ? nav.rows : next ? 1 : previous ? -1 : 0;
-    const page = matchesKey(data, "pageUp") ? -1 : matchesKey(data, "pageDown") ? 1 : 0;
+    let step = 0;
+    if (nav?.type === "move") {
+      step = nav.rows;
+    } else if (next) {
+      step = 1;
+    } else if (previous) {
+      step = -1;
+    }
+    let page = 0;
+    if (matchesKey(data, "pageUp")) {
+      page = -1;
+    } else if (matchesKey(data, "pageDown")) {
+      page = 1;
+    }
     const edge = nav?.type === "first" || nav?.type === "last";
     const open = nav?.type === "open" || matchesKey(data, "ctrl+o");
     const toggle = !inspector && matchesKey(data, "space");

@@ -38,7 +38,7 @@ export function normalizeDag(nodesIn: unknown, edgesIn: unknown): Norm {
   const ids = new Map<string, number>();
   for (const raw of Array.isArray(nodesIn) ? nodesIn : []) {
     const r = (raw ?? {}) as DagNodeIn;
-    const id = typeof r.id === "string" ? r.id : r.id == null ? "" : String(r.id);
+    const id = String(r.id ?? "");
     if (!id) {
       warnings.push("a node without an id was skipped");
       continue;

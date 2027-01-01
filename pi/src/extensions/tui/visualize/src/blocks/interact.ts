@@ -56,11 +56,13 @@ const lastColon = (id: string) => id.lastIndexOf(":");
 /** Apply a target's action. Returns true when the layout changed and the block must be rebuilt. */
 export function activate(t: Target, state: WState, env: Env): boolean {
   switch (t.kind) {
-    case "viewport":
+    case "viewport": {
       return activateViewport(state, t);
-    case "timeline":
+    }
+    case "timeline": {
       t.timeline?.click?.();
       return true;
+    }
     case "sort": {
       const sort = t.sort!;
       const current = state.tableSort[sort.table];
@@ -70,9 +72,10 @@ export function activate(t: Target, state: WState, env: Env): boolean {
       };
       return true;
     }
-    case "cell":
+    case "cell": {
       state.tip = state.tip === t.id ? null : t.id;
       return true;
+    }
     case "tab": {
       const k = lastColon(t.id);
       const path = t.id.slice(4, k);
@@ -89,9 +92,10 @@ export function activate(t: Target, state: WState, env: Env): boolean {
       state.pan[key] = offset;
       return true;
     }
-    case "disclosure":
+    case "disclosure": {
       state.expanded[t.id] = !state.expanded[t.id];
       return true;
+    }
     case "choice": {
       // a click only stages the answer. The Other row opens pi's editor, which the widget handles (it is asynchronous).
       const x = t.choice;
@@ -113,13 +117,14 @@ export function activate(t: Target, state: WState, env: Env): boolean {
       state.sent = true;
       return true;
     }
-    case "clear":
+    case "clear": {
       if (state.sent) {
         return false;
       }
       state.answers = {};
       return true;
-    case "button":
+    }
+    case "button": {
       if (state.delivery[t.id] === "sending" || state.delivery[t.id] === "queued") {
         return false;
       }
@@ -127,11 +132,13 @@ export function activate(t: Target, state: WState, env: Env): boolean {
         env.send(t.send, { confirm: true, targetId: t.id });
       }
       return false;
-    case "copy":
+    }
+    case "copy": {
       if (t.copy !== undefined) {
         env.copy(t.copy, t.id);
       }
       return false;
+    }
     case "node":
     case "image":
     case "tip": {
@@ -174,73 +181,90 @@ export function reveal(t: Target, state: WState): boolean {
 export function describe(t: Target, sendNotes: boolean, noteMode: boolean): string {
   const bits: string[] = [];
   switch (t.kind) {
-    case "error":
+    case "error": {
       return t.label;
-    case "sort":
+    }
+    case "sort": {
       bits.push(`${t.label}: click to sort`);
       break;
-    case "cell":
+    }
+    case "cell": {
       bits.push(`${t.label}: view and copy the full value`);
       break;
-    case "button":
+    }
+    case "button": {
       if (t.input) {
         return `Edit ${t.input.label}`;
       }
       bits.push(`[${t.label}]`, t.send ? `sends "${t.send.length > 70 ? t.send.slice(0, 69) + "…" : t.send}"` : "");
       break;
-    case "choice":
-      bits.push(
-        t.label,
-        t.choice?.index === "other"
-          ? "click to type your own answer"
-          : t.choice?.of.multiple
-            ? "click to toggle"
-            : "click to select",
-      );
+    }
+    case "choice": {
+      let choiceHint = "click to select";
+      if (t.choice?.index === "other") {
+        choiceHint = "click to type your own answer";
+      } else if (t.choice?.of.multiple) {
+        choiceHint = "click to toggle";
+      }
+      bits.push(t.label, choiceHint);
       break;
-    case "send":
+    }
+    case "send": {
       bits.push("send all the answers to the agent as one message");
       break;
-    case "clear":
+    }
+    case "clear": {
       bits.push("clear every answer");
       break;
-    case "tab":
+    }
+    case "tab": {
       bits.push(`tab ${t.label}`);
       break;
-    case "disclosure":
+    }
+    case "disclosure": {
       bits.push(t.label, "click to open or close");
       break;
-    case "slider":
+    }
+    case "slider": {
       bits.push(t.label, "click or drag to adjust");
       break;
-    case "copy":
+    }
+    case "copy": {
       bits.push(t.label);
       break;
-    case "image":
+    }
+    case "image": {
       bits.push(t.label, t.image ? "click to zoom" : "");
       if (t.image && hasDetails(t)) {
         bits.push("Shift+click for details");
       }
       break;
-    case "item":
+    }
+    case "item": {
       bits.push(t.label, "click to write a note");
       break;
-    case "note":
+    }
+    case "note": {
       bits.push(t.label, "click to edit; save empty to remove");
       break;
-    case "notes":
+    }
+    case "notes": {
       bits.push(noteMode ? "leave notes mode" : "enter notes mode");
       break;
-    case "noteadd":
+    }
+    case "noteadd": {
       bits.push(
         sendNotes ? "send the notes as a side follow-up" : "put the notes in your message box (nothing is sent)",
       );
       break;
-    case "noteclear":
+    }
+    case "noteclear": {
       bits.push("discard all notes on this widget");
       break;
-    default:
+    }
+    default: {
       bits.push(t.label);
+    }
   }
   if (t.tip?.hint) {
     bits.push(t.tip.hint);

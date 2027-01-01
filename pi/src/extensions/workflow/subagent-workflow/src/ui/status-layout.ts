@@ -171,12 +171,12 @@ export function renderStatusRows(
     const { model, context, phase, input, output } = entry;
     const nameWidth = inlineAction && kind !== "more" ? titleWidth : width;
     const shortLabel = truncateToWidth(label, nameWidth - leadWidth, "…");
-    const styledLabel =
-      selected || kind === "workflow"
-        ? theme.bold(shortLabel)
-        : kind === "more"
-          ? theme.fg("dim", shortLabel)
-          : shortLabel;
+    let styledLabel = shortLabel;
+    if (selected || kind === "workflow") {
+      styledLabel = theme.bold(shortLabel);
+    } else if (kind === "more") {
+      styledLabel = theme.fg("dim", shortLabel);
+    }
     let title = nameWidth >= leadWidth ? lead + styledLabel : truncateToWidth(lead.trimStart() || label, nameWidth, "");
     if (inlineAction && kind !== "more") {
       title =

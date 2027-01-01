@@ -177,8 +177,14 @@ export async function openBackgroundBrowser(ctx: BrowserContext, session: Backgr
           theme.fg("dim", "─".repeat(cols)),
         ];
         const back = returnToPicker ? "back" : "close";
-        const position = frame.following ? (task.exit ? "End of output" : "Following latest") : "Reading history";
-        const stopHint = task.exit ? "" : stopArmed ? " · x again to STOP" : " · x stop";
+        let position = "Reading history";
+        if (frame.following) {
+          position = task.exit ? "End of output" : "Following latest";
+        }
+        let stopHint = "";
+        if (!task.exit) {
+          stopHint = stopArmed ? " · x again to STOP" : " · x stop";
+        }
         return panelLines(
           "background terminal · read-only",
           content,

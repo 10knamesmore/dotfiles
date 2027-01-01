@@ -48,7 +48,13 @@ export function renderRunCompleted(data: RunCompletedData, theme: ThemeLike, wid
   }
   const counts = countStatuses(data.perChild.map((child) => child?.status));
   const usage = formatTokenUsage(data.usageTotals);
-  const marker = theme.fg(counts.failed > 0 ? "error" : counts.aborted > 0 ? "warning" : "success", "●");
+  let markerColor = "success";
+  if (counts.failed > 0) {
+    markerColor = "error";
+  } else if (counts.aborted > 0) {
+    markerColor = "warning";
+  }
+  const marker = theme.fg(markerColor, "●");
   const summary =
     `${marker} ${theme.bold("subagent")} ${data.runId} ${theme.fg("dim", "·")} ` +
     `${counts.completed}/${counts.total} done` +

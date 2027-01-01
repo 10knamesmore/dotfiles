@@ -24,13 +24,16 @@ export function numberTextRead(
   const { text } = block;
   const lines = text.split("\n");
   // Pi appends its continuation notice after the requested source lines.
-  const lineCount =
-    result.details?.truncation?.outputLines ??
-    (requestedLines !== undefined && lines.length > requestedLines
-      ? requestedLines
-      : text.length === 0
-        ? 0
-        : lines.length - (text.endsWith("\n") ? 1 : 0));
+  let lineCount = result.details?.truncation?.outputLines;
+  if (lineCount == null) {
+    if (requestedLines !== undefined && lines.length > requestedLines) {
+      lineCount = requestedLines;
+    } else if (text.length === 0) {
+      lineCount = 0;
+    } else {
+      lineCount = lines.length - (text.endsWith("\n") ? 1 : 0);
+    }
+  }
   if (lineCount === 0) {
     return result;
   }

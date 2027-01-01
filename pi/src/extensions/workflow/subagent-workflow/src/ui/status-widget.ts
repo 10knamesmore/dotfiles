@@ -170,7 +170,14 @@ export class SubagentStatusWidget {
 
   /** A downward step past the last row lets the editor move focus to its footer. */
   selectRun(delta: -1 | 1): boolean {
-    const index = this.selected ? this.rows.indexOf(this.selected) + delta : delta > 0 ? 0 : this.rows.length - 1;
+    let index: number;
+    if (this.selected) {
+      index = this.rows.indexOf(this.selected) + delta;
+    } else if (delta > 0) {
+      index = 0;
+    } else {
+      index = this.rows.length - 1;
+    }
     if (index >= this.rows.length) {
       return false;
     }

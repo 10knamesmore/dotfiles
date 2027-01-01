@@ -30,16 +30,13 @@ export function runNotificationProcess(command: string, args: readonly string[])
     });
     child.unref();
     let settled = false;
-    let timeout: NodeJS.Timeout | undefined;
 
     const finish = (error?: Error): void => {
       if (settled) {
         return;
       }
       settled = true;
-      if (timeout !== undefined) {
-        clearTimeout(timeout);
-      }
+      clearTimeout(timeout);
       if (error) {
         reject(error);
       } else {
@@ -47,7 +44,7 @@ export function runNotificationProcess(command: string, args: readonly string[])
       }
     };
 
-    timeout = setTimeout(() => {
+    const timeout = setTimeout(() => {
       try {
         child.kill("SIGKILL");
       } finally {

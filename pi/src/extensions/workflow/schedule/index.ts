@@ -27,8 +27,14 @@ const localTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeSty
 const zone = localTime.resolvedOptions().timeZone;
 
 function describe({ id, timing, nextAt, prompt }: ScheduledTask): string {
-  const rule =
-    timing.kind === "once" ? "单次" : timing.kind === "every" ? `每 ${timing.amount}${timing.unit}` : timing.expression;
+  let rule: string;
+  if (timing.kind === "once") {
+    rule = "单次";
+  } else if (timing.kind === "every") {
+    rule = `每 ${timing.amount}${timing.unit}`;
+  } else {
+    rule = timing.expression;
+  }
   const next = nextAt <= Date.now() ? "等待会话空闲" : localTime.format(nextAt);
   return `#${id}  ${next}  ·  ${rule}  ·  ${sanitizeFooterText(prompt)}`;
 }

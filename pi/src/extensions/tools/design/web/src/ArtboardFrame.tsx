@@ -238,6 +238,13 @@ export function ArtboardFrame({
     };
   }, [src, ready]);
 
+  let previewStatus = "Connecting preview";
+  if (!reachable) {
+    previewStatus = "Starting preview";
+  } else if (waiting) {
+    previewStatus = "Waiting for DesignProvider";
+  }
+
   return (
     <>
       <iframe
@@ -252,7 +259,7 @@ export function ArtboardFrame({
       {!ready && (
         <div className={`preview-status ${waiting ? "waiting" : ""}`}>
           <LoaderCircle size={18} className="spin" />
-          <span>{!reachable ? "Starting preview" : waiting ? "Waiting for DesignProvider" : "Connecting preview"}</span>
+          <span>{previewStatus}</span>
           {waiting && (
             <IconButton
               icon={RotateCw}

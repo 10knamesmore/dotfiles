@@ -301,13 +301,27 @@ export class Fold extends Container {
     const { start, end, calls, live } = this.span;
     // Updating a header above the regular viewport makes Pi clear and replay all scrollback.
     const ticking = live && tui.mode === "fullscreen";
-    const until = ticking ? Date.now() : live ? undefined : end;
-    const elapsed = until && until >= start ? (until - start < 1000 ? "<1s" : formatDuration(until - start)) : "";
+    let until: number | undefined;
+    if (ticking) {
+      until = Date.now();
+    } else if (!live) {
+      until = end;
+    }
+    let elapsed = "";
+    if (until && until >= start) {
+      const duration = until - start;
+      elapsed = duration < 1000 ? "<1s" : formatDuration(duration);
+    }
     const n = calls.length;
     const count = n && (!live || ticking) ? `${n} ${n === 1 ? "call" : "calls"}` : "";
     const arrow = this.open ? "▾" : "▸";
     const section = this.kind === "section";
-    const title = live ? "Working" : elapsed ? `Done with ${elapsed}` : "Work";
+    let title = "Work";
+    if (live) {
+      title = "Working";
+    } else if (elapsed) {
+      title = `Done with ${elapsed}`;
+    }
     const lead = theme.fg("text", section ? arrow : `${arrow} ${title}`);
     const detail = (section ? [count, elapsed] : [live && elapsed, count]).filter(Boolean).join(" · ");
     const meta = detail ? theme.fg("muted", (section ? " " : " · ") + detail) : "";

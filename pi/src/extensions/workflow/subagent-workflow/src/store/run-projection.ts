@@ -627,7 +627,17 @@ function childStatuses(status: RunStatusFile | undefined, ids: string[]): Subage
 
 function runStatusFor(status: RunStatusFile | undefined, ids: string[]): SubagentStatus {
   const statuses = childStatuses(status, ids);
-  return status?.status ?? (countStatuses(statuses).active ? "running" : ids.length === 0 ? "pending" : "completed");
+  const persistedStatus = status?.status;
+  if (persistedStatus != null) {
+    return persistedStatus;
+  }
+  if (countStatuses(statuses).active) {
+    return "running";
+  }
+  if (ids.length === 0) {
+    return "pending";
+  }
+  return "completed";
 }
 
 function parseTimestamp(value: string | undefined): number {

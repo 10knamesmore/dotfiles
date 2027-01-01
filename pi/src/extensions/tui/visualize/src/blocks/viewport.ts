@@ -85,22 +85,27 @@ export function keyViewport(state: WState, target: Target, key: string): boolean
   }
   switch (key) {
     case "+":
-    case "-":
+    case "-": {
       return zoomViewport(state, target, key === "+" ? 1 : -1);
-    case "f":
+    }
+    case "f": {
       manual(view);
       view.fit = true;
       return true;
+    }
     case "left":
-    case "right":
+    case "right": {
       view.x += (key === "left" ? -1 : 1) * Math.max(1, Math.floor(view.w / 4));
       break;
+    }
     case "up":
-    case "down":
+    case "down": {
       view.y += (key === "up" ? -1 : 1) * Math.max(1, Math.floor(view.h / 4));
       break;
-    default:
+    }
+    default: {
       return false;
+    }
   }
   manual(view);
   return true;

@@ -133,7 +133,12 @@ export function toolStatus(ctx: ToolViewContext<unknown, unknown>): string {
   if (isPartial && elapsedSeconds !== undefined) {
     return theme.fg("muted", elapsedSeconds ? formatDuration(elapsedSeconds * 1000) : "<1s");
   }
-  const label = isPartial ? "Running" : isError ? "Failed" : "";
+  let label = "";
+  if (isPartial) {
+    label = "Running";
+  } else if (isError) {
+    label = "Failed";
+  }
   return theme.fg(isError ? "error" : "muted", [label, toolDuration(durationMs)].filter(Boolean).join(" · "));
 }
 
@@ -514,7 +519,12 @@ function header(
         const aligned = inset + (state.list?.subjectWidth ?? 0);
         const x = inList && row === 0 && aligned + 3 <= room ? Math.max(left, aligned) : left;
         const compact = inList && left + 3 > room;
-        const separator = compact ? " " : item === metadata ? " · " : "  ";
+        let separator = "  ";
+        if (compact) {
+          separator = " ";
+        } else if (item === metadata) {
+          separator = " · ";
+        }
         if ((inList || lines.length === 1) && x + separator.length <= room + (compact && args ? 1 : 0)) {
           lines[row] += " ".repeat(x - left) + theme.fg("dim", separator);
           place(item, part, x + separator.length, row, size);
@@ -682,7 +692,10 @@ function record(
       state.expanded = !expanded;
       ctx.invalidate();
     };
-    const raw = !args ? undefined : state.args ? (view.rawArgs ?? args()) : "";
+    let raw: string | undefined;
+    if (args) {
+      raw = state.args ? (view.rawArgs ?? args()) : "";
+    }
     const heading = header(ctx, view, state, raw, (url) => {
       anchor = url;
     });

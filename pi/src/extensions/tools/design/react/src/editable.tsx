@@ -42,6 +42,15 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
       selection?.addRange(range);
     }, [editing]);
 
+    let content: ReactNode;
+    if (kind === "box") {
+      content = children;
+    } else if (editing) {
+      content = frozenChildren.current;
+    } else {
+      content = saved?.text ?? children;
+    }
+
     return createElement(
       as ?? defaultTag,
       {
@@ -88,7 +97,7 @@ function createEditable(kind: "text" | "box", defaultTag: string) {
           onKeyDown?.(event);
         },
       },
-      kind === "box" ? children : editing ? frozenChildren.current : (saved?.text ?? children),
+      content,
     );
   });
   Component.displayName = kind === "text" ? "Editable.Text" : "Editable.Box";

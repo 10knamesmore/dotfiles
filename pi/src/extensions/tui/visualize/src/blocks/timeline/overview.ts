@@ -86,7 +86,13 @@ export function overview(
       if (match) {
         return `color.${match.color}${lit[x] ? ".selectedBg" : ""}`;
       }
-      return lit[x] ? "color.success" : left <= x && x <= right ? "mark" : "wire";
+      if (lit[x]) {
+        return "color.success";
+      }
+      if (left <= x && x <= right) {
+        return "mark";
+      }
+      return "wire";
     })[0];
     const targets: Target[] = [];
     for (let x = 0; x < cols; x++) {

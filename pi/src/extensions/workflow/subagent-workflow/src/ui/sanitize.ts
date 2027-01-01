@@ -216,12 +216,12 @@ function scanTerminalText(
       }
     } else {
       parser.previousGroundCr = false;
-      const output =
-        code === 0x09
-          ? "\t"
-          : code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f) && !isBidiFormattingControl(code)
-            ? value[index]
-            : undefined;
+      let output: string | undefined;
+      if (code === 0x09) {
+        output = "\t";
+      } else if (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f) && !isBidiFormattingControl(code)) {
+        output = value[index];
+      }
       if (output && !emit(output)) {
         break;
       }

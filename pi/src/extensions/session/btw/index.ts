@@ -30,7 +30,12 @@ export default function registerBtw(pi: ExtensionAPI): void {
   });
 
   function updateFooter(ctx: ExtensionContext): void {
-    const status = thread.request ? "btw · Answering…" : thread.unread ? "btw · New reply" : undefined;
+    let status: string | undefined;
+    if (thread.request) {
+      status = "btw · Answering…";
+    } else if (thread.unread) {
+      status = "btw · New reply";
+    }
     ctx.ui.setStatus("btw", panel ? undefined : status);
   }
 
@@ -68,7 +73,13 @@ export default function registerBtw(pi: ExtensionAPI): void {
       turn.outcome = "answered";
     } catch (error) {
       turn.outcome = "incomplete";
-      turn.notice = controller.signal.aborted ? "Cancelled" : error instanceof Error ? error.message : String(error);
+      if (controller.signal.aborted) {
+        turn.notice = "Cancelled";
+      } else if (error instanceof Error) {
+        turn.notice = error.message;
+      } else {
+        turn.notice = String(error);
+      }
     } finally {
       owner.request = undefined;
       if (owner === thread) {

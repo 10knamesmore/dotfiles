@@ -331,7 +331,12 @@ function layout(
         inSide = forward ? 3 : 1;
       }
     }
-    const pens = (side: number) => [0, 1, 2, 3].map((s) => (s === side ? 0 : s === (side + 2) % 4 ? 300 : 120));
+    const pens = (side: number) => {
+      const penalties = [120, 120, 120, 120];
+      penalties[side] = 0;
+      penalties[(side + 2) % 4] = 300;
+      return penalties;
+    };
     const req: RouteReq = {
       id: li,
       from: rect[l.a],

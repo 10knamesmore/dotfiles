@@ -70,21 +70,27 @@ export default function sessions(pi: ExtensionAPI): void {
     const close = await listen(sessionId, ctx.cwd, async (input, local) => {
       const info = () => describePeer(local, ctx, activity, lastActivity, self, lastError);
       switch (input.op) {
-        case "info":
+        case "info": {
           return info();
-        case "runtime":
+        }
+        case "runtime": {
           return runtimeSnapshot(pi);
-        case "context":
+        }
+        case "context": {
           return visibleContext(ctx);
-        case "entries":
+        }
+        case "entries": {
           return { header: sm.getHeader(), entries: sm.getEntries() };
-        case "branch":
+        }
+        case "branch": {
           return { file: sm.getSessionFile(), branch: sm.getBranch() };
-        case "lastReply":
+        }
+        case "lastReply": {
           return sm
             .getBranch()
             .reverse()
             .find((e) => e.type === "message" && e.message.role === "assistant")?.id;
+        }
         case "seal": {
           const sender = await registration(input.sender);
           if (self.kind !== "subagent" || sender?.sessionId !== self.parentSessionId) {
@@ -118,8 +124,9 @@ export default function sessions(pi: ExtensionAPI): void {
           acceptingInitial = false;
           return receipt;
         }
-        default:
+        default: {
           throw new Error("未知 Pi 会话请求");
+        }
       }
     });
     runtime = role;

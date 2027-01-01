@@ -64,7 +64,13 @@ export class Controls {
 const decoration = new Map([[0, []]]);
 
 function sectionInset(width: number) {
-  return width >= 100 ? 6 : width >= 80 ? 4 : 2;
+  if (width >= 100) {
+    return 6;
+  }
+  if (width >= 80) {
+    return 4;
+  }
+  return 2;
 }
 
 function workPrefix(theme: Theme, columns: number) {
@@ -114,7 +120,12 @@ export class ButtonRow implements Selectable {
     const text = truncateToWidth(label, room);
     this.size = this.fullWidth ? width : visibleWidth(text);
     this.url = url;
-    const styled = url ? hyperlink(text, url) : this.hovered ? theme.underline(theme.bold(text)) : text;
+    let styled = text;
+    if (url) {
+      styled = hyperlink(text, url);
+    } else if (this.hovered) {
+      styled = theme.underline(theme.bold(text));
+    }
     const lines = [this.inset > width ? truncateToWidth(prefix, width, "") : prefix + styled];
     this.cached = { width, colors: theme.colors, label, hovered: this.hovered, lines };
     return lines;
@@ -295,12 +306,14 @@ export function sameLines(a: readonly string[], b: readonly string[]) {
 }
 
 function recordColor(child: Component) {
-  const record: Partial<ToolRecord> | undefined =
-    child instanceof ToolExecutionComponent
-      ? child["callRendererComponent"]
-      : child instanceof CustomMessageComponent
-        ? child["customComponent"]
-        : (child as Partial<ToolRecord>);
+  let record: Partial<ToolRecord> | undefined;
+  if (child instanceof ToolExecutionComponent) {
+    record = child["callRendererComponent"];
+  } else if (child instanceof CustomMessageComponent) {
+    record = child["customComponent"];
+  } else {
+    record = child as Partial<ToolRecord>;
+  }
   return record?.nameColor ?? "muted";
 }
 

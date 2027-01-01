@@ -24,6 +24,13 @@ function displayText(text: string): string {
   return stripVTControlCharacters(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 }
 
+function collapsedExcerpt(excerpt: Selectable | undefined, expanded: boolean): Selectable | undefined {
+  if (!excerpt || expanded) {
+    return excerpt;
+  }
+  return preview(excerpt, 2);
+}
+
 function output(ctx: WebContext, text: string, heading?: Selectable) {
   if (!text) {
     return { body: heading };
@@ -77,13 +84,13 @@ function searchBody(ctx: WebContext, result: SearchResult, count: string, histor
       }
       const rank = (seen ? "✓" : String(i + 1)).padStart(rankWidth);
       const label = `${domain.padEnd(domainWidth)} ${displayText(title)}`;
-      const excerpt = summary && Text({ children: theme.fg("muted", displayText(summary)) });
+      const excerpt = summary ? Text({ children: theme.fg("muted", displayText(summary)) }) : undefined;
       const content = Stack({
         children: [
           urlLink(scope, url, label),
           expanded && urlLink(scope, url, displayText(url)),
           expanded && !!metadata && Text({ children: theme.fg("dim", displayText(metadata)) }),
-          excerpt ? (expanded ? excerpt : preview(excerpt, 2)) : undefined,
+          collapsedExcerpt(excerpt, expanded),
         ],
       });
       return ranked(theme.fg(seen ? "success" : "dim", rank), content);
@@ -190,11 +197,12 @@ export function fetchView(
   const cached = typeof responseId === "string";
   const original = cached ? history.originals.get(responseId) : args.url;
   const url = typeof original === "string" ? original : page?.url;
-  const subject = url
-    ? urlLink(scope, url, displayText(url).replace(/^https?:\/\//i, ""))
-    : cached
-      ? "Cached page"
-      : "";
+  let subject: string | Selectable = "";
+  if (url) {
+    subject = urlLink(scope, url, displayText(url).replace(/^https?:\/\//i, ""));
+  } else if (cached) {
+    subject = "Cached page";
+  }
   const copies = url ? [{ label: "url", text: url }] : [];
   const header = { name: "Fetch", nameStyle: nameTint(theme, "syntaxVariable"), subject, copies };
   if (!page || !url) {

@@ -425,12 +425,14 @@ export class ActionBinding {
           }
           break;
         }
-        case "copy":
+        case "copy": {
           ok = await host.copy(action.text);
           break;
-        case "attach":
+        }
+        case "attach": {
           ok = host.insert(referenceText(action.reference));
           break;
+        }
       }
     } catch {
       ok = false;

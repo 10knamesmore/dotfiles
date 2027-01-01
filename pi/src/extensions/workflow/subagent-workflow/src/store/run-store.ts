@@ -630,8 +630,12 @@ export class RunStore {
     if (runWasTerminal) {
       return;
     }
-    const eventStatus =
-      event.type === "result" ? event.result.status : event.type === "status" ? event.status : undefined;
+    let eventStatus: SubagentStatus | undefined;
+    if (event.type === "result") {
+      eventStatus = event.result.status;
+    } else if (event.type === "status") {
+      eventStatus = event.status;
+    }
     const projectedStatuses = Object.entries(this.status.children).map(([id, child]) =>
       id === event.id && eventStatus ? eventStatus : child.status,
     );
@@ -992,8 +996,12 @@ function cloneFrozenJson(value: FrozenJson): FrozenJson {
   while (pending.length > 0) {
     const { source, target } = pending.pop()!;
     for (const [key, item] of Object.entries(source)) {
-      const cloned: FrozenJson | object =
-        item !== null && typeof item === "object" ? (Array.isArray(item) ? [] : {}) : item;
+      let cloned: FrozenJson | object;
+      if (item !== null && typeof item === "object") {
+        cloned = Array.isArray(item) ? [] : {};
+      } else {
+        cloned = item;
+      }
       Object.defineProperty(target, key, { value: cloned, enumerable: true, writable: true, configurable: true });
       if (item !== null && typeof item === "object") {
         pending.push({ source: item, target: cloned as object });

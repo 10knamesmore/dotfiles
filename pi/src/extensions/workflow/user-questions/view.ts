@@ -12,13 +12,16 @@ export function questionView(ctx: ToolViewContext<AskUserQuestionsParams, AskUse
   const count = `${questions.length} question${questions.length === 1 ? "" : "s"}`;
   const reply = details && "answers" in details ? details : undefined;
   const answers = new Map(reply?.cancelled ? [] : reply?.answers.map((answer) => [answer.id, answer]));
-  const status = reply?.cancelled
-    ? theme.fg("warning", "Cancelled")
-    : reply
-      ? theme.fg("success", `Submitted · ${answers.size}/${questions.length}`)
-      : details && "async" in details
-        ? `Async · ${count}`
-        : count;
+  let status: string;
+  if (reply?.cancelled) {
+    status = theme.fg("warning", "Cancelled");
+  } else if (reply) {
+    status = theme.fg("success", `Submitted · ${answers.size}/${questions.length}`);
+  } else if (details && "async" in details) {
+    status = `Async · ${count}`;
+  } else {
+    status = count;
+  }
   const lines: Component[] = [];
   const copy: string[] = [];
   for (const [index, q] of questions.entries()) {

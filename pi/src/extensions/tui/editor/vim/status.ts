@@ -57,7 +57,14 @@ export function fitVimStatus(
     SEARCH: paletteColors.yellow,
   }[mode];
   const badgeWidth = mode === "SEARCH" ? Math.max(1, width - MIN_QUERY_WIDTH - 1) : width;
-  const badge = badgeWidth >= mode.length + 2 ? ` ${mode} ` : badgeWidth >= mode.length ? mode : mode[0]!;
+  let badge: string;
+  if (badgeWidth >= mode.length + 2) {
+    badge = ` ${mode} `;
+  } else if (badgeWidth >= mode.length) {
+    badge = mode;
+  } else {
+    badge = mode[0]!;
+  }
   let label = styleText(badge, { fg: CRUST, bg, bold: true }, "truecolor");
   if (mode === "SEARCH") {
     const room = width - visibleWidth(label);

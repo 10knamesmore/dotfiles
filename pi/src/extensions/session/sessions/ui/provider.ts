@@ -32,7 +32,14 @@ function state({ peer }: Session) {
     return "历史";
   }
   const { work, questions } = peer.activity;
-  const status = peer.lastError ? "✗ 执行失败" : work.kind === "tool" ? toolActivityLabel(work.tools) : work.kind;
+  let status: string;
+  if (peer.lastError) {
+    status = "✗ 执行失败";
+  } else if (work.kind === "tool") {
+    status = toolActivityLabel(work.tools);
+  } else {
+    status = work.kind;
+  }
   return [
     peer.pid === process.pid ? "当前" : "在线",
     peer.kind,

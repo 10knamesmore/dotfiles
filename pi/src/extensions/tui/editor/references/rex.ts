@@ -126,7 +126,12 @@ function candidate(rex: Rex, serverId: string, pane: Pane): Candidate {
   const session = label(pane.session);
   const tab = label(pane.tab);
   const name = label(pane.pane || details.program || target.block_id);
-  const status = details.exit !== undefined ? `exit ${details.exit}` : details.pid ? "running" : "";
+  let status = "";
+  if (details.exit !== undefined) {
+    status = `exit ${details.exit}`;
+  } else if (details.pid) {
+    status = "running";
+  }
   const program = label(details.program ?? status);
   const cwd = label(details.cwd ?? "");
   const directory = formatFooterCwd(cwd, details.home);
@@ -241,7 +246,15 @@ export function rexProvider(block: string): Provider {
       if (!source) {
         throw new Error("找不到当前 Pi 窗格");
       }
-      const rank = (pane: Pane) => (pane.target.session_id !== source.session ? 2 : pane.index === source.tab ? 0 : 1);
+      const rank = (pane: Pane) => {
+        if (pane.target.session_id !== source.session) {
+          return 2;
+        }
+        if (pane.index === source.tab) {
+          return 0;
+        }
+        return 1;
+      };
       const items = Object.values(panes)
         .sort((a, b) => rank(a) - rank(b))
         .map((pane) => candidate(local, host, pane));

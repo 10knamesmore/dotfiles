@@ -101,50 +101,69 @@ export function renderEl(el: El, width: number, path: string, ctx: Ctx, zoom?: n
 function renderInner(el: El, width: number, path: string, ctx: Ctx, zoom?: number): Block {
   const p = el.props;
   switch (el.type) {
-    case ERROR_ELEMENT:
+    case ERROR_ELEMENT: {
       return errorBlock(p.message, width, path);
-    case "Viewport":
+    }
+    case "Viewport": {
       return viewport(el, width, path, ctx);
+    }
     case "TextInput":
-    case "TextArea":
+    case "TextArea": {
       return textInput(el, width, path);
-    case "Row":
+    }
+    case "Row": {
       return row(el, width, ctx, path);
-    case "Stack":
+    }
+    case "Stack": {
       return stack(el, width, ctx, path);
-    case "Theme":
+    }
+    case "Theme": {
       return vstack(
         p.children.map((child: El, i: number) => ctx.render(child, width, `${path}.${i}`)),
         0,
         width,
       );
-    case "Text":
+    }
+    case "Text": {
       return text(el, width, path);
-    case "Canvas":
+    }
+    case "Canvas": {
       return canvasBlock(el, width, path, ctx);
-    case "Card":
+    }
+    case "Card": {
       return card(el, width, ctx, path);
-    case "Callout":
+    }
+    case "Callout": {
       return callout(el, width);
-    case "Button":
+    }
+    case "Button": {
       return button(el, width, path, ctx);
-    case "Checkbox":
+    }
+    case "Checkbox": {
       return checkbox(el, width, path);
-    case "RadioGroup":
+    }
+    case "RadioGroup": {
       return radioGroup(el, width, path);
+    }
     case "Slider":
-    case "NumberStepper":
+    case "NumberStepper": {
       return numberControl(el, width, path);
-    case "Collapsible":
+    }
+    case "Collapsible": {
       return collapsible(el, width, ctx, path);
-    case "Choice":
+    }
+    case "Choice": {
       return choice(el, width, ctx, path);
-    case "Tabs":
+    }
+    case "Tabs": {
       return tabs(el, width, ctx, path);
-    case "Faq":
+    }
+    case "Faq": {
       return faq(el, width, ctx, path);
-    case "Markdown":
+    }
+    case "Markdown": {
       return markdownBlock(String(p.text ?? ""), width, ctx, path, el.imageErrors);
+    }
     case "CodeBlock": {
       const id = `copy:${path}`;
       return codeBlock(String(p.code ?? ""), p.language, p.title, width, id, ctx.state.copied === id);
@@ -225,8 +244,9 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx, zoom?: numbe
       const g = geoMap(el, width);
       return withTips(el, g.block, g.anchors, path, ctx, width);
     }
-    case "Timeline":
+    case "Timeline": {
       return timeline(el, width, path, ctx);
+    }
     case "Dag": {
       const d = dagBlock(el, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
@@ -244,7 +264,8 @@ function renderInner(el: El, width: number, path: string, ctx: Ctx, zoom?: numbe
       const d = linkedDiagram(el, s.block, s.anchors, width, path, ctx, zoom);
       return withTips(el, d.block, d.anchors, path, ctx, width);
     }
-    default:
+    default: {
       return errorBlock(`${el.type} cannot be drawn on its own`, width, path);
+    }
   }
 }

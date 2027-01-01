@@ -55,7 +55,7 @@ export function applyEdits(state: State, edits: Edit[]): State {
         }
         break;
       }
-      case "artboard":
+      case "artboard": {
         next = {
           ...next,
           workspace: {
@@ -66,13 +66,15 @@ export function applyEdits(state: State, edits: Edit[]): State {
           },
         };
         break;
-      case "remove_artboard":
+      }
+      case "remove_artboard": {
         next = {
           ...next,
           workspace: { ...next.workspace, artboards: next.workspace.artboards.filter((item) => item.id !== edit.id) },
         };
         break;
-      case "comment":
+      }
+      case "comment": {
         next = {
           ...next,
           workspace: {
@@ -83,11 +85,13 @@ export function applyEdits(state: State, edits: Edit[]): State {
           },
         };
         break;
-      case "remove_comment":
+      }
+      case "remove_comment": {
         next = {
           ...next,
           workspace: { ...next.workspace, comments: next.workspace.comments.filter((item) => item.id !== edit.id) },
         };
+      }
     }
   }
   return next;

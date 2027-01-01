@@ -218,12 +218,12 @@ export async function executeWorkflowBody(
         } catch {
           // Diagnostics must never mask the watchdog failure they describe.
         }
-        const context =
-          activeAgents.length > 0
-            ? ` Active children: ${activeAgents.join(", ")}.`
-            : outstandingAgentRequests.size > 0
-              ? ` Outstanding host agent request ids: ${[...outstandingAgentRequests.keys()].sort((a, b) => a - b).join(", ")}.`
-              : "";
+        let context = "";
+        if (activeAgents.length > 0) {
+          context = ` Active children: ${activeAgents.join(", ")}.`;
+        } else if (outstandingAgentRequests.size > 0) {
+          context = ` Outstanding host agent request ids: ${[...outstandingAgentRequests.keys()].sort((a, b) => a - b).join(", ")}.`;
+        }
         const message = receivedFirstHeartbeat
           ? `Workflow worker failed a direct liveness challenge after ${synchronousTimeoutMs}ms of uninterrupted synchronous execution.${context}`
           : `Workflow worker failed its startup liveness challenge after ${startupTimeoutMs}ms.${context}`;
@@ -238,38 +238,43 @@ export async function executeWorkflowBody(
         return;
       }
       switch (message.type) {
-        case "heartbeat":
+        case "heartbeat": {
           receivedFirstHeartbeat = true;
           lastHeartbeatAt = performance.now();
           livenessChallenge = undefined;
           return;
-        case "phase":
+        }
+        case "phase": {
           try {
             api.phase(JSON.parse(message.titleJson) as string);
           } catch (error) {
             fail(error);
           }
           return;
-        case "log":
+        }
+        case "log": {
           try {
             api.log(message.message);
           } catch (error) {
             fail(error);
           }
           return;
-        case "agent":
+        }
+        case "agent": {
           outstandingAgentRequests.set(message.id, { startedAt: performance.now(), warned: false });
           void answerAgentRequest(worker, message, api, post, fail).finally(() =>
             outstandingAgentRequests.delete(message.id),
           );
           return;
-        case "result":
+        }
+        case "result": {
           try {
             finish({ value: message.resultJson === undefined ? undefined : JSON.parse(message.resultJson) });
           } catch (error) {
             fail(error);
           }
           return;
+        }
         case "error": {
           const error = new Error(message.message);
           error.name = message.name;

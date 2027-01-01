@@ -121,13 +121,15 @@ function metadata(run: DeliveryRunResult, theme: Theme) {
   }
   if (run.activity) {
     const tools = Object.entries(run.activity.tools).map(([name, count]) => `${name} × ${count}`);
-    lines.push(
-      tools.length > 0
-        ? `Tools: ${tools.join(" · ")}${run.activity.complete ? "" : " · incomplete"}`
-        : run.activity.complete
-          ? "No tool calls"
-          : "Tool activity unavailable",
-    );
+    let activity: string;
+    if (tools.length > 0) {
+      activity = `Tools: ${tools.join(" · ")}${run.activity.complete ? "" : " · incomplete"}`;
+    } else if (run.activity.complete) {
+      activity = "No tool calls";
+    } else {
+      activity = "Tool activity unavailable";
+    }
+    lines.push(activity);
   }
   const idLabel = { subagent: "Session", workflow: "Workflow", run: "Run" }[run.kind];
   if (run.runId) {

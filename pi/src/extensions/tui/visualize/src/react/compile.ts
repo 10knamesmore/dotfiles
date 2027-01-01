@@ -72,12 +72,12 @@ function transformReply(context: ts.TransformationContext, source: ts.SourceFile
     // JSX evaluates tags and props in the parent before React can enter a child's error boundary.
     const inner = ts.visitEachChild(node, visit, context);
     const child = ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent);
-    const expression =
-      ts.isJsxExpression(inner) && child
-        ? inner.expression
-        : ts.isJsxElement(inner) || ts.isJsxSelfClosingElement(inner) || ts.isJsxFragment(inner)
-          ? inner
-          : undefined;
+    let expression: ts.Expression | undefined;
+    if (ts.isJsxExpression(inner) && child) {
+      expression = inner.expression;
+    } else if (ts.isJsxElement(inner) || ts.isJsxSelfClosingElement(inner) || ts.isJsxFragment(inner)) {
+      expression = inner;
+    }
     if (!expression || suspends(expression)) {
       return inner;
     }

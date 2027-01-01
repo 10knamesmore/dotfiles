@@ -61,16 +61,19 @@ export function registerBtwRequest(pi: ExtensionAPI) {
         switch (event.type) {
           case "toolcall_start":
           case "toolcall_delta":
-          case "toolcall_end":
+          case "toolcall_end": {
             throw toolUse();
-          case "text_delta":
+          }
+          case "text_delta": {
             blocks[event.contentIndex] = (blocks[event.contentIndex] ?? "") + event.delta;
             publish(Object.values(blocks).join("\n"));
             break;
-          case "text_end":
+          }
+          case "text_end": {
             blocks[event.contentIndex] = event.content;
             publish(Object.values(blocks).join("\n"));
             break;
+          }
         }
       }
 

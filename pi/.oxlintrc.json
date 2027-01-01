@@ -4,6 +4,10 @@
     "correctness": "off"
   },
   "rules": {
-    "curly": ["error", "all"]
+    "curly": ["error", "all"],
+    "unicorn/switch-case-braces": "error",
+    "no-nested-ternary": "error",
+    "prefer-const": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }]
   }
 }

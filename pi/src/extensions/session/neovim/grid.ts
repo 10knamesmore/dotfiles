@@ -85,23 +85,27 @@ export class Grid {
 
   private apply(event: Event) {
     switch (event[0]) {
-      case "default_colors_set":
+      case "default_colors_set": {
         [, this.fg, this.bg] = event;
         this.styles.clear();
         break;
-      case "hl_attr_define":
+      }
+      case "hl_attr_define": {
         this.attrs.set(event[1], event[2]);
         this.styles.delete(event[1]);
         break;
-      case "grid_resize":
+      }
+      case "grid_resize": {
         this.width = event[2];
         this.rows = Array.from({ length: event[3] }, () => []);
         break;
-      case "grid_clear":
+      }
+      case "grid_clear": {
         for (const row of this.rows) {
           row.length = 0;
         }
         break;
+      }
       case "grid_line": {
         const [, , y, start, cells] = event;
         const row = this.rows[y]!;
@@ -132,8 +136,9 @@ export class Grid {
         }
         break;
       }
-      default:
+      default: {
         return;
+      }
     }
     this.dirty = true;
   }

@@ -69,11 +69,14 @@ export function Table({ rows, sourceId, header, centered = true }: TableProps): 
       }
       const available = width - 3 * count - 1;
       const stacked = available < minimum.reduce((a, b) => a + b, 0);
-      const widths = stacked
-        ? minimum.map(() => width)
-        : available < words.reduce((a, b) => a + b, 0)
-          ? allocate(minimum, words, available)
-          : allocate(words, natural, available);
+      let widths: number[];
+      if (stacked) {
+        widths = minimum.map(() => width);
+      } else if (available < words.reduce((a, b) => a + b, 0)) {
+        widths = allocate(minimum, words, available);
+      } else {
+        widths = allocate(words, natural, available);
+      }
       const inner = widths.reduce((a, b) => a + b, 0) + 3 * count + 1;
       const margin = centered && !stacked ? " ".repeat(Math.floor((width - inner) / 2)) : "";
       const lines: string[] = [];
